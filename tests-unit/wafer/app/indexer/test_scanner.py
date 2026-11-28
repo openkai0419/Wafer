@@ -756,3 +756,29 @@ def test_progress_run_does_not_finish_between_the_walk_and_the_diff(tmp_path, mo
     assert seen["timer"] is None
     assert seen["total"] > 0
     scanner.stop()
+
+
+def test_progress_run_does_not_finish_between_registration_and_pending(tmp_path, monkeypatch):
+    from wafer.app.indexer.runtime.scheduler import _run_task
+
+    scanner, _, writer, _ = _make_scanner(tmp_path, collectors=[("image", [".txt"])])
+    progress, node = _real_progress(monkeypatch)
+    submitted = []
+    scanner._progress = progress
+    scanner._scheduler = MagicMock(submit=submitted.append)
+    seen = {}
+    scanner.start()
+
+    def slow_insert_pending(paths, names):
+        seen["timer"] = progress._timer
+
+    scanner._writer = MagicMock(insert_pending=slow_insert_pending)
+    root = tmp_path / "data"
+    _write(root / "a.txt")
+
+    scanner._do_full_scan([str(root)])
+    for task in sorted(submitted, key=lambda t: t.name == "insert_pending"):
+        _run_task(task, "test")
+
+    assert seen["timer"] is None
+    scanner.stop()

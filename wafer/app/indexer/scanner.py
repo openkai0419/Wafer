@@ -273,6 +273,7 @@ class DirectoryScanner:
                 "trigger_parsers",
                 priority=TaskPriority.SCAN,
                 run=lambda sk=source_keys: trigger_parser_pending(sk, self._writer),
+                ticket=self._progress.open("register:parsers"),
             )
         )
 
@@ -291,6 +292,7 @@ class DirectoryScanner:
                     "insert_pending",
                     priority=TaskPriority.SCAN,
                     run=lambda mp=matched_paths, n=name: self._writer.insert_pending(mp, [n]),
+                    ticket=self._progress.open("register:pending"),
                 )
             )
 
@@ -346,6 +348,7 @@ class DirectoryScanner:
                             "insert_pending",
                             priority=TaskPriority.SCAN,
                             run=lambda c=chunk, n=name: self._writer.insert_pending(c, [n]),
+                            ticket=self._progress.open("backfill:pending"),
                         )
                     )
                 AppLogger.info(f'[Scanner] Backfill: {len(sources)} pending for "{name}"')
@@ -368,6 +371,7 @@ class DirectoryScanner:
                         "insert_pending",
                         priority=TaskPriority.SCAN,
                         run=lambda c=chunk, sn=status_name: self._writer.insert_pending(c, [sn]),
+                        ticket=self._progress.open("backfill:parsers"),
                     )
                 )
             AppLogger.info(f'[Scanner] Backfill parser: {len(sources)} pending for "{status_name}"')

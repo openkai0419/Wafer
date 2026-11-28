@@ -1,6 +1,6 @@
 import pytest
 
-from wafer.core.db.file_db import PEER_CHUNK, FileDB
+from wafer.core.db.file_db import PEER_CHUNK, FileDB, in_any_tree, outermost_trees, source_tree_condition
 
 
 @pytest.fixture
@@ -140,6 +140,66 @@ def test_delete_by_prefix_does_not_hold_deleted_peers(db, queued):
 
     assert queued[-1] == {"duplicate": {"keep.png", "root0/x.png", "rootx"}}
     assert _status(db, "keep.png", "duplicate") == "pending"
+
+
+def test_delete_by_nested_prefixes_drops_peers_inside_either(db, queued):
+    _register(db, "a/x.png", "a/b/y.png", "a/b/c/z.png", "keep.png")
+    db.peer_finder = same_hash_finder
+
+    db.delete_sources_by_path_prefixes(["a/b", "a", "a/b/c"])
+
+    assert queued[-1] == {"duplicate": {"keep.png"}}
+    assert _status(db, "keep.png", "duplicate") == "pending"
+
+
+def test_delete_by_prefix_keeps_siblings_sharing_the_name(db, queued):
+    _register(db, "a/x.png", "a_b/x.png", "ab", "a.png", "a b/x.png", "a0/x.png")
+    db.peer_finder = same_hash_finder
+
+    db.delete_sources_by_path_prefixes(["a"])
+
+    assert queued[-1] == {"duplicate": {"a_b/x.png", "ab", "a.png", "a b/x.png", "a0/x.png"}}
+
+
+def test_delete_by_prefix_matches_folders_after_unrelated_siblings(db, queued):
+    _register(db, "a b/x.png", "a/c/y.png", "a/x.png", "keep.png")
+    db.peer_finder = same_hash_finder
+
+    db.delete_sources_by_path_prefixes(["a b", "a", "a/c"])
+
+    assert queued[-1] == {"duplicate": {"keep.png"}}
+
+
+NAMES = [
+    "c:/root/a.png",
+    "c:/root/sub/b.png",
+    "c:/root.png",
+    "c:/root0/x.png",
+    "c:/rootx",
+    "c:/root b/x.png",
+    "c:/日本/x.png",
+    "c:/日本語/x.png",
+    "c:/Root/a.png",
+    "c:/root/\U0001f600.png",
+    "c:/z/a.png",
+]
+
+
+@pytest.mark.parametrize("prefixes", [["c:/root"], ["c:/root/"], ["c:/root", "c:/root/sub"], ["c:/root/sub", "c:/root b", "c:/root"], ["c:/日本", "c:/z", "c:/root0"]])
+def test_in_any_tree_matches_source_tree_condition(db, prefixes):
+    _register(db, *NAMES)
+    cur = db.get_reader_cursor()
+    expected = set()
+    for prefix in prefixes:
+        condition, args = source_tree_condition(prefix)
+        expected.update(source for (source,) in cur.execute(f"SELECT source FROM sources WHERE {condition}", args))
+    cur.close()
+    contains = in_any_tree(prefixes)
+    assert {name for name in NAMES if contains(name)} == expected
+
+
+def test_outermost_trees_drops_nested_and_duplicate_prefixes():
+    assert outermost_trees(["a/b", "a b", "a", "a/b/c", "a/", "ab"]) == ["a b", "a", "ab"]
 
 
 def test_delete_by_paths_does_not_hold_deleted_peers(db, queued):

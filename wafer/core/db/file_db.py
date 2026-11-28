@@ -5,14 +5,15 @@ import shutil
 import sqlite3
 import threading
 import time
+from bisect import bisect_right
 from collections import Counter
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 from collections.abc import Callable, Iterable, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
-from .query import path_prefix_condition
+from .query import path_prefix_bounds, path_prefix_condition
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
@@ -131,6 +132,25 @@ def _split_trigger_keys(trigger_keys: Sequence[str]) -> tuple[list[str], list[st
 def source_tree_condition(prefix: str) -> tuple[str, list[str]]:
     clause, args = path_prefix_condition("source", child_prefix(prefix))
     return f"(source = ? OR {clause})", [prefix, *args]
+
+
+def outermost_trees(prefixes: Iterable[str]) -> list[str]:
+    kept: list[str] = []
+    for prefix in sorted(prefixes, key=child_prefix):
+        if not kept or not child_prefix(prefix).startswith(child_prefix(kept[-1])):
+            kept.append(prefix)
+    return kept
+
+
+def in_any_tree(trees: Sequence[str]) -> Callable[[str], bool]:
+    bounds = [path_prefix_bounds(child_prefix(tree)) for tree in outermost_trees(trees)]
+    lowers = [lower for lower, _ in bounds]
+
+    def contains(source: str) -> bool:
+        index = bisect_right(lowers, source) - 1
+        return index >= 0 and source < bounds[index][1]
+
+    return contains
 
 
 def _chunked(values: Iterable, size: int = 900):
@@ -496,6 +516,15 @@ class FileDB:
             for name, peers in self.peer_finder(cur, chunk).items():
                 found.setdefault(name, set()).update(peers if deleted is None else (peer for peer in peers if not deleted(peer)))
 
+    def _tree_sources(self, trees: Iterable[str]):
+        reader = self.conn.cursor()
+        try:
+            for prefix in trees:
+                condition, args = source_tree_condition(prefix)
+                yield from (source for (source,) in reader.execute(f"SELECT source FROM sources WHERE {condition}", args))
+        finally:
+            reader.close()
+
     @staticmethod
     def _queue_peers(cur, found: dict[str, set[str]]) -> dict[str, int]:
         counts = {}
@@ -540,11 +569,12 @@ class FileDB:
                 trees = [prefix for prefix in prefixes if prefix not in existing]
                 found: dict[str, set[str]] = {}
                 if self.peer_finder is not None:
-                    doomed = set(existing)
-                    for prefix in trees:
-                        condition, args = source_tree_condition(prefix)
-                        doomed.update(source for (source,) in cur.execute(f"SELECT source FROM sources WHERE {condition}", args))
-                    self._collect_peers(cur, doomed, found, doomed.__contains__)
+                    in_trees = in_any_tree(trees)
+
+                    def deleted(source: str) -> bool:
+                        return source in existing or in_trees(source)
+
+                    self._collect_peers(cur, chain(existing, self._tree_sources(outermost_trees(trees))), found, deleted)
                 cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in existing])
                 for prefix in trees:
                     condition, args = source_tree_condition(prefix)

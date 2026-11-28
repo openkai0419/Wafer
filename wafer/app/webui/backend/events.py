@@ -47,7 +47,7 @@ class EventHub:
     def _relay_dev_log(self, msg):
         p = msg.payload
         if isinstance(p, dict):
-            self.on_dev_log(p.get("level", "info"), p.get("text", ""), msg.source, msg.db or "")
+            self.on_dev_log(p.get("level", "info"), p.get("text", ""), msg.source, p.get("db") or msg.db or "", msg.db or "")
         return True
 
     def _on_shutdown_message(self, msg):

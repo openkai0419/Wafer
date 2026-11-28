@@ -74,3 +74,13 @@ def test_server_wires_db_deleting_to_the_query_service(app):
     service = app[QUERY_SERVICE]
     assert hub.on_db_deleting == service.release_db
     assert hub.on_db_deleted == service.restore_db
+
+
+def test_relay_dev_log_prefers_payload_db_and_passes_process_db():
+    from wafer.app.webui.backend.events import EventHub
+
+    calls = []
+    hub = EventHub(on_dev_log=lambda *a: calls.append(a))
+    hub._relay_dev_log(SimpleNamespace(payload={"level": "info", "text": "t", "db": "nai"}, source="collector-wd14-5", db=""))
+    hub._relay_dev_log(SimpleNamespace(payload={"level": "info", "text": "u"}, source="indexer-1", db="nai"))
+    assert calls == [("info", "t", "collector-wd14-5", "nai", ""), ("info", "u", "indexer-1", "nai", "nai")]

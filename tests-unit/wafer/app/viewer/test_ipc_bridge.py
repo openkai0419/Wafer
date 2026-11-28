@@ -145,7 +145,14 @@ class TestIpcHandlers:
         assert bridge._on_dev_log(_FakeMsg(topic="dev.log", payload="notadict")) is True
         with qtbot.waitSignal(bridge.remote_log_received, timeout=1000):
             bridge._on_dev_log(_FakeMsg(topic="dev.log", payload={"level": "error", "text": "boom"}, source="node1", db="db1"))
-        assert received == [("error", "boom", "node1", "db1")]
+        assert received == [("error", "boom", "node1", "db1", "db1")]
+
+    def test_on_dev_log_prefers_payload_db_over_process_db(self, qtbot, bridge):
+        received = []
+        bridge.remote_log_received.connect(lambda *a: received.append(a))
+        bridge._on_dev_log(_FakeMsg(topic="dev.log", payload={"level": "info", "text": "t", "db": "nai"}, source="collector-wd14-5", db=""))
+        qtbot.waitUntil(lambda: len(received) == 1, timeout=1000)
+        assert received == [("info", "t", "collector-wd14-5", "nai", "")]
 
     def test_files_changed_emits_modified_and_removed(self, bridge, mock_node):
         topics = [c.args[0] for c in mock_node.subscribe.call_args_list]

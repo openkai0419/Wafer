@@ -15,7 +15,7 @@ from ...core.logs import AppLogger
 
 class WebUIWindow(QtWidgets.QWidget):
     shutdown_requested = QtCore.Signal()
-    remote_log_received = QtCore.Signal(str, str, str, str)
+    remote_log_received = QtCore.Signal(str, str, str, str, str)
     _server_stopped = QtCore.Signal()
     _failure_reported = QtCore.Signal(str)
 
@@ -62,9 +62,9 @@ class WebUIWindow(QtWidgets.QWidget):
     def bind_remote_logs(self):
         self.server.on_dev_log = self.remote_log_received.emit
 
-    @QtCore.Slot(str, str, str, str)
-    def _on_remote_log(self, level: str, text: str, src: str, db: str):
-        self._log_panel.append_log(level, text, src=src, db=db)
+    @QtCore.Slot(str, str, str, str, str)
+    def _on_remote_log(self, level: str, text: str, src: str, db: str, process_db: str):
+        self._log_panel.append_log(level, text, src=src, db=db, process_db=process_db)
 
     @property
     def _node(self):

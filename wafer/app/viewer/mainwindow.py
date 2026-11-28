@@ -899,10 +899,10 @@ class MainWindow(QtWidgets.QMainWindow):
             except Exception as e:
                 AppLogger.warning(f"Failed to start panel plugin: {cls.NAME}", exc=e)
 
-    @QtCore.Slot(str, str, str, str)
-    def _on_dev_log(self, level: str, text: str, src: str, db: str):
+    @QtCore.Slot(str, str, str, str, str)
+    def _on_dev_log(self, level: str, text: str, src: str, db: str, process_db: str):
         from ...builtins.log_panel import LogPanel
 
         panel = LogPanel.instance()
         if panel is not None:
-            panel.append_log(level, text, src=src, db=db)
+            panel.append_log(level, text, src=src, db=db, process_db=process_db)

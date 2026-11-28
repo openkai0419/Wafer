@@ -45,7 +45,7 @@ class ViewerIpcBridge(QtCore.QObject):
     app_shutdown = QtCore.Signal()
     db_created = QtCore.Signal(str)
     db_deleted = QtCore.Signal(str)
-    remote_log_received = QtCore.Signal(str, str, str, str)
+    remote_log_received = QtCore.Signal(str, str, str, str, str)
     tags_updated = QtCore.Signal(dict)
     files_changed = QtCore.Signal(str, dict)
     settings_received = QtCore.Signal(dict)
@@ -180,5 +180,5 @@ class ViewerIpcBridge(QtCore.QObject):
         p = msg.payload
         if not isinstance(p, dict):
             return True
-        self.remote_log_received.emit(str(p.get("level", "info")), str(p.get("text", "")), msg.source, msg.db or "")
+        self.remote_log_received.emit(str(p.get("level", "info")), str(p.get("text", "")), msg.source, str(p.get("db") or msg.db or ""), msg.db or "")
         return True

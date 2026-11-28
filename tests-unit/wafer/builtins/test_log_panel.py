@@ -83,6 +83,29 @@ class TestLogPanel:
         assert panel._all_tab.toPlainText() == ""
 
 
+def test_line_shows_db(panel):
+    panel.append_log("info", "scan", src="indexer-1", db="nai", process_db="nai")
+    assert "[indexer-1] [nai] scan" in panel._all_tab.toPlainText()
+
+
+def test_line_without_db_omits_db_tag(panel):
+    panel.append_log("info", "scan", src="indexer-1")
+    assert "[indexer-1] scan" in panel._all_tab.toPlainText()
+
+
+def test_tab_label_uses_process_db(panel):
+    panel.append_log("info", "x", src="indexer-1234", db="nai", process_db="nai")
+    panel.append_log("info", "y", src="collector-wd14-55", db="nai", process_db="")
+    labels = [panel._tab_widget.tabText(i) for i in range(panel._tab_widget.count())]
+    assert "indexer:nai" in labels and "collector-wd14:55" in labels
+
+
+def test_db_filter_includes_singleton_rows(panel):
+    panel.append_log("info", "from wd14", src="collector-wd14-55", db="nai", process_db="")
+    panel._db_combo.setCurrentText("nai")
+    assert "from wd14" in panel._all_tab.toPlainText()
+
+
 class TestLogPanelPlugin:
     def test_registered_in_panel_registry(self):
         from wafer.plugin.panel.handler import panel_registry

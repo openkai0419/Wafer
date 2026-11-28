@@ -58,14 +58,54 @@ class TestGridViewOverlayIntegration:
             QtWidgets.QApplication.processEvents()
             assert gv._overlay.size() == gv.viewport().size()
 
-    def test_eventfilter_paint_triggers_overlay_update(self, qtbot):
+    @staticmethod
+    def _count_paints(widget):
+        class Counter(QtCore.QObject):
+            paints = 0
+
+            def eventFilter(self, obj, event):
+                if event.type() == QtCore.QEvent.Paint:
+                    Counter.paints += 1
+                return False
+
+        counter = Counter(widget)
+        widget.installEventFilter(counter)
+        return Counter
+
+    @staticmethod
+    def _settle():
+        for _ in range(20):
+            QtWidgets.QApplication.processEvents()
+
+    def test_an_idle_grid_stops_repainting(self, qtbot):
         with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
             gv = self.GridView(MagicMock())
             qtbot.addWidget(gv)
-            gv._overlay.update = MagicMock()
-            paint_event = QtCore.QEvent(QtCore.QEvent.Paint)
-            gv.eventFilter(gv.viewport(), paint_event)
-            gv._overlay.update.assert_called()
+            gv.resize(400, 300)
+            gv.show()
+            qtbot.waitExposed(gv)
+            self._settle()
+            viewport = self._count_paints(gv.viewport())
+            overlay = self._count_paints(gv._overlay)
+
+            self._settle()
+
+            assert (viewport.paints, overlay.paints) == (0, 0)
+            gv.close()
+
+    def test_updating_the_viewport_repaints_the_overlay(self, qtbot):
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            gv = self.GridView(MagicMock())
+            qtbot.addWidget(gv)
+            gv.resize(400, 300)
+            gv.show()
+            qtbot.waitExposed(gv)
+            self._settle()
+            overlay = self._count_paints(gv._overlay)
+
+            gv.viewport().update()
+            qtbot.waitUntil(lambda: overlay.paints > 0)
+            gv.close()
 
 
 class TestGridViewScrollRange:

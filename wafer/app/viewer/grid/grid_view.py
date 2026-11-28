@@ -201,13 +201,9 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._visibility.changed.connect(self.set_grid_active)
 
     def eventFilter(self, obj, event):
-        if obj is self.viewport():
-            t = event.type()
-            if t == QtCore.QEvent.Resize:
-                self._overlay.setGeometry(self.viewport().rect())
-                self._overlay.raise_()
-            elif t == QtCore.QEvent.Paint:
-                self._overlay.update()
+        if obj is self.viewport() and event.type() == QtCore.QEvent.Resize:
+            self._overlay.setGeometry(self.viewport().rect())
+            self._overlay.raise_()
         return super().eventFilter(obj, event)
 
     @property

@@ -86,7 +86,7 @@ def cleanup_legacy_dirs(extensions_dir: str) -> None:
         path = os.path.join(extensions_dir, name)
         if os.path.isdir(path):
             shutil.rmtree(path, ignore_errors=True)
-            AppLogger.info(f"[Installer] Removed legacy directory: {path}")
+            AppLogger.debug(f"[Installer] Removed legacy directory: {path}")
 
 
 def _extensions_dir_from_plugin(plugin_dir: str) -> str:
@@ -205,7 +205,7 @@ class EmbeddedPython:
         )
         importlib.invalidate_caches()
         if context:
-            AppLogger.info(f"[Installer] pip install complete: {context}")
+            AppLogger.debug(f"[Installer] pip install complete: {context}")
 
 
 def _ensure_python_version(extensions_dir: str):
@@ -216,7 +216,7 @@ def _ensure_python_version(extensions_dir: str):
         return
     pkg_dir = _packages_dir(extensions_dir)
     if os.path.isdir(pkg_dir):
-        AppLogger.info(f"[Installer] Python version changed, purging {pkg_dir}")
+        AppLogger.debug(f"[Installer] Python version changed, purging {pkg_dir}")
         shutil.rmtree(pkg_dir, ignore_errors=True)
     os.makedirs(stamps, exist_ok=True)
     _write_install_stamp(ver_file, _python_version())
@@ -234,7 +234,7 @@ def install_requirements(plugin_dir: str, extensions_dir: str, on_progress=None,
             ep = EmbeddedPython()
             ep.pip_install(req_file, pkg_dir, on_progress=on_progress, is_cancelled=is_cancelled, context=os.path.basename(plugin_dir), on_log=on_log)
             _write_install_stamp(_stamp_path(plugin_dir, ".installed"), _requirements_hash(req_file))
-            AppLogger.info(f"[Installer] Dependencies installed: {os.path.basename(plugin_dir)}")
+            AppLogger.debug(f"[Installer] Dependencies installed: {os.path.basename(plugin_dir)}")
             return True
         except InstallerCancelled:
             raise

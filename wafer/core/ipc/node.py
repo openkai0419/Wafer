@@ -127,7 +127,7 @@ class Node:
         if target_port:
             self._connect(target_port, stamp)
         else:
-            AppLogger.info(f"no broker announced in {self._port_file} yet, waiting for it (node={self.node_id})")
+            AppLogger.debug(f"no broker announced in {self._port_file} yet, waiting for it (node={self.node_id})")
         self._io_thread = threading.Thread(target=self._io_loop, daemon=True)
         self._io_thread.start()
         if self._outbox_thread:
@@ -312,16 +312,16 @@ class Node:
         if not new_port:
             return
         if self._dealer is None:
-            AppLogger.info(f"broker announced on port {new_port}, connecting (node={self.node_id})")
+            AppLogger.debug(f"broker announced on port {new_port}, connecting (node={self.node_id})")
             self._connect(new_port, stamp)
         elif new_port != self._current_port:
-            AppLogger.info(f"broker port changed: {self._current_port} -> {new_port}")
+            AppLogger.debug(f"broker port changed: {self._current_port} -> {new_port}")
             self._connect(new_port, stamp)
         else:
             with self._timing_lock:
                 should_reconnect = time.monotonic() - self._last_connect_time > RECONNECT_FORCE_INTERVAL
             if should_reconnect:
-                AppLogger.info(f"forcing reconnect on same port {new_port}")
+                AppLogger.debug(f"forcing reconnect on same port {new_port}")
                 self._connect(new_port, stamp)
 
     def _send_to_broker(self, topic: str, payload: Any = None) -> bool:
@@ -376,7 +376,7 @@ class Node:
             self._unregistered_since = None
             self._register_warned = False
             self._foreign_broker_warned = False
-            AppLogger.info(f"registered as {self.node_id}, viewer_id={self._viewer_id}")
+            AppLogger.debug(f"registered as {self.node_id}, viewer_id={self._viewer_id}")
             return
 
         if msg.topic == "mgmt.not_registered":

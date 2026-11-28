@@ -166,7 +166,7 @@ class PluginLoader:
                 count = self._load_one(name, folder, load_extension)
                 if count > 0:
                     loaded.append(name)
-                    AppLogger.info(f"[PluginLoader] Loaded plugin: {name} ({count} classes)")
+                    AppLogger.debug(f"[PluginLoader] Loaded plugin: {name} ({count} classes)")
             except Exception as e:
                 AppLogger.warning(f"[PluginLoader] Failed to load plugin: {name} ({e})", exc=e)
             if on_progress:

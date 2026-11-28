@@ -246,7 +246,7 @@ class LayoutManager(QtCore.QObject):
             win.force_close()
             closed += 1
         if closed:
-            AppLogger.info(f"LayoutManager closed {closed} floating window(s) on shutdown")
+            AppLogger.debug(f"LayoutManager closed {closed} floating window(s) on shutdown")
 
     def save_state(self) -> dict:
         self._sync_tree_from_current()

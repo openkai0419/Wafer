@@ -145,7 +145,7 @@ def _note_unreadable(path: Path, error: OSError) -> None:
     _unreadable_port_files.add(path)
     from ..logs import AppLogger
 
-    AppLogger.info(f"{path} cannot be read yet, so the broker port is not available yet: {error}")
+    AppLogger.debug(f"{path} cannot be read yet, so the broker port is not available yet: {error}")
 
 
 def _note_readable(path: Path) -> None:

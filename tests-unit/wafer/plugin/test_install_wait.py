@@ -189,10 +189,10 @@ def test_headless_wait_logs_each_phase_once():
         patch.object(install_wait.psutil, "pid_exists", return_value=True),
         patch.object(install_wait, "read_status", side_effect=[{"phase": "pip"}, {"phase": "pip"}, {"phase": "done"}]),
         patch.object(install_wait.time, "sleep"),
-        patch.object(install_wait.AppLogger, "info") as info,
+        patch.object(install_wait.AppLogger, "debug") as debug,
     ):
         install_wait._log_until_done(5)
-    assert [c.args[0] for c in info.call_args_list] == ["[InstallWaiter] Installing", "[InstallWaiter] Finalizing"]
+    assert [c.args[0] for c in debug.call_args_list] == ["[InstallWaiter] Installing", "[InstallWaiter] Finalizing"]
 
 
 def test_describe_status_names_the_current_item():
@@ -214,11 +214,11 @@ def debug_profile(monkeypatch):
 def test_debug_profile_does_not_see_the_shared_pending_queue(debug_profile):
     with (
         patch.object(install_wait.installer_queue, "has_pending_queue", return_value=True),
-        patch.object(install_wait.AppLogger, "info") as info,
+        patch.object(install_wait.AppLogger, "debug") as debug,
     ):
         assert install_wait.has_pending_install() is False
         assert install_wait.has_pending_install() is False
-    assert info.call_count == 1
+    assert debug.call_count == 1
 
 
 def test_debug_profile_wait_returns_without_waiting_on_a_pending_queue(debug_profile):

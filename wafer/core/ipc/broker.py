@@ -123,14 +123,14 @@ class Broker:
                 self._router.bind(f"tcp://127.0.0.1:{bind_port}")
                 return bind_port
             except zmq.ZMQError as e:
-                AppLogger.info(f"Broker port {bind_port} unavailable ({e}), binding a free port")
+                AppLogger.debug(f"Broker port {bind_port} unavailable ({e}), binding a free port")
         return self._bind_free_port()
 
     def _bind_free_port(self) -> int:
         try:
             return self._router.bind_to_random_port("tcp://127.0.0.1", min_port=DEFAULT_PORT + 1, max_port=EPHEMERAL_PORT_END)
         except zmq.ZMQBindError as e:
-            AppLogger.info(f"no free broker port above {DEFAULT_PORT} ({e}), trying below it")
+            AppLogger.debug(f"no free broker port above {DEFAULT_PORT} ({e}), trying below it")
             return self._router.bind_to_random_port("tcp://127.0.0.1", min_port=EPHEMERAL_PORT_MIN, max_port=DEFAULT_PORT)
 
     def start(self):
@@ -140,7 +140,7 @@ class Broker:
         self._prune_thread.start()
 
     def stop(self):
-        AppLogger.info("Broker stopping")
+        AppLogger.debug("Broker stopping")
         self._stop.set()
         self._cancel_restore_debounce(wait=True)
         try_put(self._direct_q, self._sentinel, "broker.stop")
@@ -185,7 +185,7 @@ class Broker:
                 self._on_viewer_connected(session_id)
             elif role == "webui" and session_id:
                 self._on_webui_connected()
-            AppLogger.info(f"peer added: {node_id} role={role} db={db_set} session={session_id}")
+            AppLogger.debug(f"peer added: {node_id} role={role} db={db_set} session={session_id}")
             return viewer_id
 
     def _unregister_peer(self, ident: bytes):
@@ -193,7 +193,7 @@ class Broker:
             peer = self._peers.pop(ident, None)
             if not peer:
                 return
-            AppLogger.info(f"peer removed: {peer.node_id}")
+            AppLogger.debug(f"peer removed: {peer.node_id}")
             self._by_role.get(peer.role, set()).discard(ident)
             self._by_node_id.pop(peer.node_id, None)
             self._viewer_ids.pop(ident, None)
@@ -256,7 +256,7 @@ class Broker:
                 reply_payload["viewer_id"] = viewer_id
             reply = msg.reply(reply_payload, topic="mgmt.registered")
             try_put(self._direct_q, (ident, reply.to_frames()), "broker.registered")
-            AppLogger.info(f"registered: {node_id} role={role} db={db_set}")
+            AppLogger.debug(f"registered: {node_id} role={role} db={db_set}")
             return
 
         if topic == "mgmt.unregister":
@@ -414,7 +414,7 @@ class Broker:
             with self._lock:
                 stale = [(ident, peer.node_id) for ident, peer in self._peers.items() if now - peer.last_seen > HEARTBEAT_TIMEOUT]
             for ident, node_id in stale:
-                AppLogger.info(f"pruning stale peer: {node_id}")
+                AppLogger.debug(f"pruning stale peer: {node_id}")
                 self._unregister_peer(ident)
             self._report_drops(now)
             self._stop.wait(1)

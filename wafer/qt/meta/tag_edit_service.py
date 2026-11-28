@@ -113,7 +113,7 @@ class TagEditService(QtCore.QObject):
             return None
         if pending_target:
             self._ensure_timeout_timer()
-        AppLogger.info(f"[TagEdit] submitted scope={scope} paths={len(paths)} target={pending_target or '-'} upserts={len(upserts)} renames={len(renames)} deletes={len(deletes)} rid={request_id}")
+        AppLogger.debug(f"[TagEdit] submitted scope={scope} paths={len(paths)} target={pending_target or '-'} upserts={len(upserts)} renames={len(renames)} deletes={len(deletes)} rid={request_id}")
         if pending_target:
             self.kv_overlay_changed.emit(scope, pending_target)
         return request_id
@@ -133,7 +133,7 @@ class TagEditService(QtCore.QObject):
         deleted_keys: list[str] = list(deleted_keys_set)
         if scope == "*":
             self._emit_wildcard_commit(payload, deleted_keys)
-            AppLogger.info(f"[TagEdit] ack scope=* rid={request_id} deleted={len(deleted_keys)}")
+            AppLogger.debug(f"[TagEdit] ack scope=* rid={request_id} deleted={len(deleted_keys)}")
             return
         keys = self._request_index.pop(request_id, [])
         affected_targets: set[str] = set()
@@ -162,7 +162,7 @@ class TagEditService(QtCore.QObject):
         for target in affected_targets:
             self.kv_commit_confirmed.emit(scope, target, committed, deleted_keys)
             self.kv_overlay_changed.emit(scope, target)
-        AppLogger.info(f"[TagEdit] ack scope={scope} rid={request_id} applied={len(committed)} deleted={len(deleted_keys)}")
+        AppLogger.debug(f"[TagEdit] ack scope={scope} rid={request_id} applied={len(committed)} deleted={len(deleted_keys)}")
 
     def _emit_wildcard_commit(self, payload: dict, deleted_keys: list[str]):
         paths = [str(path) for path in (payload.get("paths") or []) if path]

@@ -278,7 +278,7 @@ class FileDB:
         self.conn.execute(f"PRAGMA busy_timeout={int(WRITE_BUSY_TIMEOUT_SECONDS * 1000)}")
         waited = time.perf_counter() - opening
         if waited > WRITE_BUSY_TIMEOUT_SECONDS:
-            AppLogger.info(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
+            AppLogger.debug(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
         uri = Path(self.db_path).resolve().as_uri()
         self.read_conn = connect_with_retry(f"{uri}?mode=ro", timeout=1.0, uri=True, check_same_thread=False)
         apply_read_pragmas(self.read_conn)
@@ -622,7 +622,7 @@ class FileDB:
                 ON CONFLICT(file_hash, key) DO NOTHING""",
                 (new_hash, old_hash),
             )
-        AppLogger.info(f"[DB] Migrated tags for {len(migrations)} sources with content change")
+        AppLogger.debug(f"[DB] Migrated tags for {len(migrations)} sources with content change")
         return migrations
 
     @staticmethod
@@ -677,7 +677,7 @@ class FileDB:
                 impacted = self._sources_sharing_hashes(cur, affected_hashes)
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] Updated file_hash for {len(migrations)} sources, {len(impacted)} impacted")
+        AppLogger.debug(f"[DB] Updated file_hash for {len(migrations)} sources, {len(impacted)} impacted")
         return impacted
 
     @profiler.profile
@@ -754,7 +754,7 @@ class FileDB:
                 cur.executemany("DELETE FROM files WHERE path = ?", stale)
                 deleted += len(stale)
         if deleted:
-            AppLogger.info(f"[DB] Deleted stale source extension child rows: {deleted}")
+            AppLogger.debug(f"[DB] Deleted stale source extension child rows: {deleted}")
 
     def _drop_unregistered_results(self, cur, image_entries, meta_info_entries, tag_entries, collector_status_entries):
         sources = {e[1] for e in image_entries} | {e[0] for e in tag_entries} | {e[0] for e in collector_status_entries}
@@ -880,12 +880,12 @@ class FileDB:
                 cur.close()
         changed = sum(len(sources) for sources in reset.values())
         if changed:
-            AppLogger.info(f"[DB] Reset {changed} stale dispatched entries to pending")
+            AppLogger.debug(f"[DB] Reset {changed} stale dispatched entries to pending")
         return reset
 
     @profiler.profile
     def delete_orphan_records(self):
-        AppLogger.info("CLEANING UP DATABASE")
+        AppLogger.debug("CLEANING UP DATABASE")
         try:
             with self._write_lock:
                 cur = self.get_writer_cursor()
@@ -910,9 +910,9 @@ class FileDB:
 
                     self.conn.commit()
 
-                    AppLogger.info("RUNNING VACUUM")
+                    AppLogger.debug("RUNNING VACUUM")
                     cur.execute("VACUUM")
-                    AppLogger.info("RUNNING ANALYZE")
+                    AppLogger.debug("RUNNING ANALYZE")
                     cur.execute("ANALYZE")
                     self.conn.commit()
                 finally:
@@ -921,7 +921,7 @@ class FileDB:
             AppLogger.warning(f"DATABASE CLEANUP FAILED: {e}", exc=e)
         else:
             self.try_checkpoint()
-            AppLogger.info("DATABASE CLEANUP END")
+            AppLogger.info("[DB] Cleanup and optimize finished")
 
     @staticmethod
     def _source_scopes(sources: Sequence[str] | None, prefixes: Sequence[str] | None):
@@ -1065,7 +1065,7 @@ class FileDB:
                 affected = cur.execute("SELECT changes()").fetchone()[0]
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] Deleted all sources (forget whole DB): {affected}")
+        AppLogger.debug(f"[DB] Deleted all sources (forget whole DB): {affected}")
         return affected
 
     def delete_meta_and_tags_by_keys(self, delete_entries: list[tuple[str, str | None, list[str], list[str]]]):

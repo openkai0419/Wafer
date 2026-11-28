@@ -27,6 +27,6 @@ def apply_window_identity(hwnd):
         for key, value in values.items():
             store.SetValue(key, propsys.PROPVARIANTType(value, pythoncom.VT_LPWSTR))
         store.Commit()
-        AppLogger.info(f"taskbar identity set: relaunch -> {launcher_path}")
+        AppLogger.debug(f"taskbar identity set: relaunch -> {launcher_path}")
     except Exception as e:
         AppLogger.warning(f"failed to set taskbar relaunch identity: {e}")

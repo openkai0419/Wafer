@@ -38,7 +38,7 @@ class Recollect:
         if node is None:
             return 0
         sent = send_to_db_scope(node, "recollect", payload, db_scope=db_scope)
-        AppLogger.info(f"[Recollect] {payload.get('mode')} sent to {sent} db(s) (scope={db_scope})")
+        AppLogger.debug(f"[Recollect] {payload.get('mode')} sent to {sent} db(s) (scope={db_scope})")
         return sent
 
     @staticmethod

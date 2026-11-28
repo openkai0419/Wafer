@@ -34,7 +34,7 @@ def has_pending_install() -> bool:
 
 @lru_cache(maxsize=1)
 def _log_left_to_normal_wafer() -> None:
-    AppLogger.info("[InstallWaiter] A pending extension install is left to the normal Wafer; a debug profile never installs or waits for it")
+    AppLogger.debug("[InstallWaiter] A pending extension install is left to the normal Wafer; a debug profile never installs or waits for it")
 
 
 def wait_for_install(
@@ -51,7 +51,7 @@ def wait_for_install(
     try:
         tray_pid = prepare_tray(restart_idle_tray)
         if tray_pid is None:
-            AppLogger.info("[InstallWaiter] pending install skipped; starting without it")
+            AppLogger.debug("[InstallWaiter] pending install skipped; starting without it")
             return
         wait_for_tray(tray_pid)
     finally:
@@ -79,14 +79,14 @@ def acquire_waiter_lock(*, on_idle: Callable[[], None] | None = None) -> SafePro
 def prepare_tray(restart_idle_tray: Callable[[], bool]) -> int | None:
     existing = AppProcess.get_by_args_subset("--tray")
     if not existing:
-        AppLogger.info("[InstallWaiter] spawning tray for pending install")
+        AppLogger.debug("[InstallWaiter] spawning tray for pending install")
         return AppProcess.new_main("--tray").pid
     if status_is_active(read_status()):
-        AppLogger.info("[InstallWaiter] tray already installing, waiting for it")
+        AppLogger.debug("[InstallWaiter] tray already installing, waiting for it")
         return existing[0].pid
     if not restart_idle_tray():
         return None
-    AppLogger.info("[InstallWaiter] restarting tray to process pending install")
+    AppLogger.debug("[InstallWaiter] restarting tray to process pending install")
     AppProcess.terminate_and_wait(existing)
     return AppProcess.new_main("--tray").pid
 
@@ -152,6 +152,6 @@ def _log_until_done(tray_pid: int) -> None:
         message = describe_status(status)
         if message != last["message"]:
             last["message"] = message
-            AppLogger.info(f"[InstallWaiter] {message}")
+            AppLogger.debug(f"[InstallWaiter] {message}")
 
     poll_until_done(tray_pid, on_status=log_change)

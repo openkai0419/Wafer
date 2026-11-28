@@ -65,17 +65,17 @@ def open_readonly(db_path: str | Path) -> sqlite3.Connection:
 @profiler.profile
 def delete_database_files(dbname, retries=10, delay=1.0, force=False):
     base = os.path.abspath(dbname)
-    AppLogger.info(f"Deleting database files: {base}")
+    AppLogger.debug(f"Deleting database files: {base}")
     patterns = [base, f"{base}-journal", f"{base}-wal", f"{base}-shm"] + glob.glob(f"{glob.escape(base)}*")
     targets = {p for p in patterns if os.path.isfile(p)}
     if not targets:
-        AppLogger.info("No database files found to delete.")
+        AppLogger.debug("No database files found to delete.")
         return True
 
     def remove(path):
         try:
             os.remove(path)
-            AppLogger.info(f"Deleted: {path}")
+            AppLogger.debug(f"Deleted: {path}")
             return True
         except FileNotFoundError:
             return True
@@ -88,7 +88,7 @@ def delete_database_files(dbname, retries=10, delay=1.0, force=False):
                 try:
                     os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
                     os.remove(path)
-                    AppLogger.info(f"Force-deleted: {path}")
+                    AppLogger.debug(f"Force-deleted: {path}")
                     return True
                 except Exception as fe:
                     AppLogger.warning(f"Force delete failed on {path}: {fe}")
@@ -97,9 +97,9 @@ def delete_database_files(dbname, retries=10, delay=1.0, force=False):
     for attempt in range(1, retries + 1):
         remaining = {p for p in targets if not remove(p)}
         if not remaining:
-            AppLogger.info("All database files deleted successfully.")
+            AppLogger.debug("All database files deleted successfully.")
             return True
-        AppLogger.info(f"Retry {attempt}/{retries} in {delay:.1f}s… (remaining: {remaining})")
+        AppLogger.debug(f"Retry {attempt}/{retries} in {delay:.1f}s… (remaining: {remaining})")
         time.sleep(delay)
     AppLogger.warning(f"Failed to delete DB files after {retries} attempts: {remaining}")
     return False
@@ -134,12 +134,8 @@ def build_basic_entries(paths: Sequence[str], file_info: dict, aspect_map: dict,
 
 
 def remove_orphan_databases():
-    AppLogger.info("CLEAN DATABASES")
-    settings = set(list_setting_db_names())
-    AppLogger.info(settings)
-    datas = set(list_data_db_names())
-    AppLogger.info(datas)
-    diff = datas - settings
-    AppLogger.info(f"[DIFF] {diff}")
-    for d in diff:
+    orphans = set(list_data_db_names()) - set(list_setting_db_names())
+    if orphans:
+        AppLogger.info(f"Deleting databases without settings: {sorted(orphans)}")
+    for d in orphans:
         delete_database_files(data_db_path(d))

@@ -38,7 +38,7 @@ class RetryCounter:
             self._failures.clear()
             self._paused.clear()
         if paused:
-            AppLogger.info(f"[{self.name}] Resumed {paused} paused paths")
+            AppLogger.debug(f"[{self.name}] Resumed {paused} paused paths")
 
     def is_paused(self, path: str) -> bool:
         return path in self._paused

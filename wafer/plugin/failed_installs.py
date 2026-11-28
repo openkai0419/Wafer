@@ -42,7 +42,7 @@ def mark_failed(extensions_dir: str, name: str, reason: str = "") -> None:
         data = _read(extensions_dir)
         data[name] = {"reason": reason, "failed_at": time.time()}
         _write(extensions_dir, data)
-        AppLogger.info(f"[FailedInstalls] marked failed: {name}")
+        AppLogger.debug(f"[FailedInstalls] marked failed: {name}")
 
 
 def clear(extensions_dir: str, names) -> None:
@@ -64,7 +64,7 @@ def clear(extensions_dir: str, names) -> None:
             except OSError as e:
                 AppLogger.warning(f"[FailedInstalls] Could not delete {_failed_path(extensions_dir)}, {removed} stay marked as failed until it can be deleted", exc=e)
                 return
-        AppLogger.info(f"[FailedInstalls] cleared: {removed}")
+        AppLogger.debug(f"[FailedInstalls] cleared: {removed}")
 
 
 def failed_names(extensions_dir: str) -> set[str]:

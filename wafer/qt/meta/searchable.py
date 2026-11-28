@@ -691,7 +691,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
         else:
             rid = self._submit_upsert(new_key, value, locked)
         if rid:
-            AppLogger.info(f"[SearchKV] save submitted scope={self._context.scope} key={self._to_full(new_key)}")
+            AppLogger.debug(f"[SearchKV] save submitted scope={self._context.scope} key={self._to_full(new_key)}")
 
     def _submit_upsert(self, key: str, value: str, locked: bool, *, lock_only: bool = False) -> str | None:
         if not self._can_submit():
@@ -721,7 +721,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             target_id=self._context.path if self._context.scope == "meta_info" else None,
         )
         if rid:
-            AppLogger.info(f"[SearchKV] delete submitted scope={self._context.scope} key={self._to_full(key)}")
+            AppLogger.debug(f"[SearchKV] delete submitted scope={self._context.scope} key={self._to_full(key)}")
 
     def _current_displayed_keys(self) -> set[str]:
         return set(self._data)

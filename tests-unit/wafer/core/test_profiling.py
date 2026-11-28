@@ -79,7 +79,7 @@ def test_memwatch_report_logs_rss_and_delta(monkeypatch):
     mw._proc = _FakeProc([100 * 1024 * 1024, 130 * 1024 * 1024])
     mw._last_rss = mw._peak_rss = mw._proc.memory_info().rss
     logs = []
-    monkeypatch.setattr("wafer.core.profiling.AppLogger.info", lambda text: logs.append(text))
+    monkeypatch.setattr("wafer.core.profiling.AppLogger.debug", lambda text: logs.append(text))
 
     mw.report()
 

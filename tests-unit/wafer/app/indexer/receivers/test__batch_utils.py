@@ -77,6 +77,26 @@ def test_result_buffer_append_drain():
     assert tickets == []
 
 
+def test_result_buffer_drops_only_the_malformed_message_and_keeps_it_as_the_latest():
+    def parse(results):
+        if any(r.get("bad") for r in results):
+            raise ValueError("bad")
+        return {"items": results}
+
+    a_old, b, a_bad, c = _result("a"), _result("b"), _result("a", bad=True), _result("c")
+    t1, t2, t3 = object(), object(), object()
+    buf = ResultBuffer(parse, "parser")
+    buf.append([a_old, b], t1)
+    buf.append([a_bad], t2)
+    buf.append([c], t3)
+
+    data, count, tickets = buf.drain()
+
+    assert data["items"] == [b, c]
+    assert count == 4
+    assert tickets == [t1, t2, t3]
+
+
 def test_result_buffer_empty_drain():
     buf = ResultBuffer(lambda results: {}, "parser")
     data, count, tickets = buf.drain()

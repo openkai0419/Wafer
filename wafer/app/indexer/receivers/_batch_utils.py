@@ -6,6 +6,8 @@ from typing import Any
 from collections.abc import Callable
 from datetime import UTC
 
+from ....core.logs import AppLogger
+
 BATCH_SIZE = 900
 FLUSH_DELAY = 4.0
 
@@ -91,7 +93,24 @@ class ResultBuffer:
             self._flush_scheduled = False
         if not count:
             return None, 0, tickets
-        return self._parse(latest_results(messages, self._plugin_field)), count, tickets
+        return self._parse_latest(messages), count, tickets
+
+    def _parse_latest(self, messages: list[list[dict]]) -> dict:
+        latest = latest_results(messages, self._plugin_field)
+        try:
+            return self._parse(latest)
+        except Exception:
+            kept = {id(r) for r in latest}
+            return self._parse([r for results in messages for r in self._parsable([r for r in results if id(r) in kept])])
+
+    def _parsable(self, results: list[dict]) -> list[dict]:
+        try:
+            self._parse(results)
+        except Exception as e:
+            plugin = results[0].get(self._plugin_field) if results else ""
+            AppLogger.warning(f"[ResultBuffer] Dropped {len(results)} results from {self._plugin_field} '{plugin}': the plugin returned a malformed result ({e}). Those files are collected again later.", exc=e)
+            return []
+        return results
 
     def time_since_first(self) -> float:
         with self._lock:

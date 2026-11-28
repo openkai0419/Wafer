@@ -362,12 +362,26 @@ def test_ticket_closes_when_the_write_raises(aggregator):
 
 
 def test_malformed_result_closes_the_ticket_and_raises(aggregator):
-    results = ["not a dict"]
-    from types import SimpleNamespace
-
     receiver, ticket = _ticket_receiver_pair(aggregator, ParserReceiver, MagicMock())
 
     with pytest.raises(Exception):
-        receiver.handle_result(SimpleNamespace(payload={"parser": "novelai", "results": results}))
+        receiver.handle_result(_StubMsg({"parser": "novelai", "results": ["not a dict"]}))
 
     assert ticket.closed
+
+
+def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggregator, caplog):
+    good_ticket, bad_ticket = aggregator.open("batch", 1), aggregator.open("batch", 1)
+    tickets = iter([good_ticket, bad_ticket])
+    writer = MagicMock()
+    writer.update_source_hashes.return_value = []
+    receiver = ParserReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: next(tickets))
+    receiver.handle_result(_StubMsg({"parser": "p", "results": [{"source": "a", "status": True}]}))
+    receiver.handle_result(_StubMsg({"parser": "p", "results": [{"source": "b", "status": True, "meta_info": None}]}))
+
+    receiver._flush()
+
+    _, _, collector_status, _ = writer.upsert_parser_results.call_args[0]
+    assert [cs[:3] for cs in collector_status] == [("a", "p", "ok")]
+    assert good_ticket.closed and bad_ticket.closed
+    assert "malformed" in caplog.text

@@ -533,7 +533,7 @@ class FileDB:
             if cur.rowcount > 0:
                 counts[name] = cur.rowcount
         if counts:
-            AppLogger.info(f"[DB] Re-queued peers: {', '.join(f'{name}={count}' for name, count in counts.items())}")
+            AppLogger.debug(f"[DB] Re-queued peers: {', '.join(f'{name}={count}' for name, count in counts.items())}")
         return counts
 
     def _report_queued_peers(self, counts: dict[str, int]):

@@ -24,9 +24,6 @@ def _clear_signals():
         AppLogger.on_debug,
     ]
     saved = [list(s._callbacks) for s in signals]
-    saved_node = AppLogger._node
-    saved_role = AppLogger._role
-    saved_db = AppLogger._db
     for s in signals:
         s._callbacks.clear()
     AppLogger._node = None
@@ -35,9 +32,6 @@ def _clear_signals():
     yield
     for s, cb in zip(signals, saved):
         s._callbacks = cb
-    AppLogger._node = saved_node
-    AppLogger._role = saved_role
-    AppLogger._db = saved_db
 
 
 class TestAppLogger:

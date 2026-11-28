@@ -231,7 +231,7 @@ class PluginWorker:
             )
             AppLogger.info(f"[{self.label}] Sent {len(results)} results")
         except Exception as e:
-            AppLogger.error(f"[{self.label}] _process_batch failed: {e}", exc=e)
+            AppLogger.error(f"[{self.label}] batch failed: {e}", exc=e)
 
     @classmethod
     def run(cls, db_name: str, plugin_name: str, parent_pid: int | None = None):

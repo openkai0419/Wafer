@@ -1,5 +1,9 @@
 import threading
+import time
 
+import pytest
+
+from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 
 
@@ -14,81 +18,208 @@ class _StubNode:
         self.sent.append(("send_coalesced", a, kw))
 
 
-def test_auto_reset_on_completion():
+def _progress_sent(node):
+    return [args[1] for _, args, _ in node.sent if args[0] == "progress"]
+
+
+def _last_progress(node):
+    sent = _progress_sent(node)
+    return sent[-1] if sent else None
+
+
+def _wait_until(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return predicate()
+
+
+@pytest.fixture
+def fast_finish(monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.05)
+
+
+def _values(p):
+    return (p.done, p.total)
+
+
+def test_closing_every_ticket_finishes_after_the_delay(fast_finish):
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    t = p.open("scan", 5)
+    t.advance(2)
+    assert _last_progress(node) == {"done": 2, "total": 5}
+    t.close()
+    assert _wait_until(lambda: _last_progress(node) == {"done": 5, "total": 5})
+    assert _wait_until(lambda: _values(p) == (0, 0))
+
+
+def test_a_ticket_opened_while_waiting_continues_the_same_run(monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.2)
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    t1 = p.open("a", 3)
+    t1.close()
+    p.open("b", 2)
+    assert _values(p) == (3, 5)
+    time.sleep(0.3)
+    assert _values(p) == (3, 5)
+    assert {"done": 5, "total": 5} not in _progress_sent(node)
+
+
+def test_nothing_is_sent_while_waiting_to_finish(monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.2)
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    t = p.open("a", 3)
+    t.advance(1)
+    before = len(node.sent)
+    t.close()
+    assert len(node.sent) == before
+    assert _wait_until(lambda: _last_progress(node) == {"done": 3, "total": 3})
+
+
+def test_advance_never_passes_the_ticket_total():
     p = ProgressAggregator("db", _StubNode())
-    p.increment(0, 5)
-    p.increment(5, 0)
-    assert p.current == 0
-    assert p.maximum == 0
+    t = p.open("x", 2)
+    t.advance(5)
+    assert p.done == 2
 
 
-def test_results_without_a_total_do_not_count_toward_the_next_work():
+def test_close_twice_counts_once(fast_finish):
     p = ProgressAggregator("db", _StubNode())
-    p.increment(3, 0)
-    p.increment(0, 5)
-    assert (p.current, p.maximum) == (0, 5)
+    keep = p.open("keep", 10)
+    t = p.open("x", 4)
+    t.close()
+    t.close()
+    t.advance(3)
+    t.add(5)
+    assert _values(p) == (4, 14)
+    keep.close()
 
 
-def test_explicit_reset():
+def test_with_statement_closes_the_ticket(fast_finish):
     p = ProgressAggregator("db", _StubNode())
-    p.increment(0, 10)
-    p.increment(7, 0)
-    p.reset()
-    assert p.current == 0
-    assert p.maximum == 0
+    with p.open("x", 3) as t:
+        assert not t.closed
+    assert t.closed
 
 
-def _last_sent(node):
-    return {args[0]: args[1] for _, args, _ in node.sent}
+def test_split_moves_unfinished_work_without_changing_the_totals():
+    p = ProgressAggregator("db", _StubNode())
+    parent = p.open("apply", 10)
+    child = parent.split(4)
+    assert _values(p) == (0, 10)
+    parent.close()
+    assert p.done == 6
+    child.close()
+    assert p.done == 10
 
 
-def test_reset_of_unfinished_work_reports_it_finished_so_viewers_stop_the_bar():
+def test_split_beyond_the_remainder_adds_the_shortfall():
+    p = ProgressAggregator("db", _StubNode())
+    parent = p.open("q", 3)
+    parent.split(5)
+    assert p.total == 5
+
+
+def test_split_of_a_closed_parent_opens_a_new_ticket():
+    p = ProgressAggregator("db", _StubNode())
+    keep = p.open("keep", 1)
+    parent = p.open("q", 2)
+    parent.close()
+    child = parent.split(3, name="again")
+    assert child.name == "again"
+    assert p.total == 6
+    child.close()
+    assert p.done == 5
+    keep.close()
+
+
+def test_pending_counts_only_tracked_status_names():
+    p = ProgressAggregator("db", _StubNode())
+    p.track_pending(["exif"])
+    p.add_pending({"exif": 4, "disabled": 9})
+    assert p.total == 4
+
+
+def test_take_pending_splits_from_the_queue_and_close_pending_finishes_the_rest():
+    p = ProgressAggregator("db", _StubNode())
+    p.track_pending(["exif"])
+    p.add_pending({"exif": 5})
+    b = p.take_pending("exif", 2)
+    assert b.name == "batch:exif"
+    assert p.total == 5
+    p.close_pending("exif")
+    assert p.done == 3
+    b.close()
+    assert p.done == 5
+
+
+def test_take_pending_without_a_queue_opens_the_batch():
+    p = ProgressAggregator("db", _StubNode())
+    b = p.take_pending("exif", 3)
+    assert b.name == "batch:exif"
+    assert p.total == 3
+
+
+def test_report_sends_the_current_values_and_zero_when_idle():
     node = _StubNode()
     p = ProgressAggregator("db", node)
-    p.increment(0, 10)
-    p.increment(3, 0)
-    node.sent.clear()
-
-    p.reset()
-
-    assert _last_sent(node) == {"maximum": 10, "progress": 10}
-
-
-def test_completion_reports_the_maximum_as_progress():
-    node = _StubNode()
-    p = ProgressAggregator("db", node)
-    p.increment(0, 5)
-    node.sent.clear()
-
-    p.increment(7, 0)
-
-    assert _last_sent(node) == {"maximum": 5, "progress": 5}
+    p.report()
+    assert _last_progress(node) == {"done": 0, "total": 0}
+    t = p.open("x", 4)
+    t.advance(1)
+    p.report()
+    assert _last_progress(node) == {"done": 1, "total": 4}
+    method, args, kwargs = node.sent[-1]
+    assert method == "send_coalesced"
+    assert (kwargs["dst"], kwargs["db"]) == ("ALL", "db")
 
 
-def test_no_send_when_unchanged():
-    node = _StubNode()
-    p = ProgressAggregator("db", node)
-    p.increment(0, 0)
-    assert len(node.sent) == 0
+def test_stall_warning_waits_for_open_batch_deadlines(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(progress_aggregator.AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))
+    p = ProgressAggregator("db", _StubNode())
+    p.open("scan", 5)
+    batch = p.open("batch:exif", 3)
+    now = time.monotonic() + progress_aggregator.STALL_SECONDS + 1
+    batch.deadline = now + 10
+    p.warn_if_stalled(now)
+    assert warnings == []
+    batch.deadline = now - 1
+    p.warn_if_stalled(now)
+    p.warn_if_stalled(now)
+    assert len(warnings) == 1
+    assert "scan" in warnings[0] and "batch:exif" in warnings[0]
 
 
-def test_send_on_change():
-    node = _StubNode()
-    p = ProgressAggregator("db", node)
-    p.increment(0, 5)
-    assert len(node.sent) == 2
+def test_stall_warning_repeats_only_after_the_values_change(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(progress_aggregator.AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))
+    p = ProgressAggregator("db", _StubNode())
+    t = p.open("scan", 5)
+    now = time.monotonic() + progress_aggregator.STALL_SECONDS + 1
+    p.warn_if_stalled(now)
+    t.advance(1)
+    p.warn_if_stalled(time.monotonic() + 1)
+    assert len(warnings) == 1
+    p.warn_if_stalled(time.monotonic() + progress_aggregator.STALL_SECONDS + 1)
+    assert len(warnings) == 2
 
 
 def test_thread_safety():
     p = ProgressAggregator("db", _StubNode())
     n = 1000
     barrier = threading.Barrier(2)
-    p.increment(0, n * 2 + 1)
+    t = p.open("x", n * 2 + 1)
 
     def adder():
         barrier.wait()
         for _ in range(n):
-            p.increment(1, 0)
+            t.advance(1)
 
     t1 = threading.Thread(target=adder)
     t2 = threading.Thread(target=adder)
@@ -96,19 +227,7 @@ def test_thread_safety():
     t2.start()
     t1.join()
     t2.join()
-    assert p.current == n * 2
-    assert p.maximum == n * 2 + 1
-
-
-def test_accumulation_across_phases():
-    p = ProgressAggregator("db", _StubNode())
-    p.increment(0, 10)
-    p.increment(5, 5)
-    assert p.current == 5
-    assert p.maximum == 15
-    p.increment(10, 0)
-    assert p.current == 0
-    assert p.maximum == 0
+    assert _values(p) == (n * 2, n * 2 + 1)
 
 
 def test_send_event_uses_coalesced():
@@ -125,8 +244,8 @@ def test_send_event_uses_coalesced():
 
 def test_progress_reaches_every_role():
     node = _StubNode()
-    ProgressAggregator("testdb", node).increment(0, 5)
-    assert [(args[0], kwargs["dst"]) for _, args, kwargs in node.sent] == [("maximum", "ALL"), ("progress", "ALL")]
+    ProgressAggregator("testdb", node).open("x", 5)
+    assert [(args[0], kwargs["dst"]) for _, args, kwargs in node.sent] == [("progress", "ALL")]
 
 
 def test_send_files_changed_sends_paths_without_coalescing():

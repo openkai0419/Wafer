@@ -4,6 +4,7 @@ import itertools
 import threading
 from dataclasses import dataclass, field
 from collections.abc import Callable
+from typing import Any
 
 _seq_counter = itertools.count()
 
@@ -39,6 +40,7 @@ class Task:
     run: Callable[[], None] = field(compare=False, repr=False)
     cancel_token: CancelToken | None = field(default=None, compare=False, repr=False)
     on_complete: Callable[[], None] | None = field(default=None, compare=False, repr=False)
+    ticket: Any | None = field(default=None, compare=False, repr=False)
 
     @classmethod
     def create(
@@ -49,6 +51,7 @@ class Task:
         run: Callable[[], None] = lambda: None,
         cancel_token: CancelToken | None = None,
         on_complete: Callable[[], None] | None = None,
+        ticket: Any | None = None,
     ) -> Task:
         return cls(
             priority=priority,
@@ -57,4 +60,5 @@ class Task:
             run=run,
             cancel_token=cancel_token,
             on_complete=on_complete,
+            ticket=ticket,
         )

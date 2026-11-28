@@ -32,27 +32,43 @@ class PeriodicTask:
         return (now - self.last_run) >= self.interval
 
 
-def _drain_queue(q: PriorityQueue) -> None:
+def _close_ticket(task: Task, lane: str) -> None:
+    if task.ticket is None:
+        return
+    try:
+        task.ticket.close()
+    except Exception as e:
+        AppLogger.warning(
+            f"[Scheduler:{lane}] progress ticket close failed: {task.name}: {e}",
+            exc=e,
+        )
+
+
+def _drain_queue(q: PriorityQueue, lane: str) -> None:
     while not q.empty():
         try:
-            q.get_nowait()
+            task = q.get_nowait()
         except Empty:
             break
+        _close_ticket(task, lane)
 
 
 def _run_task(task: Task, lane: str) -> None:
     try:
-        task.run()
-    except Exception as e:
-        AppLogger.error(f"[Scheduler:{lane}] task failed: {task.name}: {e}", exc=e)
-    if task.on_complete:
         try:
-            task.on_complete()
+            task.run()
         except Exception as e:
-            AppLogger.warning(
-                f"[Scheduler:{lane}] on_complete failed: {task.name}: {e}",
-                exc=e,
-            )
+            AppLogger.error(f"[Scheduler:{lane}] task failed: {task.name}: {e}", exc=e)
+        if task.on_complete:
+            try:
+                task.on_complete()
+            except Exception as e:
+                AppLogger.warning(
+                    f"[Scheduler:{lane}] on_complete failed: {task.name}: {e}",
+                    exc=e,
+                )
+    finally:
+        _close_ticket(task, lane)
 
 
 class TaskScheduler:
@@ -91,8 +107,8 @@ class TaskScheduler:
             for token in self._tokens:
                 token.cancel()
             self._tokens.clear()
-        _drain_queue(self._immediate_queue)
-        _drain_queue(self._background_queue)
+        _drain_queue(self._immediate_queue, "immediate")
+        _drain_queue(self._background_queue, "background")
 
     def add_periodic_task(self, periodic: PeriodicTask):
         self._periodic_tasks.append(periodic)
@@ -138,6 +154,7 @@ class TaskScheduler:
             if task.name == "__stop__":
                 break
             if task.cancel_token and task.cancel_token.is_cancelled:
+                _close_ticket(task, "immediate")
                 continue
             self._task_started()
             try:
@@ -156,6 +173,7 @@ class TaskScheduler:
             if task.name == "__stop__":
                 break
             if task.cancel_token and task.cancel_token.is_cancelled:
+                _close_ticket(task, "background")
                 continue
             self._task_started()
             try:

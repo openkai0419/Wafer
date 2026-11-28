@@ -45,3 +45,9 @@ def test_cancel_token_cancel():
     assert token.is_cancelled
     token.cancel()
     assert token.is_cancelled
+
+
+def test_ticket_defaults_to_none_and_is_kept():
+    ticket = object()
+    assert Task.create("plain").ticket is None
+    assert Task.create("ticketed", ticket=ticket).ticket is ticket

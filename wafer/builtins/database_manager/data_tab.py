@@ -355,7 +355,7 @@ class DataTab(QtWidgets.QWidget):
         cancel = self._load_cancel.renew()
         db_names = list_setting_db_names()
         if log:
-            AppLogger.info(f"[DataTab] Refresh started (databases={db_names})")
+            AppLogger.debug(f"[DataTab] Refresh started (databases={db_names})")
 
         def task():
             rows = _build_rows(db_names, cancel)
@@ -372,7 +372,7 @@ class DataTab(QtWidgets.QWidget):
         if not self._initial_loaded:
             self._initial_loaded = True
         if log:
-            AppLogger.info(f"[DataTab] Refresh complete ({len(rows)} rows)")
+            AppLogger.debug(f"[DataTab] Refresh complete ({len(rows)} rows)")
 
     def _apply_rows(self, rows: list[tuple[str, str, int, int, str, str, bool]]):
         self._raw_rows = rows

@@ -45,7 +45,7 @@ def _is_always_on_top():
 
 def restart_tray(ctx):
     if installer_queue.has_pending_queue(get_plugin_dir()):
-        AppLogger.info("restart_tray: pending install detected, promoting to restart_all")
+        AppLogger.debug("restart_tray: pending install detected, promoting to restart_all")
         Notifier.info("Pending install detected, restarting all windows")
         restart_all(ctx)
         return
@@ -65,7 +65,7 @@ def _terminate_tray():
     try:
         AppProcess.terminate_and_wait([psutil.Process(pid)])
     except psutil.NoSuchProcess:
-        AppLogger.info(f"restart_tray: tray {pid} already exited")
+        AppLogger.debug(f"restart_tray: tray {pid} already exited")
 
 
 def _tray_running():

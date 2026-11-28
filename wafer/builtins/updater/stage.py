@@ -249,7 +249,7 @@ def process_apply_results(invoke=None) -> None:
         return
     version = staged_version(root)
     if version and not is_newer_version(__version__, version):
-        AppLogger.info(f"[Updater] Discarding stale staged update v{version} (current v{__version__})")
+        AppLogger.debug(f"[Updater] Discarding stale staged update v{version} (current v{__version__})")
         discard_staged(root)
 
 

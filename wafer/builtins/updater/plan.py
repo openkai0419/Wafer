@@ -122,7 +122,7 @@ def generate_plan(app_root: str | Path) -> list[PlanOp]:
 
         removed = _removed_builtin_extensions(root, staged_ext_names)
         if removed:
-            AppLogger.info(f"[Updater] Removing built-in extensions dropped from this release: {', '.join(removed)}")
+            AppLogger.debug(f"[Updater] Removing built-in extensions dropped from this release: {', '.join(removed)}")
             for name in removed:
                 ext_rel = _rel(EXTENSIONS_DIR_NAME, name)
                 ops.append(PlanOp(src=ext_rel, dst=_rel(backup_rel, ext_rel), optional=True))

@@ -115,57 +115,50 @@ class TestStickyClick:
 
 
 class TestStickyHoverBlock:
-    def test_mouse_move_to_other_submenu_blocked(self, menu):
-        sub1 = _add_submenu(menu, "Sub1")
-        sub2 = _add_submenu(menu, "Sub2")
-        a1 = sub1.menuAction()
-        a2 = sub2.menuAction()
+    @pytest.fixture
+    def handled(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(QtWidgets.QMenu, "mouseMoveEvent", lambda self, event: calls.append(self.actionAt(event.position().toPoint())))
+        return calls
 
+    @staticmethod
+    def _move_to(menu, action):
+        center = menu.actionGeometry(action).center()
+        menu.mouseMoveEvent(
+            QtGui.QMouseEvent(
+                QtCore.QEvent.MouseMove,
+                QtCore.QPointF(center),
+                QtCore.QPointF(menu.mapToGlobal(center)),
+                QtCore.Qt.NoButton,
+                QtCore.Qt.NoButton,
+                QtCore.Qt.NoModifier,
+            )
+        )
+
+    def test_mouse_move_to_other_submenu_blocked(self, menu, handled):
+        a1 = _add_submenu(menu, "Sub1").menuAction()
+        a2 = _add_submenu(menu, "Sub2").menuAction()
         menu._sticky_action = a1
-        r2 = menu.actionGeometry(a2)
-        move_ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseMove,
-            QtCore.QPointF(r2.center()),
-            QtCore.QPointF(menu.mapToGlobal(r2.center())),
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoModifier,
-        )
-        result = menu.event(move_ev)
-        assert result is True
 
-    def test_mouse_move_to_same_submenu_allowed(self, menu):
-        sub1 = _add_submenu(menu, "Sub1")
-        a1 = sub1.menuAction()
+        self._move_to(menu, a2)
 
+        assert handled == []
+
+    def test_mouse_move_to_same_submenu_allowed(self, menu, handled):
+        a1 = _add_submenu(menu, "Sub1").menuAction()
         menu._sticky_action = a1
-        r1 = menu.actionGeometry(a1)
-        move_ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseMove,
-            QtCore.QPointF(r1.center()),
-            QtCore.QPointF(menu.mapToGlobal(r1.center())),
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoModifier,
-        )
-        result = menu.event(move_ev)
-        assert result is not True or menu._sticky_action == a1
 
-    def test_mouse_move_no_sticky_not_blocked(self, menu):
-        sub1 = _add_submenu(menu, "Sub1")
-        sub2 = _add_submenu(menu, "Sub2")
-        a2 = sub2.menuAction()
+        self._move_to(menu, a1)
 
-        r2 = menu.actionGeometry(a2)
-        move_ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseMove,
-            QtCore.QPointF(r2.center()),
-            QtCore.QPointF(menu.mapToGlobal(r2.center())),
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.event(move_ev)
+        assert handled == [a1]
+
+    def test_mouse_move_no_sticky_not_blocked(self, menu, handled):
+        _add_submenu(menu, "Sub1")
+        a2 = _add_submenu(menu, "Sub2").menuAction()
+
+        self._move_to(menu, a2)
+
+        assert handled == [a2]
         assert menu._sticky_action is None
 
 

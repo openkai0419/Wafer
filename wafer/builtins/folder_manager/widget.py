@@ -193,6 +193,7 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.apply_rules(load_rules())
         self.apply_columns(load_columns())
         self.apply_auto_select(load_auto_select())
+        self.installEventFilter(self)
         app_settings.key_changed.connect(self.on_setting_changed)
         QtCore.QCoreApplication.instance().aboutToQuit.connect(self.save_pending)
         UI.register_instance(INSTANCE_NAME, self)
@@ -499,12 +500,13 @@ class FolderManagerWidget(QtWidgets.QWidget):
         super().hideEvent(event)
         self.save_pending()
 
-    def event(self, event):
-        if event.type() == QtCore.QEvent.WindowActivate and not self.follows_viewer:
-            self.reload_shared_settings()
-        elif event.type() == QtCore.QEvent.WindowDeactivate and not self.follows_viewer:
-            self.save_pending()
-        return super().event(event)
+    def eventFilter(self, obj, event):
+        if obj is self and not self.follows_viewer:
+            if event.type() == QtCore.QEvent.WindowActivate:
+                self.reload_shared_settings()
+            elif event.type() == QtCore.QEvent.WindowDeactivate:
+                self.save_pending()
+        return False
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

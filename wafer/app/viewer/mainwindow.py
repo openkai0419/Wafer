@@ -42,7 +42,7 @@ from ...qt.commands.bridge import UI, Command, Menu
 from ...qt.commands.command.menu import MenuPath
 from ...qt.layout.manager import LayoutManager
 from ...core.store.state import StateStore
-from ...qt.common.window_state import WindowStateController
+from ...qt.common.window_state import WindowStateController, WinIdWatcher
 from ...qt.common.dispatcher import Dispatcher, CancelToken
 from ...qt.common.thread import utility_pool
 from ...core.platform.taskbar import apply_window_identity
@@ -94,11 +94,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._show_loading()
         self._acquire_slot_async(self.slot_id)
         apply_window_identity(self.winId())
-
-    def event(self, event):
-        if event.type() == QtCore.QEvent.WinIdChange:
-            self._workspace_lock.set_window(int(self.winId()))
-        return super().event(event)
+        WinIdWatcher(self, self._workspace_lock.set_window)
 
     def _acquire_slot_async(self, requested_id):
         store = self._workspace_store

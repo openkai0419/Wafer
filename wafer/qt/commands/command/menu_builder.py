@@ -44,12 +44,12 @@ class StickyMenu(QtWidgets.QMenu):
         self._sticky_timer.stop()
         super().mouseReleaseEvent(event)
 
-    def event(self, e):
-        if self._sticky_action is not None and e.type() == QtCore.QEvent.MouseMove:
-            hover_action = self.actionAt(e.position().toPoint())
+    def mouseMoveEvent(self, event):
+        if self._sticky_action is not None:
+            hover_action = self.actionAt(event.position().toPoint())
             if hover_action is not None and hover_action.menu() is not None and hover_action != self._sticky_action:
-                return True
-        return super().event(e)
+                return
+        super().mouseMoveEvent(event)
 
     def hideEvent(self, event):
         self._sticky_action = None

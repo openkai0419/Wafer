@@ -593,17 +593,10 @@ class TestWorkspaceLock:
 
         assert order.mock_calls == [call.bridge.stop(), call.workspace_lock.release()]
 
-    def test_window_handle_change_rewrites_the_lock_owner(self):
-        from PySide6 import QtCore, QtWidgets
+    def test_the_window_does_not_handle_events_in_python(self):
+        from wafer.app.viewer.mainwindow import MainWindow
 
-        win = self._make_win()
-        win.winId = MagicMock(return_value=77)
-
-        with patch.object(QtWidgets.QMainWindow, "event", return_value=True):
-            assert win.event(QtCore.QEvent(QtCore.QEvent.WinIdChange)) is True
-            win.event(QtCore.QEvent(QtCore.QEvent.LayoutRequest))
-
-        win._workspace_lock.set_window.assert_called_once_with(77)
+        assert "event" not in vars(MainWindow)
 
     def test_slot_acquired_always_restores_from_the_slot(self):
         from wafer.core.store.workspace import WindowSlot

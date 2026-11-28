@@ -8,6 +8,7 @@ from ...builtins.log_panel import LogPanelPlugin
 from ...qt.commands.bridge import Command, Context, Menu, UI
 from ...core.lang.manager import t
 from ...qt.common.dpi import dpix
+from ...qt.common.window_state import WinIdWatcher
 from ...core.common.profile import current_profile, profile_label
 from ...core.logs import AppLogger
 
@@ -56,11 +57,7 @@ class WebUIWindow(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self._log_panel, 1)
-
-    def event(self, event):
-        if event.type() == QtCore.QEvent.WinIdChange:
-            self._lock.set_window(int(self.winId()))
-        return super().event(event)
+        WinIdWatcher(self, self._lock.set_window)
 
     def bind_remote_logs(self):
         self.server.on_dev_log = self.remote_log_received.emit

@@ -204,8 +204,8 @@ def test_each_result_message_ends_one_batch_of_its_parser():
 
     done = MagicMock()
     receiver = ParserReceiver(MagicMock(), MagicMock(), MagicMock(), on_batch_done=done)
-    receiver.handle_result(SimpleNamespace(payload={"parser": "novelai", "results": [], "paused": ["/a.png"]}))
-    done.assert_called_once_with("novelai", ["/a.png"])
+    receiver.handle_result(SimpleNamespace(payload={"parser": "novelai", "results": [], "paused": ["/a.png"], "batch": "b1"}))
+    done.assert_called_once_with("novelai", "b1", ["/a.png"])
 
 
 def _write(collection_db, *results: ParserResult):

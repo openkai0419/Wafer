@@ -255,10 +255,10 @@ class TestIdleTasksWhileRowsAreCollectedAgain:
                 proc.dispatcher._dispatch_pending()
                 for call in node.send_reliable.call_args_list[sent_before:]:
                     batch_paused = [p for p in call.args[1]["paths"] if p in paused]
-                    replies.append((now[0] + self.RESULT_DELAY, batch_paused))
+                    replies.append((now[0] + self.RESULT_DELAY, call.args[1]["batch"], batch_paused))
             for reply in [r for r in replies if r[0] <= now[0]]:
                 replies.remove(reply)
-                proc.dispatcher.batch_done("exif", reply[1])
+                proc.dispatcher.batch_done("exif", reply[1], reply[2])
             now[0] += 1
         return [p for call in node.send_reliable.call_args_list for p in call.args[1]["paths"]]
 

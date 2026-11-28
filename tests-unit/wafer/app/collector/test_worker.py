@@ -105,6 +105,23 @@ def test_process_batch_uses_db_from_argument(make_worker):
     assert call_kwargs["db"] == "other_db"
 
 
+@pytest.mark.parametrize("batch", [{"batch": "b1"}, {}])
+def test_result_carries_the_batch_id(make_worker, batch):
+    from unittest.mock import MagicMock
+    from wafer.core.ipc.message import Message
+    from wafer.plugin.collector.base import CollectorResult
+
+    worker = make_worker()
+    worker._node = MagicMock()
+    worker._plugin.process = lambda path, info: CollectorResult(source=path, status=True)
+    msg = Message.build("collect.batch", {"paths": ["/test/x.jpg"], "file_info": {}, **batch}, src="test", dst="collector", db="test_db")
+
+    worker._handle_batch(msg)
+    worker._process_batch(*worker._batch_queue.get_nowait())
+
+    assert worker._node.send_reliable.call_args[0][1]["batch"] == batch.get("batch")
+
+
 def test_batched_collector_receives_the_whole_batch_and_may_return_child_files():
     from unittest.mock import MagicMock
     from wafer.plugin.collector.base import BaseCollectorPlugin, CollectorResult

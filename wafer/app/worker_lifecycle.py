@@ -146,7 +146,7 @@ class PluginWorker:
         paths = payload.get("paths", [])
         if not paths:
             return True
-        self._batch_queue.put((paths, payload.get("file_info", {}), payload.get("metadata", {}), msg.db))
+        self._batch_queue.put((paths, payload.get("file_info", {}), payload.get("metadata", {}), msg.db, payload.get("batch")))
         return True
 
     def _batch_loop(self):
@@ -171,7 +171,7 @@ class PluginWorker:
             done |= finished
         return done, not_done
 
-    def _process_batch(self, batch_paths, file_info_raw, metadata, db):
+    def _process_batch(self, batch_paths, file_info_raw, metadata, db, batch_id=None):
         try:
             retries = self._plugin.retries
             paths = [p for p in batch_paths if not retries.is_paused(p)]
@@ -219,7 +219,7 @@ class PluginWorker:
             paused = [p for p in batch_paths if retries.is_paused(p)]
             self._node.send_reliable(
                 self.RESULT_TOPIC,
-                {self.KIND: self.status_name, "results": results, "paused": paused},
+                {self.KIND: self.status_name, "results": results, "paused": paused, "batch": batch_id},
                 dst="indexer",
                 db=db,
             )

@@ -26,6 +26,7 @@ class ParserDispatcher(PluginDispatcher):
             # Marked here, not through the scheduler: a mark that runs later would overwrite
             # a source set pending again meanwhile (a lost 'pending').
             self._writer.mark_collected(untriggered, status_name)
+            self._progress.take_pending(status_name, len(untriggered)).close()
             self._scheduler.note_activity()
             paths = [p for p in paths if p in metadata]
             AppLogger.info(f"{self._tag} Skipped {len(untriggered)} paths without trigger keys for {self.KIND}-{plugin}")

@@ -134,7 +134,7 @@ class Broker:
             return self._router.bind_to_random_port("tcp://127.0.0.1", min_port=EPHEMERAL_PORT_MIN, max_port=DEFAULT_PORT)
 
     def start(self):
-        AppLogger.info(f"Broker bound: tcp://127.0.0.1:{self.port} profile={self.profile or '-'}")
+        AppLogger.debug(f"Broker bound: tcp://127.0.0.1:{self.port} profile={self.profile or '-'}")
         write_broker_port(self.port, port_file=self._port_file)
         self._io_thread.start()
         self._prune_thread.start()

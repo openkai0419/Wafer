@@ -26,15 +26,18 @@ def _clear_signals():
     saved = [list(s._callbacks) for s in signals]
     saved_node = AppLogger._node
     saved_role = AppLogger._role
+    saved_db = AppLogger._db
     for s in signals:
         s._callbacks.clear()
     AppLogger._node = None
     AppLogger._role = ""
+    AppLogger._db = ""
     yield
     for s, cb in zip(signals, saved):
         s._callbacks = cb
     AppLogger._node = saved_node
     AppLogger._role = saved_role
+    AppLogger._db = saved_db
 
 
 class TestAppLogger:
@@ -145,6 +148,66 @@ class TestAppLogger:
         AppLogger.on_uncaught_exception.connect(fail)
         with patch("wafer.core.logs._logger"), pytest.raises(SystemExit):
             _create_exception_hook()(ValueError, ValueError("boom"), None)
+
+
+class TestDbTag:
+    def test_file_line_and_payload_carry_db(self):
+        node = MagicMock()
+        received = []
+        AppLogger.on_info.connect(received.append)
+        with patch("wafer.core.logs._LoggerFactory.get"):
+            AppLogger.set_node(node, role="indexer", db="nai")
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.info("[Scanner] Full scan")
+        logger.info.assert_called_once_with("[nai] [Scanner] Full scan")
+        assert received == ["[Scanner] Full scan"]
+        assert node.send.call_args_list[0][0][1]["db"] == "nai"
+
+    def test_no_prefix_without_db(self):
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.info("plain")
+        logger.info.assert_called_once_with("plain")
+
+    def test_db_scope_overrides_and_restores(self):
+        with patch("wafer.core.logs._LoggerFactory.get"):
+            AppLogger.set_role("collector-wd14", db="")
+        with AppLogger.db_scope("a"):
+            assert AppLogger.current_db() == "a"
+        assert AppLogger.current_db() == ""
+
+    def test_db_scope_does_not_leak_to_other_threads(self):
+        import threading
+
+        entered = threading.Event()
+        release = threading.Event()
+
+        def hold():
+            with AppLogger.db_scope("a"):
+                entered.set()
+                release.wait(5)
+
+        t = threading.Thread(target=hold)
+        t.start()
+        try:
+            assert entered.wait(5)
+            assert AppLogger.current_db() == ""
+        finally:
+            release.set()
+            t.join()
+
+    def test_log_id_includes_db(self):
+        from wafer.core.logs import _make_log_id
+
+        assert _make_log_id("indexer", "nai") == f"indexer-nai_{os.getpid()}"
+        assert _make_log_id("indexer") == f"indexer_{os.getpid()}"
+
+    def test_cleanup_reads_pid_after_db_with_digits(self, tmp_path):
+        from wafer.core.logs import _cleanup_old_logs
+
+        (tmp_path / "indexer-nai_2024_1234.log").write_text("x")
+        with patch("wafer.core.logs._is_pid_active", side_effect=lambda pid: pid == 1234):
+            _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
+        assert (tmp_path / "indexer-nai_2024_1234.log").exists()
 
 
 class TestLoggerFactory:

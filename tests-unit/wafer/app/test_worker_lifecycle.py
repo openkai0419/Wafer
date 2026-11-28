@@ -68,3 +68,51 @@ def test_stop_shuts_down_plugin_before_executor():
 
     assert events == ["plugin", "executor"]
     executor.shutdown.assert_called_once_with(wait=True, cancel_futures=True)
+
+
+def _make_worker(recorded):
+    import queue
+    import threading
+
+    from wafer.app.worker_lifecycle import PluginWorker
+    from wafer.core.logs import AppLogger
+
+    class FakeWorker(PluginWorker):
+        KIND = "collector"
+        RESULT_TOPIC = "collector.result"
+
+        def process_path(self, path, file_info, metadata):
+            recorded.append(AppLogger.current_db())
+            return [{"source": path, "status": True}]
+
+    worker = object.__new__(FakeWorker)
+    worker.db_name = ""
+    worker.plugin_name = "fake"
+    worker.status_name = "fake"
+    worker.label = "Collector"
+    worker._plugin = MagicMock()
+    worker._plugin.retries.is_paused.return_value = False
+    worker._batched = False
+    worker._stop = threading.Event()
+    worker._batch_timeout = 5
+    worker._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    worker._node = MagicMock()
+    worker._batch_queue = queue.Queue()
+    return worker
+
+
+def test_singleton_plugin_logs_see_each_batch_db(monkeypatch):
+    from wafer.core.logs import AppLogger
+
+    monkeypatch.setattr(AppLogger, "_db", "")
+    recorded = []
+    worker = _make_worker(recorded)
+    try:
+        worker._process_batch(["p1"], {}, {}, "a")
+        worker._process_batch(["p2"], {}, {}, "b")
+        after = worker._executor.submit(AppLogger.current_db).result()
+    finally:
+        worker._executor.shutdown(wait=True)
+    assert recorded == ["a", "b"]
+    assert after == ""
+    assert AppLogger.current_db() == ""

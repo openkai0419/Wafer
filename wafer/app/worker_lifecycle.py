@@ -106,7 +106,7 @@ class PluginWorker:
     def start(self):
         self._node.start()
         self._batch_thread.start()
-        AppLogger.set_node(self._node, role=f"{self.KIND}-{self.plugin_name}")
+        AppLogger.set_node(self._node, role=f"{self.KIND}-{self.plugin_name}", db="" if self._singleton else self.db_name)
         AppLogger.info(f"{type(self).__name__} started: plugin={self.plugin_name} db={self.db_name}")
 
     def stop(self):
@@ -172,6 +172,10 @@ class PluginWorker:
         return done, not_done
 
     def _process_batch(self, batch_paths, file_info_raw, metadata, db, batch_id=None):
+        with AppLogger.db_scope(db):
+            self._run_batch(batch_paths, file_info_raw, metadata, db, batch_id)
+
+    def _run_batch(self, batch_paths, file_info_raw, metadata, db, batch_id=None):
         try:
             retries = self._plugin.retries
             paths = [p for p in batch_paths if not retries.is_paused(p)]
@@ -181,18 +185,20 @@ class PluginWorker:
             returned = threading.Event()
 
             def process_one(p):
-                try:
-                    return self.process_path(p, file_info[p], metadata[p])
-                except Exception as e:
-                    AppLogger.warning(f"[{self.label}] process failed: {p}: {e}", exc=e)
-                    return [] if self._stop.is_set() or returned.is_set() else self.error_results([p], e)
+                with AppLogger.db_scope(db):
+                    try:
+                        return self.process_path(p, file_info[p], metadata[p])
+                    except Exception as e:
+                        AppLogger.warning(f"[{self.label}] process failed: {p}: {e}", exc=e)
+                        return [] if self._stop.is_set() or returned.is_set() else self.error_results([p], e)
 
             def process_all():
-                try:
-                    return self.process_paths(paths, file_info, metadata)
-                except Exception as e:
-                    AppLogger.warning(f"[{self.label}] process_batch failed for {len(paths)} paths: {e}", exc=e)
-                    return [] if self._stop.is_set() or returned.is_set() else self.error_results(paths, e)
+                with AppLogger.db_scope(db):
+                    try:
+                        return self.process_paths(paths, file_info, metadata)
+                    except Exception as e:
+                        AppLogger.warning(f"[{self.label}] process_batch failed for {len(paths)} paths: {e}", exc=e)
+                        return [] if self._stop.is_set() or returned.is_set() else self.error_results(paths, e)
 
             if not paths:
                 futures = {}
@@ -223,7 +229,7 @@ class PluginWorker:
                 dst="indexer",
                 db=db,
             )
-            AppLogger.info(f"[{self.label}] Sent {len(results)} results for db={db}")
+            AppLogger.info(f"[{self.label}] Sent {len(results)} results")
         except Exception as e:
             AppLogger.error(f"[{self.label}] _process_batch failed: {e}", exc=e)
 

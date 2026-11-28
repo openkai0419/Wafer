@@ -59,7 +59,7 @@ class IndexerProcess:
         self.zmq.subscribe("kv.convert_scope", self._on_kv_convert_scope)
         self.zmq.subscribe("progress.query", self._on_progress_query)
         self.zmq.start()
-        AppLogger.set_node(self.zmq, role="indexer")
+        AppLogger.set_node(self.zmq, role="indexer", db=self.db_name)
 
     @profiler.profile
     def start_watch(self):

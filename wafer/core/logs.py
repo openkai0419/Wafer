@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import glob
 import logging
 import logging.handlers
@@ -22,6 +24,7 @@ _CRASH_LOG_PATH = resolve_data_path(".crashlog")
 _logger = None
 _initialized = False
 _role = ""
+_scoped_db: contextvars.ContextVar[str] = contextvars.ContextVar("scoped_db", default="")
 
 LOG_SINK_ROLES = ("viewer", "webui")
 
@@ -42,7 +45,7 @@ def _cleanup_old_logs(log_dir=_LOG_PATH, keep_latest=10):
         for f in log_files:
             base = re.sub(r"\.log(?:\.\d+)?$", ".log", f)
             if base not in primary_files[:keep_latest]:
-                match = re.search(r"(?:\w+?_)?(\d+)\.log", os.path.basename(base))
+                match = re.search(r"(?:^|_)(\d+)\.log$", os.path.basename(base))
                 if match:
                     pid = int(match.group(1))
                     if _is_pid_active(pid):
@@ -101,9 +104,10 @@ def _handler_level() -> int:
     return logging.DEBUG if AppLogger.debug_enabled else logging.INFO
 
 
-def _make_log_id(role: str = "") -> str:
+def _make_log_id(role: str = "", db: str = "") -> str:
     pid = os.getpid()
-    return f"{role}_{pid}" if role else str(pid)
+    name = f"{role}-{db}" if role and db else role
+    return f"{name}_{pid}" if name else str(pid)
 
 
 class _LoggerFactory:
@@ -143,8 +147,8 @@ class _LoggerFactory:
         cls._log_id = log_id
 
     @classmethod
-    def get(cls, role: str = ""):
-        log_id = _make_log_id(role)
+    def get(cls, role: str = "", db: str = ""):
+        log_id = _make_log_id(role, db)
         if cls._instance is not None:
             if log_id != cls._log_id:
                 cls._set_file_handler(log_id)
@@ -171,26 +175,46 @@ class AppLogger:
     debug_enabled = DEV_MODE or current_profile() is not None
     _node = None
     _role = ""
+    _db = ""
 
     @staticmethod
-    def set_role(role: str):
+    def set_role(role: str, db: str = ""):
         global _logger, _role
         _role = role
         AppLogger._role = role
-        _logger = _LoggerFactory.get(role)
+        AppLogger._db = db
+        _logger = _LoggerFactory.get(role, db)
 
     @staticmethod
-    def set_node(node, role: str = ""):
+    def set_node(node, role: str = "", db: str = ""):
         AppLogger._node = node
         if role:
-            AppLogger.set_role(role)
+            AppLogger.set_role(role, db)
+
+    @staticmethod
+    def current_db() -> str:
+        return _scoped_db.get() or AppLogger._db
+
+    @staticmethod
+    @contextlib.contextmanager
+    def db_scope(db: str):
+        token = _scoped_db.set(db)
+        try:
+            yield
+        finally:
+            _scoped_db.reset(token)
+
+    @staticmethod
+    def _tagged(text: str) -> str:
+        db = AppLogger.current_db()
+        return f"[{db}] {text}" if db else text
 
     @staticmethod
     def _forward(level: str, text: str):
         node = AppLogger._node
         if node is None or not node.is_registered:
             return
-        payload = {"level": level, "text": text}
+        payload = {"level": level, "text": text, "db": AppLogger.current_db()}
         for dst in LOG_SINK_ROLES:
             if dst == AppLogger._role:
                 continue
@@ -209,7 +233,7 @@ class AppLogger:
     @staticmethod
     def error(text: str, *, exc: BaseException | None = None) -> None:
         if _logger is not None:
-            _logger.error(text, exc_info=exc)
+            _logger.error(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
         AppLogger.on_error.emit(full)
         AppLogger._forward("error", full)
@@ -217,7 +241,7 @@ class AppLogger:
     @staticmethod
     def warning(text: str, *, exc: BaseException | None = None) -> None:
         if _logger is not None:
-            _logger.warning(text, exc_info=exc)
+            _logger.warning(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
         AppLogger.on_warning.emit(full)
         AppLogger._forward("warning", full)
@@ -225,7 +249,7 @@ class AppLogger:
     @staticmethod
     def info(text: str) -> None:
         if _logger is not None:
-            _logger.info(text)
+            _logger.info(AppLogger._tagged(text))
         AppLogger.on_info.emit(text)
         AppLogger._forward("info", text)
 
@@ -234,7 +258,7 @@ class AppLogger:
         if not AppLogger.debug_enabled:
             return
         if _logger is not None:
-            _logger.debug(text)
+            _logger.debug(AppLogger._tagged(text))
         AppLogger.on_debug.emit(text)
         AppLogger._forward("debug", text)
 
@@ -244,7 +268,7 @@ def debug_non_recursive(text: str) -> None:
         return
     try:
         logger = _logger if _logger is not None else _LoggerFactory.get(_role)
-        logger.debug(text)
+        logger.debug(AppLogger._tagged(text))
     except Exception:
         pass
 

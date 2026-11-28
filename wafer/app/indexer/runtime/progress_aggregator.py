@@ -19,6 +19,7 @@ class ProgressAggregator:
             self._reset_unlocked()
 
     def _reset_unlocked(self):
+        self.current = self.maximum
         self._send_progress()
         self.current = 0
         self.maximum = 0

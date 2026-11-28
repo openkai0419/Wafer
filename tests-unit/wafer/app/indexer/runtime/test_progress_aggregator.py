@@ -38,6 +38,33 @@ def test_explicit_reset():
     assert p.maximum == 0
 
 
+def _last_sent(node):
+    return {args[0]: args[1] for _, args, _ in node.sent}
+
+
+def test_reset_of_unfinished_work_reports_it_finished_so_viewers_stop_the_bar():
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    p.increment(0, 10)
+    p.increment(3, 0)
+    node.sent.clear()
+
+    p.reset()
+
+    assert _last_sent(node) == {"maximum": 10, "progress": 10}
+
+
+def test_completion_reports_the_maximum_as_progress():
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    p.increment(0, 5)
+    node.sent.clear()
+
+    p.increment(7, 0)
+
+    assert _last_sent(node) == {"maximum": 5, "progress": 5}
+
+
 def test_no_send_when_unchanged():
     node = _StubNode()
     p = ProgressAggregator("db", node)

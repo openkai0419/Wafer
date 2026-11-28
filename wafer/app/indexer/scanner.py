@@ -168,7 +168,8 @@ class DirectoryScanner:
                         f"[Scanner] Kept {len(kept)} files under {len(unreadable)} unreadable folders (e.g. {unreadable[0]}); reconnect the drive or remove the folder from the database to update them"
                     )
             apply.add(len(added_or_modified) + len(removed))
-            AppLogger.info(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
+            log = AppLogger.info if added_or_modified or removed else AppLogger.debug
+            log(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
             self._progress.send_files_changed(modified=[p for p in added_or_modified if p in previous], removed=removed)
 
             if removed:
@@ -261,7 +262,7 @@ class DirectoryScanner:
             )
         self._submit_pending_by_extension(paths)
         self._submit_pending_by_source_keys(paths)
-        AppLogger.debug(f"[Scanner] Registered {len(paths)} files")
+        AppLogger.info(f"[Scanner] Registered {len(paths)} files")
 
     def _submit_pending_by_source_keys(self, paths: list[str]):
         keys = {key for _, trigger_keys in self._parsers for key in trigger_keys if key in SOURCE_TRIGGER_KEYS}

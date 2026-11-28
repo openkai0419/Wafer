@@ -319,7 +319,7 @@ AskConflict = Callable[[PasteConflict], PasteAnswer]
 
 
 def keep_both(conflict: PasteConflict) -> PasteAnswer:
-    AppLogger.info(f"{conflict.dst} already exists, so it is kept and {conflict.name} is saved under a new name")
+    AppLogger.debug(f"{conflict.dst} already exists, so it is kept and {conflict.name} is saved under a new name")
     return "rename"
 
 
@@ -503,7 +503,7 @@ class FileExecutor:
     def _overwrite(self, src: Path, dst: Path, action: Literal["copy", "cut"]) -> Path:
         if src.is_dir() or dst.is_dir():
             renamed = Path(unique_path(dst.parent, dst.name))
-            AppLogger.info(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
+            AppLogger.debug(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
             return self._copy_or_move(src, renamed, action)
         staged = _staging_path(dst)
         try:

@@ -386,9 +386,9 @@ class FolderWatcher:
     @profiler.profile
     def _exec(self, cmd, data=None):
         if cmd == "rename":
-            AppLogger.info(f"watcher rename: {len(data)} files")
             pairs = [(normalize_path(old), normalize_path(new)) for old, new in data if normalize_path(old) != normalize_path(new)]
             if pairs:
+                AppLogger.info(f"watcher rename: {len(pairs)} files")
                 self._progress.send_files_changed(modified=[new for _, new in pairs], removed=[old for old, _ in pairs])
                 self._scheduler.submit(
                     Task.create(
@@ -400,12 +400,12 @@ class FolderWatcher:
                     )
                 )
         elif cmd == "update":
-            AppLogger.info(f"watcher update: {len(data)} files")
+            AppLogger.debug(f"watcher update: {len(data)} files")
             self._scanner.request_update(data)
         elif cmd == "remove":
-            AppLogger.info(f"watcher remove: {len(data)} files")
             paths = [normalize_path(p) for p in data if not os.path.exists(p)]
             if paths:
+                AppLogger.info(f"watcher remove: {len(paths)} files")
                 self._progress.send_files_changed(removed=paths)
                 self._scheduler.submit(
                     Task.create(

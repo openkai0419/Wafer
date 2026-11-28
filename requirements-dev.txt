@@ -2,6 +2,7 @@
 mcp==2.3.0
 pip-audit==2.10.0
 pip-licenses==5.5.5
+py-spy==0.4.4
 pyright==1.1.408
 pytest==8.4.2
 pytest-playwright==0.7.1

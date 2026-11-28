@@ -141,8 +141,12 @@ class LogPanel(QtWidgets.QWidget):
         toolbar.setContentsMargins(dpix(4), dpix(2), dpix(4), dpix(2))
 
         self._level_combo = QtWidgets.QComboBox()
-        self._level_combo.addItems(["ALL", "DEBUG", "INFO", "WARNING", "ERROR"])
-        self._level_combo.setCurrentText("DEBUG")
+        if AppLogger.debug_enabled:
+            self._level_combo.addItems(["ALL", "DEBUG", "INFO", "WARNING", "ERROR"])
+            self._level_combo.setCurrentText("DEBUG")
+        else:
+            self._level_combo.addItems(["ALL", "INFO", "WARNING", "ERROR"])
+            self._level_combo.setCurrentText("INFO")
         self._level_combo.currentTextChanged.connect(self._rebuild_all_tabs)
         toolbar.addWidget(QtWidgets.QLabel(t("Level:")))
         toolbar.addWidget(self._level_combo)

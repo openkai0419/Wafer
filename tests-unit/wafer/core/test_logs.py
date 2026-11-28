@@ -1,3 +1,4 @@
+import logging
 import os
 from unittest.mock import patch, MagicMock
 
@@ -5,6 +6,11 @@ import pytest
 
 import wafer.constants
 from wafer.core.logs import AppLogger
+
+
+@pytest.fixture(autouse=True)
+def _debug_enabled(monkeypatch):
+    monkeypatch.setattr(AppLogger, "debug_enabled", True)
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +46,21 @@ class TestAppLogger:
         for level in levels:
             getattr(AppLogger, level)(f"test {level}")
         assert received == {level: [f"test {level}"] for level in levels}
+
+    def test_debug_is_silent_when_disabled(self, monkeypatch):
+        from wafer.core.logs import debug_non_recursive
+
+        monkeypatch.setattr(AppLogger, "debug_enabled", False)
+        node = MagicMock()
+        AppLogger.set_node(node, role="r")
+        received = []
+        AppLogger.on_debug.connect(received.append)
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.debug("hidden")
+            debug_non_recursive("hidden too")
+        assert received == []
+        node.send.assert_not_called()
+        logger.debug.assert_not_called()
 
     def test_error_with_exc(self):
         exc = ValueError("original")
@@ -165,6 +186,18 @@ class TestLoggerFactory:
             expected_id = f"viewer_{pid}"
             assert _LoggerFactory._log_id == expected_id
             assert _LoggerFactory._file_handler.baseFilename.endswith(f"{expected_id}.log")
+
+    @pytest.mark.parametrize("enabled,level", [(False, logging.INFO), (True, logging.DEBUG)])
+    def test_handler_level_follows_debug_enabled(self, tmp_path, monkeypatch, enabled, level):
+        from wafer.core.logs import _LoggerFactory
+
+        monkeypatch.setattr(AppLogger, "debug_enabled", enabled)
+        _LoggerFactory._instance = None
+        _LoggerFactory._file_handler = None
+        _LoggerFactory._log_id = None
+        with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
+            _LoggerFactory.get("")
+        assert _LoggerFactory._file_handler.level == level
 
     def test_set_role_does_not_recreate_on_same_role(self, tmp_path):
         import os

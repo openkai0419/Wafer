@@ -2,6 +2,7 @@ import pytest
 from PySide6 import QtWidgets
 
 from wafer.builtins.log_panel import LogPanel, LogPanelPlugin
+from wafer.core.logs import AppLogger
 from wafer.plugin.registry import PluginBase
 
 
@@ -10,6 +11,16 @@ def panel(qtbot):
     p = LogPanel()
     qtbot.addWidget(p)
     yield p
+    LogPanel._instance = None
+
+
+def test_level_choices_hide_debug_when_disabled(qtbot, monkeypatch):
+    monkeypatch.setattr(AppLogger, "debug_enabled", False)
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    items = [panel._level_combo.itemText(i) for i in range(panel._level_combo.count())]
+    assert items == ["ALL", "INFO", "WARNING", "ERROR"]
+    assert panel._level_combo.currentText() == "INFO"
     LogPanel._instance = None
 
 

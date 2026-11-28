@@ -12,7 +12,9 @@ import psutil
 
 import traceback
 
+from ..constants import DEV_MODE
 from .common.paths import resolve_data_path
+from .common.profile import current_profile
 from .common.signal import Signal
 
 _LOG_PATH = resolve_data_path(".log")
@@ -95,6 +97,10 @@ def _cleanup_crash_logs(crash_dir=_CRASH_LOG_PATH, keep_latest=20):
         return 0
 
 
+def _handler_level() -> int:
+    return logging.DEBUG if AppLogger.debug_enabled else logging.INFO
+
+
 def _make_log_id(role: str = "") -> str:
     pid = os.getpid()
     return f"{role}_{pid}" if role else str(pid)
@@ -115,7 +121,7 @@ class _LoggerFactory:
             encoding="utf-8",
             delay=True,
         )
-        fh.setLevel(logging.DEBUG)
+        fh.setLevel(_handler_level())
         fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         return fh
 
@@ -147,7 +153,7 @@ class _LoggerFactory:
         logger.setLevel(logging.DEBUG)
         if not logger.handlers and sys.stderr is not None:
             stream_handler = logging.StreamHandler()
-            stream_handler.setLevel(logging.DEBUG)
+            stream_handler.setLevel(_handler_level())
             stream_handler.setFormatter(logging.Formatter("[%(levelname)s] %(message)s"))
             logger.addHandler(stream_handler)
         cls._instance = logger
@@ -162,6 +168,7 @@ class AppLogger:
     on_warning = Signal()
     on_info = Signal()
     on_debug = Signal()
+    debug_enabled = DEV_MODE or current_profile() is not None
     _node = None
     _role = ""
 
@@ -224,6 +231,8 @@ class AppLogger:
 
     @staticmethod
     def debug(text: str) -> None:
+        if not AppLogger.debug_enabled:
+            return
         if _logger is not None:
             _logger.debug(text)
         AppLogger.on_debug.emit(text)
@@ -231,6 +240,8 @@ class AppLogger:
 
 
 def debug_non_recursive(text: str) -> None:
+    if not AppLogger.debug_enabled:
+        return
     try:
         logger = _logger if _logger is not None else _LoggerFactory.get(_role)
         logger.debug(text)

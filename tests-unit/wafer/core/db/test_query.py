@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_path_queries, key_value_path_query, parse_keywords, standard_key_path_query
+from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_path_queries, key_value_path_query, parse_keywords, run_search, standard_key_path_query
 from wafer.core.db.file_db import FileDB
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.virtual_paths import build_virtual_path
@@ -284,6 +284,51 @@ def test_fetch_runs_sql_with_params(populated_db):
     assert engine._connect_if_needed()
     assert len(engine.fetch("SELECT path FROM files WHERE path LIKE ?", ["%vacation%"])) == 100
     assert engine.fetch("SELECT path FROM files WHERE path = ?", ["nonexistent"]) == []
+
+
+LONG_SQL = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 50000000) SELECT count(*) FROM c"
+
+
+def _fetch_long(engine):
+    assert engine._connect_if_needed()
+    return engine.fetch(LONG_SQL, [])
+
+
+class TestStoppableSearch:
+    def test_should_stop_ends_a_running_query(self, populated_db):
+        checks = []
+
+        def should_stop():
+            checks.append(True)
+            return len(checks) > 1
+
+        engine = FileSearchEngine(populated_db, should_stop)
+        with pytest.raises(sqlite3.OperationalError, match="interrupted"):
+            _fetch_long(engine)
+        engine.close()
+        assert len(checks) == 2
+
+    def test_a_query_runs_to_the_end_while_should_stop_is_false(self, populated_db):
+        engine = FileSearchEngine(populated_db, lambda: False)
+        assert engine._connect_if_needed()
+        assert engine.fetch("WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100000) SELECT count(*) FROM c", [])[0][0] == 100000
+        engine.close()
+
+    def test_run_search_returns_the_result_and_closes_the_engine(self, populated_db, monkeypatch):
+        closed = []
+        monkeypatch.setattr(FileSearchEngine, "close", lambda self: closed.append(self))
+
+        result = run_search(populated_db, lambda engine: engine._connect_if_needed() and len(engine.fetch("SELECT path FROM files", [])))
+
+        assert result == 200
+        assert len(closed) == 1
+
+    def test_run_search_returns_none_when_stopped(self, populated_db):
+        assert run_search(populated_db, _fetch_long, lambda: True) is None
+
+    def test_run_search_raises_errors_that_are_not_a_stop(self, populated_db):
+        with pytest.raises(sqlite3.OperationalError, match="no such table"):
+            run_search(populated_db, lambda engine: engine._connect_if_needed() and engine.fetch("SELECT * FROM missing", []), lambda: False)
 
 
 class TestParseKeywords:

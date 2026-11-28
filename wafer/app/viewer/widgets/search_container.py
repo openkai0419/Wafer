@@ -5,7 +5,7 @@ from PySide6 import QtCore, QtWidgets
 from ....qt.common.dpi import dpix
 from ....core.logs import AppLogger
 from ....core.profiling import profiler
-from ....core.db.query import FileSearchEngine
+from ....core.db.query import run_search
 from ....plugin.query.composer import SearchComposer
 from ....core.lang.manager import t
 from ....qt.common.dispatcher import Dispatcher, CancelSlot
@@ -513,7 +513,7 @@ class SearchContainer(QtWidgets.QWidget):
             if not include_contained_files:
                 entries.append((ContainedFilesFilter, {"include": False}, None))
             try:
-                results = SearchComposer().list_all_keys(FileSearchEngine(dbname), entries, sort_by_freq=True)
+                results = run_search(dbname, lambda engine: SearchComposer().list_all_keys(engine, entries, sort_by_freq=True), cancel.is_cancelled)
             except Exception as exc:
                 AppLogger.error(f"Failed to load the filter keys of {dbname}", exc=exc)
                 results = None

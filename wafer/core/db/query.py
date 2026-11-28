@@ -4,7 +4,9 @@ import os
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 from functools import lru_cache
+from typing import TypeVar
 
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from .db_utils import escape_like, open_readonly
@@ -22,6 +24,8 @@ STANDARD_KEYS_SOURCES = ("size", "modified", "created", "collected")
 STANDARD_KEYS = STANDARD_KEYS_FILES + STANDARD_KEYS_SOURCES
 
 ALL_PATHS_SQL = "SELECT path FROM files"
+
+T = TypeVar("T")
 
 
 @lru_cache(maxsize=64)
@@ -140,9 +144,26 @@ def _kv_sort_join(meta_key: str, conn: sqlite3.Connection | None = None):
     return join, select, order_expr, [meta_key, meta_key]
 
 
+STOP_CHECK_STEPS = 10_000
+
+
+def run_search(db_path, search: Callable[[FileSearchEngine], T], should_stop: Callable[[], bool] | None = None) -> T | None:
+    engine = FileSearchEngine(db_path, should_stop)
+    try:
+        return search(engine)
+    except sqlite3.OperationalError as e:
+        if should_stop is None or not should_stop():
+            raise
+        AppLogger.debug(f"search stopped: {e}")
+        return None
+    finally:
+        engine.close()
+
+
 class FileSearchEngine:
-    def __init__(self, db_path):
+    def __init__(self, db_path, should_stop: Callable[[], bool] | None = None):
         self.db_path = str(db_path)
+        self.should_stop = should_stop
         self._local = threading.local()
         self._connections = []
         self._lock = threading.Lock()
@@ -176,6 +197,8 @@ class FileSearchEngine:
                     conn.close()
                     return False
             conn.create_function("regexp", 2, regexp, deterministic=True)
+            if self.should_stop is not None:
+                conn.set_progress_handler(self.should_stop, STOP_CHECK_STEPS)
             self.conn = conn
             return True
         except sqlite3.OperationalError as e:

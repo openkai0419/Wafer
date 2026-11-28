@@ -1,4 +1,5 @@
-from unittest.mock import patch
+import sqlite3
+
 from wafer.app.viewer.search import SearchService
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
 
@@ -193,14 +194,23 @@ def _run_search_inline(svc, monkeypatch, execute):
     svc._start_search(("none", True, ()), [], None, True)
 
 
-def test_a_failed_search_clears_its_state_and_runs_the_pending_search(monkeypatch):
+def _queue_searches(svc, monkeypatch, execute):
+    tasks = []
+    monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: tasks.append(fn))
+    monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
+    monkeypatch.setattr(svc._composer, "execute", execute)
+    return tasks
+
+
+def _execute_now(svc, force=False):
+    SearchService.execute.__wrapped__(svc, force=force)
+
+
+def test_a_failed_search_clears_its_state(monkeypatch):
     svc = _make_service()
     failed, finished = [], []
     svc.search_failed.connect(lambda: failed.append(True))
     svc.search_finished.connect(lambda *a: finished.append(a))
-    svc._pending_snapshot = ("name", True, ())
-    rerun = []
-    monkeypatch.setattr(svc, "execute", lambda force=False: rerun.append(force))
 
     def broken(*args):
         raise RuntimeError("database is locked")
@@ -209,17 +219,82 @@ def test_a_failed_search_clears_its_state_and_runs_the_pending_search(monkeypatc
 
     assert failed == [True]
     assert finished == []
-    assert svc._current_cancel is None
-    assert svc._query_start_time is None
+    assert svc._running_snapshot is None
     assert svc._last_snapshot is None
-    assert svc._pending_snapshot is None
-    assert rerun == [True]
+
+
+def test_a_new_search_stops_the_running_one_and_only_the_new_result_arrives(monkeypatch):
+    svc = _make_service()
+    finished, failed = [], []
+    svc.search_finished.connect(lambda *a: finished.append(a))
+    svc.search_failed.connect(lambda: failed.append(True))
+    stop_seen = []
+
+    def execute(engine, entries, *args):
+        keywords = entries[0][1]["keywords"]
+        if keywords == "old":
+            stop_seen.append(engine.should_stop())
+            raise sqlite3.OperationalError("interrupted")
+        return [keywords], [keywords], [1.0]
+
+    tasks = _queue_searches(svc, monkeypatch, execute)
+    svc.set_param("keywords", "old")
+    _execute_now(svc)
+    svc.set_param("keywords", "new")
+    _execute_now(svc)
+    for task in tasks:
+        task()
+
+    assert stop_seen == [True]
+    assert failed == []
+    assert finished == [(["new"], ["new"], [1.0], {"new": 0})]
+
+
+def test_the_same_conditions_as_the_running_search_do_not_start_another(monkeypatch):
+    svc = _make_service()
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: ([], [], []))
+
+    _execute_now(svc)
+    _execute_now(svc)
+
+    assert len(tasks) == 1
+
+
+def test_the_shown_conditions_are_not_searched_again(monkeypatch):
+    svc = _make_service()
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: ([], [], []))
+    _execute_now(svc)
+    tasks.pop()()
+
+    _execute_now(svc)
+    assert tasks == []
+    _execute_now(svc, force=True)
+    assert len(tasks) == 1
+
+
+def test_going_back_to_the_shown_conditions_replaces_a_running_search(monkeypatch):
+    svc = _make_service()
+    finished = []
+    svc.search_finished.connect(lambda *a: finished.append(a[0]))
+    tasks = _queue_searches(svc, monkeypatch, lambda engine, entries, *a: ([entries[0][1]["keywords"]], [""], [1.0]))
+    svc.set_param("keywords", "a")
+    _execute_now(svc)
+    tasks.pop()()
+
+    svc.set_param("keywords", "ab")
+    _execute_now(svc)
+    svc.set_param("keywords", "a")
+    _execute_now(svc)
+    for task in tasks:
+        task()
+
+    assert finished == [["a"], ["a"]]
 
 
 def test_a_search_closes_its_engine(monkeypatch):
     svc = _make_service()
     closed = []
-    monkeypatch.setattr("wafer.app.viewer.search.FileSearchEngine.close", lambda self: closed.append(self))
+    monkeypatch.setattr("wafer.core.db.query.FileSearchEngine.close", lambda self: closed.append(self))
 
     _run_search_inline(svc, monkeypatch, lambda *a: ([], [], []))
 

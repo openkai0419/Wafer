@@ -66,7 +66,7 @@ class TestContainedFilesListOption:
         file_model._dbpath_getter = lambda: ":memory:"
         provider.set_open_contained_files_as_list(True)
         engines = []
-        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.FileSearchEngine", lambda dbpath: engines.append(MagicMock()) or engines[-1])
+        monkeypatch.setattr("wafer.core.db.query.FileSearchEngine", lambda dbpath, should_stop=None: engines.append(MagicMock()) or engines[-1])
         posted = []
         monkeypatch.setattr(provider._dispatcher, "post", lambda fn, **kwargs: posted.append(fn))
         monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: fn())

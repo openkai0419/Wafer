@@ -1,3 +1,4 @@
+import inspect
 import sqlite3
 from collections.abc import Sequence
 
@@ -66,7 +67,7 @@ class ParserResolver:
         return [cls.NAME for cls in self.registry.list_all() if keys & set(self.trigger_keys(cls.NAME))]
 
     def peer_finder(self, names: Sequence[str]) -> PeerFinder | None:
-        classes = [cls for name in names if (cls := self.registry.get(name)) is not None and cls.peers.__func__ is not BaseParser.peers.__func__]
+        classes = [cls for name in names if (cls := self.registry.get(name)) is not None and inspect.getattr_static(cls, "peers") is not inspect.getattr_static(BaseParser, "peers")]
         if not classes:
             return None
 

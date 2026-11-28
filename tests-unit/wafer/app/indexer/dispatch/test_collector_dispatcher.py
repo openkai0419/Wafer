@@ -435,6 +435,24 @@ def test_retry_waits_for_batches_that_may_still_be_running(one_by_one, clock, in
     assert set(_statuses(writer).values()) == {"pending"}
 
 
+def test_retry_waits_only_for_the_batches_still_out_after_a_reply(one_by_one, clock):
+    dispatcher, writer, _lane = one_by_one
+    dispatcher._dispatch_pending()
+    clock[0] += 5
+    dispatcher._dispatch_pending()
+    dispatcher.batch_done("exif", _sent_ids(dispatcher)[0])
+    last_sent = clock[0]
+    wait = collector_resolver.batch_timeout("exif") + 60.0
+
+    clock[0] = last_sent + wait - 1
+    dispatcher.retry_stale()
+    assert list(_statuses(writer).values()).count("dispatched") == 2
+
+    clock[0] = last_sent + wait
+    dispatcher.retry_stale()
+    assert set(_statuses(writer).values()) == {"pending"}
+
+
 def test_retry_does_not_wait_once_every_batch_came_back(one_by_one, clock):
     dispatcher, writer, _lane = one_by_one
     dispatcher._dispatch_pending()

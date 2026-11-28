@@ -126,8 +126,11 @@ class PluginDispatcher:
         return reset
 
     def _no_batch_running(self, plugin: str) -> bool:
-        now = time.monotonic()
-        return all(sent.deadline <= now for sent in self._batches.get(self.status_name(plugin), {}).values())
+        batches = self._batches.get(self.status_name(plugin))
+        if not batches:
+            return True
+        longest = len(batches) * self.resolver.batch_timeout(plugin) + BATCH_GRACE_SECONDS
+        return time.monotonic() - max(sent.sent_at for sent in batches.values()) >= longest
 
     def _expire_batches(self, now: float | None = None) -> None:
         with self._in_flight_lock:

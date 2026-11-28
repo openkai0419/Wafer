@@ -159,8 +159,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.search_service.reset_state()
         self._last_paths = None
         self.search_row_widget.invalidate_key_cache()
-        self.progress_bar.setProgress(0)
-        self.progress_bar.setMaximum(0)
+        self.progress_bar.setProgress(0, 0)
+        self.query_progress()
         self.refresh_db_selector()
         self._update_title()
         AppLogger.info(f"reload_database: {name}")
@@ -282,15 +282,19 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.database_name == name:
             self.reload_database(self.database_combo.currentText())
 
-    @QtCore.Slot(str, int)
-    def update_progress_value(self, db, value):
+    @QtCore.Slot(str, int, int)
+    def update_progress(self, db, done, total):
         if self._is_my_db(db):
-            self.progress_bar.setProgress(int(value))
+            self.progress_bar.setProgress(int(done), int(total))
 
-    @QtCore.Slot(str, int)
-    def update_progress_maximum(self, db, value):
-        if self._is_my_db(db):
-            self.progress_bar.setMaximum(int(value))
+    def query_progress(self):
+        node, db = self._node, self.database_name
+
+        def task():
+            if node.wait_registered(5.0):
+                node.send("progress.query", dst="indexer", db=db)
+
+        self._dispatcher.post(task)
 
     def start_ipc_listener(self):
         node = Node("viewer")
@@ -301,8 +305,7 @@ class MainWindow(QtWidgets.QMainWindow):
         b = self._bridge
         b.db_content_updated.connect(self._on_db_content_updated)
         b.folder_changed.connect(self._on_folder_changed_ipc)
-        b.progress_updated.connect(self.update_progress_value)
-        b.progress_maximum.connect(self.update_progress_maximum)
+        b.progress_changed.connect(self.update_progress)
         b.show_toggled.connect(self.toggle_show)
         b.slot_closed.connect(self._on_slot_closed)
         b.slot_restarted.connect(self._on_slot_restarted)
@@ -322,6 +325,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         b.start()
         UI.register_instance("ViewerIpcBridge", b)
+        self.query_progress()
 
     @profiler.profile
     def setup_ui(self):

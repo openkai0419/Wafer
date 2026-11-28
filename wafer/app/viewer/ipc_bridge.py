@@ -18,7 +18,6 @@ class ViewerIpcBridge(QtCore.QObject):
         "update": "_on_update",
         "folderchanged": "_on_folder_changed",
         "progress": "_on_progress",
-        "maximum": "_on_maximum",
         "show_toggle": "_on_show_toggle",
         "slot.close": "_on_slot_close",
         "slot.restart": "_on_slot_restart",
@@ -36,8 +35,7 @@ class ViewerIpcBridge(QtCore.QObject):
 
     db_content_updated = QtCore.Signal(str)
     folder_changed = QtCore.Signal(str, list)
-    progress_updated = QtCore.Signal(str, int)
-    progress_maximum = QtCore.Signal(str, int)
+    progress_changed = QtCore.Signal(str, int, int)
     show_toggled = QtCore.Signal(str, bool)
     slot_closed = QtCore.Signal(str)
     slot_restarted = QtCore.Signal(str)
@@ -101,20 +99,12 @@ class ViewerIpcBridge(QtCore.QObject):
 
     def _on_progress(self, msg):
         try:
-            value = int(msg.payload)
-        except (ValueError, TypeError) as e:
+            done = int(msg.payload["done"])
+            total = int(msg.payload["total"])
+        except (ValueError, TypeError, KeyError) as e:
             AppLogger.debug(f"[IPC] invalid progress payload: {msg.payload!r}", exc=e)
             return True
-        self.progress_updated.emit(msg.db or "", value)
-        return True
-
-    def _on_maximum(self, msg):
-        try:
-            value = int(msg.payload)
-        except (ValueError, TypeError) as e:
-            AppLogger.debug(f"[IPC] invalid maximum payload: {msg.payload!r}", exc=e)
-            return True
-        self.progress_maximum.emit(msg.db or "", value)
+        self.progress_changed.emit(msg.db or "", done, total)
         return True
 
     def _on_show_toggle(self, msg):

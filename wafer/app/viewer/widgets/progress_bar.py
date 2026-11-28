@@ -85,7 +85,8 @@ class ThinProgressBar(QtWidgets.QWidget):
     def _installHoverProxy(self):
         self._hover_proxy = HoverProxy(self, margin=dpix(3))
 
-    def setProgress(self, value):
+    def setProgress(self, value, maximum):
+        self._maximum = max(0, maximum)
         value = max(0, min(self._maximum, value))
         self._value_animation.stop()
         self._value_animation.setStartValue(self._animated_value)
@@ -98,17 +99,6 @@ class ThinProgressBar(QtWidgets.QWidget):
             self.fadeIn()
         self._value = value
         self._updateTooltipText()
-
-    def setMaximum(self, maximum):
-        self._maximum = max(0, maximum)
-        self.setProgress(self._value)
-        self._updateTooltipText()
-
-    def addProgress(self, inc):
-        self.setProgress(self._value + inc)
-
-    def addMaximum(self, inc):
-        self.setMaximum(self._maximum + inc)
 
     def maximum(self):
         return self._maximum

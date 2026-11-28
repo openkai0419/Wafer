@@ -63,13 +63,17 @@ class TestIpcHandlers:
         assert bridge._on_slot_renamed(_FakeMsg(topic="slot.renamed", payload={"name": "x"})) is True
         assert received == []
 
-    def test_on_progress_emits_only_valid_payload(self, qtbot, bridge):
+    def test_progress_payload_emits_done_and_total(self, qtbot, bridge, mock_node):
+        topics = [c.args[0] for c in mock_node.subscribe.call_args_list]
+        assert "progress" in topics and "maximum" not in topics
         received = []
-        bridge.progress_updated.connect(lambda db, v: received.append((db, v)))
-        assert bridge._on_progress(_FakeMsg(topic="progress", payload="abc", db="mydb")) is True
-        with qtbot.waitSignal(bridge.progress_updated, timeout=1000):
-            bridge._on_progress(_FakeMsg(topic="progress", payload="50", db="mydb"))
-        assert received == [("mydb", 50)]
+        bridge.progress_changed.connect(lambda db, done, total: received.append((db, done, total)))
+        for payload in ("abc", None, {"done": "x", "total": 3}, {"done": 1}):
+            assert bridge._on_progress(_FakeMsg(topic="progress", payload=payload, db="mydb")) is True
+        assert received == []
+        with qtbot.waitSignal(bridge.progress_changed, timeout=1000):
+            assert bridge._on_progress(_FakeMsg(topic="progress", payload={"done": 2, "total": 5}, db="mydb")) is True
+        assert received == [("mydb", 2, 5)]
 
     def test_bridge_replies_only_for_own_slot(self, qtbot, bridge, mock_node):
         from wafer.core.ipc.message import Message

@@ -267,6 +267,56 @@ class TestSupersededDbReload:
         assert win._db_reload_callbacks == [restore_done]
 
 
+class TestProgress:
+    def _make_win(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+            win.database_name = "db1"
+            win.database_path = "db1.db"
+            win.progress_bar = MagicMock()
+            win._dispatcher = MagicMock()
+            win._node = MagicMock()
+            win.search_service = MagicMock()
+            win.search_row_widget = MagicMock()
+            win.refresh_db_selector = MagicMock()
+            win._update_title = MagicMock()
+            win._reload_db_async = MagicMock()
+            return win
+
+    def test_update_progress_shows_only_its_own_database(self):
+        win = self._make_win()
+        win.update_progress("other", 1, 2)
+        win.progress_bar.setProgress.assert_not_called()
+        win.update_progress("db1", 1, 2)
+        win.progress_bar.setProgress.assert_called_once_with(1, 2)
+
+    def test_query_progress_waits_for_the_node_off_the_main_thread(self):
+        win = self._make_win()
+        win.query_progress()
+        win._node.wait_registered.assert_not_called()
+        win._node.send.assert_not_called()
+        win._dispatcher.post.call_args.args[0]()
+        win._node.wait_registered.assert_called_once_with(5.0)
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db1")
+
+    def test_query_progress_sends_nothing_when_the_node_never_registers(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = False
+        win.query_progress()
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_not_called()
+
+    def test_switching_database_queries_its_progress(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = True
+        win.reload_database("db2")
+        win.progress_bar.setProgress.assert_called_once_with(0, 0)
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
+
+
 class TestReloadFolderList:
     def _make_win(self):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):

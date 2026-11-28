@@ -27,8 +27,8 @@ def test_progress_bar_fades_out_when_it_finishes_right_after_it_starts(qtbot):
     bar = ThinProgressBar()
     qtbot.addWidget(bar)
 
-    bar.setMaximum(3)
-    bar.setProgress(3)
+    bar.setProgress(0, 3)
+    bar.setProgress(3, 3)
 
     qtbot.waitUntil(lambda: bar._opacity_animation.state() == QtCore.QAbstractAnimation.Stopped)
     assert bar.getColorOpacity() == 0.0 and not bar._glow_timer.isActive()
@@ -37,14 +37,31 @@ def test_progress_bar_fades_out_when_it_finishes_right_after_it_starts(qtbot):
 def test_progress_bar_stays_shown_when_it_restarts_right_after_it_finishes(qtbot):
     bar = ThinProgressBar()
     qtbot.addWidget(bar)
-    bar.setMaximum(3)
+    bar.setProgress(0, 3)
     qtbot.waitUntil(lambda: bar.getColorOpacity() == 1.0)
 
-    bar.setProgress(3)
-    bar.setMaximum(6)
+    bar.setProgress(3, 3)
+    bar.setProgress(3, 6)
 
     qtbot.waitUntil(lambda: bar._opacity_animation.state() == QtCore.QAbstractAnimation.Stopped)
     assert bar.getColorOpacity() == 1.0 and bar._glow_timer.isActive()
+
+
+def test_set_progress_shows_and_hides(qtbot):
+    bar = ThinProgressBar()
+    qtbot.addWidget(bar)
+
+    bar.setProgress(2, 5)
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 1.0)
+    assert (bar.value(), bar.maximum()) == (2, 5)
+
+    bar.setProgress(5, 5)
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 0.0)
+
+    bar.setProgress(2, 5)
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 1.0)
+    bar.setProgress(0, 0)
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 0.0)
 
 
 def test_tooltip_uses_the_theme_colors(qtbot, palette):

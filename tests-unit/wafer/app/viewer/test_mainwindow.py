@@ -1,6 +1,6 @@
 from unittest.mock import ANY, MagicMock, call, patch
 
-from wafer.qt.common.dispatcher import CancelToken
+from wafer.qt.common.dispatcher import CancelSlot, CancelToken
 
 
 class TestUpdateTitle:
@@ -278,6 +278,7 @@ class TestProgress:
             win.progress_bar = MagicMock()
             win._dispatcher = MagicMock()
             win._node = MagicMock()
+            win._progress_query = CancelSlot()
             win.search_service = MagicMock()
             win.search_row_widget = MagicMock()
             win.refresh_db_selector = MagicMock()
@@ -313,6 +314,33 @@ class TestProgress:
         win._node.wait_registered.return_value = True
         win.reload_database("db2")
         win.progress_bar.setProgress.assert_called_once_with(0, 0)
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
+
+
+    def test_reload_database_without_ipc_still_reloads(self):
+        win = self._make_win()
+        win._node = None
+        win.reload_database("db2")
+        assert win.database_name == "db2"
+        win._reload_db_async.assert_called_once_with("db2", None)
+        win._dispatcher.post.assert_not_called()
+
+    def test_no_query_without_a_database_name(self):
+        win = self._make_win()
+        win.database_name = None
+        win.query_progress()
+        win._dispatcher.post.assert_not_called()
+
+    def test_a_superseded_query_sends_nothing(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = True
+        win.query_progress()
+        first = win._dispatcher.post.call_args.args[0]
+        win.database_name = "db2"
+        win.query_progress()
+        first()
+        win._node.send.assert_not_called()
         win._dispatcher.post.call_args.args[0]()
         win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
 

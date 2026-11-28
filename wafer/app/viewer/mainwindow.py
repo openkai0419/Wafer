@@ -43,7 +43,7 @@ from ...qt.commands.command.menu import MenuPath
 from ...qt.layout.manager import LayoutManager
 from ...core.store.state import StateStore
 from ...qt.common.window_state import WindowStateController, WinIdWatcher
-from ...qt.common.dispatcher import Dispatcher, CancelToken
+from ...qt.common.dispatcher import Dispatcher, CancelToken, CancelSlot
 from ...qt.common.thread import utility_pool
 from ...core.platform.taskbar import apply_window_identity
 from ...core.platform.workspace_lock import WorkspaceLock
@@ -76,6 +76,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._last_aspects = None
         self._folder_changed = False
         self._dispatcher = Dispatcher(utility_pool)
+        self._node: Node | None = None
+        self._progress_query = CancelSlot()
         self._db_reload_cancel: CancelToken | None = None
         self._db_reload_callbacks: list[Callable[[], None]] = []
         self.search_service = SearchService(lambda: self.database_path, parent=self)
@@ -289,12 +291,15 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def query_progress(self):
         node, db = self._node, self.database_name
+        if node is None or not db:
+            return
+        cancel = self._progress_query.renew()
 
         def task():
-            if node.wait_registered(5.0):
+            if node.wait_registered(5.0) and not cancel.is_cancelled():
                 node.send("progress.query", dst="indexer", db=db)
 
-        self._dispatcher.post(task)
+        self._dispatcher.post(task, cancel=cancel)
 
     def start_ipc_listener(self):
         node = Node("viewer")

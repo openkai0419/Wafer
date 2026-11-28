@@ -89,10 +89,15 @@ class CollectorReceiver:
             if ticket is not None:
                 ticket.close()
         else:
-            for r in results:
-                r.setdefault("collector", collector)
-            parsed = _parse_batch(results)
-            need_submit = self._buffer.append(parsed, len(results), ticket)
+            try:
+                for r in results:
+                    r.setdefault("collector", collector)
+                parsed = _parse_batch(results)
+                need_submit = self._buffer.append(parsed, len(results), ticket)
+            except Exception:
+                if ticket is not None:
+                    ticket.close()
+                raise
             if need_submit:
                 self._schedule_flush()
         return True

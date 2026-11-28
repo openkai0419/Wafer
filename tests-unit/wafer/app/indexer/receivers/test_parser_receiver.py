@@ -350,3 +350,15 @@ def test_ticket_closes_when_the_write_raises(aggregator):
     with pytest.raises(RuntimeError):
         receiver._flush()
     assert ticket.closed
+
+
+@pytest.mark.parametrize("results", [["not a dict"], [{"meta_info": None, "source": "a", "status": True}]])
+def test_malformed_result_closes_the_ticket_and_raises(aggregator, results):
+    from types import SimpleNamespace
+
+    receiver, ticket = _ticket_receiver_pair(aggregator, ParserReceiver, MagicMock())
+
+    with pytest.raises(Exception):
+        receiver.handle_result(SimpleNamespace(payload={"parser": "novelai", "results": results}))
+
+    assert ticket.closed

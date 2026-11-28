@@ -160,3 +160,53 @@ def test_failing_trigger_keys_fall_back_to_class_attribute():
 
 def test_unknown_parser_has_no_trigger_keys():
     assert make_resolver().trigger_keys("missing") == ()
+
+
+class PlainParser(BaseParserPlugin):
+    NAME = "plain"
+    DEFAULT_ENABLED = True
+
+    def process(self, path, file_info, metadata):
+        return ParserResult(source=path, status=True)
+
+
+class GroupedParser(PlainParser):
+    NAME = "grouped"
+
+    @classmethod
+    def peers(cls, cursor, sources):
+        return [*sources, "b"]
+
+
+class BrokenPeersParser(PlainParser):
+    NAME = "broken"
+
+    @classmethod
+    def peers(cls, cursor, sources):
+        raise RuntimeError("boom")
+
+
+@pytest.fixture
+def peer_resolver():
+    r = ParserResolver()
+    for cls in (PlainParser, GroupedParser, BrokenPeersParser):
+        r.registry.register(cls)
+    return r
+
+
+def test_peer_finder_is_none_without_overrides(peer_resolver):
+    assert peer_resolver.peer_finder(["plain"]) is None
+    assert peer_resolver.peer_finder(["missing"]) is None
+
+
+def test_peer_finder_collects_by_parser_name(peer_resolver):
+    finder = peer_resolver.peer_finder(["plain", "grouped"])
+    assert finder(None, ["a"]) == {"grouped": {"a", "b"}}
+
+
+def test_peer_finder_skips_failing_parser(peer_resolver, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("wafer.plugin.parser.handler.AppLogger.warning", lambda text, **kwargs: warnings.append(text))
+    finder = peer_resolver.peer_finder(["grouped", "broken"])
+    assert finder(None, ["a"]) == {"grouped": {"a", "b"}}
+    assert len(warnings) == 1 and "broken" in warnings[0]

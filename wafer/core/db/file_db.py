@@ -7,7 +7,7 @@ import threading
 import time
 from collections import Counter
 from pathlib import Path
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
@@ -17,6 +17,8 @@ from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
 from ..profiling import profiler
 from ..logs import AppLogger
+
+PeerFinder = Callable[[sqlite3.Cursor, list[str]], dict[str, set[str]]]
 
 OPEN_BUSY_TIMEOUT_SECONDS = 120.0
 WRITE_BUSY_TIMEOUT_SECONDS = 3.0

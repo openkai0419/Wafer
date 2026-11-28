@@ -261,3 +261,7 @@ def test_required_collectors_meta_key_with_dot():
 def test_required_collectors_ignores_malformed():
     assert required_collectors(()) == {}
     assert required_collectors(("nodot", ".key", "collector.")) == {}
+
+
+def test_peers_default_is_empty():
+    assert tuple(BaseParser.peers(None, ["a"])) == ()

@@ -1,4 +1,5 @@
 import sqlite3
+from collections import Counter
 
 from wafer.plugin import BaseParserPlugin, ParserResult
 from wafer.core.common.hashes import HASH_FAILED
@@ -37,6 +38,8 @@ class DuplicateParser(BaseParserPlugin):
     def process_batch(self, paths: list[str], file_info: dict[str, tuple], metadata: dict[str, dict]) -> list[ParserResult]:
         hashes = {path: self.valid_hash(file_info[path]) for path in paths}
         members = self.read_db(lambda conn: self.read_members(conn, list(dict.fromkeys(h for h in hashes.values() if h))))
+        names = {file_hash: Counter(file_name(source) for source in sources) for file_hash, sources in members.items()}
+        member_sets = {file_hash: set(sources) for file_hash, sources in members.items()}
         results = []
         for path in paths:
             file_hash = hashes[path]
@@ -44,10 +47,9 @@ class DuplicateParser(BaseParserPlugin):
                 results.append(ParserResult(source=path, status=None, delete_meta_keys=[f"{self.NAME}.{SAME_NAME}"]))
                 results.append(ParserResult(source=path, status=False))
                 continue
-            sources = members.get(file_hash, [])
-            name = file_name(path)
-            shared = len(sources) > 1
-            same_name = any(other != path and file_name(other) == name for other in sources)
+            shared = len(members.get(file_hash, ())) > 1
+            own = path in member_sets.get(file_hash, ())
+            same_name = names.get(file_hash, Counter())[file_name(path)] > own
             results.append(
                 ParserResult(
                     source=path,

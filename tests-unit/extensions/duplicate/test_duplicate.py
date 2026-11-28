@@ -126,6 +126,14 @@ def test_same_name_under_other_hash_does_not_count(parser):
     assert result.delete_meta_keys == [SAME_NAME_KEY]
 
 
+def test_same_name_counts_others_when_path_left_the_group(parser):
+    _add_source(parser.db, "/A/x.png", "h2")
+    _add_source(parser.db, "/B/x.png", "h1")
+    result = parser.process("/A/x.png", (1.0, 100, "h1"), {})
+    assert result.meta_info == {SAME_NAME: "1"}
+    assert result.tags is None
+
+
 def test_file_name_takes_part_after_last_slash_casefolded():
     assert file_name("D:/dir/Sub/Ab.PNG") == "ab.png"
 

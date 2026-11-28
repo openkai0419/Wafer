@@ -105,14 +105,18 @@ class ParserReceiver:
             AppLogger.warning(f"parse.result: invalid payload type: {type(payload)}")
             return True
         parser = payload.get("parser", "")
+        ticket = None
         if self._on_batch_done:
-            self._on_batch_done(parser, payload.get("batch"), payload.get("paused", []))
+            ticket = self._on_batch_done(parser, payload.get("batch"), payload.get("paused", []))
         results = payload.get("results", [])
-        if results:
+        if not results:
+            if ticket is not None:
+                ticket.close()
+        else:
             for r in results:
                 r.setdefault("parser", parser)
             parsed = _parse_batch(results)
-            need_submit = self._buffer.append(parsed, len(results))
+            need_submit = self._buffer.append(parsed, len(results), ticket)
             if need_submit:
                 self._schedule_flush()
         return True
@@ -131,19 +135,22 @@ class ParserReceiver:
 
     @profiler.profile
     def _flush(self):
-        data, count = self._buffer.drain()
+        data, count, tickets = self._buffer.drain()
         if not data:
             return
-        impacted_sources = self._writer.update_source_hashes(data["hash_updates"])
-        _write_batched(self._writer, data)
-        self._progress.increment(count, 0)
-        self._progress.send_event("update")
-        AppLogger.info(f"[ParserReceiver] Flushed {count} results")
+        try:
+            impacted_sources = self._writer.update_source_hashes(data["hash_updates"])
+            _write_batched(self._writer, data)
+            self._progress.send_event("update")
+            AppLogger.info(f"[ParserReceiver] Flushed {count} results")
 
-        source_keys = data["source_keys"]
-        for source in impacted_sources:
-            source_keys.setdefault(source, set()).add("file_hash")
-        trigger_parser_pending(source_keys, self._writer, self._request_dispatch)
+            source_keys = data["source_keys"]
+            for source in impacted_sources:
+                source_keys.setdefault(source, set()).add("file_hash")
+            trigger_parser_pending(source_keys, self._writer, self._request_dispatch)
+        finally:
+            for ticket in tickets:
+                ticket.close()
 
         if self._buffer.has_pending():
             self._schedule_flush()

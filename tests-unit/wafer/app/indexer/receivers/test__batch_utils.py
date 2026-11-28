@@ -46,16 +46,18 @@ def test_result_buffer_append_drain():
     buf = ResultBuffer(merge)
     assert buf.append({"items": [1, 2]}, 2) is True
     assert buf.append({"items": [3]}, 1) is False
-    data, count = buf.drain()
+    data, count, tickets = buf.drain()
     assert count == 3
     assert data["items"] == [1, 2, 3]
+    assert tickets == []
 
 
 def test_result_buffer_empty_drain():
     buf = ResultBuffer(lambda x: {})
-    data, count = buf.drain()
+    data, count, tickets = buf.drain()
     assert data is None
     assert count == 0
+    assert tickets == []
 
 
 def test_result_buffer_has_pending():
@@ -78,3 +80,14 @@ def test_result_buffer_time_since_first(monkeypatch):
     buf.append({"x": 1}, 1)
     clock["now"] = 100.5
     assert buf.time_since_first() == 0.5
+
+
+def test_result_buffer_drain_returns_tickets_once():
+    buf = ResultBuffer(lambda entries: {"n": len(entries)})
+    t1, t2 = object(), object()
+    buf.append({"x": 1}, 1, t1)
+    buf.append({"x": 2}, 1)
+    buf.append({"x": 3}, 1, t2)
+    data, count, tickets = buf.drain()
+    assert (data, count, tickets) == ({"n": 3}, 3, [t1, t2])
+    assert buf.drain() == (None, 0, [])

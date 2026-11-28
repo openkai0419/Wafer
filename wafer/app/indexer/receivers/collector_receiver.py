@@ -81,14 +81,18 @@ class CollectorReceiver:
             AppLogger.warning(f"collect.result: invalid payload type: {type(payload)}")
             return True
         collector = payload.get("collector", "")
+        ticket = None
         if self._on_batch_done:
-            self._on_batch_done(collector, payload.get("batch"), payload.get("paused", []))
+            ticket = self._on_batch_done(collector, payload.get("batch"), payload.get("paused", []))
         results = payload.get("results", [])
-        if results:
+        if not results:
+            if ticket is not None:
+                ticket.close()
+        else:
             for r in results:
                 r.setdefault("collector", collector)
             parsed = _parse_batch(results)
-            need_submit = self._buffer.append(parsed, len(results))
+            need_submit = self._buffer.append(parsed, len(results), ticket)
             if need_submit:
                 self._schedule_flush()
         return True
@@ -107,17 +111,20 @@ class CollectorReceiver:
 
     @profiler.profile
     def _flush(self):
-        data, count = self._buffer.drain()
+        data, count, tickets = self._buffer.drain()
         if not data:
             return
-        _write_batched(self._writer, data)
-        self._progress.increment(count, 0)
-        self._progress.send_event("update")
-        AppLogger.info(f"[Receiver] Flushed {count} results")
-        if self._parser_writer:
-            from .parser_receiver import trigger_parser_pending
+        try:
+            _write_batched(self._writer, data)
+            self._progress.send_event("update")
+            AppLogger.info(f"[Receiver] Flushed {count} results")
+            if self._parser_writer:
+                from .parser_receiver import trigger_parser_pending
 
-            trigger_parser_pending(data["source_keys"], self._parser_writer, self._parser_request_dispatch)
+                trigger_parser_pending(data["source_keys"], self._parser_writer, self._parser_request_dispatch)
+        finally:
+            for ticket in tickets:
+                ticket.close()
         if self._buffer.has_pending():
             self._schedule_flush()
 

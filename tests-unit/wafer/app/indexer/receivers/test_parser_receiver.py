@@ -2,7 +2,10 @@ from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 
+from wafer.app.indexer.runtime import progress_aggregator
+from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.parser_receiver import (
+    ParserReceiver,
     trigger_parser_pending,
     _parse_batch,
 )
@@ -26,6 +29,28 @@ class _FakeParserB(BaseParser):
 
     def process(self, path, file_info, metadata):
         return ParserResult(source=path, status=True)
+
+
+class _Node:
+    def send_coalesced(self, *args, **kwargs):
+        pass
+
+    def send(self, *args, **kwargs):
+        pass
+
+
+@pytest.fixture
+def aggregator(monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 3600.0)
+    agg = ProgressAggregator("db", _Node())
+    yield agg
+    agg._cancel_timer()
+
+
+def _ticket_receiver_pair(aggregator, receiver_cls, writer, size=1):
+    ticket = aggregator.open("batch", size)
+    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: ticket)
+    return receiver, ticket
 
 
 @pytest.fixture(autouse=True)
@@ -280,3 +305,48 @@ def test_settled_result_decides_status_over_status_none_in_another_batch(settled
 
     for batches in ([first, second], [second, first]):
         assert [cs[2] for cs in _merge_parsed(batches)["collector_status"]] == ["ok" if settled else "fail"]
+
+
+class _StubMsg:
+    def __init__(self, payload):
+        self.payload = payload
+
+
+def _results(n, source="a.zip"):
+    return [{"source": source, "path": f"{source}::{i}", "status": True} for i in range(n)]
+
+
+def _parser_receiver(aggregator, writer):
+    writer.update_source_hashes.return_value = []
+    return _ticket_receiver_pair(aggregator, ParserReceiver, writer)
+
+
+def test_ticket_closes_only_after_the_results_are_written(aggregator):
+    receiver, ticket = _parser_receiver(aggregator, MagicMock())
+    receiver.handle_result(_StubMsg({"parser": "p", "results": _results(1)}))
+    assert not ticket.closed
+    receiver._flush()
+    assert ticket.closed
+
+
+def test_reply_without_results_closes_at_once(aggregator):
+    receiver, ticket = _parser_receiver(aggregator, MagicMock())
+    receiver.handle_result(_StubMsg({"parser": "p", "results": [], "paused": ["a"]}))
+    assert ticket.closed
+
+
+def test_many_results_from_one_path_count_once(aggregator):
+    receiver, ticket = _parser_receiver(aggregator, MagicMock())
+    receiver.handle_result(_StubMsg({"parser": "p", "results": _results(5)}))
+    receiver._flush()
+    assert (aggregator.done, aggregator.total) == (1, 1)
+
+
+def test_ticket_closes_when_the_write_raises(aggregator):
+    writer = MagicMock()
+    writer.upsert_parser_results.side_effect = RuntimeError("boom")
+    receiver, ticket = _parser_receiver(aggregator, writer)
+    receiver.handle_result(_StubMsg({"parser": "p", "results": _results(1)}))
+    with pytest.raises(RuntimeError):
+        receiver._flush()
+    assert ticket.closed

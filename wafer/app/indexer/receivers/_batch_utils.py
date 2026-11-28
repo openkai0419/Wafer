@@ -60,30 +60,35 @@ class ResultBuffer:
         self._lock = threading.Lock()
         self._entries: list[dict[str, Any]] = []
         self._count = 0
+        self._tickets: list[Any] = []
         self._flush_scheduled = False
         self._first_append: float = 0.0
 
-    def append(self, parsed: dict, count: int) -> bool:
+    def append(self, parsed: dict, count: int, ticket=None) -> bool:
         with self._lock:
             self._entries.append(parsed)
             self._count += count
+            if ticket is not None:
+                self._tickets.append(ticket)
             if not self._flush_scheduled:
                 self._flush_scheduled = True
                 self._first_append = time.monotonic()
                 return True
             return False
 
-    def drain(self) -> tuple[dict | None, int]:
+    def drain(self) -> tuple[dict | None, int, list[Any]]:
         with self._lock:
             if not self._count:
                 self._flush_scheduled = False
-                return None, 0
+                return None, 0, []
             merged = self._merge_fn(self._entries)
             count = self._count
+            tickets = self._tickets
             self._entries.clear()
+            self._tickets = []
             self._count = 0
             self._flush_scheduled = False
-            return merged, count
+            return merged, count, tickets
 
     def time_since_first(self) -> float:
         with self._lock:

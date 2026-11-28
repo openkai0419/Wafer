@@ -37,9 +37,12 @@ def regexp(pattern: str, value) -> bool:
     return value is not None and compiled_regex(pattern).search(str(value)) is not None
 
 
+def path_prefix_bounds(prefix: str) -> tuple[str, str]:
+    return prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)
+
+
 def path_prefix_condition(column: str, prefix: str) -> tuple[str, list]:
-    upper = prefix[:-1] + chr(ord(prefix[-1]) + 1)
-    return f"({column} >= ? AND {column} < ?)", [prefix, upper]
+    return f"({column} >= ? AND {column} < ?)", list(path_prefix_bounds(prefix))
 
 
 def standard_key_columns(key: str) -> tuple[str, str, str] | None:

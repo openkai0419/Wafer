@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
-from .query import path_prefix_condition
+from .query import path_prefix_bounds, path_prefix_condition
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
@@ -131,6 +131,11 @@ def _split_trigger_keys(trigger_keys: Sequence[str]) -> tuple[list[str], list[st
 def source_tree_condition(prefix: str) -> tuple[str, list[str]]:
     clause, args = path_prefix_condition("source", child_prefix(prefix))
     return f"(source = ? OR {clause})", [prefix, *args]
+
+
+def in_source_tree(source: str, prefix: str) -> bool:
+    lower, upper = path_prefix_bounds(child_prefix(prefix))
+    return source == prefix or lower <= source < upper
 
 
 def _chunked(values: Iterable, size: int = 900):
@@ -483,19 +488,19 @@ class FileDB:
             AppLogger.warning(f"Failed to load previous data from DB: {e}", exc=e)
             return {}
 
-    def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]]):
+    def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]], deleted: Callable[[str], bool] | None = None):
         if self.peer_finder is None:
             return
         for chunk in _chunked(sources, PEER_CHUNK):
             for name, peers in self.peer_finder(cur, chunk).items():
-                found.setdefault(name, set()).update(peers)
+                found.setdefault(name, set()).update(peers if deleted is None else (peer for peer in peers if not deleted(peer)))
 
-    def _collect_tree_peers(self, cur, prefix: str, found: dict[str, set[str]]):
+    def _collect_tree_peers(self, cur, prefix: str, found: dict[str, set[str]], deleted: Callable[[str], bool]):
         condition, args = source_tree_condition(prefix)
         reader = self.conn.cursor()
         try:
             reader.execute(f"SELECT source FROM sources WHERE {condition}", args)
-            self._collect_peers(cur, (source for (source,) in reader), found)
+            self._collect_peers(cur, (source for (source,) in reader), found, deleted)
         finally:
             reader.close()
 
@@ -522,7 +527,9 @@ class FileDB:
             cur = self.conn.cursor()
             try:
                 found: dict[str, set[str]] = {}
-                self._collect_peers(cur, paths, found)
+                if self.peer_finder is not None:
+                    doomed = set(paths)
+                    self._collect_peers(cur, doomed, found, doomed.__contains__)
                 cur.executemany("DELETE FROM sources WHERE source = ?", [(p,) for p in paths])
                 queued = self._queue_peers(cur, found)
             finally:
@@ -541,9 +548,13 @@ class FileDB:
                 trees = [prefix for prefix in prefixes if prefix not in existing]
                 found: dict[str, set[str]] = {}
                 if self.peer_finder is not None:
-                    self._collect_peers(cur, existing, found)
+
+                    def deleted(source: str) -> bool:
+                        return source in existing or any(in_source_tree(source, prefix) for prefix in trees)
+
+                    self._collect_peers(cur, existing, found, deleted)
                     for prefix in trees:
-                        self._collect_tree_peers(cur, prefix, found)
+                        self._collect_tree_peers(cur, prefix, found, deleted)
                 cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in existing])
                 for prefix in trees:
                     condition, args = source_tree_condition(prefix)

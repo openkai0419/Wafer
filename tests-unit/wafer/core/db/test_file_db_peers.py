@@ -1,6 +1,6 @@
 import pytest
 
-from wafer.core.db.file_db import PEER_CHUNK, FileDB
+from wafer.core.db.file_db import PEER_CHUNK, FileDB, in_source_tree, source_tree_condition
 
 
 @pytest.fixture
@@ -108,6 +108,70 @@ def test_delete_by_prefix_reads_folder_in_chunks(db):
     db.delete_sources_by_path_prefixes(["root"])
 
     assert sorted(len(call) for call in finder.calls) == [1, PEER_CHUNK]
+
+
+def same_hash_finder(cursor, sources):
+    placeholders = ",".join("?" * len(sources))
+    rows = cursor.execute(
+        f"SELECT s.source FROM sources s JOIN sources t ON t.file_hash = s.file_hash WHERE t.source IN ({placeholders})",
+        sources,
+    ).fetchall()
+    return {"duplicate": {source for (source,) in rows}}
+
+
+@pytest.fixture
+def queued(db, monkeypatch):
+    seen: list[dict[str, set[str]]] = []
+    original = FileDB._queue_peers
+
+    def record(cur, found):
+        seen.append({name: set(sources) for name, sources in found.items()})
+        original(cur, found)
+
+    monkeypatch.setattr(FileDB, "_queue_peers", staticmethod(record))
+    return seen
+
+
+def test_delete_by_prefix_does_not_hold_deleted_peers(db, queued):
+    _register(db, *(f"root/sub/{i:04d}.png" for i in range(2 * PEER_CHUNK + 1)), "root.png", "keep.png")
+    db.peer_finder = same_hash_finder
+
+    db.delete_sources_by_path_prefixes(["root", "root.png"])
+
+    assert queued[-1] == {"duplicate": {"keep.png"}}
+    assert _status(db, "keep.png", "duplicate") == "pending"
+
+
+@pytest.mark.parametrize("prefix", ["c:/root", "c:/root/", "c:/日本"])
+def test_in_source_tree_matches_source_tree_condition(db, prefix):
+    names = ["c:/root", "c:/root/a.png", "c:/root/sub/b.png", "c:/root.png", "c:/root0/x.png", "c:/rootx", "c:/日本/x.png", "c:/日本語/x.png", "c:/日本", "c:/Root/a.png", "c:/root/\U0001f600.png"]
+    _register(db, *names)
+    condition, args = source_tree_condition(prefix)
+    cur = db.get_reader_cursor()
+    expected = {source for (source,) in cur.execute(f"SELECT source FROM sources WHERE {condition}", args)}
+    cur.close()
+    assert {name for name in names if in_source_tree(name, prefix)} == expected
+
+
+def test_delete_by_paths_does_not_hold_deleted_peers(db, queued):
+    doomed = [f"d{i:04d}" for i in range(PEER_CHUNK + 1)]
+    _register(db, *doomed, "keep")
+    db.peer_finder = same_hash_finder
+
+    db.delete_sources_by_paths(doomed)
+
+    assert queued[-1] == {"duplicate": {"keep"}}
+
+
+def test_rename_onto_existing_keeps_overwritten_path_as_peer(db, queued):
+    _register(db, "a", "b", "c")
+    db.peer_finder = same_hash_finder
+
+    db.rename_paths([("a", "b")])
+
+    assert queued[-1] == {"duplicate": {"a", "b", "c"}}
+    assert _status(db, "b", "duplicate") == "pending"
+    assert _status(db, "c", "duplicate") == "pending"
 
 
 def test_rename_calls_peers_with_old_then_new_paths(db):

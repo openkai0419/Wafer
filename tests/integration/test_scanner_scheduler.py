@@ -375,6 +375,7 @@ def test_progress_runs_from_scan_through_collection_to_the_end(tmp_path, monkeyp
     assert totals == sorted(totals)
     dones = [m["done"] for m in node.progress]
     assert dones == sorted(dones)
+    assert all(m["done"] < m["total"] for m in node.progress[:-1])
     assert totals[-1] >= file_count * len(names)
     assert node.progress[-1]["done"] == node.progress[-1]["total"]
     assert progress.total == 0

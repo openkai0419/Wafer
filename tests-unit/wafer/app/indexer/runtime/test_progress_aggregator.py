@@ -180,6 +180,20 @@ def test_report_sends_the_current_values_and_zero_when_idle():
     assert (kwargs["dst"], kwargs["db"]) == ("ALL", "db")
 
 
+def test_no_finished_value_is_sent_while_tickets_are_open():
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    a = p.open("a", 1)
+    b = p.open("b")
+    a.advance(1)
+    a.close()
+    p.report()
+    assert _progress_sent(node) == [{"done": 0, "total": 1}]
+    b.add(5)
+    assert _last_progress(node) == {"done": 1, "total": 6}
+    assert all(m["done"] < m["total"] for m in _progress_sent(node))
+
+
 def test_stall_warning_waits_for_open_batch_deadlines(monkeypatch):
     warnings = []
     monkeypatch.setattr(progress_aggregator.AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))

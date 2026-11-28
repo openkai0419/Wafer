@@ -102,7 +102,7 @@ class ProgressAggregator:
 
     def report(self):
         with self._lock:
-            self._send_progress()
+            self._send_unless_finished_looking()
 
     def warn_if_stalled(self, now=None):
         with self._lock:
@@ -194,6 +194,11 @@ class ProgressAggregator:
     def _changed(self):
         self._last_change = time.monotonic()
         self._stall_warned = False
+        self._send_unless_finished_looking()
+
+    def _send_unless_finished_looking(self):
+        if self._open and self._done >= self._total:
+            return
         self._send_progress()
 
     def send_event(self, topic, value=""):

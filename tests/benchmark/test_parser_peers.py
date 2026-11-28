@@ -236,8 +236,8 @@ class Driver:
                 db.peer_finder = counted
         return db
 
-    def requeue(self, db, returned, scenario: str):
-        names = self.parsers(scenario)
+    def requeue(self, db, returned, scenario: str, hash_writer: str | None = None):
+        names = [name for name in self.parsers(scenario) if not (self.after and name == hash_writer)]
         if returned and names:
             db.insert_pending_collection(list(returned), names)
 
@@ -307,7 +307,7 @@ class Driver:
         updates = [(s, h, "full_hash") if self.after else (s, h) for s, h in real.items()]
 
         def op():
-            self.requeue(db, db.update_source_hashes(updates), "full_hash_flush")
+            self.requeue(db, db.update_source_hashes(updates), "full_hash_flush", hash_writer="full_hash")
 
         self.detail["updates"] = len(updates)
         return db, op

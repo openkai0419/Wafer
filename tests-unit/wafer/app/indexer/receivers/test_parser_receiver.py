@@ -203,6 +203,36 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
     assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
 
 
+class _FakeHashWriter(BaseParser):
+    NAME = "_test_hash_writer"
+    TRIGGER_KEYS = ("file_hash",)
+
+    def process(self, path, file_info, metadata):
+        return ParserResult(source=path, status=True)
+
+
+class _FakeHashReader(_FakeHashWriter):
+    NAME = "_test_hash_reader"
+
+
+def test_hash_change_requeues_other_file_hash_parsers_but_not_the_writer():
+    parser_resolver.registry.register(_FakeHashWriter)
+    parser_resolver.registry.register(_FakeHashReader)
+    writer = MagicMock()
+    writer.update_source_hashes.return_value = ["/a.png"]
+    receiver = ParserReceiver(MagicMock(), writer, MagicMock())
+    receiver._buffer.append(
+        [
+            {"source": "/a.png", "update_hash": "full1", "status": True, "parser": _FakeHashWriter.NAME},
+            {"source": "/b.png", "status": True, "parser": _FakeHashWriter.NAME},
+        ]
+    )
+
+    receiver._flush()
+
+    assert writer.insert_pending.call_args_list == [call(["/a.png"], [_FakeHashReader.NAME])]
+
+
 def test_flush_writes_only_the_later_result_for_the_same_source(collection_db, monkeypatch):
     from types import SimpleNamespace
 

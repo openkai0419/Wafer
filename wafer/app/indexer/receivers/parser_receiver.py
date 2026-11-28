@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Collection
 from typing import Any
 
 from ....core.logs import AppLogger
@@ -20,6 +21,7 @@ def trigger_parser_pending(
     source_keys: dict[str, set[str]],
     writer: DatabaseWriter,
     request_dispatch=None,
+    exclude: Collection[tuple[str, str]] = frozenset(),
 ):
     if not source_keys:
         return
@@ -30,7 +32,7 @@ def trigger_parser_pending(
     dispatched = False
     for name in matched:
         trigger = set(parser_resolver.trigger_keys(name))
-        filtered = [s for s, keys in source_keys.items() if keys & trigger]
+        filtered = [s for s, keys in source_keys.items() if keys & trigger and (s, name) not in exclude]
         if not filtered:
             continue
         status_name = parser_resolver.status_name(name)
@@ -120,9 +122,10 @@ class ParserReceiver:
             AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
 
             source_keys = data["source_keys"]
+            hash_writers = {source: parser for source, _, parser in data["hash_updates"]}
             for source in changed_sources:
                 source_keys.setdefault(source, set()).add("file_hash")
-            trigger_parser_pending(source_keys, self._writer, self._request_dispatch)
+            trigger_parser_pending(source_keys, self._writer, self._request_dispatch, exclude={(source, hash_writers[source]) for source in changed_sources})
         finally:
             for ticket in tickets:
                 ticket.close()

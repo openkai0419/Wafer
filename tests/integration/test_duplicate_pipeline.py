@@ -305,6 +305,24 @@ def test_full_hash_rewrite_in_flight_ends_with_new_content_hash(indexer, hasher,
     assert _hash_of(indexer, source) != stale_digest
 
 
+def test_full_hash_stale_result_on_redispatched_row_ends_with_new_content_hash(indexer, hasher, tmp_path):
+    image = _write(tmp_path / "A" / "x.png")
+    [source] = _register(indexer, [image])
+    in_flight = _dispatch(indexer, hasher, [source])
+    [stale_digest] = [result["update_hash"] for result in in_flight["results"]]
+
+    _rewrite(image, b"rewritten payload" * 500)
+    _register(indexer, [image])
+    redispatched = _dispatch(indexer, hasher, [source])
+    _deliver(indexer, in_flight)
+    assert _hash_of(indexer, source) == stale_digest
+    _deliver(indexer, redispatched)
+    _drain(indexer, hasher)
+
+    assert _hash_of(indexer, source) == read_full_hash(str(image))
+    assert _status(indexer, source, FullHashParser.NAME) == "ok"
+
+
 def test_mapping_is_not_requeued_for_hash_siblings(indexer, flagger, hasher, mapper, tmp_path):
     a, b, _ = _register(indexer, [_write(tmp_path / "A" / "x.png"), _write(tmp_path / "B" / "x.png"), third := _write(tmp_path / "C" / "y.png")])
     _drain(indexer, flagger, mapper)

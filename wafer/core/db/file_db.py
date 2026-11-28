@@ -6,8 +6,9 @@ import sqlite3
 import threading
 import time
 from collections import Counter
+from itertools import islice
 from pathlib import Path
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
@@ -19,6 +20,7 @@ from ..profiling import profiler
 from ..logs import AppLogger
 
 PeerFinder = Callable[[sqlite3.Cursor, list[str]], dict[str, set[str]]]
+PEER_CHUNK = 900
 
 OPEN_BUSY_TIMEOUT_SECONDS = 120.0
 WRITE_BUSY_TIMEOUT_SECONDS = 3.0
@@ -131,10 +133,10 @@ def source_tree_condition(prefix: str) -> tuple[str, list[str]]:
     return f"(source = ? OR {clause})", [prefix, *args]
 
 
-def _chunked(values: Sequence, size: int = 900):
-    values = list(values)
-    for i in range(0, len(values), size):
-        yield values[i : i + size]
+def _chunked(values: Iterable, size: int = 900):
+    iterator = iter(values)
+    while chunk := list(islice(iterator, size)):
+        yield chunk
 
 
 def read_existing_sources(conn: sqlite3.Connection) -> dict[str, tuple[float, int]]:
@@ -230,6 +232,13 @@ _SQL_UPSERT_COLLECTION_STATUS = """INSERT INTO collection_status (source, collec
         status       = excluded.status,
         collected_at = excluded.collected_at"""
 
+_SQL_QUEUE_PEERS = """INSERT INTO collection_status (source, collector, status, collected_at)
+    SELECT source, ?, 'pending', NULL FROM sources WHERE source IN (SELECT value FROM json_each(?))
+    ON CONFLICT(source, collector) DO UPDATE SET
+        status       = 'pending',
+        collected_at = NULL
+    WHERE collection_status.status != 'pending'"""
+
 _EXPECTED_SIGNATURES: dict[str, frozenset] = {}
 
 
@@ -271,6 +280,8 @@ class FileDB:
         self.conn: sqlite3.Connection | None = None
         self.read_conn: sqlite3.Connection | None = None
         self._write_lock = threading.Lock()
+        self.peer_finder: PeerFinder | None = None
+        self.on_peers_queued: Callable[[dict[str, int]], None] | None = None
 
     @profiler.profile
     def start(self):
@@ -472,60 +483,75 @@ class FileDB:
             AppLogger.warning(f"Failed to load previous data from DB: {e}", exc=e)
             return {}
 
-    @staticmethod
-    def _hashes_of_sources(cur, sources: Sequence[str]) -> set[str]:
-        hashes: set[str] = set()
-        for chunk in _chunked(sources):
-            placeholders = ",".join(["?"] * len(chunk))
-            rows = cur.execute(f"SELECT file_hash FROM sources WHERE source IN ({placeholders})", chunk).fetchall()
-            hashes.update(file_hash for (file_hash,) in rows if file_hash)
-        return hashes
+    def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]]):
+        if self.peer_finder is None:
+            return
+        for chunk in _chunked(sources, PEER_CHUNK):
+            for name, peers in self.peer_finder(cur, chunk).items():
+                found.setdefault(name, set()).update(peers)
+
+    def _collect_tree_peers(self, cur, prefix: str, found: dict[str, set[str]]):
+        condition, args = source_tree_condition(prefix)
+        reader = self.conn.cursor()
+        try:
+            reader.execute(f"SELECT source FROM sources WHERE {condition}", args)
+            self._collect_peers(cur, (source for (source,) in reader), found)
+        finally:
+            reader.close()
 
     @staticmethod
-    def _sources_sharing_hashes(cur, hashes) -> list[str]:
-        sources: list[str] = []
-        for chunk in _chunked(sorted(hashes)):
-            placeholders = ",".join(["?"] * len(chunk))
-            rows = cur.execute(f"SELECT source FROM sources WHERE file_hash IN ({placeholders})", chunk).fetchall()
-            sources.extend(source for (source,) in rows)
-        return sources
+    def _queue_peers(cur, found: dict[str, set[str]]) -> dict[str, int]:
+        counts = {}
+        for name, sources in found.items():
+            cur.execute(_SQL_QUEUE_PEERS, (name, json.dumps(list(sources))))
+            if cur.rowcount > 0:
+                counts[name] = cur.rowcount
+        if counts:
+            AppLogger.info(f"[DB] Re-queued peers: {', '.join(f'{name}={count}' for name, count in counts.items())}")
+        return counts
+
+    def _report_queued_peers(self, counts: dict[str, int]):
+        if counts and self.on_peers_queued is not None:
+            self.on_peers_queued(counts)
 
     @profiler.profile
-    def delete_sources_by_paths(self, paths: Sequence[str]) -> list[str]:
+    def delete_sources_by_paths(self, paths: Sequence[str]) -> None:
         if not paths:
-            return []
+            return
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                hashes = self._hashes_of_sources(cur, paths)
+                found: dict[str, set[str]] = {}
+                self._collect_peers(cur, paths, found)
                 cur.executemany("DELETE FROM sources WHERE source = ?", [(p,) for p in paths])
-                return self._sources_sharing_hashes(cur, hashes)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
-    def delete_sources_by_path_prefixes(self, paths: Sequence[str]) -> list[str]:
+    def delete_sources_by_path_prefixes(self, paths: Sequence[str]) -> None:
         prefixes = tuple(dict.fromkeys(p for p in paths if p))
         if not prefixes:
-            return []
+            return
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                hashes = self._hashes_of_sources(cur, prefixes)
-                existing = set()
-                for chunk in _chunked(prefixes):
-                    placeholders = ",".join(["?"] * len(chunk))
-                    rows = cur.execute(f"SELECT source FROM sources WHERE source IN ({placeholders})", chunk).fetchall()
-                    existing.update(row[0] for row in rows)
-                    cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in chunk])
-                for prefix in (path for path in prefixes if path not in existing):
+                existing = self._existing_values(cur, "sources", "source", prefixes)
+                trees = [prefix for prefix in prefixes if prefix not in existing]
+                found: dict[str, set[str]] = {}
+                if self.peer_finder is not None:
+                    self._collect_peers(cur, existing, found)
+                    for prefix in trees:
+                        self._collect_tree_peers(cur, prefix, found)
+                cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in existing])
+                for prefix in trees:
                     condition, args = source_tree_condition(prefix)
-                    rows = cur.execute(f"SELECT file_hash FROM sources WHERE {condition}", args).fetchall()
-                    hashes.update(file_hash for (file_hash,) in rows if file_hash)
                     cur.execute(f"DELETE FROM sources WHERE {condition}", args)
-                return self._sources_sharing_hashes(cur, hashes)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
     def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
@@ -535,6 +561,11 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
+                found: dict[str, set[str]] = {}
+                new_paths = list(dict.fromkeys(new for _, new in pairs))
+                if self.peer_finder is not None:
+                    overwritten = self._existing_values(cur, "sources", "source", new_paths)
+                    self._collect_peers(cur, dict.fromkeys([old for old, _ in pairs] + [new for new in new_paths if new in overwritten]), found)
                 cur.execute("PRAGMA foreign_keys=ON")
                 for old, new in pairs:
                     if old != new:
@@ -551,8 +582,11 @@ class FileDB:
                         "UPDATE files SET name = ? WHERE path = ?",
                         [(display_name(new_path), new_path) for new_path in path_map.values()],
                     )
+                self._collect_peers(cur, new_paths, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
         return missing
 
     def load_source_signatures(self, paths: Sequence[str]) -> dict[str, tuple[str, int | None]]:
@@ -600,23 +634,21 @@ class FileDB:
             )
 
     @staticmethod
-    def _migrate_tags_on_hash_change(cur, source_entries) -> list[tuple[str, str, str]]:
-        if not source_entries:
-            return []
+    def _hash_changes(cur, source_entries) -> list[tuple[str, str, str]]:
         new_hash_by_path = {e[0]: e[1] for e in source_entries if e[0] and e[1]}
-        if not new_hash_by_path:
-            return []
-        paths = list(new_hash_by_path.keys())
         old_hash_by_path: dict[str, str] = {}
-        for chunk in _chunked(paths):
+        for chunk in _chunked(new_hash_by_path):
             ph = ",".join(["?"] * len(chunk))
             rows = cur.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({ph})", chunk).fetchall()
             for src, fh in rows:
                 if fh:
                     old_hash_by_path[src] = fh
-        migrations = [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
+        return [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
+
+    @staticmethod
+    def _migrate_tags(cur, migrations: list[tuple[str, str, str]]):
         if not migrations:
-            return []
+            return
         for _, new_hash, old_hash in migrations:
             cur.execute(
                 """INSERT INTO tags (file_hash, key, value, value_num, locked)
@@ -625,7 +657,6 @@ class FileDB:
                 (new_hash, old_hash),
             )
         AppLogger.debug(f"[DB] Migrated tags for {len(migrations)} sources with content change")
-        return migrations
 
     @staticmethod
     def _normalize_file_entries(image_entries):
@@ -667,20 +698,25 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                self._ensure_hash_indexes(cur, entries)
-                migrations = self._migrate_tags_on_hash_change(cur, entries)
+                migrations = self._hash_changes(cur, entries)
                 if not migrations:
                     return []
+                changed = [path for path, _, _ in migrations]
+                found: dict[str, set[str]] = {}
+                self._collect_peers(cur, changed, found)
+                self._ensure_hash_indexes(cur, migrations)
+                self._migrate_tags(cur, migrations)
                 cur.executemany(
                     "UPDATE sources SET file_hash = ? WHERE source = ?",
                     [(new_hash, path) for path, new_hash, _ in migrations],
                 )
-                affected_hashes = {new for _, new, _ in migrations} | {old for _, _, old in migrations}
-                impacted = self._sources_sharing_hashes(cur, affected_hashes)
+                self._collect_peers(cur, changed, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        AppLogger.debug(f"[DB] Updated file_hash for {len(migrations)} sources, {len(impacted)} impacted")
-        return impacted
+        self._report_queued_peers(queued)
+        AppLogger.debug(f"[DB] Updated file_hash for {len(changed)} sources")
+        return changed
 
     @profiler.profile
     def upsert_basic_sources(self, source_entries, image_entries, meta_info_entries=()):
@@ -688,16 +724,22 @@ class FileDB:
             cur = self.conn.cursor()
             try:
                 source_entries = self._normalize_source_entries(source_entries)
+                sources = [entry[0] for entry in source_entries]
+                found: dict[str, set[str]] = {}
+                self._collect_peers(cur, sources, found)
                 self._ensure_hash_indexes(cur, source_entries)
-                self._migrate_tags_on_hash_change(cur, source_entries)
+                self._migrate_tags(cur, self._hash_changes(cur, source_entries))
                 cur.executemany(_SQL_UPSERT_SOURCES, source_entries)
                 image_entries = self._normalize_file_entries(image_entries)
                 if image_entries:
                     cur.executemany(_SQL_UPSERT_FILES_COALESCE, image_entries)
                 if meta_info_entries:
                     cur.executemany(_SQL_UPSERT_META, meta_info_entries)
+                self._collect_peers(cur, sources, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
     def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True):

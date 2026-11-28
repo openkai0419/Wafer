@@ -10,12 +10,14 @@ from ...core.common.hashes import FULL_HASH_LENGTH, HASH_FAILED, fast_signature_
 from ...core.logs import AppLogger
 from ...core.common.paths import normalize_path
 from ...core.profiling import profiler
+from ...plugin.parser.handler import parser_resolver
 
 
 class DatabaseWriter:
     def __init__(self, db_path: str | Path):
         self._db = FileDB(db_path)
         self._pending_listener: Callable[[dict[str, int]], None] | None = None
+        self._db.on_peers_queued = self._report_pending
 
     @property
     def db(self) -> FileDB:
@@ -37,25 +39,18 @@ class DatabaseWriter:
     def initialize(self):
         self._db.initialize_database()
 
-    @profiler.profile
-    def delete_sources(self, paths: Sequence[str]):
-        impacted = self._db.delete_sources_by_paths(paths)
-        self._db.try_checkpoint("PASSIVE")
-        self._retrigger_hash_group(impacted)
+    def set_parsers(self, names: Sequence[str]) -> None:
+        self._db.peer_finder = parser_resolver.peer_finder(names)
 
     @profiler.profile
-    def delete_source_trees(self, paths: Sequence[str]):
-        impacted = self._db.delete_sources_by_path_prefixes(paths)
+    def delete_sources(self, paths: Sequence[str]) -> None:
+        self._db.delete_sources_by_paths(paths)
         self._db.try_checkpoint("PASSIVE")
-        self._retrigger_hash_group(impacted)
 
-    def _retrigger_hash_group(self, sources: Sequence[str]):
-        if not sources:
-            return
-        from .receivers.parser_receiver import trigger_parser_pending
-
-        trigger_parser_pending({source: {"file_hash"} for source in sources}, self)
-        AppLogger.debug(f"[DB] Re-triggered file_hash parsers for {len(sources)} sources sharing a deleted hash")
+    @profiler.profile
+    def delete_source_trees(self, paths: Sequence[str]) -> None:
+        self._db.delete_sources_by_path_prefixes(paths)
+        self._db.try_checkpoint("PASSIVE")
 
     @profiler.profile
     def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
@@ -136,10 +131,10 @@ class DatabaseWriter:
 
     @profiler.profile
     def update_source_hashes(self, hash_updates: Sequence[tuple[str, str]]) -> list[str]:
-        impacted = self._db.update_source_hashes(hash_updates)
-        if impacted:
+        changed = self._db.update_source_hashes(hash_updates)
+        if changed:
             self._db.try_checkpoint("PASSIVE")
-        return impacted
+        return changed
 
     @profiler.profile
     def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True):

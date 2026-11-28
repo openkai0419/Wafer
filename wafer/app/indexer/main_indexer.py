@@ -362,6 +362,7 @@ class IndexerProcess:
         )
 
     def refresh_parser_triggers(self):
+        self.writer.set_parsers(self.parser_names)
         if not self.scanner or not self.parser_names:
             return
         parser_resolver.refresh_trigger_keys()

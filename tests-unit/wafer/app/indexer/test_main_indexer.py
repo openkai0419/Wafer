@@ -502,12 +502,15 @@ class TestRecollectDispatch:
         order.attach_mock(mock_resolver.refresh_trigger_keys, "refresh")
         proc = IndexerProcess("test")
         proc.scanner = MagicMock()
+        proc.writer = MagicMock()
         proc._progress = MagicMock()
         proc.parser_names = ["p1", "p2"]
+        order.attach_mock(proc.writer.set_parsers, "writer_set_parsers")
         order.attach_mock(proc.scanner.set_parsers, "set_parsers")
         order.attach_mock(proc.scanner.backfill_pending, "backfill")
         proc._recollect_dispatch()
-        assert [c[0] for c in order.mock_calls] == ["refresh", "set_parsers", "backfill"]
+        assert [c[0] for c in order.mock_calls] == ["writer_set_parsers", "refresh", "set_parsers", "backfill"]
+        proc.writer.set_parsers.assert_called_once_with(["p1", "p2"])
         proc.scanner.set_parsers.assert_called_once_with([("status_p1", ("p1.k",)), ("status_p2", ("p2.k",))])
         proc._progress.send_event.assert_called_with("update")
 
@@ -517,8 +520,10 @@ class TestRecollectDispatch:
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
         proc.scanner = MagicMock()
+        proc.writer = MagicMock()
         proc._progress = MagicMock()
         proc._recollect_dispatch()
+        proc.writer.set_parsers.assert_called_once_with([])
         mock_resolver.refresh_trigger_keys.assert_not_called()
         proc.scanner.set_parsers.assert_not_called()
         proc.scanner.backfill_pending.assert_called_once_with()

@@ -35,11 +35,10 @@ def test_update_source_hashes_replaces_hash_and_keeps_tags(db):
     cur.close()
 
 
-def test_update_source_hashes_returns_siblings_sharing_old_hash(db):
+def test_update_source_hashes_does_not_return_siblings_sharing_old_hash(db):
     _seed(db, source="src1", file_hash="shared", path="src1")
     _seed(db, source="src2", file_hash="shared", path="src2")
-    impacted = db.update_source_hashes([("src1", "full1")])
-    assert sorted(impacted) == ["src1", "src2"]
+    assert db.update_source_hashes([("src1", "full1")]) == ["src1"]
 
 
 def test_update_source_hashes_ignores_unchanged_and_unknown(db):
@@ -91,30 +90,29 @@ def test_source_trigger_keys_match_sources_columns(db):
     assert set(SOURCE_TRIGGER_KEYS) <= columns
 
 
-def test_delete_sources_returns_remaining_sources_sharing_hash(db):
+def test_delete_sources_keeps_remaining_sources_sharing_hash(db):
     _seed(db, source="src1", file_hash="shared")
     _seed(db, source="src2", file_hash="shared")
     _seed(db, source="src3", file_hash="shared")
 
-    impacted = db.delete_sources_by_paths(["src2", "src3"])
+    assert db.delete_sources_by_paths(["src2", "src3"]) is None
 
-    assert impacted == ["src1"]
-
-
-def test_delete_sources_returns_nothing_for_unique_hash(db):
-    _seed(db, source="src1", file_hash="unique1")
-    _seed(db, source="src2", file_hash="unique2")
-
-    assert db.delete_sources_by_paths(["src1"]) == []
+    cur = db.get_reader_cursor()
+    assert cur.execute("SELECT source FROM sources").fetchall() == [("src1",)]
+    assert cur.execute("SELECT COUNT(*) FROM collection_status").fetchone()[0] == 0
+    cur.close()
 
 
-def test_delete_source_trees_returns_remaining_sources_sharing_hash(db):
+def test_delete_source_trees_keeps_remaining_sources_sharing_hash(db):
     _seed(db, source="root/a.png", file_hash="shared")
     _seed(db, source="keep/b.png", file_hash="shared")
 
-    impacted = db.delete_sources_by_path_prefixes(["root"])
+    assert db.delete_sources_by_path_prefixes(["root"]) is None
 
-    assert impacted == ["keep/b.png"]
+    cur = db.get_reader_cursor()
+    assert cur.execute("SELECT source FROM sources").fetchall() == [("keep/b.png",)]
+    assert cur.execute("SELECT COUNT(*) FROM collection_status").fetchone()[0] == 0
+    cur.close()
 
 
 def test_delete_meta_and_tags_by_keys_separates_scopes(db):

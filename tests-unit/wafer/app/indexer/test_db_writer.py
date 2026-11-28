@@ -4,6 +4,8 @@ from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.core.db.db_utils import build_basic_entries
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.virtual_paths import build_virtual_path
+from wafer.plugin.parser.base import BaseParserPlugin, ParserResult
+from wafer.plugin.parser.handler import ParserResolver
 
 
 @pytest.fixture
@@ -115,36 +117,92 @@ def test_zip_collection_fail_does_not_delete_child_rows(writer):
     assert paths == [source, child]
 
 
-def test_delete_sources_retriggers_sources_sharing_the_hash(writer, monkeypatch):
-    triggered = {}
-    monkeypatch.setattr(
-        "wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending",
-        lambda source_keys, w, *a, **kw: triggered.update(source_keys),
+class PeerlessParser(BaseParserPlugin):
+    NAME = "peerless"
+
+    def process(self, path, file_info, metadata):
+        return ParserResult(source=path, status=True)
+
+
+class SameHashParser(PeerlessParser):
+    NAME = "same_hash"
+
+    @classmethod
+    def peers(cls, cursor, sources):
+        placeholders = ",".join("?" * len(sources))
+        rows = cursor.execute(
+            f"SELECT s.source FROM sources s JOIN sources t ON t.file_hash = s.file_hash WHERE t.source IN ({placeholders})",
+            sources,
+        ).fetchall()
+        return [source for (source,) in rows]
+
+
+@pytest.fixture
+def resolver(monkeypatch):
+    r = ParserResolver()
+    for cls in (PeerlessParser, SameHashParser):
+        r.registry.register(cls)
+    monkeypatch.setattr("wafer.app.indexer.db_writer.parser_resolver", r)
+    return r
+
+
+def _statuses(writer):
+    cur = writer.db.get_reader_cursor()
+    rows = cur.execute("SELECT source, collector, status FROM collection_status ORDER BY source, collector").fetchall()
+    cur.close()
+    return rows
+
+
+def test_set_parsers_only_enabled_parsers_find_peers(writer, resolver):
+    writer.set_parsers(["peerless", "same_hash"])
+    assert writer.db.peer_finder is not None
+    writer.set_parsers(["peerless"])
+    assert writer.db.peer_finder is None
+
+
+def test_delete_sources_requeues_peers_only_for_their_parser(writer, resolver):
+    writer.set_parsers(["peerless", "same_hash"])
+    writer.upsert_sources(
+        [("src1", "shared", 10, 1.0), ("src2", "shared", 10, 1.0), ("src3", "other", 10, 1.0)],
+        [("src1", "src1", 1.0), ("src2", "src2", 1.0), ("src3", "src3", 1.0)],
     )
-    writer.db.upsert_basic_sources(
+    writer.upsert_results([], [], [], [(s, p, "ok", 1.0) for s in ("src1", "src3") for p in ("peerless", "same_hash")])
+
+    assert writer.delete_sources(["src2"]) is None
+
+    assert _statuses(writer) == [
+        ("src1", "peerless", "ok"),
+        ("src1", "same_hash", "pending"),
+        ("src3", "peerless", "ok"),
+        ("src3", "same_hash", "ok"),
+    ]
+
+
+def test_writer_reports_rows_peers_turn_pending(writer, resolver):
+    writer.set_parsers(["peerless", "same_hash"])
+    writer.upsert_sources(
+        [("src1", "shared", 10, 1.0), ("src2", "shared", 10, 1.0), ("src3", "shared", 10, 1.0)],
+        [("src1", "src1", 1.0), ("src2", "src2", 1.0), ("src3", "src3", 1.0)],
+    )
+    writer.upsert_results([], [], [], [("src1", "same_hash", "ok", 1.0), ("src2", "same_hash", "pending", None)])
+    seen = []
+    writer.watch_pending(seen.append)
+
+    writer.delete_sources(["src3"])
+
+    assert seen == [{"same_hash": 1}]
+
+
+def test_delete_without_peers_does_not_requeue_sources_sharing_the_hash(writer):
+    writer.upsert_sources(
         [("src1", "shared", 10, 1.0), ("src2", "shared", 10, 1.0)],
         [("src1", "src1", 1.0), ("src2", "src2", 1.0)],
     )
 
     writer.delete_sources(["src2"])
+    writer.delete_source_trees(["src1"])
 
-    assert triggered == {"src1": {"file_hash"}}
-
-
-def test_delete_sources_does_not_retrigger_unique_hashes(writer, monkeypatch):
-    triggered = {}
-    monkeypatch.setattr(
-        "wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending",
-        lambda source_keys, w, *a, **kw: triggered.update(source_keys),
-    )
-    writer.db.upsert_basic_sources(
-        [("src1", "one", 10, 1.0), ("src2", "two", 10, 1.0)],
-        [("src1", "src1", 1.0), ("src2", "src2", 1.0)],
-    )
-
-    writer.delete_sources(["src2"])
-
-    assert triggered == {}
+    assert _statuses(writer) == []
 
 
 def test_infer_moved_sources_matches_full_hash_sources(writer, tmp_path):

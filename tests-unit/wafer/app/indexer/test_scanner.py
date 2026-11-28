@@ -734,3 +734,26 @@ def test_cancelling_a_scan_keeps_other_tickets(tmp_path, monkeypatch):
     assert not pending.closed
     assert progress.done < progress.total
     pending.close()
+
+
+def test_progress_run_does_not_finish_between_the_walk_and_the_diff(tmp_path, monkeypatch):
+    import threading
+
+    scanner, _, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
+    root = tmp_path / "data"
+    _write(root / "a.txt")
+    original = scanner._load_existing_sources
+    seen = {}
+
+    def slow_load():
+        threading.Event().wait(0.3)
+        seen["total"] = progress.total
+        return original()
+
+    scanner._load_existing_sources = slow_load
+    scanner.start()
+
+    scanner._do_full_scan([str(root)])
+
+    assert seen["total"] > 0
+    scanner.stop()

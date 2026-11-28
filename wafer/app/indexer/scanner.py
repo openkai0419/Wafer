@@ -143,30 +143,31 @@ class DirectoryScanner:
         if not partial:
             self._roots = [normalize_path(p) for p in root_paths]
         junctions = self._junctions(root_paths)
-        with self._progress.open("scan") as walk:
-            for path in root_paths:
-                if token.is_cancelled:
-                    return
-                file_info.update(scan_directory(path, self._is_excluded, walk, unreadable, junctions))
+        with self._progress.open("scan:apply") as apply:
+            with self._progress.open("scan") as walk:
+                for path in root_paths:
+                    if token.is_cancelled:
+                        return
+                    file_info.update(scan_directory(path, self._is_excluded, walk, unreadable, junctions))
 
-        if token.is_cancelled:
-            return
+            if token.is_cancelled:
+                return
 
-        previous = self._load_existing_sources()
-        if partial:
-            in_roots = _under_any(normalize_path(p) for p in root_paths)
-            previous = {p: v for p, v in previous.items() if in_roots(p)}
-        added_or_modified = [p for p in file_info if p not in previous or file_info[p][:2] != previous[p]]
-        removed = [p for p in previous if p not in file_info]
-        if unreadable and removed:
-            in_unreadable = _under_any(unreadable)
-            kept = [p for p in removed if in_unreadable(p)]
-            if kept:
-                removed = [p for p in removed if not in_unreadable(p)]
-                AppLogger.warning(
-                    f"[Scanner] Kept {len(kept)} files under {len(unreadable)} unreadable folders (e.g. {unreadable[0]}); reconnect the drive or remove the folder from the database to update them"
-                )
-        with self._progress.open("scan:apply", len(added_or_modified) + len(removed)) as apply:
+            previous = self._load_existing_sources()
+            if partial:
+                in_roots = _under_any(normalize_path(p) for p in root_paths)
+                previous = {p: v for p, v in previous.items() if in_roots(p)}
+            added_or_modified = [p for p in file_info if p not in previous or file_info[p][:2] != previous[p]]
+            removed = [p for p in previous if p not in file_info]
+            if unreadable and removed:
+                in_unreadable = _under_any(unreadable)
+                kept = [p for p in removed if in_unreadable(p)]
+                if kept:
+                    removed = [p for p in removed if not in_unreadable(p)]
+                    AppLogger.warning(
+                        f"[Scanner] Kept {len(kept)} files under {len(unreadable)} unreadable folders (e.g. {unreadable[0]}); reconnect the drive or remove the folder from the database to update them"
+                    )
+            apply.add(len(added_or_modified) + len(removed))
             AppLogger.info(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
             self._progress.send_files_changed(modified=[p for p in added_or_modified if p in previous], removed=removed)
 

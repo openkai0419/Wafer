@@ -56,9 +56,19 @@ def run_after(delay: float, fn: Callable[[], None]):
     timer.start()
 
 
+def result_key(result: dict, plugin_field: str) -> tuple | None:
+    key = (result.get("source"), result.get(plugin_field))
+    try:
+        hash(key)
+    except TypeError:
+        return None
+    return key if key[0] else None
+
+
 def latest_results(messages: list[list[dict]], plugin_field: str) -> list[dict]:
-    last_message = {(r["source"], r[plugin_field]): i for i, results in enumerate(messages) for r in results if r.get("source")}
-    return [r for i, results in enumerate(messages) for r in results if not r.get("source") or last_message[(r["source"], r[plugin_field])] == i]
+    keys = [[result_key(r, plugin_field) for r in results] for results in messages]
+    last_message = {key: i for i, message_keys in enumerate(keys) for key in message_keys if key is not None}
+    return [r for i, results in enumerate(messages) for r, key in zip(results, keys[i]) if key is None or last_message[key] == i]
 
 
 class ResultBuffer:
@@ -84,18 +94,16 @@ class ResultBuffer:
                 return True
             return False
 
-    def drain(self) -> tuple[dict | None, int, list[Any]]:
+    def drain(self) -> tuple[list[list[dict]], int, list[Any]]:
         with self._lock:
             messages, count, tickets = self._messages, self._count, self._tickets
             self._messages = []
             self._tickets = []
             self._count = 0
             self._flush_scheduled = False
-        if not count:
-            return None, 0, tickets
-        return self._parse_latest(messages), count, tickets
+        return messages, count, tickets
 
-    def _parse_latest(self, messages: list[list[dict]]) -> dict:
+    def parse(self, messages: list[list[dict]]) -> dict:
         latest = latest_results(messages, self._plugin_field)
         try:
             return self._parse(latest)

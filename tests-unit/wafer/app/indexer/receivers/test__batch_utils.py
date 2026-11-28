@@ -66,14 +66,19 @@ def test_latest_results_keeps_results_without_source():
     assert latest_results([[blank], [later_blank]], "parser") == [blank, later_blank]
 
 
+def test_latest_results_keeps_a_result_with_unhashable_source_for_the_parse_to_reject():
+    a_old, unhashable, a_new = _result("a"), _result(["x"]), _result("a")
+    assert latest_results([[a_old], [unhashable, a_new]], "parser") == [unhashable, a_new]
+
+
 def test_result_buffer_append_drain():
     a_old, b, a_new = _result("a", status=False), _result("b"), _result("a", status=True)
     buf = ResultBuffer(lambda results: {"items": results}, "parser")
     assert buf.append([a_old, b]) is True
     assert buf.append([a_new]) is False
-    data, count, tickets = buf.drain()
+    messages, count, tickets = buf.drain()
     assert count == 3
-    assert data["items"] == [b, a_new]
+    assert buf.parse(messages)["items"] == [b, a_new]
     assert tickets == []
 
 
@@ -90,19 +95,16 @@ def test_result_buffer_drops_only_the_malformed_message_and_keeps_it_as_the_late
     buf.append([a_bad], t2)
     buf.append([c], t3)
 
-    data, count, tickets = buf.drain()
+    messages, count, tickets = buf.drain()
 
-    assert data["items"] == [b, c]
+    assert buf.parse(messages)["items"] == [b, c]
     assert count == 4
     assert tickets == [t1, t2, t3]
 
 
 def test_result_buffer_empty_drain():
     buf = ResultBuffer(lambda results: {}, "parser")
-    data, count, tickets = buf.drain()
-    assert data is None
-    assert count == 0
-    assert tickets == []
+    assert buf.drain() == ([], 0, [])
 
 
 def test_result_buffer_has_pending():
@@ -133,6 +135,6 @@ def test_result_buffer_drain_returns_tickets_once():
     buf.append([_result("a")], t1)
     buf.append([_result("b")])
     buf.append([_result("c")], t2)
-    data, count, tickets = buf.drain()
-    assert (data, count, tickets) == ({"n": 3}, 3, [t1, t2])
-    assert buf.drain() == (None, 0, [])
+    messages, count, tickets = buf.drain()
+    assert (buf.parse(messages), count, tickets) == ({"n": 3}, 3, [t1, t2])
+    assert buf.drain() == ([], 0, [])

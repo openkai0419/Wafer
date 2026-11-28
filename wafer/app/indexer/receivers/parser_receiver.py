@@ -112,10 +112,11 @@ class ParserReceiver:
 
     @profiler.profile
     def _flush(self):
-        data, count, tickets = self._buffer.drain()
-        if not data:
-            return
+        messages, count, tickets = self._buffer.drain()
         try:
+            if not count:
+                return
+            data = self._buffer.parse(messages)
             changed_sources = self._writer.update_source_hashes(data["hash_updates"])
             _write_batched(self._writer, data)
             self._progress.send_event("update")

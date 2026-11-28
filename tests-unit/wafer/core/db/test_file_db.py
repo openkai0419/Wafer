@@ -8,6 +8,7 @@ from wafer.core.db.file_db import (
     _table_signature,
     _expected_table_signature,
     _TABLES,
+    count_pending_sources,
     read_existing_sources,
     read_pending_sources,
     schema_columns,
@@ -893,7 +894,7 @@ def test_reset_collection_delete_and_recollect_atomic(tmp_path):
     assert meta_del == 3
     assert tags_del == 2
     assert child_del == 0
-    assert pending == 2
+    assert pending == {"exif": 2}
     assert [r[0] for r in db.read_conn.execute("SELECT key FROM meta_info").fetchall()] == ["basic.name"]
     rows = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE collector='exif'").fetchall()
     assert len(rows) == 2
@@ -908,7 +909,7 @@ def test_reset_collection_delete_only_drops_status(tmp_path):
     meta_del, tags_del, _, pending = db.reset_collection("exif", delete=True, re_collect=False)
     assert meta_del == 3
     assert tags_del == 2
-    assert pending == 0
+    assert pending == {}
     assert db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE collector='exif'").fetchone()[0] == 0
     db.close()
 
@@ -919,7 +920,7 @@ def test_reset_collection_keys_delete_recollect_combined(tmp_path):
     assert ("basic.name",) not in db.read_conn.execute("SELECT key FROM meta_info").fetchall()
     assert meta_del == 4
     assert tags_del == 2
-    assert pending == 2
+    assert pending == {"exif": 2}
     ocr = db.read_conn.execute("SELECT status FROM collection_status WHERE collector='ocr'").fetchall()
     assert all(status == "ok" for (status,) in ocr)
     db.close()
@@ -929,7 +930,7 @@ def test_reset_collection_recollect_only_keeps_data(tmp_path):
     db = _setup_db_with_collected(tmp_path)
     meta_before = db.read_conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0]
     _, _, _, pending = db.reset_collection("exif", delete=False, re_collect=True)
-    assert pending == 2
+    assert pending == {"exif": 2}
     assert db.read_conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0] == meta_before
     db.close()
 
@@ -1184,3 +1185,91 @@ def test_failed_schema_recreate_keeps_the_old_tables(tmp_path):
     conn.close()
     assert tables == ["hash_index", "sources"]
     assert rows == [("src1",)]
+
+
+def _db_with_sources(tmp_path, count=2):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    names = [chr(ord("a") + i) for i in range(count)]
+    db.upsert_basic_sources([(n, f"h{n}", 1, 1.0) for n in names], [(f"c:/{n}.jpg", n, None) for n in names])
+    return db
+
+
+def test_insert_pending_counts_only_rows_that_become_pending(tmp_path):
+    db = _db_with_sources(tmp_path)
+    assert db.insert_pending_collection(["a", "b"], ["exif"]) == {"exif": 2}
+    assert db.insert_pending_collection(["a", "b"], ["exif"]) == {}
+    db.mark_dispatched(["a"], "exif")
+    assert db.insert_pending_collection(["a"], ["exif"]) == {"exif": 1}
+    db.close()
+
+
+def test_insert_pending_counts_per_collector(tmp_path):
+    db = _db_with_sources(tmp_path)
+    assert db.insert_pending_collection(["a", "b"], ["exif", "ffmpeg"]) == {"exif": 2, "ffmpeg": 2}
+    db.mark_dispatched(["a"], "ffmpeg")
+    assert db.insert_pending_collection(["a", "b"], ["exif", "ffmpeg"]) == {"ffmpeg": 1}
+    db.close()
+
+
+def test_insert_pending_counts_rows_reset_from_ok(tmp_path):
+    db = _setup_db_with_collected(tmp_path)
+    assert db.insert_pending_collection(["src0", "src1"], ["exif"]) == {"exif": 2}
+    db.close()
+
+
+def test_insert_pending_counts_only_existing_sources_after_integrity_error(tmp_path):
+    db = _db_with_sources(tmp_path, 1)
+    assert db.insert_pending_collection(["a", "missing"], ["exif"]) == {"exif": 1}
+    assert db.insert_pending_collection(["a", "missing"], ["exif"]) == {}
+    db.close()
+
+
+def test_insert_pending_with_nothing_returns_empty(tmp_path):
+    db = _db_with_sources(tmp_path)
+    assert db.insert_pending_collection([], ["exif"]) == {}
+    assert db.insert_pending_collection(["a"], []) == {}
+    db.close()
+
+
+def test_mark_pending_without_a_collector_counts_each_collector(tmp_path):
+    db = _setup_db_with_collected(tmp_path, collectors=("exif", "ffmpeg"))
+    db.conn.execute("UPDATE collection_status SET status='pending', collected_at=NULL WHERE collector='ffmpeg' AND source='src0'")
+    db.conn.commit()
+    with db._write_lock, db.conn:
+        cur = db.conn.cursor()
+        counts = db._mark_pending_cur(cur, None, None, None)
+        cur.close()
+    assert counts == {"exif": 2, "ffmpeg": 1}
+    db.close()
+
+
+def test_mark_pending_counts_by_scope(tmp_path):
+    db = _setup_db_with_collected(tmp_path, collectors=("exif", "ffmpeg"))
+    with db._write_lock, db.conn:
+        cur = db.conn.cursor()
+        assert db._mark_pending_cur(cur, "exif", None, None) == {"exif": 2}
+        assert db._mark_pending_cur(cur, "exif", None, None) == {}
+        assert db._mark_pending_cur(cur, None, ["src0"], None) == {"ffmpeg": 1}
+        assert db._mark_pending_cur(cur, None, None, ["src1"]) == {"ffmpeg": 1}
+        cur.close()
+    db.close()
+
+
+def test_recollect_returns_the_total_of_new_pending_rows(tmp_path):
+    db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
+    assert db.recollect() == 4
+    assert db.recollect() == 0
+    db.close()
+
+
+def test_count_pending_sources(tmp_path):
+    db = _db_with_sources(tmp_path, 3)
+    assert count_pending_sources(db.read_conn, "exif") == 0
+    db.insert_pending_collection(["a", "b", "c"], ["exif"])
+    db.insert_pending_collection(["a"], ["ffmpeg"])
+    db.mark_dispatched(["c"], "exif")
+    assert count_pending_sources(db.read_conn, "exif") == 2
+    assert count_pending_sources(db.read_conn, "ffmpeg") == 1
+    db.close()

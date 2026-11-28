@@ -164,3 +164,38 @@ def test_infer_moved_sources_matches_full_hash_sources(writer, tmp_path):
     pairs = writer.infer_moved_sources([str(old_path)], [str(new_path), str(other)])
 
     assert pairs == [(old_norm, normalize_path(str(new_path)))]
+
+
+def _add_source(writer, name):
+    writer.upsert_sources([(name, f"h{name}", 1, 1.0)], [(f"c:/{name}.jpg", name, None)])
+
+
+def test_writer_reports_new_pending_rows_but_not_stale_resets(writer):
+    _add_source(writer, "a")
+    seen = []
+    writer.watch_pending(seen.append)
+    writer.insert_pending(["a"], ["exif"])
+    writer.mark_dispatched(["a"], "exif")
+    writer.reset_stale(["exif"])
+    writer.unmark_dispatched(["a"], "exif")
+    assert seen == [{"exif": 1}]
+
+
+def test_writer_reports_reset_collection_pending_rows(writer):
+    _add_source(writer, "a")
+    writer.insert_pending(["a"], ["exif"])
+    writer.mark_dispatched(["a"], "exif")
+    writer.mark_collected(["a"], "exif")
+    seen = []
+    writer.watch_pending(seen.append)
+    result = writer.reset_collection("exif")
+    assert result[3] == {"exif": 1}
+    assert seen == [{"exif": 1}]
+    writer.reset_collection("exif")
+    assert seen == [{"exif": 1}]
+
+
+def test_writer_without_a_listener_still_inserts(writer):
+    _add_source(writer, "a")
+    writer.insert_pending(["a"], ["exif"])
+    assert writer.db.get_pending_sources("exif")[0][0] == "a"

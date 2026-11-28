@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 from collections.abc import Sequence
 
@@ -141,6 +142,23 @@ def read_existing_sources(conn: sqlite3.Connection) -> dict[str, tuple[float, in
         return {source: (mtime, size) for source, mtime, size in cur.fetchall()}
     finally:
         cur.close()
+
+
+def count_pending_sources(conn: sqlite3.Connection, collector: str) -> int:
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT COUNT(*) FROM collection_status WHERE collector = ? AND status = 'pending'", (collector,))
+        return cur.fetchone()[0]
+    finally:
+        cur.close()
+
+
+_SQL_INSERT_PENDING = """INSERT INTO collection_status (source, collector, status, collected_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(source, collector) DO UPDATE SET
+        status       = 'pending',
+        collected_at = NULL
+    WHERE collection_status.status != 'pending'"""
 
 
 def read_pending_sources(conn: sqlite3.Connection, collector: str, limit: int) -> list[tuple[str, float, int, str]]:
@@ -766,36 +784,35 @@ class FileDB:
         return found
 
     @profiler.profile
-    def insert_pending_collection(self, sources, collectors):
+    def insert_pending_collection(self, sources, collectors) -> dict[str, int]:
+        counts: dict[str, int] = {}
         if not sources or not collectors:
-            return
+            return counts
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                entries = [(s, c, "pending", None) for s in sources for c in collectors]
-                try:
-                    cur.executemany(
-                        """INSERT INTO collection_status (source, collector, status, collected_at)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT(source, collector) DO UPDATE SET
-                            status       = 'pending',
-                            collected_at = NULL""",
-                        entries,
-                    )
-                except sqlite3.IntegrityError:
-                    existing = self._existing_values(cur, "sources", "source", sources)
-                    entries = [e for e in entries if e[0] in existing]
-                    if entries:
-                        cur.executemany(
-                            """INSERT INTO collection_status (source, collector, status, collected_at)
-                            VALUES (?, ?, ?, ?)
-                            ON CONFLICT(source, collector) DO UPDATE SET
-                                status       = 'pending',
-                                collected_at = NULL""",
-                            entries,
-                        )
+                existing = None
+                for collector in collectors:
+                    entries = [(s, collector, "pending", None) for s in sources]
+                    cur.execute("SAVEPOINT insert_pending")
+                    try:
+                        cur.executemany(_SQL_INSERT_PENDING, entries)
+                        added = cur.rowcount
+                    except sqlite3.IntegrityError:
+                        cur.execute("ROLLBACK TO insert_pending")
+                        if existing is None:
+                            existing = self._existing_values(cur, "sources", "source", sources)
+                        entries = [e for e in entries if e[0] in existing]
+                        added = 0
+                        if entries:
+                            cur.executemany(_SQL_INSERT_PENDING, entries)
+                            added = cur.rowcount
+                    cur.execute("RELEASE insert_pending")
+                    if added > 0:
+                        counts[collector] = added
             finally:
                 cur.close()
+        return counts
 
     @profiler.profile
     def get_pending_sources(self, collector, limit=5000):
@@ -960,23 +977,23 @@ class FileDB:
                 cur.execute(f"DELETE FROM collection_status WHERE 1{cs_clause}", cs_arg)
         return meta_deleted, tags_deleted, child_deleted
 
-    def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> int:
+    def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> dict[str, int]:
         sql = "UPDATE collection_status SET status = 'pending', collected_at = NULL"
         collector_clause = " AND collector = ?" if collector else ""
-        affected = 0
+        counts: Counter[str] = Counter()
         scopes = list(self._source_scopes(sources, prefixes))
         if scopes:
             for source_filter, filter_args in scopes:
                 args = list(filter_args) + ([collector] if collector else [])
-                cur.execute(f"{sql} WHERE ({source_filter}){collector_clause}", args)
-                affected += cur.execute("SELECT changes()").fetchone()[0]
+                rows = cur.execute(f"{sql} WHERE status != 'pending' AND ({source_filter}){collector_clause} RETURNING collector", args).fetchall()
+                counts.update(row[0] for row in rows)
         elif collector:
-            cur.execute(sql + " WHERE collector = ?", (collector,))
-            affected = cur.execute("SELECT changes()").fetchone()[0]
+            rows = cur.execute(sql + " WHERE status != 'pending' AND collector = ? RETURNING collector", (collector,)).fetchall()
+            counts.update(row[0] for row in rows)
         else:
-            cur.execute(sql)
-            affected = cur.execute("SELECT changes()").fetchone()[0]
-        return affected
+            rows = cur.execute(sql + " WHERE status != 'pending' RETURNING collector").fetchall()
+            counts.update(row[0] for row in rows)
+        return dict(counts)
 
     @staticmethod
     def _scope_label(sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> str:
@@ -1002,9 +1019,10 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                affected = self._mark_pending_cur(cur, collector, sources, prefixes)
+                counts = self._mark_pending_cur(cur, collector, sources, prefixes)
             finally:
                 cur.close()
+        affected = sum(counts.values())
         AppLogger.info(f"[DB] Recollect reset: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, affected={affected}")
         return affected
 
@@ -1017,13 +1035,14 @@ class FileDB:
         *,
         delete: bool = False,
         re_collect: bool = True,
-    ) -> tuple[int, int, int, int]:
+    ) -> tuple[int, int, int, dict[str, int]]:
         sources = [s for s in sources if s] or None if sources else None
         prefixes = [p for p in prefixes if p] or None if prefixes else None
         if delete and collector is None and not sources and not prefixes:
             AppLogger.warning("[DB] reset_collection: refusing whole-DB delete without a collector or source scope; use forget to wipe a database. Deleting skipped.")
             delete = False
-        meta_deleted = tags_deleted = child_deleted = pending = 0
+        meta_deleted = tags_deleted = child_deleted = 0
+        pending: dict[str, int] = {}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -1040,7 +1059,7 @@ class FileDB:
             finally:
                 cur.close()
         AppLogger.info(
-            f"[DB] Reset collection: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}, children={child_deleted}, meta={meta_deleted}, tags={tags_deleted}, pending={pending}"
+            f"[DB] Reset collection: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}, children={child_deleted}, meta={meta_deleted}, tags={tags_deleted}, pending={sum(pending.values())}"
         )
         return meta_deleted, tags_deleted, child_deleted, pending
 

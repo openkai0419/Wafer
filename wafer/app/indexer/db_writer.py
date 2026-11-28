@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from ...core.db.file_db import FileDB
 from ...core.common.hashes import FULL_HASH_LENGTH, HASH_FAILED, fast_signature_hash, full_hash
@@ -15,10 +15,18 @@ from ...core.profiling import profiler
 class DatabaseWriter:
     def __init__(self, db_path: str | Path):
         self._db = FileDB(db_path)
+        self._pending_listener: Callable[[dict[str, int]], None] | None = None
 
     @property
     def db(self) -> FileDB:
         return self._db
+
+    def watch_pending(self, listener: Callable[[dict[str, int]], None]) -> None:
+        self._pending_listener = listener
+
+    def _report_pending(self, counts: dict[str, int]) -> None:
+        if counts and self._pending_listener is not None:
+            self._pending_listener(counts)
 
     def start(self):
         self._db.start()
@@ -151,7 +159,7 @@ class DatabaseWriter:
 
     @profiler.profile
     def insert_pending(self, sources, collectors):
-        self._db.insert_pending_collection(sources, collectors)
+        self._report_pending(self._db.insert_pending_collection(sources, collectors))
 
     @profiler.profile
     def mark_dispatched(self, sources, collector):
@@ -174,9 +182,10 @@ class DatabaseWriter:
         self._db.delete_orphan_records()
 
     @profiler.profile
-    def reset_collection(self, collector: str | None = None, sources=None, prefixes=None, keys=None, *, delete: bool = False, re_collect: bool = True) -> tuple[int, int, int, int]:
+    def reset_collection(self, collector: str | None = None, sources=None, prefixes=None, keys=None, *, delete: bool = False, re_collect: bool = True) -> tuple[int, int, int, dict[str, int]]:
         result = self._db.reset_collection(collector, sources, prefixes, keys, delete=delete, re_collect=re_collect)
         self._db.try_checkpoint("PASSIVE")
+        self._report_pending(result[3])
         return result
 
     @profiler.profile

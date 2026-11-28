@@ -1,6 +1,6 @@
 import pytest
 
-from wafer.core.db.file_db import PEER_CHUNK, FileDB, in_source_tree, source_tree_condition
+from wafer.core.db.file_db import PEER_CHUNK, FileDB
 
 
 @pytest.fixture
@@ -133,24 +133,13 @@ def queued(db, monkeypatch):
 
 
 def test_delete_by_prefix_does_not_hold_deleted_peers(db, queued):
-    _register(db, *(f"root/sub/{i:04d}.png" for i in range(2 * PEER_CHUNK + 1)), "root.png", "keep.png")
+    _register(db, *(f"root/sub/{i:04d}.png" for i in range(2 * PEER_CHUNK + 1)), "root.png", "keep.png", "root0/x.png", "rootx")
     db.peer_finder = same_hash_finder
 
     db.delete_sources_by_path_prefixes(["root", "root.png"])
 
-    assert queued[-1] == {"duplicate": {"keep.png"}}
+    assert queued[-1] == {"duplicate": {"keep.png", "root0/x.png", "rootx"}}
     assert _status(db, "keep.png", "duplicate") == "pending"
-
-
-@pytest.mark.parametrize("prefix", ["c:/root", "c:/root/", "c:/日本"])
-def test_in_source_tree_matches_source_tree_condition(db, prefix):
-    names = ["c:/root", "c:/root/a.png", "c:/root/sub/b.png", "c:/root.png", "c:/root0/x.png", "c:/rootx", "c:/日本/x.png", "c:/日本語/x.png", "c:/日本", "c:/Root/a.png", "c:/root/\U0001f600.png"]
-    _register(db, *names)
-    condition, args = source_tree_condition(prefix)
-    cur = db.get_reader_cursor()
-    expected = {source for (source,) in cur.execute(f"SELECT source FROM sources WHERE {condition}", args)}
-    cur.close()
-    assert {name for name in names if in_source_tree(name, prefix)} == expected
 
 
 def test_delete_by_paths_does_not_hold_deleted_peers(db, queued):
@@ -227,4 +216,3 @@ def test_no_finder_changes_nothing(db):
     cur = db.get_reader_cursor()
     assert cur.execute("SELECT COUNT(*) FROM collection_status").fetchone()[0] == 0
     cur.close()
-

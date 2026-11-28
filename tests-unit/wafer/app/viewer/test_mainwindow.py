@@ -345,6 +345,53 @@ class TestProgress:
         win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
 
 
+class TestFolderCallout:
+    def _make_win(self, qtbot):
+        from types import SimpleNamespace
+
+        from PySide6 import QtWidgets
+
+        from wafer.app.viewer.mainwindow import MainWindow
+
+        owner = QtWidgets.QWidget()
+        qtbot.addWidget(owner)
+        button = QtWidgets.QPushButton("Add", owner)
+        owner.show()
+        win = SimpleNamespace(_folder_callout=None, _add_folder_btn=button, _show_folder_callout=MagicMock())
+        win._dismiss_folder_callout = lambda: MainWindow._dismiss_folder_callout(win)
+        win._forget_folder_callout = lambda callout: MainWindow._forget_folder_callout(win, callout)
+        return win, owner, MainWindow
+
+    def test_the_window_does_not_hide_the_callout_on_deactivation(self):
+        from wafer.app.viewer.mainwindow import MainWindow
+
+        assert "changeEvent" not in vars(MainWindow)
+
+    def test_a_callout_closed_with_its_owner_window_is_forgotten(self, qtbot):
+        win, owner, MainWindow = self._make_win(qtbot)
+        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+            MainWindow._check_folder_callout(win, [])
+        callout = win._folder_callout
+        assert callout is not None
+
+        owner.deleteLater()
+
+        qtbot.waitUntil(lambda: win._folder_callout is None, timeout=2000)
+
+    def test_a_dismissed_callout_is_forgotten(self, qtbot):
+        win, owner, MainWindow = self._make_win(qtbot)
+        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+            MainWindow._check_folder_callout(win, [])
+        callout = win._folder_callout
+        callout.fade.setDuration(20)
+
+        with qtbot.waitSignal(callout.dismissed, timeout=2000):
+            callout.dismiss()
+
+        assert win._folder_callout is None
+        owner.close()
+
+
 class TestReloadFolderList:
     def _make_win(self):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):

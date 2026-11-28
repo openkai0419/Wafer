@@ -2,26 +2,13 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ....qt.common.dpi import dpix
 from ....qt.theme import ThemeManager
-
-_TRACK_INTERVAL_MS = 100
-_FADE_DURATION_MS = 500
+from ....qt.widgets.anchored_popup import AnchoredPopup
 
 
-class CalloutOverlay(QtWidgets.QWidget):
-    dismissed = QtCore.Signal()
-
-    def __init__(self, target: QtWidgets.QWidget, text: str, parent=None):
-        super().__init__(parent)
-        self._target = target
+class CalloutOverlay(AnchoredPopup):
+    def __init__(self, target: QtWidgets.QWidget, text: str):
+        super().__init__(target)
         self._text = text
-        self._opacity = 1.0
-        self._fade_anim: QtCore.QPropertyAnimation | None = None
-        self._suspended = False
-        self._last_anchor = QtCore.QPoint()
-        self.setWindowFlags(QtCore.Qt.Tool | QtCore.Qt.FramelessWindowHint | QtCore.Qt.WindowTransparentForInput | QtCore.Qt.WindowStaysOnTopHint)
-        self.setAttribute(QtCore.Qt.WA_TranslucentBackground)
-        self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating)
-        self.setAttribute(QtCore.Qt.WA_DeleteOnClose)
 
         self._font = self.font()
         self._font.setPointSizeF(self._font.pointSizeF() * 1.05)
@@ -31,109 +18,16 @@ class CalloutOverlay(QtWidgets.QWidget):
         self._outline_w = max(2.0, dpix(2.5))
         self._update_size()
 
-        self._track_timer = QtCore.QTimer(self)
-        self._track_timer.setInterval(_TRACK_INTERVAL_MS)
-        self._track_timer.timeout.connect(self._reposition)
-
     def _update_size(self):
         fm = QtGui.QFontMetrics(self._font)
         text_rect = fm.boundingRect(0, 0, 9999, 9999, QtCore.Qt.AlignLeft, self._text)
         tw = text_rect.width() + dpix(8)
         th = text_rect.height() + dpix(4)
-        total_w = self._arrow_margin + tw
-        total_h = self._arrow_margin + th
-        self.setFixedSize(total_w, total_h)
+        self.setFixedSize(self._arrow_margin + tw, self._arrow_margin + th)
 
-    def show(self):
-        self._reposition()
-        self.setWindowOpacity(0.0)
-        super().show()
-        self._track_timer.start()
-        self._fade_anim = QtCore.QPropertyAnimation(self, b"opacity_prop", self)
-        self._fade_anim.setDuration(_FADE_DURATION_MS)
-        self._fade_anim.setStartValue(0.0)
-        self._fade_anim.setEndValue(1.0)
-        self._fade_anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
-        self._fade_anim.start()
-
-    def hide(self):
-        self._track_timer.stop()
-        super().hide()
-
-    def _reposition(self):
-        try:
-            if not self._target.isVisible():
-                self.hide()
-                return
-            anchor = self._target.mapToGlobal(QtCore.QPoint(self._target.width(), self._target.height()))
-        except RuntimeError:
-            self.close()
-            return
-        if anchor == self._last_anchor:
-            return
-        self._last_anchor = anchor
-        self.move(anchor.x() - dpix(6), anchor.y() + dpix(2))
-
-    def _get_opacity(self):
-        return self._opacity
-
-    def _set_opacity(self, val):
-        self._opacity = val
-        self.setWindowOpacity(val)
-
-    opacity_prop = QtCore.Property(float, _get_opacity, _set_opacity)
-
-    def suspend(self):
-        if self._suspended or not self.isVisible():
-            return
-        self._suspended = True
-        self._track_timer.stop()
-        self._stop_fade()
-        self._fade_anim = QtCore.QPropertyAnimation(self, b"opacity_prop", self)
-        self._fade_anim.setDuration(_FADE_DURATION_MS)
-        self._fade_anim.setStartValue(self._opacity)
-        self._fade_anim.setEndValue(0.0)
-        self._fade_anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
-        self._fade_anim.finished.connect(lambda: super(CalloutOverlay, self).hide())
-        self._fade_anim.start()
-
-    def resume(self):
-        if not self._suspended:
-            return
-        self._suspended = False
-        self._reposition()
-        self.setWindowOpacity(0.0)
-        super().show()
-        self._track_timer.start()
-        self._stop_fade()
-        self._fade_anim = QtCore.QPropertyAnimation(self, b"opacity_prop", self)
-        self._fade_anim.setDuration(_FADE_DURATION_MS)
-        self._fade_anim.setStartValue(0.0)
-        self._fade_anim.setEndValue(1.0)
-        self._fade_anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
-        self._fade_anim.start()
-
-    def dismiss(self):
-        self._track_timer.stop()
-        self._stop_fade()
-        if self._suspended:
-            self._on_fade_done()
-            return
-        self._fade_anim = QtCore.QPropertyAnimation(self, b"opacity_prop", self)
-        self._fade_anim.setDuration(_FADE_DURATION_MS)
-        self._fade_anim.setStartValue(self._opacity)
-        self._fade_anim.setEndValue(0.0)
-        self._fade_anim.setEasingCurve(QtCore.QEasingCurve.OutCubic)
-        self._fade_anim.finished.connect(self._on_fade_done)
-        self._fade_anim.start()
-
-    def _stop_fade(self):
-        if self._fade_anim and self._fade_anim.state() == QtCore.QAbstractAnimation.Running:
-            self._fade_anim.stop()
-
-    def _on_fade_done(self):
-        self.dismissed.emit()
-        self.close()
+    def anchor_position(self) -> QtCore.QPoint:
+        anchor = self.target.mapToGlobal(QtCore.QPoint(self.target.width(), self.target.height()))
+        return QtCore.QPoint(anchor.x() - dpix(6), anchor.y() + dpix(2))
 
     def paintEvent(self, event):
         p = QtGui.QPainter(self)

@@ -235,7 +235,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if add_btn is None:
             return
         callout = CalloutOverlay(add_btn, t("add folders from here"))
-        callout.dismissed.connect(self._on_folder_callout_dismissed)
+        callout.dismissed.connect(lambda: self._forget_folder_callout(callout))
+        callout.destroyed.connect(lambda: self._forget_folder_callout(callout))
         add_btn.pressed.connect(self._dismiss_folder_callout)
         self._folder_callout = callout
         QtCore.QTimer.singleShot(300, self._show_folder_callout)
@@ -252,8 +253,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if self._folder_callout is not None:
             self._folder_callout.dismiss()
 
-    def _on_folder_callout_dismissed(self):
-        self._folder_callout = None
+    def _forget_folder_callout(self, callout: CalloutOverlay):
+        if self._folder_callout is callout:
+            self._folder_callout = None
 
     def _update_title(self):
         name = self._slot_entry.name if self._slot_entry else ""
@@ -588,20 +590,6 @@ class MainWindow(QtWidgets.QMainWindow):
     @qt_debounce(1000)
     def reload_folderlist(self):
         self._reload_folderlist_now()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        callout = getattr(self, "_folder_callout", None)
-        if callout is None:
-            return
-        etype = event.type()
-        if etype == QtCore.QEvent.ActivationChange:
-            if self.isActiveWindow():
-                callout.resume()
-            else:
-                callout.suspend()
-        elif etype == QtCore.QEvent.WindowStateChange and self.isMinimized():
-            callout.suspend()
 
     def moveEvent(self, event):
         super().moveEvent(event)

@@ -57,6 +57,7 @@ class IndexerProcess:
         self.zmq.subscribe("keyfilter.reload", self._on_keyfilter_reload)
         self.zmq.subscribe("tags.update", self._on_tags_update)
         self.zmq.subscribe("kv.convert_scope", self._on_kv_convert_scope)
+        self.zmq.subscribe("progress.query", self._on_progress_query)
         self.zmq.start()
         AppLogger.set_node(self.zmq, role="indexer")
 
@@ -97,6 +98,7 @@ class IndexerProcess:
 
         progress = ProgressAggregator(self.db_name, self.zmq)
         self._progress = progress
+        self.writer.watch_pending(progress.add_pending)
 
         self.scanner = DirectoryScanner(db_path, self.scheduler, self.writer, progress, collectors)
         self.scanner.start()
@@ -217,14 +219,12 @@ class IndexerProcess:
         )
         self.scheduler.add_periodic_task(
             PeriodicTask(
-                name="idle_progress_reset",
-                interval=60 * 1.0,
-                idle_delay=30.0,
-                once_per_idle=True,
+                name="progress_stall_check",
+                interval=60.0,
                 create_task=lambda: Task.create(
-                    "progress_reset",
+                    "progress_stall_check",
                     priority=TaskPriority.MAINTENANCE,
-                    run=lambda: self._progress.reset() if self._progress and self._progress.maximum > 0 else None,
+                    run=lambda: self._progress.warn_if_stalled(),
                 ),
             )
         )
@@ -244,6 +244,11 @@ class IndexerProcess:
 
     def _dispatchers(self):
         return [d for d in (self.dispatcher, self.parser_dispatcher) if d]
+
+    def _on_progress_query(self, msg) -> bool:
+        if self._progress is not None:
+            self._progress.report()
+        return True
 
     def _on_rescan(self, msg) -> bool:
         for dispatcher in self._dispatchers():

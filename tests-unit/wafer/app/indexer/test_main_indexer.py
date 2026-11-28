@@ -103,32 +103,74 @@ class TestPeriodicBackfill:
         proc._request_idle_rescan()
 
 
-class TestIdleProgressReset:
+class TestProgressWiring:
     @patch("wafer.app.indexer.main_indexer.Node")
-    def test_idle_progress_reset_calls_reset_when_active(self, mock_node_cls):
+    def test_progress_query_reports_the_current_values(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
-        proc.scheduler = MagicMock()
         proc._progress = MagicMock()
-        proc._progress.maximum = 100
-        proc._register_periodic_tasks()
-        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
-        task = tasks["idle_progress_reset"].create_task()
-        task.run()
-        proc._progress.reset.assert_called_once()
+        assert proc._on_progress_query(SimpleNamespace(payload=None)) is True
+        proc._progress.report.assert_called_once_with()
 
     @patch("wafer.app.indexer.main_indexer.Node")
-    def test_idle_progress_reset_skips_when_already_zero(self, mock_node_cls):
+    def test_progress_query_is_subscribed(self, mock_node_cls):
+        node = MagicMock()
+        mock_node_cls.return_value = node
+        proc = IndexerProcess("test")
+        node.subscribe.assert_any_call("progress.query", proc._on_progress_query)
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_progress_query_before_start_watch_does_nothing(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = IndexerProcess("test")
+        assert proc._on_progress_query(SimpleNamespace(payload=None)) is True
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_stall_check_is_registered_and_idle_reset_is_gone(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
         proc.scheduler = MagicMock()
         proc._progress = MagicMock()
-        proc._progress.maximum = 0
         proc._register_periodic_tasks()
         tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
-        task = tasks["idle_progress_reset"].create_task()
+        assert "idle_progress_reset" not in tasks
+        assert tasks["progress_stall_check"].interval == 60.0
+        task = tasks["progress_stall_check"].create_task()
+        assert task.priority == TaskPriority.MAINTENANCE
         task.run()
-        proc._progress.reset.assert_not_called()
+        proc._progress.warn_if_stalled.assert_called_once_with()
+
+    @patch("wafer.app.indexer.main_indexer.CollectorReceiver")
+    @patch("wafer.app.indexer.main_indexer.CollectorDispatcher")
+    @patch("wafer.app.indexer.main_indexer.FolderWatcher")
+    @patch("wafer.app.indexer.main_indexer.SettingWatcher")
+    @patch("wafer.app.indexer.main_indexer.DirectoryScanner")
+    @patch("wafer.app.indexer.main_indexer.TaskScheduler")
+    @patch("wafer.app.indexer.main_indexer.parser_resolver")
+    @patch("wafer.app.indexer.main_indexer.collector_resolver")
+    @patch("wafer.app.indexer.main_indexer.DatabaseWriter")
+    @patch("wafer.app.indexer.main_indexer.SettingDB")
+    @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
+    @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_writer_pending_counts_reach_the_progress(
+        self, mock_node_cls, _sp, _dp, mock_setting_db, mock_writer_cls, mock_collectors, mock_parsers, _sched, mock_scanner_cls, _sw, _fw, mock_dispatcher_cls, _recv
+    ):
+        mock_node_cls.return_value = MagicMock()
+        mock_collectors.summary.return_value = []
+        mock_parsers.names.return_value = []
+        mock_setting_db.return_value.get_enabled_collectors.return_value = []
+        mock_setting_db.return_value.get_all_folder_settings.return_value = ([], [], [])
+        order = []
+        writer = mock_writer_cls.return_value
+        writer.watch_pending.side_effect = lambda listener: order.append("watch")
+        mock_scanner_cls.side_effect = lambda *a, **k: order.append("scanner") or MagicMock()
+        mock_dispatcher_cls.side_effect = lambda *a, **k: order.append("dispatcher") or MagicMock()
+        proc = IndexerProcess("test")
+        proc.start_watch()
+        writer.watch_pending.assert_called_once_with(proc._progress.add_pending)
+        assert order[0] == "watch"
+        assert "scanner" in order and "dispatcher" in order
 
 
 class TestPeriodicTaskConfig:
@@ -155,7 +197,7 @@ class TestPeriodicTaskConfig:
         assert tasks["retry_stale_dispatched"].idle_delay == 60.0
         assert tasks["backfill_pending"].idle_delay == 120.0
         assert tasks["idle_rescan"].idle_delay == 300.0
-        assert tasks["idle_progress_reset"].idle_delay == 30.0
+        assert tasks["progress_stall_check"].idle_delay == 0
         assert tasks["cleanup_optimize"].idle_delay == 1800.0
 
     @patch("wafer.app.indexer.main_indexer.Node")

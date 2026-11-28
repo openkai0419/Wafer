@@ -229,7 +229,7 @@ class SpaceLayout:
         order = np.concatenate([active[projection.order_rows(unit, active_labels)], np.flatnonzero(~placed)])
         diagnostics.outliers = int(active_outliers.sum())
         diagnostics.unset = int((~placed).sum())
-        AppLogger.info(diagnostics.summary())
+        AppLogger.debug(diagnostics.summary())
         return MapResult(list(self.paths), positions, outliers, ~placed, labels, order, diagnostics)
 
     def is_grouped(self) -> bool:

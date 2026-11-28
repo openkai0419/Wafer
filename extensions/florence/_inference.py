@@ -32,7 +32,7 @@ class FlorenceInference:
         )
         self._patch_generate()
 
-        AppLogger.info(f"Florence-2 engine loaded: device={self.device}, dtype={self.dtype}, model={model_dir.name}")
+        AppLogger.debug(f"Florence-2 engine loaded: device={self.device}, dtype={self.dtype}, model={model_dir.name}")
 
     def _patch_generate(self):
         lang = self.model.language_model

@@ -113,7 +113,7 @@ class MappingParser(BaseParserPlugin):
             model.save(directory)
         except Exception as e:
             if self.stopping.is_set():
-                AppLogger.info(f"[Mapping] Training the space for {self.db_name} was interrupted; it restarts on the next run")
+                AppLogger.debug("[Mapping] Training the space was interrupted; it restarts on the next run")
                 return None
             AppLogger.error(f"[Mapping] Training the space failed for {self.db_name}", exc=e)
             self.blocked = (preset.version, False)
@@ -121,7 +121,7 @@ class MappingParser(BaseParserPlugin):
             return None
         write_status(directory, SpaceStatus("ready", preset.version, trained=model.trained, built_at=model.built_at, sources_at_training=len(paths)))
         AppLogger.info(
-            f"[Mapping] Trained space v{preset.version} for {self.db_name}: learned from {model.trained} files, placed {len(model.paths) - model.trained} more in {time.perf_counter() - started:.1f}s"
+            f"[Mapping] Trained space v{preset.version}: learned from {model.trained} files, placed {len(model.paths) - model.trained} more in {time.perf_counter() - started:.1f}s"
         )
         return model
 
@@ -175,7 +175,7 @@ class MappingParser(BaseParserPlugin):
             if self.model is None:
                 return
             self.model = None
-        AppLogger.info("[Mapping] Space model released (idle timeout)")
+        AppLogger.debug("[Mapping] Space model released (idle timeout)")
 
     def shutdown(self):
         self.stopping.set()

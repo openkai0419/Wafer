@@ -85,7 +85,7 @@ class ExifToolCollectorPlugin(BaseCollectorPlugin):
                 return
             self._process.stop()
             self._process = None
-            AppLogger.info("[ExifToolCollector] Process stopped (idle timeout)")
+            AppLogger.debug("[ExifToolCollector] Process stopped (idle timeout)")
 
     def _close_process(self):
         if self._idle_timer is not None:

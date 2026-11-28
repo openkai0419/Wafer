@@ -175,7 +175,7 @@ class ZipCache:
                     if e.errno != errno.ENOTEMPTY:
                         AppLogger.debug(f"[zip_cache] rmdir failed: {path} ({e})")
         if idle_removed or lru_removed:
-            AppLogger.info(f"[zip_cache] sweep removed idle={idle_removed} lru={lru_removed}")
+            AppLogger.debug(f"[zip_cache] sweep removed idle={idle_removed} lru={lru_removed}")
         return idle_removed, lru_removed
 
     @staticmethod

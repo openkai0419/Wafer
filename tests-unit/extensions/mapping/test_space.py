@@ -394,7 +394,7 @@ def test_cancelling_a_relayout_stops_it():
 
 def test_fit_reports_its_stages_and_logs_each_key_share(monkeypatch):
     stages, logged = [], []
-    monkeypatch.setattr(space.AppLogger, "info", lambda message, *a, **k: logged.append(message))
+    monkeypatch.setattr(space.AppLogger, "debug", lambda message, *a, **k: logged.append(message))
     SpaceModel.fit(preset(), tag_values(), progress=stages.append)
     assert stages == ["encode", "layout"]
     assert any("tags=" in message and "color.palette=" in message for message in logged)

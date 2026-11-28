@@ -30,7 +30,7 @@ class ColorCollector(BaseCollectorPlugin):
 
     def on_notify(self, payload=None) -> None:
         self._settings = color_config.load()
-        AppLogger.info(f"[Color] settings reloaded: {self._settings}")
+        AppLogger.debug(f"[Color] settings reloaded: {self._settings}")
 
     def process(self, path: str, file_info: tuple) -> CollectorResult:
         image = image_loader_resolver.load_pil(path, size=_SAMPLE_SIZE)

@@ -18,7 +18,7 @@ from .db_writer import DatabaseWriter
 from .receivers.parser_receiver import trigger_parser_pending
 from ...core.db.path_scope import compile_ignore_patterns
 from .watch.path_scope import contains_path_prefix, normalize_prefixes
-from .runtime.progress_aggregator import ProgressAggregator
+from .runtime.progress_aggregator import ProgressAggregator, ProgressTicket
 from .runtime.scheduler import TaskScheduler
 from .runtime.task import CancelToken, Task, TaskPriority
 
@@ -107,7 +107,6 @@ class DirectoryScanner:
 
     def _cancel_current(self):
         self._current_token.cancel()
-        self._progress.reset()
         self._current_token = CancelToken()
 
     def _loop(self):
@@ -144,12 +143,11 @@ class DirectoryScanner:
         if not partial:
             self._roots = [normalize_path(p) for p in root_paths]
         junctions = self._junctions(root_paths)
-        self._progress.increment(0, 1)
-        for path in root_paths:
-            if token.is_cancelled:
-                return
-            file_info.update(scan_directory(path, self._is_excluded, self._progress, unreadable, junctions))
-        self._progress.increment(1, 0)
+        with self._progress.open("scan") as walk:
+            for path in root_paths:
+                if token.is_cancelled:
+                    return
+                file_info.update(scan_directory(path, self._is_excluded, walk, unreadable, junctions))
 
         if token.is_cancelled:
             return
@@ -168,36 +166,36 @@ class DirectoryScanner:
                 AppLogger.warning(
                     f"[Scanner] Kept {len(kept)} files under {len(unreadable)} unreadable folders (e.g. {unreadable[0]}); reconnect the drive or remove the folder from the database to update them"
                 )
-        self._progress.increment(0, len(added_or_modified) + len(removed))
-        AppLogger.info(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
-        self._progress.send_files_changed(modified=[p for p in added_or_modified if p in previous], removed=removed)
+        with self._progress.open("scan:apply", len(added_or_modified) + len(removed)) as apply:
+            AppLogger.info(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
+            self._progress.send_files_changed(modified=[p for p in added_or_modified if p in previous], removed=removed)
 
-        if removed:
-            for i in range(0, len(removed), _CHUNK):
-                if token.is_cancelled:
-                    return
-                chunk = removed[i : i + _CHUNK]
+            if removed:
+                for i in range(0, len(removed), _CHUNK):
+                    if token.is_cancelled:
+                        return
+                    chunk = removed[i : i + _CHUNK]
+                    self._scheduler.submit(
+                        Task.create(
+                            "delete_sources",
+                            priority=TaskPriority.SCAN,
+                            run=lambda c=chunk: self._writer.delete_sources(c),
+                            cancel_token=token,
+                            ticket=apply.split(len(chunk)),
+                        )
+                    )
                 self._scheduler.submit(
                     Task.create(
-                        "delete_sources",
+                        "checkpoint",
                         priority=TaskPriority.SCAN,
-                        run=lambda c=chunk: self._writer.delete_sources(c),
+                        run=lambda: self._writer.checkpoint("PASSIVE"),
                         cancel_token=token,
-                        on_complete=lambda n=len(chunk): self._progress.increment(n, 0),
+                        on_complete=lambda: self._progress.send_event("update"),
                     )
                 )
-            self._scheduler.submit(
-                Task.create(
-                    "checkpoint",
-                    priority=TaskPriority.SCAN,
-                    run=lambda: self._writer.checkpoint("PASSIVE"),
-                    cancel_token=token,
-                    on_complete=lambda: self._progress.send_event("update"),
-                )
-            )
 
-        if added_or_modified:
-            self._register_and_submit(added_or_modified, file_info, token)
+            if added_or_modified:
+                self._register_and_submit(added_or_modified, file_info, token, apply)
 
     @profiler.profile
     def _do_update_files(self, file_paths: list[str]):
@@ -233,14 +231,14 @@ class DirectoryScanner:
         to_update = [p for p, (mt, sz, ct) in stat_info.items() if p not in previous or (mt, sz) != previous[p]]
         self._progress.send_files_changed(modified=[p for p in to_update if p in previous])
         if to_update:
-            self._progress.increment(0, len(to_update))
             token = self._current_token
-            self._register_and_submit(to_update, stat_info, token)
+            with self._progress.open("update", len(to_update)) as ticket:
+                self._register_and_submit(to_update, stat_info, token, ticket)
         else:
             AppLogger.info("[Scanner] No updates needed.")
 
     @profiler.profile
-    def _register_and_submit(self, paths: list[str], file_info: dict, token: CancelToken):
+    def _register_and_submit(self, paths: list[str], file_info: dict, token: CancelToken, ticket: ProgressTicket):
         from ...core.platform.thumbnails import FileThumbnailer
 
         now = time.time()
@@ -256,10 +254,8 @@ class DirectoryScanner:
                     priority=TaskPriority.SCAN,
                     run=lambda se=source_entries, ie=file_entries: self._writer.upsert_sources(se, ie, ()),
                     cancel_token=token,
-                    on_complete=lambda n=len(chunk): (
-                        self._progress.increment(n, 0),
-                        self._progress.send_event("update"),
-                    ),
+                    ticket=ticket.split(len(chunk)),
+                    on_complete=lambda: self._progress.send_event("update"),
                 )
             )
         self._submit_pending_by_extension(paths)
@@ -310,23 +306,20 @@ class DirectoryScanner:
         if not to_remove:
             return
         token = self._current_token
-        self._progress.increment(0, len(to_remove))
         chunks = [to_remove[i : i + _CHUNK] for i in range(0, len(to_remove), _CHUNK)]
         last_idx = len(chunks) - 1
-        for idx, chunk in enumerate(chunks):
-            is_last = idx == last_idx
-            self._scheduler.submit(
-                Task.create(
-                    "delete_sources",
-                    priority=TaskPriority.SCAN,
-                    run=lambda c=chunk: self._writer.delete_sources(c),
-                    cancel_token=token,
-                    on_complete=lambda n=len(chunk), last=is_last: (
-                        self._progress.increment(n, 0),
-                        self._progress.send_event("update") if last else None,
-                    ),
+        with self._progress.open("remove_excluded", len(to_remove)) as ticket:
+            for idx, chunk in enumerate(chunks):
+                self._scheduler.submit(
+                    Task.create(
+                        "delete_sources",
+                        priority=TaskPriority.SCAN,
+                        run=lambda c=chunk: self._writer.delete_sources(c),
+                        cancel_token=token,
+                        ticket=ticket.split(len(chunk)),
+                        on_complete=lambda last=idx == last_idx: self._progress.send_event("update") if last else None,
+                    )
                 )
-            )
         AppLogger.info(f"[Scanner] Submitted removal of {len(to_remove)} excluded entries")
 
     def _do_backfill(self):
@@ -386,7 +379,7 @@ class DirectoryScanner:
             return {}
 
     def _scan_directory(self, root_path: str, unreadable: list[str] | None = None):
-        return scan_directory(root_path, self._is_excluded, self._progress, unreadable, self._junctions([root_path]))
+        return scan_directory(root_path, self._is_excluded, None, unreadable, self._junctions([root_path]))
 
     def _junctions(self, root_paths: Sequence[str]) -> JunctionFilter:
         return JunctionFilter(self._roots or [normalize_path(p) for p in root_paths])
@@ -403,12 +396,8 @@ def _under_any(folders: Iterable[str]) -> Callable[[str], bool]:
     return lambda path: path in roots or path.startswith(children)
 
 
-class _NoProgress:
-    def increment(self, current_inc=0, total_inc=0):
-        return None
-
-
-_NO_PROGRESS = _NoProgress()
+def _ignore(n):
+    return None
 
 
 def is_excluded(path: str, exclude_prefixes: Sequence[str], ignore_pattern_re: re.Pattern[str] | None) -> bool:
@@ -417,15 +406,16 @@ def is_excluded(path: str, exclude_prefixes: Sequence[str], ignore_pattern_re: r
     return ignore_pattern_re is not None and ignore_pattern_re.match(path) is not None
 
 
-def scan_directory(root_path: str, excluded: Callable[[str], bool], progress=_NO_PROGRESS, unreadable: list[str] | None = None, junctions: JunctionFilter | None = None):
+def scan_directory(root_path: str, excluded: Callable[[str], bool], ticket: ProgressTicket | None = None, unreadable: list[str] | None = None, junctions: JunctionFilter | None = None):
     junctions = junctions or JunctionFilter([root_path])
+    add, advance = (ticket.add, ticket.advance) if ticket is not None else (_ignore, _ignore)
     stack = [str(root_path)]
     while stack:
         current = stack.pop()
-        progress.increment(0, 1)
+        add(1)
         full_path = normalize_path(current)
         if excluded(full_path):
-            progress.increment(1, 0)
+            advance(1)
             continue
         try:
             with os.scandir(current) as it:
@@ -437,12 +427,12 @@ def scan_directory(root_path: str, excluded: Callable[[str], bool], progress=_NO
                         yield (file_path, _get_stat(entry.stat()))
                     elif entry.is_dir(follow_symlinks=False) and not junctions.skips(entry):
                         stack.append(entry.path)
-            progress.increment(1, 0)
+            advance(1)
         except OSError as e:
             AppLogger.warning(f"[Scanner] Cannot read folder: {full_path}", exc=e)
             if unreadable is not None:
                 unreadable.append(full_path)
-            progress.increment(1, 0)
+            advance(1)
 
 
 def files_in_scope(roots: Sequence[str], exclude_paths: Sequence[str], ignore_patterns: Sequence[str]) -> set[str]:

@@ -815,3 +815,36 @@ def test_exec_rename_keeps_case_only_rename(tmp_path):
 
     task = scheduler.submit.call_args[0][0]
     assert task.name == "rename_paths"
+
+
+def test_watch_rename_and_remove_close_their_tickets(monkeypatch, tmp_path):
+    from wafer.app.indexer.runtime import progress_aggregator
+    from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
+    from wafer.app.indexer.runtime.scheduler import TaskScheduler
+    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
+
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.05)
+    node = MagicMock()
+    progress = ProgressAggregator("db", node)
+    scheduler = TaskScheduler()
+    writer = MagicMock()
+    writer.rename_paths.return_value = []
+    wf = FolderWatcher(scheduler, writer, MagicMock(), progress)
+    wf.stop()
+    scheduler.start()
+    try:
+        gone = tmp_path / "gone.png"
+        wf._exec("rename", [(str(tmp_path / "a.png"), str(tmp_path / "b.png"))])
+        wf._exec("remove", [str(gone)])
+        wf._exec("cleanup")
+
+        def finished():
+            values = [c.args[1] for c in node.send_coalesced.call_args_list if c.args[0] == "progress"]
+            return any(v["total"] == 3 and v["done"] == 3 for v in values) and progress.total == 0
+
+        deadline = time.monotonic() + 5.0
+        while not finished() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert finished()
+    finally:
+        scheduler.stop()

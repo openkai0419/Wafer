@@ -550,7 +550,7 @@ def _write(*paths):
 
 def _capture_registered(scanner):
     registered = []
-    scanner._register_and_submit = lambda paths, _info, _token: registered.extend(paths)
+    scanner._register_and_submit = lambda paths, _info, _token, _ticket: registered.extend(paths)
     return registered
 
 
@@ -647,3 +647,90 @@ def test_backfill_selects_only_matching_extensions_in_sql(tmp_path):
     tasks[0].run()
     scanner._writer.insert_pending.assert_called_once_with(["/a.jpg", "/c.JPG"], ["image"])
     scanner.stop()
+
+
+def _real_progress(monkeypatch):
+    from wafer.app.indexer.runtime import progress_aggregator
+    from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
+
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.05)
+    node = MagicMock()
+    return ProgressAggregator("db", node), node
+
+
+def _progress_values(node):
+    return [c.args[1] for c in node.send_coalesced.call_args_list if c.args[0] == "progress"]
+
+
+def _wait_until(condition, timeout=5.0):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert condition()
+
+
+def _finished(node):
+    return lambda: any(v["total"] > 0 and v["done"] == v["total"] for v in _progress_values(node))
+
+
+def _scanner_with_real_progress(tmp_path, monkeypatch):
+    from wafer.app.indexer.runtime.scheduler import TaskScheduler
+
+    scanner, _, writer, _ = _make_scanner(tmp_path)
+    progress, node = _real_progress(monkeypatch)
+    scheduler = TaskScheduler()
+    scanner._progress = progress
+    scanner._scheduler = scheduler
+    return scanner, scheduler, progress, node
+
+
+def _cancel_on_first_exclusion_check(scanner):
+    original = scanner._is_excluded
+
+    def cancelling(path):
+        scanner._cancel_current()
+        return original(path)
+
+    scanner._is_excluded = cancelling
+
+
+def test_cancelling_a_walk_closes_its_ticket(tmp_path, monkeypatch):
+    scanner, _, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
+    first, second = tmp_path / "a", tmp_path / "b"
+    _write(first / "x.txt", second / "y.txt")
+    _cancel_on_first_exclusion_check(scanner)
+
+    scanner._do_full_scan([str(first), str(second)])
+
+    _wait_until(_finished(node))
+    _wait_until(lambda: progress.total == 0)
+
+
+def test_cancelling_after_the_diff_finishes_without_a_reset(tmp_path, monkeypatch):
+    scanner, scheduler, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
+    root = tmp_path / "data"
+    _write(root / "a.txt", root / "b.txt")
+
+    scanner._do_full_scan([str(root)])
+    scanner._cancel_current()
+    scheduler.cancel_all()
+
+    _wait_until(_finished(node))
+    _wait_until(lambda: progress.total == 0)
+
+
+def test_cancelling_a_scan_keeps_other_tickets(tmp_path, monkeypatch):
+    scanner, _, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
+    pending = progress.open("pending:exif", 5)
+    first, second = tmp_path / "a", tmp_path / "b"
+    _write(first / "x.txt", second / "y.txt")
+    _cancel_on_first_exclusion_check(scanner)
+
+    scanner._do_full_scan([str(first), str(second)])
+
+    assert progress.total >= 5
+    assert not pending.closed
+    assert progress.done < progress.total
+    pending.close()

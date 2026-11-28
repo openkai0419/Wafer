@@ -390,16 +390,13 @@ class FolderWatcher:
             pairs = [(normalize_path(old), normalize_path(new)) for old, new in data if normalize_path(old) != normalize_path(new)]
             if pairs:
                 self._progress.send_files_changed(modified=[new for _, new in pairs], removed=[old for old, _ in pairs])
-                self._progress.increment(0, len(pairs))
                 self._scheduler.submit(
                     Task.create(
                         "rename_paths",
                         priority=TaskPriority.REALTIME,
                         run=lambda p=pairs: self._rename_with_fallback(p),
-                        on_complete=lambda n=len(pairs): (
-                            self._progress.increment(n, 0),
-                            self._progress.send_event("update"),
-                        ),
+                        ticket=self._progress.open("watch:rename", len(pairs)),
+                        on_complete=lambda: self._progress.send_event("update"),
                     )
                 )
         elif cmd == "update":
@@ -410,16 +407,13 @@ class FolderWatcher:
             paths = [normalize_path(p) for p in data if not os.path.exists(p)]
             if paths:
                 self._progress.send_files_changed(removed=paths)
-                self._progress.increment(0, len(paths))
                 self._scheduler.submit(
                     Task.create(
                         "delete_sources",
                         priority=TaskPriority.REALTIME,
                         run=lambda p=paths: self._writer.delete_source_trees(p),
-                        on_complete=lambda n=len(paths): (
-                            self._progress.increment(n, 0),
-                            self._progress.send_event("update"),
-                        ),
+                        ticket=self._progress.open("watch:remove", len(paths)),
+                        on_complete=lambda: self._progress.send_event("update"),
                     )
                 )
         elif cmd == "rescan":
@@ -427,15 +421,12 @@ class FolderWatcher:
             self._scanner.request_scan(data)
         elif cmd == "cleanup":
             AppLogger.info("watcher cleanup")
-            self._progress.increment(0, 1)
             self._scheduler.submit(
                 Task.create(
                     "delete_orphans",
                     priority=TaskPriority.MAINTENANCE,
                     run=lambda: self._writer.delete_orphans(),
-                    on_complete=lambda: (
-                        self._progress.increment(1, 0),
-                        self._progress.send_event("update"),
-                    ),
+                    ticket=self._progress.open("watch:cleanup", 1),
+                    on_complete=lambda: self._progress.send_event("update"),
                 )
             )

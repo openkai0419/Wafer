@@ -56,15 +56,16 @@ def test_closing_every_ticket_finishes_after_the_delay(fast_finish):
     assert _wait_until(lambda: _values(p) == (0, 0))
 
 
-def test_a_ticket_opened_while_waiting_continues_the_same_run(monkeypatch):
-    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.2)
+def test_a_ticket_opened_while_waiting_continues_the_same_run(fast_finish):
     node = _StubNode()
     p = ProgressAggregator("db", node)
     t1 = p.open("a", 3)
     t1.close()
+    timer = p._timer
     p.open("b", 2)
-    assert _values(p) == (3, 5)
-    time.sleep(0.3)
+    timer.join(5)
+    assert not timer.is_alive()
+    assert p._timer is None
     assert _values(p) == (3, 5)
     assert {"done": 5, "total": 5} not in _progress_sent(node)
 

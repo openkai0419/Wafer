@@ -161,7 +161,7 @@ class PluginDispatcher:
             if plugin not in self._per_indexer:
                 self._launch(plugin, singleton_parent)
         if self._plugins:
-            AppLogger.info(f"{self._tag} Started {self.KIND}s: {self._plugins}")
+            AppLogger.debug(f"{self._tag} Started {self.KIND}s: {self._plugins}")
 
     def _launch(self, plugin: str, parent_pid: str):
         return AppProcess.new_main(f"--{self.KIND}", self._db_name, "--plugin", plugin, "--parent-pid", parent_pid)
@@ -171,7 +171,7 @@ class PluginDispatcher:
             self._request_shutdown(plugin)
         for plugin in self._wait_stopped(WORKER_SHUTDOWN_TIMEOUT):
             AppProcess.terminate_cmd(f"--{self.KIND}", self._db_name, "--plugin", plugin, recursive=True)
-        AppLogger.info(f"{self._tag} Terminated per-indexer {self.KIND}s for db={self._db_name}")
+        AppLogger.debug(f"{self._tag} Terminated per-indexer {self.KIND}s")
 
     def _request_shutdown(self, plugin: str):
         if self._node is None:
@@ -237,10 +237,10 @@ class PluginDispatcher:
                 retried.difference_update(paths)
                 self._record_batch(plugin, status_name, batch_id, len(paths), is_retry)
             if is_retry:
-                AppLogger.info(f"{self._tag} Sent {len(paths)} paths to {dst} again")
+                AppLogger.debug(f"{self._tag} Sent {len(paths)} paths to {dst} again")
                 continue
             self._scheduler.note_activity()
-            AppLogger.info(f"{self._tag} Sent {len(paths)} paths to {dst}")
+            AppLogger.debug(f"{self._tag} Sent {len(paths)} paths to {dst}")
 
     def _read_pending(self, status_name: str, limit: int) -> list[tuple]:
         return read_pending_sources(self._read_conn, status_name, limit)

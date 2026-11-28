@@ -229,7 +229,7 @@ class MetaViewerWidget(QtWidgets.QWidget):
         )
         if rid is None:
             return
-        AppLogger.info(f"[MetaViewer] add submitted scope={scope} key={key}")
+        AppLogger.debug(f"[MetaViewer] add submitted scope={scope} key={key}")
 
     @staticmethod
     def _dedupe_full_key(key: str, used: set[str]) -> str:

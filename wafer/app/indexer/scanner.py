@@ -80,13 +80,13 @@ class DirectoryScanner:
 
     def set_exclude_paths(self, paths: list[str]):
         self._exclude_paths = normalize_prefixes(paths)
-        AppLogger.info(f"[Scanner] Exclude paths set: {len(self._exclude_paths)}")
+        AppLogger.debug(f"[Scanner] Exclude paths set: {len(self._exclude_paths)}")
         self._submit_remove_excluded()
 
     def set_ignore_patterns(self, patterns: list[str]):
         self._ignore_patterns = list(patterns)
         self._ignore_pattern_re = compile_ignore_patterns(patterns)
-        AppLogger.info(f"[Scanner] Ignore patterns set: {len(self._ignore_patterns)}")
+        AppLogger.debug(f"[Scanner] Ignore patterns set: {len(self._ignore_patterns)}")
         self._submit_remove_excluded()
 
     def set_exclusions(self, exclude_paths: list[str], ignore_patterns: list[str]):
@@ -94,7 +94,7 @@ class DirectoryScanner:
         self._exclude_paths = normalize_prefixes(exclude_paths)
         self._ignore_patterns = list(ignore_patterns)
         self._ignore_pattern_re = compile_ignore_patterns(ignore_patterns)
-        AppLogger.info(f"[Scanner] Exclusions set: {len(self._exclude_paths)} paths, {len(self._ignore_patterns)} patterns")
+        AppLogger.debug(f"[Scanner] Exclusions set: {len(self._exclude_paths)} paths, {len(self._ignore_patterns)} patterns")
         self._submit_remove_excluded()
 
     def set_parsers(self, parsers: list[tuple[str, tuple[str, ...]]]):
@@ -136,7 +136,7 @@ class DirectoryScanner:
 
     @profiler.profile
     def _do_full_scan(self, root_paths: Sequence[str], partial: bool = False):
-        AppLogger.info(f"[Scanner] Full scan: {len(root_paths)} folders{' (partial)' if partial else ''}")
+        AppLogger.debug(f"[Scanner] Full scan: {len(root_paths)} folders{' (partial)' if partial else ''}")
         token = self._current_token
         file_info: dict[str, tuple] = {}
         unreadable: list[str] = []
@@ -214,7 +214,7 @@ class DirectoryScanner:
             except OSError as exc:
                 AppLogger.warning(f"[Scanner] Skipping update target: {path} ({exc})", exc=exc)
         if not stat_info:
-            AppLogger.info("[Scanner] No valid files to update.")
+            AppLogger.debug("[Scanner] No valid files to update.")
             return
 
         previous: dict[str, tuple] = {}
@@ -236,7 +236,7 @@ class DirectoryScanner:
             with self._progress.open("update", len(to_update)) as ticket:
                 self._register_and_submit(to_update, stat_info, token, ticket)
         else:
-            AppLogger.info("[Scanner] No updates needed.")
+            AppLogger.debug("[Scanner] No updates needed.")
 
     @profiler.profile
     def _register_and_submit(self, paths: list[str], file_info: dict, token: CancelToken, ticket: ProgressTicket):
@@ -261,7 +261,7 @@ class DirectoryScanner:
             )
         self._submit_pending_by_extension(paths)
         self._submit_pending_by_source_keys(paths)
-        AppLogger.info(f"[Scanner] Registered {len(paths)} files")
+        AppLogger.debug(f"[Scanner] Registered {len(paths)} files")
 
     def _submit_pending_by_source_keys(self, paths: list[str]):
         keys = {key for _, trigger_keys in self._parsers for key in trigger_keys if key in SOURCE_TRIGGER_KEYS}
@@ -351,7 +351,7 @@ class DirectoryScanner:
                             ticket=self._progress.open("backfill:pending"),
                         )
                     )
-                AppLogger.info(f'[Scanner] Backfill: {len(sources)} pending for "{name}"')
+                AppLogger.debug(f'[Scanner] Backfill: {len(sources)} pending for "{name}"')
             cur.close()
         self._do_backfill_parsers()
 
@@ -374,7 +374,7 @@ class DirectoryScanner:
                         ticket=self._progress.open("backfill:parsers"),
                     )
                 )
-            AppLogger.info(f'[Scanner] Backfill parser: {len(sources)} pending for "{status_name}"')
+            AppLogger.debug(f'[Scanner] Backfill parser: {len(sources)} pending for "{status_name}"')
 
     def _load_existing_sources(self) -> dict[str, tuple[float, int]]:
         try:

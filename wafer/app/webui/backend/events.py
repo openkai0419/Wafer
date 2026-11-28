@@ -42,7 +42,7 @@ class EventHub:
         node.start()
         self.node = node
         AppLogger.set_node(node)
-        AppLogger.info("WebUI event hub connected to IPC.")
+        AppLogger.debug("WebUI event hub connected to IPC.")
 
     def _relay_dev_log(self, msg):
         p = msg.payload
@@ -51,7 +51,7 @@ class EventHub:
         return True
 
     def _on_shutdown_message(self, msg):
-        AppLogger.info("WebUI received app.shutdown.")
+        AppLogger.debug("WebUI received app.shutdown.")
         self.on_app_shutdown()
         return True
 

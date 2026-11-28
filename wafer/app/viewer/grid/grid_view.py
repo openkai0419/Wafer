@@ -322,7 +322,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
                 self._auto_scroll_anim.stop()
             released = len(self.widgets) + len(self._additional_widgets)
             self._update_visible_items()
-            AppLogger.info(f"Grid collapsed: released {released} cells")
+            AppLogger.debug(f"Grid collapsed: released {released} cells")
 
     def _on_auto_scroll_user_interaction(self):
         if self.is_scrolling():

@@ -11,7 +11,7 @@ from .state import write_state
 
 def _on_started(url: str, open_browser: bool):
     write_state(url)
-    AppLogger.info(f"WebUI started at {url}")
+    AppLogger.debug(f"WebUI started at {url}")
     if open_browser:
         webbrowser.open(url)
 

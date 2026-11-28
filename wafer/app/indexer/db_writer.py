@@ -55,7 +55,7 @@ class DatabaseWriter:
         from .receivers.parser_receiver import trigger_parser_pending
 
         trigger_parser_pending({source: {"file_hash"} for source in sources}, self)
-        AppLogger.info(f"[DB] Re-triggered file_hash parsers for {len(sources)} sources sharing a deleted hash")
+        AppLogger.debug(f"[DB] Re-triggered file_hash parsers for {len(sources)} sources sharing a deleted hash")
 
     @profiler.profile
     def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
@@ -95,7 +95,7 @@ class DatabaseWriter:
 
         pairs = self._pair_sources_by_signature(old_by_signature, new_by_signature)
         if pairs:
-            AppLogger.info(f"watcher inferred move: {len(pairs)} files")
+            AppLogger.debug(f"watcher inferred move: {len(pairs)} files")
         return pairs
 
     @staticmethod

@@ -216,7 +216,7 @@ class WebServer:
     async def _serve(self):
         with self._state_lock:
             if self._stop_requested:
-                AppLogger.info("WebUI server was stopped before it started serving.")
+                AppLogger.debug("WebUI server was stopped before it started serving.")
                 return
             stop_event = self._stop_event = asyncio.Event()
         self.app = create_app(
@@ -236,7 +236,7 @@ class WebServer:
             raise
         AppLogger.info(f"WebUI serving at {self.url}")
         if self.allowed_hosts:
-            AppLogger.info(f"WebUI also accepts these host names: {', '.join(self.allowed_hosts)}")
+            AppLogger.debug(f"WebUI also accepts these host names: {', '.join(self.allowed_hosts)}")
         if self.host not in LOOPBACK_HOSTS:
             AppLogger.warning(f"WebUI is exposed to the network on {self.host}. Access control is your responsibility (firewall/VPN/reverse proxy).")
         if self.on_started is not None:
@@ -265,5 +265,5 @@ def run_server(host: str, port: int, *, allowed_hosts: tuple[str, ...] = (), on_
         while not stop.wait(0.5):
             pass
     except KeyboardInterrupt:
-        AppLogger.info("WebUI interrupted.")
+        AppLogger.debug("WebUI interrupted.")
     server.stop()

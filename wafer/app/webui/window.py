@@ -97,7 +97,7 @@ class WebUIWindow(QtWidgets.QWidget):
         self.close()
 
     def closeEvent(self, event):
-        AppLogger.info("WebUI window closing, stopping server.")
+        AppLogger.debug("WebUI window closing, stopping server.")
         if not self._closing:
             self._closing = True
             threading.Thread(target=self._stop_server, name="webui-stop", daemon=True).start()

@@ -63,7 +63,7 @@ class IndexerProcess:
 
     @profiler.profile
     def start_watch(self):
-        AppLogger.info(f"indexer start_watch: {self.db_name}")
+        AppLogger.info("indexer start")
         self.setting_db = SettingDB(setting_db_path(self.db_name))
         db_path = data_db_path(self.db_name)
         is_new = not os.path.exists(db_path)
@@ -235,7 +235,7 @@ class IndexerProcess:
         if not timeouts:
             return BATCH_GRACE_SECONDS
         delay = max(timeouts) + BATCH_GRACE_SECONDS
-        AppLogger.info(f"[Indexer] Idle task delay floor: {delay:.1f}s (child batch timeout max={max(timeouts):.1f}s)")
+        AppLogger.debug(f"[Indexer] Idle task delay floor: {delay:.1f}s (child batch timeout max={max(timeouts):.1f}s)")
         return delay
 
     def _retry_stale_dispatched(self):
@@ -277,7 +277,7 @@ class IndexerProcess:
             self.folder_watcher.request_cleanup()
 
     def _on_delete_requested(self):
-        AppLogger.info(f"indexer delete requested via IPC: {self.db_name}")
+        AppLogger.debug("indexer delete requested via IPC")
         if not self.scheduler:
             self.delete()
             return
@@ -313,7 +313,7 @@ class IndexerProcess:
         re_collect = bool(payload.get("re_collect", True))
         if not (keys or delete or re_collect):
             return
-        AppLogger.info(
+        AppLogger.debug(
             f"[Indexer] Recollect reset collector={collector or '*'}, sources={len(sources) if sources else 0}, prefixes={len(prefixes) if prefixes else 0}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}"
         )
 
@@ -376,7 +376,7 @@ class IndexerProcess:
         from ...plugin.key_filter import KeyFilter
 
         KeyFilter.reload()
-        AppLogger.info("[Indexer] Key filter reloaded")
+        AppLogger.debug("[Indexer] Key filter reloaded")
         return True
 
     def _on_tags_update(self, msg):
@@ -528,7 +528,7 @@ class IndexerProcess:
         return True
 
     def delete(self):
-        AppLogger.info(f"indexer delete: {self.db_name}")
+        AppLogger.info("indexer delete")
         self.zmq.send("db.deleting", self.db_name, dst="ALL")
         self._stop_components()
         if self.setting_db:
@@ -545,7 +545,7 @@ class IndexerProcess:
         if self.stopped:
             return
         self.stopped = True
-        AppLogger.info(f"indexer stop: {self.db_name}")
+        AppLogger.info("indexer stop")
         self._stop_components()
         self._stop_zmq()
 

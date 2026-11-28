@@ -122,7 +122,7 @@ class CollectorReceiver:
         try:
             _write_batched(self._writer, data)
             self._progress.send_event("update")
-            AppLogger.info(f"[Receiver] Flushed {count} results")
+            AppLogger.debug(f"[Receiver] Flushed {count} results")
             if self._parser_writer:
                 from .parser_receiver import trigger_parser_pending
 

@@ -36,17 +36,17 @@ class SettingWatcher(FileSystemEventHandler):
         parents, ignores_raw, ignore_patterns_raw = self._db.get_all_folder_settings()
         parents = set(parents)
         if parents != self._parent_cache:
-            AppLogger.info(f"setting changed: parent folders ({len(parents)})")
+            AppLogger.debug(f"setting changed: parent folders ({len(parents)})")
             self._parent_cache = parents
             self.parent_folders_changed.emit(list(parents))
         ignores = set(ignores_raw)
         ignore_patterns = set(ignore_patterns_raw)
         if ignores != self._ignore_cache or ignore_patterns != self._ignore_patterns_cache:
             if ignores != self._ignore_cache:
-                AppLogger.info(f"setting changed: ignore folders ({len(ignores)})")
+                AppLogger.debug(f"setting changed: ignore folders ({len(ignores)})")
                 self._ignore_cache = ignores
             if ignore_patterns != self._ignore_patterns_cache:
-                AppLogger.info(f"setting changed: ignore patterns ({len(ignore_patterns)})")
+                AppLogger.debug(f"setting changed: ignore patterns ({len(ignore_patterns)})")
                 self._ignore_patterns_cache = ignore_patterns
             self.ignore_changed.emit(list(ignores), list(ignore_patterns))
 

@@ -200,11 +200,11 @@ class FolderWatcher:
         self._watch_roots = folder_list
         self._folders = normalize_prefixes(folder_list)
         self._start_observer()
-        AppLogger.info(f"watch start: {len(folder_list)} folders")
+        AppLogger.debug(f"watch start: {len(folder_list)} folders")
         self.rescan_all()
 
     def rescan_all(self):
-        AppLogger.info(f"rescan: {len(self._folders)} folders")
+        AppLogger.debug(f"rescan: {len(self._folders)} folders")
         self._q.put(("rescan", self._folders))
 
     def refresh_watch(self):
@@ -276,7 +276,7 @@ class FolderWatcher:
                     self._flush(*acc.drain_all())
                     if kind == "refresh":
                         self._start_observer()
-                        AppLogger.info(f"watch refreshed: {len(self._watch_roots)} folders")
+                        AppLogger.debug(f"watch refreshed: {len(self._watch_roots)} folders")
                         kind, data = "rescan", self._folders
                     self._exec(kind, data)
                 elif kind == "__stop__":
@@ -322,7 +322,7 @@ class FolderWatcher:
                 else:
                     deleted.add(src)
             if recreated:
-                AppLogger.info(f"watcher replace: {len(recreated)} files were moved aside and recreated; updating them in place")
+                AppLogger.debug(f"watcher replace: {len(recreated)} files were moved aside and recreated; updating them in place")
             if rename_pairs:
                 self._exec("rename", rename_pairs)
         if deleted:
@@ -380,7 +380,7 @@ class FolderWatcher:
     def _rename_with_fallback(self, pairs):
         missing = self._writer.rename_paths(pairs)
         if missing:
-            AppLogger.info(f"watcher rename fallback scan: {len(missing)} files had no source row")
+            AppLogger.debug(f"watcher rename fallback scan: {len(missing)} files had no source row")
             self._scanner.request_update(missing)
 
     @profiler.profile
@@ -417,10 +417,10 @@ class FolderWatcher:
                     )
                 )
         elif cmd == "rescan":
-            AppLogger.info(f"watcher rescan: {len(data)} folders")
+            AppLogger.debug(f"watcher rescan: {len(data)} folders")
             self._scanner.request_scan(data)
         elif cmd == "cleanup":
-            AppLogger.info("watcher cleanup")
+            AppLogger.debug("watcher cleanup")
             self._scheduler.submit(
                 Task.create(
                     "delete_orphans",

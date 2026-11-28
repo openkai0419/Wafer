@@ -22,7 +22,7 @@ def _disarm_child_reaper():
         return
     try:
         app.aboutToQuit.disconnect(AppProcess.shutdown_children)
-        AppLogger.info("restart: disarmed shutdown_children so the replacement ROOT survives tray exit")
+        AppLogger.debug("restart: disarmed shutdown_children so the replacement ROOT survives tray exit")
     except (RuntimeError, TypeError) as e:
         AppLogger.warning(f"restart: could not disarm shutdown_children; replacement ROOT may be reaped on tray exit: {e}")
 
@@ -33,7 +33,6 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
     @profiler.profile
     def __init__(self, icon, parent=None):
         super().__init__(icon, parent)
-        AppLogger.info("TRAY APP EXECUTED")
         self.setToolTip(f"{profile_label(current_profile())}{APP_NAME}")
         self.show_state = False
         self.shutting_down = False
@@ -92,7 +91,7 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
         self._shutdown_all(then_restart=True)
 
     def restart_self(self):
-        AppLogger.info("tray restarting itself after it exits")
+        AppLogger.debug("tray restarting itself after it exits")
         self.restart_requested = True
         QtWidgets.QApplication.quit()
 

@@ -135,7 +135,7 @@ class QueryService:
         self._key_retry_after.pop(service.name, None)
         if self._key_version.get(service.name, 0) == version:
             self._key_stale.discard(service.name)
-        AppLogger.info(f"WebUI key scan db={service.name} -> {len(keys)} keys in {time.perf_counter() - started:.3f}s")
+        AppLogger.debug(f"WebUI key scan db={service.name} -> {len(keys)} keys in {time.perf_counter() - started:.3f}s")
         return keys
 
     def _on_scan_done(self, db_name: str, task: asyncio.Task):
@@ -177,7 +177,7 @@ class QueryService:
             self._sessions.pop(query_id, None)
         session = QuerySession(uuid.uuid4().hex, db_name, paths, sources, aspects)
         self._store(session)
-        AppLogger.info(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total} items in {time.perf_counter() - started:.3f}s")
+        AppLogger.debug(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total} items in {time.perf_counter() - started:.3f}s")
         return session
 
     def run_query(self, engine, entries, sort_plugin, ascending) -> tuple[list[str], list[str], array]:
@@ -217,7 +217,7 @@ class QueryService:
         self._key_stale.discard(name)
         service = self._dbs.pop(name, None)
         if service is not None:
-            AppLogger.info(f"WebUI closing db {name} for deletion")
+            AppLogger.debug(f"WebUI closing db {name} for deletion")
             task = asyncio.get_running_loop().create_task(self.close_service(service))
             self._closing.add(task)
             task.add_done_callback(self._closing.discard)

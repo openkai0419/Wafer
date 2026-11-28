@@ -147,7 +147,7 @@ class ParserReceiver:
             impacted_sources = self._writer.update_source_hashes(data["hash_updates"])
             _write_batched(self._writer, data)
             self._progress.send_event("update")
-            AppLogger.info(f"[ParserReceiver] Flushed {count} results")
+            AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
 
             source_keys = data["source_keys"]
             for source in impacted_sources:

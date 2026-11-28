@@ -125,7 +125,7 @@ def deliver_open_request(slot: WindowSlot, request: OpenRequest) -> bool:
         while node.request("slot.open_path", payload, dst="viewer", timeout=OPEN_PATH_ATTEMPT_TIMEOUT) is None:
             if monotonic() >= deadline:
                 return False
-            AppLogger.info(f"slot.open_path: workspace {slot.slot_id} has not answered yet; it may still be reconnecting to a restarted tray, retrying")
+            AppLogger.debug(f"slot.open_path: workspace {slot.slot_id} has not answered yet; it may still be reconnecting to a restarted tray, retrying")
         return True
     finally:
         node.stop()

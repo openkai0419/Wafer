@@ -235,7 +235,13 @@ _SQL_UPSERT_COLLECTION_STATUS = """INSERT INTO collection_status (source, collec
     VALUES (?, ?, ?, ?)
     ON CONFLICT(source, collector) DO UPDATE SET
         status       = excluded.status,
-        collected_at = excluded.collected_at"""
+        collected_at = excluded.collected_at
+    WHERE collection_status.status != 'pending'"""
+
+_SQL_REQUEUED_SOURCES = """SELECT cs.source, cs.collector FROM json_each(?) AS j
+    JOIN collection_status AS cs
+        ON cs.source = json_extract(j.value, '$[0]') AND cs.collector = json_extract(j.value, '$[1]')
+    WHERE cs.status = 'pending'"""
 
 _SQL_QUEUE_PEERS = """INSERT INTO collection_status (source, collector, status, collected_at)
     SELECT source, ?, 'pending', NULL FROM sources WHERE source IN (SELECT value FROM json_each(?))
@@ -702,14 +708,15 @@ class FileDB:
         return entries
 
     @profiler.profile
-    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str]]) -> list[str]:
-        entries = [(source, file_hash) for source, file_hash in hash_updates or () if source and file_hash]
+    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str]]) -> list[str]:
+        entries = [(source, file_hash, parser) for source, file_hash, parser in hash_updates or () if source and file_hash]
         if not entries:
             return []
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                migrations = self._hash_changes(cur, entries)
+                requeued = set(cur.execute(_SQL_REQUEUED_SOURCES, (json.dumps([(source, parser) for source, _, parser in entries]),)))
+                migrations = self._hash_changes(cur, [entry for entry in entries if (entry[0], entry[2]) not in requeued])
                 if not migrations:
                     return []
                 changed = [path for path, _, _ in migrations]

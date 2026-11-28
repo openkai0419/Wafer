@@ -38,6 +38,8 @@ def _run_collector(db, plugin_cls, collector_name):
 
 
 def _write_results(db, results):
+    for r in results:
+        db.mark_dispatched([r["source"]], r["collector"])
     data = _parse_batch(results)
     db.upsert_collection_results(
         data["image_entries"],

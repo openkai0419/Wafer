@@ -166,6 +166,7 @@ def test_delete_sources_requeues_peers_only_for_their_parser(writer, resolver):
         [("src1", "shared", 10, 1.0), ("src2", "shared", 10, 1.0), ("src3", "other", 10, 1.0)],
         [("src1", "src1", 1.0), ("src2", "src2", 1.0), ("src3", "src3", 1.0)],
     )
+    writer.mark_dispatched(["src1", "src3"], "same_hash")
     writer.upsert_results([], [], [], [(s, p, "ok", 1.0) for s in ("src1", "src3") for p in ("peerless", "same_hash")])
 
     assert writer.delete_sources(["src2"]) is None
@@ -184,7 +185,7 @@ def test_writer_reports_rows_peers_turn_pending(writer, resolver):
         [("src1", "shared", 10, 1.0), ("src2", "shared", 10, 1.0), ("src3", "shared", 10, 1.0)],
         [("src1", "src1", 1.0), ("src2", "src2", 1.0), ("src3", "src3", 1.0)],
     )
-    writer.upsert_results([], [], [], [("src1", "same_hash", "ok", 1.0), ("src2", "same_hash", "pending", None)])
+    writer.mark_collected(["src1"], "same_hash")
     seen = []
     writer.watch_pending(seen.append)
 

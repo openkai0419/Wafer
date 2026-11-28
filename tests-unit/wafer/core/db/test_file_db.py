@@ -381,6 +381,7 @@ def test_get_pending_sources_excludes_completed(tmp_path):
         [("c:/a.jpg", "src1", None), ("c:/b.jpg", "src2", None)],
     )
     db.insert_pending_collection(["src1", "src2"], ["exif"])
+    db.mark_dispatched(["src1"], "exif")
     db.upsert_collection_results([], [], [], [("src1", "exif", "ok", 1.0)])
     rows = db.get_pending_sources("exif")
     assert len(rows) == 1
@@ -637,6 +638,39 @@ def test_reset_stale_dispatched_does_not_affect_ok(tmp_path):
     assert reset == {"exif": ["src1"]}
     ok = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
     assert ok[0] == "ok"
+    db.close()
+
+
+def _write_exif_result(db):
+    db.upsert_collection_results([], [("src0", "exif.w", "1", 1.0)], [], [("src0", "exif", "ok", 2.0)])
+    status = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE source='src0' AND collector='exif'").fetchone()
+    meta = db.read_conn.execute("SELECT value FROM meta_info WHERE path='src0' AND key='exif.w'").fetchone()
+    return status, meta
+
+
+def test_result_keeps_requeued_pending_row(tmp_path):
+    db = _setup_db_with_pending(tmp_path, 1)
+    db.mark_dispatched(["src0"], "exif")
+    db.insert_pending_collection(["src0"], ["exif"])
+
+    assert _write_exif_result(db) == (("pending", None), ("1",))
+    db.close()
+
+
+def test_result_updates_dispatched_row(tmp_path):
+    db = _setup_db_with_pending(tmp_path, 1)
+    db.mark_dispatched(["src0"], "exif")
+
+    assert _write_exif_result(db) == (("ok", 2.0), ("1",))
+    db.close()
+
+
+def test_result_inserts_missing_row(tmp_path):
+    db = _setup_db_with_pending(tmp_path, 1)
+    db.conn.execute("DELETE FROM collection_status")
+    db.conn.commit()
+
+    assert _write_exif_result(db) == (("ok", 2.0), ("1",))
     db.close()
 
 

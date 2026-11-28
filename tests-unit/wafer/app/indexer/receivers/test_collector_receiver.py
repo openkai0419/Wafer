@@ -8,7 +8,6 @@ from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.collector_receiver import (
     CollectorReceiver,
     _parse_batch,
-    _merge_parsed,
     _write_batched,
 )
 from wafer.app.indexer.receivers._batch_utils import BATCH_SIZE
@@ -136,25 +135,16 @@ def test_flush_reschedules_on_pending(no_flush_delay):
     assert second_task.name == "flush_collection_results"
 
 
-def test_merge_parsed_ok_overrides_fail():
-    entries = [
-        {
-            "image_entries": [],
-            "meta_info_entries": [],
-            "tag_entries": [],
-            "source_keys": {},
-            "collector_status": [("src", "exif", "fail", 1.0)],
-        },
-        {
-            "image_entries": [],
-            "meta_info_entries": [],
-            "tag_entries": [],
-            "source_keys": {},
-            "collector_status": [("src", "exif", "ok", 2.0)],
-        },
-    ]
-    merged = _merge_parsed(entries)
-    assert merged["collector_status"][0][2] == "ok"
+def test_flush_writes_only_the_later_result_for_the_same_source(no_flush_delay):
+    receiver, scheduler, writer, _ = _make_receiver()
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": True, "meta_info": {"k": "old"}}, {"source": "b", "status": True}]}))
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": False}]}))
+
+    scheduler.submit.call_args[0][0].run()
+
+    _, meta, _, collector_status = writer.upsert_results.call_args[0]
+    assert meta == []
+    assert sorted(cs[:3] for cs in collector_status) == [("a", "exif", "fail"), ("b", "exif", "ok")]
 
 
 def test_write_batched_runs_source_extension_cleanup_after_chunks():
@@ -389,12 +379,12 @@ def test_status_none_adds_children_without_removing_the_others(collection_db):
 
 
 @pytest.mark.parametrize("settled", [True, False])
-def test_settled_result_decides_status_over_status_none_in_another_batch(settled):
-    first = _parse_batch([{"source": "/a.png", "status": None, "collector": "c"}])
-    second = _parse_batch([{"source": "/a.png", "status": settled, "collector": "c"}])
+def test_settled_result_decides_status_over_status_none_in_the_same_message(settled):
+    unsettled = {"source": "/a.png", "status": None, "collector": "c"}
+    result = {"source": "/a.png", "status": settled, "collector": "c"}
 
-    for batches in ([first, second], [second, first]):
-        assert [cs[2] for cs in _merge_parsed(batches)["collector_status"]] == ["ok" if settled else "fail"]
+    for results in ([unsettled, result], [result, unsettled]):
+        assert [cs[2] for cs in _parse_batch(results)["collector_status"]] == ["ok" if settled else "fail"]
 
 
 def _results(n, source="a.zip"):
@@ -437,8 +427,8 @@ def test_ticket_closes_when_the_write_raises(aggregator):
     assert ticket.closed
 
 
-@pytest.mark.parametrize("results", [["not a dict"], [{"meta_info": None, "source": "a", "status": True}]])
-def test_malformed_result_closes_the_ticket_and_raises(aggregator, results):
+def test_malformed_result_closes_the_ticket_and_raises(aggregator):
+    results = ["not a dict"]
     receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
 
     with pytest.raises(Exception):

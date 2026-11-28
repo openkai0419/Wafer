@@ -35,39 +35,13 @@ def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
     writer.cleanup_source_extensions(img, cs)
 
 
-def _merge_parsed(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    image_entries: list[tuple] = []
-    meta_info_entries: list[tuple] = []
-    tag_entries: list[tuple] = []
-    source_keys: dict[str, set[str]] = {}
-    collector_status_map: dict[tuple[str, str], tuple] = {}
-    for e in entries:
-        image_entries.extend(e["image_entries"])
-        meta_info_entries.extend(e["meta_info_entries"])
-        tag_entries.extend(e["tag_entries"])
-        for source, keys in e["source_keys"].items():
-            source_keys.setdefault(source, set()).update(keys)
-        for cs in e["collector_status"]:
-            cs_key = (cs[0], cs[1])
-            prev = collector_status_map.get(cs_key)
-            if prev is None or cs[2] == "ok":
-                collector_status_map[cs_key] = cs
-    return {
-        "image_entries": image_entries,
-        "meta_info_entries": meta_info_entries,
-        "tag_entries": tag_entries,
-        "source_keys": source_keys,
-        "collector_status": list(collector_status_map.values()),
-    }
-
-
 class CollectorReceiver:
     def __init__(self, scheduler: TaskScheduler, writer: DatabaseWriter, progress: ProgressAggregator, on_batch_done=None):
         self._scheduler = scheduler
         self._on_batch_done = on_batch_done
         self._writer = writer
         self._progress = progress
-        self._buffer = ResultBuffer(_merge_parsed)
+        self._buffer = ResultBuffer(_parse_batch, "collector")
         self._parser_request_dispatch = None
         self._parser_writer = None
 
@@ -92,8 +66,7 @@ class CollectorReceiver:
             try:
                 for r in results:
                     r.setdefault("collector", collector)
-                parsed = _parse_batch(results)
-                need_submit = self._buffer.append(parsed, len(results), ticket)
+                need_submit = self._buffer.append(results, ticket)
             except Exception:
                 if ticket is not None:
                     ticket.close()

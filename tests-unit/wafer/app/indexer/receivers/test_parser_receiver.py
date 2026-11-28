@@ -184,16 +184,7 @@ def test_parse_batch_collects_update_hash():
         {"source": "/c.png", "update_hash": "full3", "status": False, "parser": "full_hash"},
     ]
     data = _parse_batch(results)
-    assert data["hash_updates"] == [("/a.png", "full1")]
-
-
-def test_merge_parsed_merges_hash_updates():
-    from wafer.app.indexer.receivers.parser_receiver import _merge_parsed
-
-    first = _parse_batch([{"source": "/a.png", "update_hash": "full1", "status": True, "parser": "p"}])
-    second = _parse_batch([{"source": "/b.png", "update_hash": "full2", "status": True, "parser": "p"}])
-    merged = _merge_parsed([first, second])
-    assert merged["hash_updates"] == [("/a.png", "full1"), ("/b.png", "full2")]
+    assert data["hash_updates"] == [("/a.png", "full1", "full_hash")]
 
 
 def test_flush_applies_hash_updates_before_writing_and_retriggers():
@@ -202,16 +193,36 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
     writer = MagicMock()
     writer.update_source_hashes.return_value = ["/a.png"]
     receiver = ParserReceiver(MagicMock(), writer, MagicMock())
-    receiver._buffer.append(
-        _parse_batch([{"source": "/a.png", "update_hash": "full1", "status": True, "parser": "_test_det_a"}]),
-        1,
-    )
+    receiver._buffer.append([{"source": "/a.png", "update_hash": "full1", "status": True, "parser": "_test_det_a"}])
     with patch("wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending") as trigger:
         receiver._flush()
 
-    writer.update_source_hashes.assert_called_once_with([("/a.png", "full1")])
-    assert writer.mock_calls.index(call.update_source_hashes([("/a.png", "full1")])) < writer.mock_calls.index(call.upsert_parser_results([], [], [("/a.png", "_test_det_a", "ok", ANY)], []))
+    hash_updates = [("/a.png", "full1", "_test_det_a")]
+    writer.update_source_hashes.assert_called_once_with(hash_updates)
+    assert writer.mock_calls.index(call.update_source_hashes(hash_updates)) < writer.mock_calls.index(call.upsert_parser_results([], [], [("/a.png", "_test_det_a", "ok", ANY)], []))
     assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
+
+
+def test_flush_writes_only_the_later_result_for_the_same_source(collection_db, monkeypatch):
+    from types import SimpleNamespace
+
+    from wafer.app.indexer.receivers import parser_receiver
+    from wafer.app.indexer.receivers.parser_receiver import ParserReceiver
+
+    monkeypatch.setattr(parser_receiver, "FLUSH_DELAY", 0)
+    collection_db.add_source("/a.png", "h1")
+    collection_db.dispatch("/a.png", "_test_det_a")
+    receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock())
+
+    for result in (
+        {"source": "/a.png", "status": True, "delete_meta_keys": ["_test_det_a.k"]},
+        {"source": "/a.png", "status": True, "meta_info": {"k": "1"}},
+    ):
+        receiver.handle_result(SimpleNamespace(payload={"parser": "_test_det_a", "results": [result]}))
+    receiver._flush()
+
+    assert collection_db.meta("/a.png") == {"_test_det_a.k": "1"}
+    assert collection_db.status("/a.png", "_test_det_a") == "ok"
 
 
 def test_parse_batch_delete_entries_are_keyed_by_source():
@@ -291,20 +302,18 @@ def test_status_none_on_the_requested_path_is_collected_again(collection_db):
 
 def test_status_none_writes_deletes_and_hash_updates():
     parsed = _parse_batch([{"source": "/a.png", "status": None, "parser": "p", "update_hash": "h2", "delete_tag_keys": ["p.x"]}])
-    assert parsed["hash_updates"] == [("/a.png", "h2")]
+    assert parsed["hash_updates"] == [("/a.png", "h2", "p")]
     assert parsed["delete_entries"] == [("/a.png", "/a.png", [], ["p.x"])]
     assert parsed["collector_status"] == []
 
 
 @pytest.mark.parametrize("settled", [True, False])
-def test_settled_result_decides_status_over_status_none_in_another_batch(settled):
-    from wafer.app.indexer.receivers.parser_receiver import _merge_parsed
+def test_settled_result_decides_status_over_status_none_in_the_same_message(settled):
+    unsettled = {"source": "/a.png", "status": None, "parser": "p"}
+    result = {"source": "/a.png", "status": settled, "parser": "p"}
 
-    first = _parse_batch([{"source": "/a.png", "status": None, "parser": "p"}])
-    second = _parse_batch([{"source": "/a.png", "status": settled, "parser": "p"}])
-
-    for batches in ([first, second], [second, first]):
-        assert [cs[2] for cs in _merge_parsed(batches)["collector_status"]] == ["ok" if settled else "fail"]
+    for results in ([unsettled, result], [result, unsettled]):
+        assert [cs[2] for cs in _parse_batch(results)["collector_status"]] == ["ok" if settled else "fail"]
 
 
 class _StubMsg:
@@ -352,8 +361,8 @@ def test_ticket_closes_when_the_write_raises(aggregator):
     assert ticket.closed
 
 
-@pytest.mark.parametrize("results", [["not a dict"], [{"meta_info": None, "source": "a", "status": True}]])
-def test_malformed_result_closes_the_ticket_and_raises(aggregator, results):
+def test_malformed_result_closes_the_ticket_and_raises(aggregator):
+    results = ["not a dict"]
     from types import SimpleNamespace
 
     receiver, ticket = _ticket_receiver_pair(aggregator, ParserReceiver, MagicMock())

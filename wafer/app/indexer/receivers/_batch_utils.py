@@ -54,20 +54,26 @@ def run_after(delay: float, fn: Callable[[], None]):
     timer.start()
 
 
+def latest_results(messages: list[list[dict]], plugin_field: str) -> list[dict]:
+    last_message = {(r["source"], r[plugin_field]): i for i, results in enumerate(messages) for r in results if r.get("source")}
+    return [r for i, results in enumerate(messages) for r in results if not r.get("source") or last_message[(r["source"], r[plugin_field])] == i]
+
+
 class ResultBuffer:
-    def __init__(self, merge_fn: Callable[[list[dict[str, Any]]], dict[str, Any]]):
-        self._merge_fn = merge_fn
+    def __init__(self, parse: Callable[[list[dict]], dict], plugin_field: str):
+        self._parse = parse
+        self._plugin_field = plugin_field
         self._lock = threading.Lock()
-        self._entries: list[dict[str, Any]] = []
+        self._messages: list[list[dict]] = []
         self._count = 0
         self._tickets: list[Any] = []
         self._flush_scheduled = False
         self._first_append: float = 0.0
 
-    def append(self, parsed: dict, count: int, ticket=None) -> bool:
+    def append(self, results: list[dict], ticket=None) -> bool:
         with self._lock:
-            self._entries.append(parsed)
-            self._count += count
+            self._messages.append(results)
+            self._count += len(results)
             if ticket is not None:
                 self._tickets.append(ticket)
             if not self._flush_scheduled:
@@ -78,17 +84,14 @@ class ResultBuffer:
 
     def drain(self) -> tuple[dict | None, int, list[Any]]:
         with self._lock:
-            if not self._count:
-                self._flush_scheduled = False
-                return None, 0, []
-            merged = self._merge_fn(self._entries)
-            count = self._count
-            tickets = self._tickets
-            self._entries.clear()
+            messages, count, tickets = self._messages, self._count, self._tickets
+            self._messages = []
             self._tickets = []
             self._count = 0
             self._flush_scheduled = False
-            return merged, count, tickets
+        if not count:
+            return None, 0, tickets
+        return self._parse(latest_results(messages, self._plugin_field)), count, tickets
 
     def time_since_first(self) -> float:
         with self._lock:

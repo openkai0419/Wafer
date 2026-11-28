@@ -1273,3 +1273,14 @@ def test_count_pending_sources(tmp_path):
     assert count_pending_sources(db.read_conn, "exif") == 2
     assert count_pending_sources(db.read_conn, "ffmpeg") == 1
     db.close()
+
+
+def test_mark_pending_counts_a_row_once_for_overlapping_scopes(tmp_path, monkeypatch):
+    db = _setup_db_with_collected(tmp_path, collectors=("exif", "ffmpeg"))
+    monkeypatch.setattr(FileDB, "_source_scopes", staticmethod(lambda s, p: iter([("source = ?", ["src0"]), ("source IN (?, ?)", ["src0", "src1"])])))
+    with db._write_lock, db.conn:
+        cur = db.conn.cursor()
+        counts = db._mark_pending_cur(cur, None, None, ["x"])
+        cur.close()
+    assert counts == {"exif": 2, "ffmpeg": 2}
+    db.close()

@@ -978,21 +978,15 @@ class FileDB:
         return meta_deleted, tags_deleted, child_deleted
 
     def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> dict[str, int]:
-        sql = "UPDATE collection_status SET status = 'pending', collected_at = NULL"
         collector_clause = " AND collector = ?" if collector else ""
+        collector_args = [collector] if collector else []
+        scopes = [(f" AND ({source_filter})", list(filter_args)) for source_filter, filter_args in self._source_scopes(sources, prefixes)] or [("", [])]
         counts: Counter[str] = Counter()
-        scopes = list(self._source_scopes(sources, prefixes))
-        if scopes:
-            for source_filter, filter_args in scopes:
-                args = list(filter_args) + ([collector] if collector else [])
-                rows = cur.execute(f"{sql} WHERE status != 'pending' AND ({source_filter}){collector_clause} RETURNING collector", args).fetchall()
-                counts.update(row[0] for row in rows)
-        elif collector:
-            rows = cur.execute(sql + " WHERE status != 'pending' AND collector = ? RETURNING collector", (collector,)).fetchall()
-            counts.update(row[0] for row in rows)
-        else:
-            rows = cur.execute(sql + " WHERE status != 'pending' RETURNING collector").fetchall()
-            counts.update(row[0] for row in rows)
+        for scope_clause, scope_args in scopes:
+            where = f"status != 'pending'{scope_clause}{collector_clause}"
+            args = scope_args + collector_args
+            counts.update(dict(cur.execute(f"SELECT collector, COUNT(*) FROM collection_status WHERE {where} GROUP BY collector", args).fetchall()))
+            cur.execute(f"UPDATE collection_status SET status = 'pending', collected_at = NULL WHERE {where}", args)
         return dict(counts)
 
     @staticmethod

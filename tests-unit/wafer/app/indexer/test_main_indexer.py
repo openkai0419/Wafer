@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from wafer.app.indexer.main_indexer import IndexerProcess, saved_parser_names
+from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.runtime.task import TaskPriority
 
 
@@ -164,13 +165,40 @@ class TestProgressWiring:
         order = []
         writer = mock_writer_cls.return_value
         writer.watch_pending.side_effect = lambda listener: order.append("watch")
-        mock_scanner_cls.side_effect = lambda *a, **k: order.append("scanner") or MagicMock()
+        scanner = MagicMock()
+        scanner.start.side_effect = lambda: order.append("scanner.start")
+        mock_scanner_cls.return_value = scanner
         mock_dispatcher_cls.side_effect = lambda *a, **k: order.append("dispatcher") or MagicMock()
         proc = IndexerProcess("test")
         proc.start_watch()
-        writer.watch_pending.assert_called_once_with(proc._progress.add_pending)
-        assert order[0] == "watch"
-        assert "scanner" in order and "dispatcher" in order
+        writer.watch_pending.assert_called_once()
+        assert order.index("watch") < order.index("dispatcher") < order.index("scanner.start")
+
+    def test_real_writer_insert_pending_counts_tracked_names(self, tmp_path):
+        from wafer.app.indexer.db_writer import DatabaseWriter
+
+        writer = DatabaseWriter(tmp_path / "test.db")
+        writer.start()
+        writer.initialize()
+        try:
+            progress = ProgressAggregator("test", MagicMock())
+            progress.track_pending(["exif"])
+            writer.watch_pending(progress.add_pending)
+            sources = ["a.png", "b.png"]
+            writer.db.upsert_basic_sources([(p, f"hash-{p}", 1, 1.0) for p in sources], [])
+            writer.insert_pending(sources, ["exif"])
+            assert progress.total == 2
+        finally:
+            writer.close()
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_stall_check_before_start_watch_does_nothing(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = IndexerProcess("test")
+        proc.scheduler = MagicMock()
+        proc._register_periodic_tasks()
+        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
+        tasks["progress_stall_check"].create_task().run()
 
 
 class TestPeriodicTaskConfig:

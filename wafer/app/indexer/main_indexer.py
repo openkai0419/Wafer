@@ -101,7 +101,6 @@ class IndexerProcess:
         self.writer.watch_pending(progress.add_pending)
 
         self.scanner = DirectoryScanner(db_path, self.scheduler, self.writer, progress, collectors)
-        self.scanner.start()
 
         self.dispatcher = CollectorDispatcher(
             self.db_name,
@@ -137,6 +136,7 @@ class IndexerProcess:
             )
             self.refresh_parser_triggers()
 
+        self.scanner.start()
         self.scanner.backfill_pending()
 
         self.folder_watcher = FolderWatcher(self.scheduler, self.writer, self.scanner, progress)
@@ -224,7 +224,7 @@ class IndexerProcess:
                 create_task=lambda: Task.create(
                     "progress_stall_check",
                     priority=TaskPriority.MAINTENANCE,
-                    run=lambda: self._progress.warn_if_stalled(),
+                    run=self._warn_if_progress_stalled,
                 ),
             )
         )
@@ -244,6 +244,10 @@ class IndexerProcess:
 
     def _dispatchers(self):
         return [d for d in (self.dispatcher, self.parser_dispatcher) if d]
+
+    def _warn_if_progress_stalled(self):
+        if self._progress is not None:
+            self._progress.warn_if_stalled()
 
     def _on_progress_query(self, msg) -> bool:
         if self._progress is not None:

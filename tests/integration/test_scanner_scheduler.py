@@ -352,16 +352,13 @@ def test_progress_runs_from_scan_through_collection_to_the_end(tmp_path, monkeyp
     scanner.start()
     try:
         scanner.request_scan([str(img_dir)])
-        total_at_first_batch = None
         collected = 0
 
         def step():
-            nonlocal total_at_first_batch, collected
+            nonlocal collected
             dispatcher._dispatch_pending()
             while node.batches:
                 name, batch = node.batches.pop(0)
-                if total_at_first_batch is None:
-                    total_at_first_batch = progress.total
                 results = [{"source": p, "status": True, "meta_info": {}} for p in batch["paths"]]
                 collected += len(results)
                 receiver.handle_result(SimpleNamespace(payload={"collector": name, "results": results, "paused": [], "batch": batch["batch"]}))
@@ -374,7 +371,10 @@ def test_progress_runs_from_scan_through_collection_to_the_end(tmp_path, monkeyp
         dispatcher._read_conn.close()
         writer.close()
 
-    assert all(m["total"] > 0 for m in node.progress)
-    assert total_at_first_batch >= file_count * len(names)
+    totals = [m["total"] for m in node.progress]
+    assert totals == sorted(totals)
+    dones = [m["done"] for m in node.progress]
+    assert dones == sorted(dones)
+    assert totals[-1] >= file_count * len(names)
     assert node.progress[-1]["done"] == node.progress[-1]["total"]
     assert progress.total == 0

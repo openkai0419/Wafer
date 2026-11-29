@@ -345,7 +345,7 @@ class _SlowSearches:
         monkeypatch.setattr("wafer.app.viewer.search.run_search", self.run_search)
 
     def run_search(self, dbpath, search, should_stop):
-        call = {"gate": threading.Event(), "should_stop": should_stop}
+        call = {"gate": threading.Event(), "should_stop": should_stop, "dbpath": dbpath}
         with self.lock:
             self.calls.append(call)
             self.in_flight += 1
@@ -432,3 +432,64 @@ def test_a_user_search_waits_for_a_search_that_ran_long(qtbot, monkeypatch):
     assert searches.posted == 2
     assert searches.max_in_flight == 1
     assert svc._last_snapshot == svc._query_snapshot()
+
+
+def _switchable_service():
+    db = {"path": "A"}
+    return SearchService(dbpath_getter=lambda: db["path"]), db
+
+
+def test_switching_the_database_replaces_a_search_that_ran_long(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    monkeypatch.setattr(svc, "CANCEL_WITHIN_SECONDS", 0)
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    _request(svc)
+
+    assert searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.calls[1]["dbpath"] == "B"
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_a_result_from_a_database_switched_away_from_is_not_shown(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == []
+    assert searches.calls[1]["dbpath"] == "B"
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_switching_the_database_replaces_a_search_with_the_same_conditions(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    _request(svc)
+
+    assert searches.stopped(0)
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.calls[1]["dbpath"] == "B"

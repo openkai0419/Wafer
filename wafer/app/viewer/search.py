@@ -163,14 +163,16 @@ class SearchService(QtCore.QObject):
         snapshot = self._query_snapshot(filter_entries)
         running = self._running
         live = running is not None and not running.cancel.is_cancelled()
+        other_db = live and running.dbpath != self._dbpath_getter()
+        young = live and not db_updated and time.monotonic() - running.started < self.CANCEL_WITHIN_SECONDS
         if not force:
-            if live and snapshot == running.snapshot:
+            if live and not other_db and snapshot == running.snapshot:
                 return
             if running is None and snapshot == self._last_snapshot:
                 return
         if running is None:
             self._start_search(snapshot, filter_entries, self.resolve_sort(), self._params.get("ascending", True))
-        elif live and not db_updated and time.monotonic() - running.started < self.CANCEL_WITHIN_SECONDS:
+        elif other_db or young:
             running.cancel.cancel()
             self._rerun_force = True
         else:
@@ -178,10 +180,10 @@ class SearchService(QtCore.QObject):
 
     @profiler.profile
     def _start_search(self, snapshot, filter_entries, sort_plugin, ascending):
-        running = _RunningSearch(snapshot)
+        dbpath = self._dbpath_getter()
+        running = _RunningSearch(snapshot, dbpath)
         self._running = running
         self.search_started.emit()
-        dbpath = self._dbpath_getter()
 
         def search(engine):
             paths, sources, aspects = self._composer.execute(engine, filter_entries, sort_plugin, ascending)
@@ -204,7 +206,9 @@ class SearchService(QtCore.QObject):
         if running is not self._running:
             return
         self._running = None
-        if not running.cancel.is_cancelled():
+        if running.dbpath != self._dbpath_getter():
+            self._rerun_force = True
+        elif not running.cancel.is_cancelled():
             if result is None:
                 self.search_failed.emit()
             else:
@@ -217,9 +221,10 @@ class SearchService(QtCore.QObject):
 
 
 class _RunningSearch:
-    __slots__ = ("cancel", "snapshot", "started")
+    __slots__ = ("cancel", "dbpath", "snapshot", "started")
 
-    def __init__(self, snapshot):
+    def __init__(self, snapshot, dbpath):
         self.cancel = CancelToken()
+        self.dbpath = dbpath
         self.snapshot = snapshot
         self.started = time.monotonic()

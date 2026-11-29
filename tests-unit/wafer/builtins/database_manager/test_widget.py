@@ -3,6 +3,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 
 from PySide6 import QtWidgets
+from wafer.core.common.paths import normalize_path
 from wafer.core.db.setting_db import SettingDB
 
 
@@ -55,6 +56,34 @@ class TestDatabaseManagerWidget:
         detail = dlg._detail_widget
         assert detail._source_list.count() == 1
         assert detail._ignore_list.count() == 1
+
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            ("   ", "Enter a database name"),
+            ("existing", "Database already exists: existing"),
+            ("a/b:c*?", "Invalid database name: invalid_chars"),
+            (None, None),
+        ],
+    )
+    def test_add_database_refuses_a_bad_name_with_a_notice(self, qtbot, tmp_path, monkeypatch, text, expected):
+        monkeypatch.setattr("wafer.builtins.commands.database.list_setting_db_names", lambda: ["existing"])
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.list_setting_db_names", lambda: ["existing"])
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.setting_db_path", lambda name: str(tmp_path / f"{name}.db"))
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.InputDialog.get_text", staticmethod(lambda *a, **kw: text))
+        mock_create = MagicMock()
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.create_database", mock_create)
+        warnings = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", warnings.append)
+        monkeypatch.setattr("wafer.qt.common.dispatcher.Dispatcher.post", lambda self, fn, **kw: fn())
+        from wafer.builtins.database_manager.widget import DatabaseManagerWidget
+
+        dlg = DatabaseManagerWidget()
+        qtbot.addWidget(dlg)
+        dlg._add_database()
+
+        mock_create.assert_not_called()
+        assert warnings == ([] if expected is None else [expected])
 
     def test_add_database(self, qtbot, tmp_path, monkeypatch):
         monkeypatch.setattr(
@@ -827,14 +856,14 @@ class TestDatabaseDetailBulkOperations:
         widget._paste_paths(widget._ignore_list)
         assert widget._ignore_list.count() == 2
         texts = {widget._ignore_list.item(i).text() for i in range(widget._ignore_list.count())}
-        assert str(dir_a) in texts
-        assert str(dir_b) in texts
+        assert normalize_path(str(dir_a)) in texts
+        assert normalize_path(str(dir_b)) in texts
 
     def test_paste_paths_no_duplicates(self, qtbot, tmp_path, monkeypatch):
         widget = self._make_widget(qtbot, tmp_path, monkeypatch)
         dir_a = tmp_path / "dir_a"
         dir_a.mkdir()
-        widget._ignore_list.addItem(str(dir_a))
+        widget._ignore_list.addItem(normalize_path(str(dir_a)))
         monkeypatch.setattr(
             QtWidgets.QApplication.clipboard().__class__,
             "text",
@@ -842,6 +871,14 @@ class TestDatabaseDetailBulkOperations:
         )
         widget._paste_paths(widget._ignore_list)
         assert widget._ignore_list.count() == 1
+
+    def test_paste_paths_shows_folders_normalized(self, qtbot, tmp_path, monkeypatch):
+        widget = self._make_widget(qtbot, tmp_path, monkeypatch)
+        dir_a = tmp_path / "dir_a"
+        dir_a.mkdir()
+        monkeypatch.setattr(QtWidgets.QApplication.clipboard().__class__, "text", lambda self: str(dir_a))
+        widget._paste_paths(widget._ignore_list)
+        assert [widget._ignore_list.item(i).text() for i in range(widget._ignore_list.count())] == [normalize_path(str(dir_a))]
 
     def test_paste_semicolon_separated(self, qtbot, tmp_path, monkeypatch):
         widget = self._make_widget(qtbot, tmp_path, monkeypatch)

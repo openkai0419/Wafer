@@ -8,12 +8,13 @@ from ...core.common.paths import (
     list_setting_db_names,
     setting_db_path,
     data_db_path,
+    normalize_path,
 )
 from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
 from ...core.db.setting_db import SettingDB
 from ...core.db.db_utils import delete_database_files
-from ..commands.database import create_database
+from ..commands.database import create_database, database_name_problem
 from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
 from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.icon_engine import themed_icon
@@ -272,10 +273,11 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             buttons=(t("Create"), t("Cancel")),
             parent=self,
         )
-        if not text or not text.strip():
+        if text is None:
             return
         text = text.strip()
-        if text in list_setting_db_names():
+        if problem := database_name_problem(text):
+            Notifier.warning(problem)
             return
 
         def _seed_and_start():
@@ -647,9 +649,13 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
         existing = {list_widget.item(i).text() for i in range(list_widget.count())}
         for line in text.replace(";", "\n").splitlines():
             path = line.strip()
-            if not path or path in existing:
+            if not path:
                 continue
-            if require_dir and not os.path.isdir(path):
+            if require_dir:
+                if not os.path.isdir(path):
+                    continue
+                path = normalize_path(path)
+            if path in existing:
                 continue
             list_widget.addItem(path)
             existing.add(path)

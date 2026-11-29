@@ -49,6 +49,16 @@ def create_database(name: str) -> None:
     AppProcess.start_indexer(name)
 
 
+def database_name_problem(name: str) -> str | None:
+    if not name:
+        return "Enter a database name"
+    if name in list_setting_db_names():
+        return f"Database already exists: {name}"
+    if issues := validate_filename(name):
+        return f"Invalid database name: {', '.join(issues)}"
+    return None
+
+
 @require(w="MainWindow")
 def add_database(ctx, w):
     text = InputDialog.get_text(
@@ -61,11 +71,8 @@ def add_database(ctx, w):
         return
     text = text.strip()
     AppLogger.info(f"[add_database] {text}")
-    if not text or text in list_setting_db_names():
-        return
-    issues = validate_filename(text)
-    if issues:
-        Notifier.warning(f"Invalid database name: {', '.join(issues)}")
+    if problem := database_name_problem(text):
+        Notifier.warning(problem)
         return
     create_database(text)
     w.database_combo.addItem(text)

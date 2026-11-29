@@ -43,23 +43,26 @@ def install_notifier(app: QtWidgets.QApplication) -> None:
     app.focusChanged.connect(remember_focus)
 
 
+def in_shown_window(widget: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
+    while widget is not None and not widget.window().isVisible():
+        owner = widget.window().parentWidget()
+        widget = None if owner is None else owner.window().focusWidget() or owner
+    return widget
+
+
 def notification_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
     candidates = (source, QtWidgets.QApplication.focusWidget(), last_focused)
     start = next((widget for widget in candidates if widget is not None and isValid(widget) and not in_popup(widget)), None)
-    if start is None:
-        return None
-    widget = start
-    while widget is not None:
-        if widget.property("layout_panel_name"):
-            return widget
+    widget = in_shown_window(start)
+    while widget is not None and not widget.property("layout_panel_name") and not widget.isWindow():
         widget = widget.parentWidget()
-    return start.window()
+    return widget
 
 
 def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
     app = QtWidgets.QApplication.instance()
     if not isinstance(app, QtWidgets.QApplication):
-        AppLogger.info(text)
+        log_notice(text, level)
     elif QtCore.QThread.currentThread() is app.thread():
         show_notice(text, level, source)
     else:
@@ -68,7 +71,11 @@ def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
 
 def show_notice(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
     target = notification_target(source)
-    if target is None:
-        AppLogger.info(text)
+    if target is None or not target.isVisible():
+        log_notice(text, level)
         return
     show_toast(target, text, level)
+
+
+def log_notice(text: str, level: str) -> None:
+    getattr(AppLogger, level)(text)

@@ -136,7 +136,57 @@ def test_widget_outside_panels_targets_its_window(qtbot, focus_memory):
     window.close()
 
 
-def test_no_target_logs_instead(qtbot, focus_memory):
+def test_dialog_on_a_panel_gets_its_own_notice(qtbot, focus_memory):
+    window, (left, _right) = make_window(qtbot, "Left", "Right")
+    dialog = QtWidgets.QDialog(left)
+    field = QtWidgets.QLineEdit(dialog)
+    dialog.show()
+    qtbot.waitExposed(dialog)
+    focus(qtbot, field)
+
+    assert notification_target(None) is dialog
+
+    Notifier.info("saved from the dialog")
+    assert [toast.text for toast in toasts_on(dialog)] == ["saved from the dialog"]
+    assert toasts_on(left) == []
+    dialog.close()
+    window.close()
+
+
+def test_accepted_dialog_returns_the_notice_to_the_panel(qtbot, focus_memory, monkeypatch):
+    window, (left, right) = make_window(qtbot, "Left", "Right")
+    focus(qtbot, editor_of(right))
+    dialog = QtWidgets.QDialog(window)
+    field = QtWidgets.QLineEdit(dialog)
+    QtWidgets.QVBoxLayout(dialog).addWidget(field)
+
+    def accept_once_focused():
+        if QtWidgets.QApplication.focusWidget() is field:
+            dialog.accept()
+        else:
+            field.setFocus()
+            QtCore.QTimer.singleShot(20, accept_once_focused)
+
+    QtCore.QTimer.singleShot(0, accept_once_focused)
+    dialog.exec()
+    monkeypatch.setattr(QtWidgets.QApplication, "focusWidget", staticmethod(lambda: None))
+    monkeypatch.setattr(notifier, "last_focused", field)
+
+    assert notification_target(field) is right
+    assert notification_target(None) is right
+
+    Notifier.info("Renamed")
+    assert [toast.text for toast in toasts_on(right)] == ["Renamed"]
+    assert toasts_on(left) == []
+    window.close()
+
+
+def toast_count():
+    return sum(isinstance(widget, Toast) for widget in QtWidgets.QApplication.allWidgets())
+
+
+@pytest.mark.parametrize("level", ["info", "warning", "error"])
+def test_no_target_logs_instead(qtbot, focus_memory, level):
     window, (left,) = make_window(qtbot, "Left")
     focus(qtbot, editor_of(left))
     remembered = editor_of(left)
@@ -147,16 +197,36 @@ def test_no_target_logs_instead(qtbot, focus_memory):
     qtbot.waitUntil(lambda: bool(destroyed), timeout=3000)
     qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is None, timeout=3000)
     assert notifier.last_focused is remembered
-    logged = []
-    AppLogger.on_info.connect(logged.append)
+    before = toast_count()
+    logged = {name: [] for name in ("info", "warning", "error")}
+    for name, lines in logged.items():
+        getattr(AppLogger, f"on_{name}").connect(lines.append)
     try:
-        Notifier.info("nobody to show this")
+        getattr(Notifier, level)("nobody to show this")
     finally:
-        AppLogger.on_info.disconnect(logged.append)
+        for name, lines in logged.items():
+            getattr(AppLogger, f"on_{name}").disconnect(lines.append)
 
     assert notification_target(None) is None
-    assert logged == ["nobody to show this"]
-    assert not any(isinstance(widget, Toast) for widget in QtWidgets.QApplication.topLevelWidgets())
+    assert logged == {name: ["nobody to show this"] if name == level else [] for name in logged}
+    assert toast_count() == before
+
+
+def test_hidden_panel_logs_instead(qtbot, focus_memory):
+    window, (left, right) = make_window(qtbot, "Left", "Right")
+    focus(qtbot, editor_of(right))
+    left.hide()
+    logged = []
+    AppLogger.on_warning.connect(logged.append)
+    try:
+        Notifier.warning("left is hidden", source=editor_of(left))
+    finally:
+        AppLogger.on_warning.disconnect(logged.append)
+
+    assert logged == ["left is hidden"]
+    assert left.findChildren(Toast) == [] and toasts_on(left) == []
+    assert not any(toast.target is left for toast in window.findChildren(Toast))
+    window.close()
 
 
 def test_call_from_worker_thread_shows_on_main_thread(qtbot, focus_memory):

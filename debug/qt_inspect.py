@@ -1,4 +1,5 @@
 import enum
+import itertools
 import sys
 from collections.abc import Callable
 from typing import Any
@@ -17,6 +18,7 @@ DEFAULT_TREE_DEPTH = 3
 DEFAULT_SCREENSHOT_SIDE = 1600
 FIELD_TYPES = (QtWidgets.QLineEdit, QtWidgets.QComboBox, QtWidgets.QAbstractSpinBox, QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit)
 WHEEL_NOTCH = 120
+KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
 MOUSE_BUTTONS = {"left": QtCore.Qt.LeftButton, "right": QtCore.Qt.RightButton, "middle": QtCore.Qt.MiddleButton}
 MODIFIER_NAMES = {
@@ -168,9 +170,10 @@ def click(target: str) -> dict:
 
 
 def type_text(target: str, text: str) -> dict:
+    runs = _typing_runs(text)
     widget = _text_receiver(_input_widget(_reachable_widget(target, FIELD_TYPES)))
     widget.setFocus()
-    QTest.keyClicks(widget, text)
+    _type_runs(widget, runs)
     return _describe(widget)
 
 
@@ -474,15 +477,37 @@ def _enter_value(widget: QtWidgets.QWidget, value: str) -> None:
             raise ValueError(f"{value!r} is not one of {items}")
         widget.setCurrentIndex(index)
         return
+    runs = _typing_runs(value)
     receiver = _text_receiver(widget)
     if not isinstance(receiver, (QtWidgets.QLineEdit, QtWidgets.QAbstractSpinBox, QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit)):
         raise TypeError(f"cannot enter a value into {type(widget).__name__}")
     receiver.setFocus()
     QTest.keyClick(receiver, QtCore.Qt.Key_A, QtCore.Qt.ControlModifier)
     if value:
-        QTest.keyClicks(receiver, value)
+        _type_runs(receiver, runs)
     else:
         QTest.keyClick(receiver, QtCore.Qt.Key_Delete)
+
+
+def _typing_runs(text: str) -> list[tuple[bool, str]]:
+    controls = sorted({ch for ch in text if ch < " " or ch == "\x7f"})
+    if controls:
+        raise ValueError(f"cannot type the control characters {controls}; send keys such as Enter or Tab with key")
+    return [(keyable, "".join(run)) for keyable, run in itertools.groupby(text, KEYABLE_CHARS.__contains__)]
+
+
+def _type_runs(widget: QtWidgets.QWidget, runs: list[tuple[bool, str]]) -> None:
+    for keyable, run in runs:
+        if keyable:
+            QTest.keyClicks(widget, run)
+        else:
+            _commit_text(widget, run)
+
+
+def _commit_text(widget: QtWidgets.QWidget, text: str) -> None:
+    event = QtGui.QInputMethodEvent()
+    event.setCommitString(text)
+    QtWidgets.QApplication.sendEvent(widget, event)
 
 
 def _is_field(widget: QtWidgets.QWidget) -> bool:

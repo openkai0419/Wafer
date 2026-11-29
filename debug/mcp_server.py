@@ -499,7 +499,7 @@ def build_server(session: DebugSession) -> MCPServer:
     def click(widget: str, target: str | None = None) -> Any:
         return agent("click", target, target=widget)
 
-    @tool(f"Type text into a widget. {WIDGET_HELP} {TARGET_HELP}")
+    @tool(f"Type text into a widget: ASCII as key presses, other text (Japanese, emoji) committed like an IME. Send Enter, Tab and the like with key. {WIDGET_HELP} {TARGET_HELP}")
     def type_text(widget: str, text: str, target: str | None = None) -> Any:
         return agent("type_text", target, target=widget, text=text)
 

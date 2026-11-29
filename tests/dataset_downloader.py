@@ -41,6 +41,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from wafer.core.common.downloader import safe_download
+from wafer.core.platform.process import run_external
 
 DEFAULT_DEST = PROJECT_ROOT / ".sample"
 MANIFEST_NAME = "manifest.json"
@@ -91,7 +92,22 @@ VIDEO_FILES = (
     PinnedFile("video/sintel_trailer-1080p.mp4", _SINTEL + "sintel_trailer-1080p.mp4", "34bbd52a4b89fdf63c8ace50b268da26653a59508288100cd3c23de276db7931", 14621544, "CC BY 3.0", _SINTEL_CREDIT, "video"),
 )
 
-ALL_PINNED = VIDEO_FILES
+_LIBRIVOX = "https://archive.org/download/ss076_1812_librivox/"
+_LIBRIVOX_CREDIT = "LibriVox | Short Story Collection Vol 076 | archive.org/details/ss076_1812_librivox"
+_COMMONS = "https://upload.wikimedia.org/wikipedia/commons/"
+
+REAL_AUDIO_FILES = (
+    PinnedFile("audio/real/librivox_four_reformers_64kb.mp3", _LIBRIVOX + "ss076_07__64kb.mp3", "5c009f55cdb083488e4fbe4066d8dab86eb7226997f476e3214e1ca162a3e2d2", 757498, "Public Domain Mark 1.0", "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT, "audio"),
+    PinnedFile("audio/real/librivox_four_reformers.ogg", _LIBRIVOX + "ss076_07_.ogg", "dfda94b7481105a91646b674863722a8f848578d03524ccd5226208a8d75c26c", 768385, "Public Domain Mark 1.0", "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT, "audio"),
+    PinnedFile("audio/real/librivox_two_prisoners_vbr.mp3", _LIBRIVOX + "ss076_19_.mp3", "dd59644dbdcf566e6b77c188ce32ab8cfb1cea8f0a44a23f5b36fe7e85ad1190", 1017374, "Public Domain Mark 1.0", "Carolyn Wells, The Two Prisoners | " + _LIBRIVOX_CREDIT, "audio"),
+    PinnedFile("audio/real/commons_rm_la_madrazza.flac", _COMMONS + "7/77/Rm-sursilv-la_madrazza.flac", "11e443bdf965ccf317c528272f312907f0812784f3015dd80829af4656d5489c", 40177, "CC0 1.0", "Erwin Ardüser | commons.wikimedia.org/wiki/File:Rm-sursilv-la_madrazza.flac", "audio"),
+    PinnedFile("audio/real/commons_klokroti.wav", _COMMONS + "5/59/Klokroti.wav", "dc698732e7d249c257f1dd13865ef7e371d8883f9dd38d0888cd0ee0e169d43f", 64044, "CC BY-SA 4.0", "Luce VERGNEAUX | commons.wikimedia.org/wiki/File:Klokroti.wav", "audio"),
+    PinnedFile("audio/real/commons_de_hukas.ogg", _COMMONS + "4/45/De-Hukas.ogg", "f8d96b48af16366716633f44949eb52b5cb5727f2c305601ff47a6da45714839", 17483, "CC BY-SA 4.0", "Jeuwre | commons.wikimedia.org/wiki/File:De-Hukas.ogg", "audio"),
+    PinnedFile("audio/real/commons_schumann_quartet_var3.opus", _COMMONS + "1/11/Schumann_-_Piano_Quartet_-_III._Var3.opus", "6a16ed52c1d01e256e1a72f7b50d3a1bfdd283fcbd1bb44150ef78b075df9938", 654449, "CC BY 3.0", "TOWMOO | commons.wikimedia.org/wiki/File:Schumann_-_Piano_Quartet_-_III._Var3.opus", "audio"),
+    PinnedFile("audio/real/commons_lb_job.mp3", _COMMONS + "f/fc/Lb-job1.mp3", "6366e6a670ef7ec44de7ade2ea9331ae551036068dfa21da1ff18504cbe1e055", 49380, "CC0 1.0", "Lëtzebuerger Online Dictionnaire | commons.wikimedia.org/wiki/File:Lb-job1.mp3", "audio"),
+)
+
+ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES
 
 _ANIMATED_SIZES = [
     (160, 120),
@@ -335,6 +351,48 @@ def _download_videos(dest: Path, count: int, new_files: list):
     print(f"\n=== Videos ({len(chosen)} files) ===")
     downloaded = sum(fetch_pinned(dest, pinned, new_files) is not None for pinned in chosen)
     print(f"  Videos completed: {downloaded}/{len(chosen)}")
+
+
+# ---------------------------------------------------------------------------
+# Real audio (LibriVox / Wikimedia Commons / Sintel soundtrack)
+# ---------------------------------------------------------------------------
+
+
+def find_ffmpeg() -> str | None:
+    from extensions.ffmpeg._downloader import get_ffmpeg_path
+
+    return get_ffmpeg_path()
+
+
+def extract_blender_audio(dest: Path, ffmpeg: str, new_files: list[dict]) -> None:
+    sintel = next(p for p in VIDEO_FILES if p.name.endswith("sintel_trailer-480p.mp4"))
+    out = dest / "audio/real/sintel_trailer.m4a"
+    if out.exists():
+        print(f"  EXISTS: {out.relative_to(dest).as_posix()}")
+        return
+    source = fetch_pinned(dest, sintel, new_files)
+    if source is None:
+        return
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        run_external([ffmpeg, "-v", "error", "-y", "-i", str(source), "-vn", "-c:a", "copy", str(out)], timeout=120, capture_output=True, check=True)
+    except Exception as e:
+        print(f"  FAIL ({out.name}): {e}")
+        out.unlink(missing_ok=True)
+        return
+    print(f"  {out.relative_to(dest).as_posix()}: extracted")
+    new_files.append(_entry(dest, out, sintel.url, sintel.license, "audio", credit=sintel.credit))
+
+
+def download_real_audio(dest: Path, new_files: list[dict]) -> None:
+    print(f"\n=== Real audio ({len(REAL_AUDIO_FILES) + 1} files) ===")
+    for pinned in REAL_AUDIO_FILES:
+        fetch_pinned(dest, pinned, new_files)
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        print("  SKIP Sintel audio: ffmpeg not found (install the ffmpeg extension)")
+        return
+    extract_blender_audio(dest, ffmpeg, new_files)
 
 
 # ---------------------------------------------------------------------------

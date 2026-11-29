@@ -75,6 +75,40 @@ def test_clean_removes_nested_empty_folders(tmp_path):
     assert not tmp_path.exists()
 
 
+ALLOWED_LICENSES = {"Public Domain Mark 1.0", "CC0 1.0", "CC BY 4.0", "CC BY-SA 4.0", "CC BY-SA 3.0", "CC BY-SA 2.0", "CC BY 3.0"}
+
+
+def test_real_audio_covers_formats():
+    exts = {Path(p.name).suffix for p in dd.REAL_AUDIO_FILES}
+    assert {".mp3", ".ogg", ".flac", ".wav", ".opus"} <= exts
+    assert all(p.name.startswith("audio/real/") and p.type == "audio" for p in dd.REAL_AUDIO_FILES)
+    assert all(p.name.isascii() for p in dd.REAL_AUDIO_FILES)
+    assert all(p.license in ALLOWED_LICENSES for p in dd.REAL_AUDIO_FILES)
+    assert all(p.size < 10 * 1024 * 1024 for p in dd.REAL_AUDIO_FILES if "wikimedia" in p.url)
+
+
+def test_blender_audio_skipped_without_ffmpeg(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: None)
+    monkeypatch.setattr(dd, "fetch_pinned", lambda *a, **k: None)
+    dd.download_real_audio(tmp_path, [])
+    assert "ffmpeg not found" in capsys.readouterr().out
+    assert not (tmp_path / "audio/real/sintel_trailer.m4a").exists()
+
+
+@pytest.mark.skipif(dd.find_ffmpeg() is None, reason="ffmpeg extension lib not installed")
+def test_extract_blender_audio_copies_aac_track(tmp_path, monkeypatch):
+    sintel = next(p for p in dd.VIDEO_FILES if p.name.endswith("sintel_trailer-480p.mp4"))
+    source = tmp_path / sintel.name
+    source.parent.mkdir(parents=True)
+    dd.run_external([dd.find_ffmpeg(), "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.5", "-f", "lavfi", "-i", "color=size=16x16:duration=0.5", "-c:a", "aac", "-c:v", "mpeg4", str(source)], timeout=60, check=True)
+    monkeypatch.setattr(dd, "fetch_pinned", lambda dest, pinned, new_files: source)
+    new = []
+    dd.extract_blender_audio(tmp_path, dd.find_ffmpeg(), new)
+    out = tmp_path / "audio/real/sintel_trailer.m4a"
+    assert out.stat().st_size > 0
+    assert new == [dd._entry(tmp_path, out, sintel.url, "CC BY 3.0", "audio", credit=sintel.credit)]
+
+
 def test_pinned_tables_are_well_formed():
     assert dd.ALL_PINNED
     for p in dd.ALL_PINNED:

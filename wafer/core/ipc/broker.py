@@ -405,18 +405,23 @@ class Broker:
     def _drain_broadcasts(self) -> list[tuple[bytes, list[bytes]]]:
         return [(t, frames) for _key, (targets, frames) in self._broadcast_q.drain() for t in targets]
 
-    def _io_loop(self):
+    def _poller(self) -> zmq.Poller:
         poller = zmq.Poller()
         poller.register(self._router, zmq.POLLIN)
-        poller.register(self._waker, zmq.POLLIN)
+        self._waker.register_in(poller)
+        return poller
+
+    def _io_loop(self):
+        poller = self._poller()
 
         while not self._stop.is_set():
             try:
-                events = dict(poller.poll(BROKER_IDLE_POLL_MS))
+                events = dict(poller.poll(self._waker.poll_timeout(BROKER_IDLE_POLL_MS)))
             except zmq.ZMQError as e:
                 AppLogger.warning(f"broker _io_loop poll error, exiting: {e}")
                 break
-            self._waker.clear()
+            if self._waker.clear():
+                poller = self._poller()
 
             if events.get(self._router) == zmq.POLLIN:
                 while True:

@@ -35,6 +35,7 @@ from .message import Message
 from .outbox import OutboxStore, read_outbox_of, remove_outbox_batch_from, scan_all_outbox
 
 _OUTBOX_POLL = 30.0
+LOW_PRIORITY_WAKE_AT = NODE_QUEUE_MAX // 2
 
 
 class Node:
@@ -153,7 +154,7 @@ class Node:
 
     def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", priority: int = Priority.MID):
         msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, priority=priority)
-        self._put_out(msg.to_frames(), f"node.send:{topic}")
+        self._put_out(msg.to_frames(), f"node.send:{topic}", wake=priority != Priority.LOW)
 
     def enqueue(self, msg: Message):
         self._put_out(msg.to_frames(), f"node.enqueue:{msg.topic}")
@@ -162,9 +163,10 @@ class Node:
         msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, coalesce=True)
         self._put_out(msg.to_frames(), f"node.coalesced:{topic}")
 
-    def _put_out(self, item: Any, label: str):
+    def _put_out(self, item: Any, label: str, *, wake: bool = True):
         try_put(self._out_q, item, label)
-        self._waker.wake()
+        if wake or self._out_q.qsize() >= LOW_PRIORITY_WAKE_AT:
+            self._waker.wake()
 
     def send_reliable(self, topic: str, payload: Any = None, *, dst: str, db: str = ""):
         self._open_outbox().push(topic, payload, dst, db)
@@ -424,10 +426,17 @@ class Node:
 
     def _poller_for(self, dealer: zmq.Socket | None) -> zmq.Poller:
         poller = zmq.Poller()
-        poller.register(self._waker, zmq.POLLIN)
+        self._waker.register_in(poller)
         if dealer is not None:
             poller.register(dealer, zmq.POLLIN)
         return poller
+
+    def _poll(self, poller: zmq.Poller, next_tick: float) -> dict:
+        wait_ms = self._waker.poll_timeout(math.ceil(max(0.0, next_tick - time.monotonic()) * 1000))
+        if poller.sockets:
+            return dict(poller.poll(wait_ms))
+        self._stop.wait(wait_ms / 1000)
+        return {}
 
     def _io_loop(self):
         dealer: zmq.Socket | None = None
@@ -449,11 +458,12 @@ class Node:
                 poller = self._poller_for(dealer)
 
             try:
-                events = dict(poller.poll(math.ceil(max(0.0, next_tick - time.monotonic()) * 1000)))
+                events = self._poll(poller, next_tick)
             except zmq.ZMQError as e:
                 AppLogger.warning(f"node _io_loop poll error, exiting: {e}")
                 break
-            self._waker.clear()
+            if self._waker.clear():
+                poller = self._poller_for(dealer)
             if dealer is None:
                 continue
 

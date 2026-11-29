@@ -5,7 +5,7 @@ import subprocess
 import threading
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ....core.db.db_utils import open_readonly
@@ -28,6 +28,7 @@ class SentBatch:
     sent_at: float
     deadline: float
     ticket: ProgressTicket | None
+    file_hashes: dict[str, str] = field(default_factory=dict)
 
 
 class PluginDispatcher:
@@ -93,12 +94,11 @@ class PluginDispatcher:
     def _status_names(self) -> list[str]:
         return [self.status_name(p) for p in self._plugins]
 
-    def batch_done(self, status_name: str, batch_id: str | None, paused=()) -> ProgressTicket | None:
+    def batch_done(self, status_name: str, batch_id: str | None, paused=()) -> SentBatch | None:
         with self._in_flight_lock:
             if paused:
                 self._paused.setdefault(status_name, set()).update(paused)
-            sent = self._batches.get(status_name, {}).pop(batch_id, None)
-            return None if sent is None else sent.ticket
+            return self._batches.get(status_name, {}).pop(batch_id, None)
 
     def resume_paused(self):
         with self._in_flight_lock:
@@ -140,14 +140,15 @@ class PluginDispatcher:
                     if sent.ticket is not None and sent.deadline <= now:
                         sent.ticket.close()
 
-    def _record_batch(self, plugin: str, status_name: str, batch_id: str, size: int, is_retry: bool):
+    def _record_batch(self, plugin: str, status_name: str, batch: dict, is_retry: bool):
         batches = self._batches.setdefault(status_name, {})
         sent_at = time.monotonic()
         deadline = sent_at + (len(batches) + 1) * self.resolver.batch_timeout(plugin) + BATCH_GRACE_SECONDS
-        ticket = None if is_retry else self._progress.take_pending(status_name, size)
+        ticket = None if is_retry else self._progress.take_pending(status_name, len(batch["paths"]))
         if ticket is not None:
             ticket.deadline = deadline
-        batches[batch_id] = SentBatch(sent_at, deadline, ticket)
+        file_hashes = {path: info[2] for path, info in batch["file_info"].items()}
+        batches[batch["batch"]] = SentBatch(sent_at, deadline, ticket, file_hashes)
 
     def _add_leftover_pending(self):
         self._progress.add_pending({s: count_pending_sources(self._read_conn, s) for s in self._status_names()})
@@ -235,7 +236,7 @@ class PluginDispatcher:
                 retried = self._retried.get(status_name, set())
                 is_retry = retried.issuperset(paths)
                 retried.difference_update(paths)
-                self._record_batch(plugin, status_name, batch_id, len(paths), is_retry)
+                self._record_batch(plugin, status_name, batch, is_retry)
             if is_retry:
                 AppLogger.debug(f"{self._tag} Sent {len(paths)} paths to {dst} again")
                 continue

@@ -130,7 +130,7 @@ class DatabaseWriter:
         self._db.try_checkpoint("PASSIVE")
 
     @profiler.profile
-    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str]]) -> list[str]:
+    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str, str | None]]) -> list[str]:
         changed = self._db.update_source_hashes(hash_updates)
         if changed:
             self._db.try_checkpoint("PASSIVE")

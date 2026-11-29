@@ -304,7 +304,7 @@ class Driver:
                 "UPDATE collection_status SET status = 'dispatched' WHERE collector = 'full_hash' AND source IN (SELECT value FROM json_each(?))",
                 (json.dumps(chosen),),
             )
-        updates = [(s, h, "full_hash") if self.after else (s, h) for s, h in real.items()]
+        updates = [(s, h, "full_hash", FAST_PREFIX + h) if self.after else (s, h) for s, h in real.items()]
 
         def op():
             self.requeue(db, db.update_source_hashes(updates), "full_hash_flush", hash_writer="full_hash")

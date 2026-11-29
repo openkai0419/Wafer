@@ -2,6 +2,7 @@ import msvcrt
 import os
 import shutil
 import time
+import uuid
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -12,6 +13,7 @@ from extensions.duplicate.full_hash import FULL_HASH_LENGTH, FullHashParser
 from extensions.mapping.parser import MappingParser
 from wafer.app.indexer import db_writer
 from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
 from wafer.app.indexer.receivers import parser_receiver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch as parse_collector_batch
 from wafer.app.indexer.receivers.parser_receiver import ParserReceiver, trigger_parser_pending
@@ -45,7 +47,9 @@ def indexer(tmp_path, monkeypatch):
     writer.start()
     writer.initialize()
     writer.set_parsers([cls.NAME for cls in PARSERS])
-    yield SimpleNamespace(writer=writer, receiver=ParserReceiver(MagicMock(), writer, MagicMock()))
+    batches: dict[str, SentBatch] = {}
+    receiver = ParserReceiver(MagicMock(), writer, MagicMock(), on_batch_done=lambda parser, batch_id, paused: batches.pop(batch_id, None))
+    yield SimpleNamespace(writer=writer, receiver=receiver, batches=batches)
     writer.close()
 
 
@@ -86,7 +90,7 @@ def _source(path):
     return normalize_path(str(path))
 
 
-def _register(indexer, paths, file_hash=None):
+def _register(indexer, paths, file_hash=None, trigger=True):
     file_info = {}
     for path in paths:
         stat_result = path.stat()
@@ -95,7 +99,8 @@ def _register(indexer, paths, file_hash=None):
     if file_hash:
         source_entries = [(source, file_hash, *rest) for source, _, *rest in source_entries]
     indexer.writer.upsert_sources(source_entries, file_entries)
-    trigger_parser_pending({source: {"file_hash"} for source in file_info}, indexer.writer)
+    if trigger:
+        trigger_parser_pending({source: {"file_hash"} for source in file_info}, indexer.writer)
     return list(file_info)
 
 
@@ -137,7 +142,9 @@ def _requeued(indexer, parser):
 def _dispatch(indexer, plugin, sources):
     indexer.writer.mark_dispatched(sources, plugin.NAME)
     file_info = {source: _file_info(indexer, source) for source in sources}
-    return {"parser": plugin.NAME, "results": result_dicts(plugin.process_batch(sources, file_info, {source: {} for source in sources}))}
+    batch_id = uuid.uuid4().hex
+    indexer.batches[batch_id] = SentBatch(0.0, 0.0, None, {source: info[2] for source, info in file_info.items()})
+    return {"parser": plugin.NAME, "batch": batch_id, "results": result_dicts(plugin.process_batch(sources, file_info, {source: {} for source in sources}))}
 
 
 def _deliver(indexer, *payloads):
@@ -313,14 +320,32 @@ def test_full_hash_stale_result_on_redispatched_row_ends_with_new_content_hash(i
 
     _rewrite(image, b"rewritten payload" * 500)
     _register(indexer, [image])
+    rescanned_hash = _hash_of(indexer, source)
     redispatched = _dispatch(indexer, hasher, [source])
     _deliver(indexer, in_flight)
-    assert _hash_of(indexer, source) == stale_digest
+    assert _hash_of(indexer, source) == rescanned_hash
     _deliver(indexer, redispatched)
     _drain(indexer, hasher)
 
     assert _hash_of(indexer, source) == read_full_hash(str(image))
     assert _status(indexer, source, FullHashParser.NAME) == "ok"
+
+
+def test_full_hash_flushed_before_the_rescan_requeues_it_keeps_the_new_content(indexer, flagger, hasher, tmp_path):
+    first, second = _register(indexer, [image := _write(tmp_path / "first.bin"), _write(tmp_path / "second.bin")])
+    _drain(indexer, flagger)
+    in_flight = _dispatch(indexer, hasher, [first])
+
+    _rewrite(image, b"rewritten payload" * 500)
+    _register(indexer, [image], trigger=False)
+    rescanned_hash = _hash_of(indexer, first)
+    _deliver(indexer, in_flight)
+    assert _hash_of(indexer, first) == rescanned_hash
+
+    trigger_parser_pending({first: {"file_hash"}}, indexer.writer)
+    _drain(indexer, hasher, flagger)
+    assert _hash_of(indexer, first) == read_full_hash(str(image))
+    assert _flags(indexer) == {first: set(), second: set()}
 
 
 def test_mapping_is_not_requeued_for_hash_siblings(indexer, flagger, hasher, mapper, tmp_path):

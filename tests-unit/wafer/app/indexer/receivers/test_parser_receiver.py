@@ -2,6 +2,7 @@ from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
 
+from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.parser_receiver import (
@@ -49,7 +50,7 @@ def aggregator(monkeypatch):
 
 def _ticket_receiver_pair(aggregator, receiver_cls, writer, size=1):
     ticket = aggregator.open("batch", size)
-    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: ticket)
+    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, ticket))
     return receiver, ticket
 
 
@@ -184,7 +185,7 @@ def test_parse_batch_collects_update_hash():
         {"source": "/c.png", "update_hash": "full3", "status": False, "parser": "full_hash"},
     ]
     data = _parse_batch(results)
-    assert data["hash_updates"] == [("/a.png", "full1", "full_hash")]
+    assert data["hash_updates"] == [("/a.png", "full1", "full_hash", None)]
 
 
 def test_flush_applies_hash_updates_before_writing_and_retriggers():
@@ -197,7 +198,7 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
     with patch("wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending") as trigger:
         receiver._flush()
 
-    hash_updates = [("/a.png", "full1", "_test_det_a")]
+    hash_updates = [("/a.png", "full1", "_test_det_a", None)]
     writer.update_source_hashes.assert_called_once_with(hash_updates)
     assert writer.mock_calls.index(call.update_source_hashes(hash_updates)) < writer.mock_calls.index(call.upsert_parser_results([], [], [("/a.png", "_test_det_a", "ok", ANY)], []))
     assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
@@ -332,7 +333,7 @@ def test_status_none_on_the_requested_path_is_collected_again(collection_db):
 
 def test_status_none_writes_deletes_and_hash_updates():
     parsed = _parse_batch([{"source": "/a.png", "status": None, "parser": "p", "update_hash": "h2", "delete_tag_keys": ["p.x"]}])
-    assert parsed["hash_updates"] == [("/a.png", "h2", "p")]
+    assert parsed["hash_updates"] == [("/a.png", "h2", "p", None)]
     assert parsed["delete_entries"] == [("/a.png", "/a.png", [], ["p.x"])]
     assert parsed["collector_status"] == []
 
@@ -415,7 +416,7 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
     tickets = iter([good_ticket, bad_ticket])
     writer = MagicMock()
     writer.update_source_hashes.return_value = []
-    receiver = ParserReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: next(tickets))
+    receiver = ParserReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, next(tickets)))
     receiver.handle_result(_StubMsg({"parser": "p", "results": [{"source": "a", "status": True}]}))
     receiver.handle_result(_StubMsg({"parser": "p", "results": [malformed]}))
 
@@ -443,3 +444,21 @@ def test_non_text_update_hash_drops_only_its_message_and_keeps_the_others(collec
     assert collection_db.status("/b.png", "_test_det_a") == "ok"
     assert collection_db.status("/a.png", _FakeHashWriter.NAME) == "dispatched"
     assert "malformed" in caplog.text
+
+
+@pytest.mark.parametrize(("sent_hash", "expected"), [("p1", "p2"), ("p2", "f" * 64)])
+def test_hash_is_written_only_over_the_hash_the_batch_was_sent_with(collection_db, sent_hash, expected):
+    from types import SimpleNamespace
+
+    collection_db.add_source("/a.png", "p1")
+    collection_db.dispatch("/a.png", _FakeHashWriter.NAME)
+    collection_db.add_source("/a.png", "p2")
+    collection_db.writer.upsert_parser_results([], [("/a.png", "_test_det_a.t", "x", None)], [])
+    sent = SentBatch(sent_at=0.0, deadline=0.0, ticket=None, file_hashes={"/a.png": sent_hash})
+    receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock(), on_batch_done=lambda *a: sent)
+
+    receiver.handle_result(SimpleNamespace(payload={"parser": _FakeHashWriter.NAME, "batch": "b1", "results": [{"source": "/a.png", "status": True, "update_hash": "f" * 64}]}))
+    receiver._flush()
+
+    assert collection_db._query("SELECT file_hash FROM sources WHERE source = '/a.png'") == [(expected,)]
+    assert collection_db.tags(expected) == {"_test_det_a.t": "x"}

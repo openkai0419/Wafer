@@ -503,14 +503,16 @@ def test_batch_ids_are_unique(real_db_dispatcher):
     assert first != second and len(first) == 32
 
 
-def test_batch_done_returns_the_ticket_and_frees_the_slot(real_db_dispatcher):
+def test_batch_done_returns_the_sent_batch_and_frees_the_slot(real_db_dispatcher):
     dispatcher, _writer, _lane = real_db_dispatcher
     progress = dispatcher._progress
     progress.add_pending({"exif": 3})
     dispatcher._dispatch_pending()
 
-    ticket = dispatcher.batch_done("exif", _sent_ids(dispatcher)[0], [])
+    sent = dispatcher.batch_done("exif", _sent_ids(dispatcher)[0], [])
 
+    assert sent.file_hashes == {p: f"hash-{p}" for p in _sent_paths(dispatcher)[0]}
+    ticket = sent.ticket
     assert (ticket.total, ticket.closed) == (2, False)
     assert dispatcher._batches["exif"] == {}
     ticket.close()
@@ -563,7 +565,7 @@ def test_expired_batch_closes_its_ticket_but_keeps_the_slot(real_db_dispatcher, 
     assert len(dispatcher._batches["exif"]) == 2
     assert not dispatcher._no_batch_running("exif")
 
-    assert dispatcher.batch_done("exif", first) is ticket
+    assert dispatcher.batch_done("exif", first).ticket is ticket
     assert len(dispatcher._batches["exif"]) == 1
     assert (progress.done, progress.total) == (2, 3)
 
@@ -658,9 +660,9 @@ def test_untracked_status_rows_do_not_block_finishing(real_db_dispatcher, monkey
     for _ in range(3):
         dispatcher._dispatch_pending()
         for batch_id in _sent_ids(dispatcher):
-            ticket = dispatcher.batch_done("exif", batch_id)
-            if ticket is not None:
-                ticket.close()
+            sent = dispatcher.batch_done("exif", batch_id)
+            if sent is not None and sent.ticket is not None:
+                sent.ticket.close()
 
     assert progress._open == []
     deadline = time.monotonic() + 3.0

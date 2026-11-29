@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from wafer.app.indexer.receivers import collector_receiver
+from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.collector_receiver import (
@@ -51,7 +52,7 @@ def aggregator(monkeypatch):
 
 def _ticket_receiver_pair(aggregator, receiver_cls, writer, size=1):
     ticket = aggregator.open("batch", size)
-    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: ticket)
+    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, ticket))
     return receiver, ticket
 
 
@@ -450,7 +451,7 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
     good_ticket, bad_ticket = aggregator.open("batch", 1), aggregator.open("batch", 1)
     tickets = iter([good_ticket, bad_ticket])
     writer = MagicMock()
-    receiver = CollectorReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: next(tickets))
+    receiver = CollectorReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, next(tickets)))
     receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": True}]}))
     receiver.handle_result(_StubMsg({"collector": "exif", "results": [malformed]}))
 

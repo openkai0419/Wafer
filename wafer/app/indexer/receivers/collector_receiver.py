@@ -55,9 +55,8 @@ class CollectorReceiver:
             AppLogger.warning(f"collect.result: invalid payload type: {type(payload)}")
             return True
         collector = payload.get("collector", "")
-        ticket = None
-        if self._on_batch_done:
-            ticket = self._on_batch_done(collector, payload.get("batch"), payload.get("paused", []))
+        sent = self._on_batch_done(collector, payload.get("batch"), payload.get("paused", [])) if self._on_batch_done else None
+        ticket = sent.ticket if sent else None
         results = payload.get("results", [])
         if not results:
             if ticket is not None:

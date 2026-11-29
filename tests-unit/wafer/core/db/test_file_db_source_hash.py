@@ -26,7 +26,7 @@ def test_split_trigger_keys():
 
 def test_update_source_hashes_replaces_hash_and_keeps_tags(db):
     _seed(db)
-    impacted = db.update_source_hashes([("src1", "full1", "full_hash")])
+    impacted = db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
     assert impacted == ["src1"]
 
     cur = db.get_reader_cursor()
@@ -38,15 +38,15 @@ def test_update_source_hashes_replaces_hash_and_keeps_tags(db):
 def test_update_source_hashes_does_not_return_siblings_sharing_old_hash(db):
     _seed(db, source="src1", file_hash="shared", path="src1")
     _seed(db, source="src2", file_hash="shared", path="src2")
-    assert db.update_source_hashes([("src1", "full1", "full_hash")]) == ["src1"]
+    assert db.update_source_hashes([("src1", "full1", "full_hash", "shared")]) == ["src1"]
 
 
 def test_update_source_hashes_ignores_unchanged_and_unknown(db):
     _seed(db)
-    assert db.update_source_hashes([("src1", "fast1", "full_hash")]) == []
-    assert db.update_source_hashes([("missing", "full1", "full_hash")]) == []
+    assert db.update_source_hashes([("src1", "fast1", "full_hash", "fast1")]) == []
+    assert db.update_source_hashes([("missing", "full1", "full_hash", "fast1")]) == []
     assert db.update_source_hashes([]) == []
-    assert db.update_source_hashes([("src1", "", "full_hash")]) == []
+    assert db.update_source_hashes([("src1", "", "full_hash", "fast1")]) == []
 
 
 def _source_hash(database, source="src1"):
@@ -62,7 +62,7 @@ def test_update_hash_is_dropped_for_requeued_row(db):
     db.mark_dispatched(["src1"], "full_hash")
     db.insert_pending_collection(["src1"], ["full_hash"])
 
-    assert db.update_source_hashes([("src1", "f" * 64, "full_hash")]) == []
+    assert db.update_source_hashes([("src1", "f" * 64, "full_hash", "fast1")]) == []
     assert _source_hash(db) == "fast1"
 
 
@@ -71,22 +71,52 @@ def test_update_hash_applies_for_dispatched_row(db):
     db.insert_pending_collection(["src1"], ["full_hash"])
     db.mark_dispatched(["src1"], "full_hash")
 
-    assert db.update_source_hashes([("src1", "f" * 64, "full_hash")]) == ["src1"]
+    assert db.update_source_hashes([("src1", "f" * 64, "full_hash", "fast1")]) == ["src1"]
     assert _source_hash(db) == "f" * 64
+
+
+def _tags_of(database, file_hash):
+    cur = database.get_reader_cursor()
+    rows = dict(cur.execute("SELECT key, value FROM tags WHERE file_hash = ?", (file_hash,)).fetchall())
+    cur.close()
+    return rows
+
+
+def test_hash_computed_from_content_changed_meanwhile_is_not_applied(db):
+    _seed(db, file_hash="p1")
+    db.insert_pending_collection(["src1"], ["full_hash"])
+    db.mark_dispatched(["src1"], "full_hash")
+    db.upsert_basic_sources([("src1", "p2", 200, 2.0)], [("src1", "src1", 1.0)])
+
+    assert db.update_source_hashes([("src1", "f" * 64, "full_hash", "p1")]) == []
+    assert _source_hash(db) == "p2"
+    assert _tags_of(db, "p2") == {"wd14.general": "cat"}
+    assert _tags_of(db, "f" * 64) == {}
+
+    assert db.update_source_hashes([("src1", "e" * 64, "full_hash", "p2")]) == ["src1"]
+    assert _source_hash(db) == "e" * 64
+    assert _tags_of(db, "e" * 64) == {"wd14.general": "cat"}
+
+
+def test_hash_without_a_known_base_is_not_applied(db):
+    _seed(db)
+
+    assert db.update_source_hashes([("src1", "f" * 64, "full_hash", None)]) == []
+    assert _source_hash(db) == "fast1"
 
 
 def test_update_hash_ignores_pending_rows_of_other_parsers(db):
     _seed(db)
     db.insert_pending_collection(["src1"], ["wd14"])
 
-    assert db.update_source_hashes([("src1", "f" * 64, "full_hash")]) == ["src1"]
+    assert db.update_source_hashes([("src1", "f" * 64, "full_hash", "fast1")]) == ["src1"]
 
 
 def test_update_source_hashes_does_not_overwrite_existing_tag_of_target_hash(db):
     _seed(db)
     _seed(db, source="src2", file_hash="full1")
     db.upsert_collection_results([], [], [("src2", "wd14.general", "dog", None)], [])
-    db.update_source_hashes([("src1", "full1", "full_hash")])
+    db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
 
     cur = db.get_reader_cursor()
     assert cur.execute("SELECT value FROM tags WHERE file_hash = 'full1' AND key = 'wd14.general'").fetchone()[0] == "dog"
@@ -184,7 +214,7 @@ def _tag_of_source(database, source, key):
 
 def test_collection_tags_follow_hash_replaced_while_in_flight(db):
     db.upsert_basic_sources([("src1", "fast1", 100, 1.0)], [("src1", "src1", 1.0)])
-    db.update_source_hashes([("src1", "full1", "full_hash")])
+    db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
 
     db.upsert_collection_results([], [], [("src1", "wd14.tags", "1girl", None)], [("src1", "wd14", "ok", 1.0)])
 
@@ -213,7 +243,7 @@ def test_collection_tags_keep_locked_value(db):
 
 def test_delete_tags_follow_hash_replaced_while_in_flight(db):
     _seed(db)
-    db.update_source_hashes([("src1", "full1", "full_hash")])
+    db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
 
     db.delete_meta_and_tags_by_keys([("src1", "src1", [], ["wd14.general"])])
 

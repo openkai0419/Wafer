@@ -722,15 +722,20 @@ class FileDB:
         return entries
 
     @profiler.profile
-    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str]]) -> list[str]:
-        entries = [(source, file_hash, parser) for source, file_hash, parser in hash_updates or () if source and file_hash]
+    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str, str | None]]) -> list[str]:
+        entries = [entry for entry in hash_updates or () if entry[0] and entry[1]]
         if not entries:
             return []
+        base_hashes = {source: base_hash for source, _, _, base_hash in entries}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                requeued = set(cur.execute(_SQL_REQUEUED_SOURCES, (json.dumps([(source, parser) for source, _, parser in entries]),)))
+                requeued = set(cur.execute(_SQL_REQUEUED_SOURCES, (json.dumps([(source, parser) for source, _, parser, _ in entries]),)))
                 migrations = self._hash_changes(cur, [entry for entry in entries if (entry[0], entry[2]) not in requeued])
+                stale = {path for path, _, current in migrations if current != base_hashes[path]}
+                if stale:
+                    AppLogger.debug(f"[DB] Skipped file_hash updates of {len(stale)} sources changed while they were hashed")
+                    migrations = [m for m in migrations if m[0] not in stale]
                 if not migrations:
                     return []
                 changed = [path for path, _, _ in migrations]

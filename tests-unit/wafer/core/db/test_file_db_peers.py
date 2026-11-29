@@ -249,7 +249,7 @@ def test_update_source_hashes_returns_only_changed_sources(db):
     finder = RecordingFinder()
     db.peer_finder = finder
 
-    changed = db.update_source_hashes([("a", "full1", "full_hash"), ("b", "h1", "full_hash"), ("missing", "full2", "full_hash")])
+    changed = db.update_source_hashes([("a", "full1", "full_hash", "h1"), ("b", "h1", "full_hash", "h1"), ("missing", "full2", "full_hash", "h1")])
 
     assert changed == ["a"]
     assert finder.calls == [{"a": "h1"}, {"a": "full1"}]
@@ -268,7 +268,7 @@ def test_sources_are_passed_in_chunks_of_900(db):
 def test_no_finder_changes_nothing(db):
     _register(db, "a", "b")
     _register(db, "a", file_hash="h2")
-    db.update_source_hashes([("b", "full1", "full_hash")])
+    db.update_source_hashes([("b", "full1", "full_hash", "h1")])
     db.rename_paths([("a", "c")])
     db.delete_sources_by_paths(["b"])
     db.delete_sources_by_path_prefixes(["c"])

@@ -7,6 +7,7 @@ from PySide6 import QtCore
 from ...core.common.paths import normalize_path
 from ...core.db.path_scope import comparable_path, path_in_scope
 from ...core.logs import AppLogger
+from ...qt.common.notifier import Notifier
 
 
 def parent_folder(path: str) -> str:
@@ -17,9 +18,11 @@ def scroll_grid_to_path(items, view, path: str) -> None:
     index = items.index_of_path(path)
     if index is None:
         AppLogger.info(f"[grid] file not found in view: {path}")
+        Notifier.info("File not found in view")
         return
     if index >= len(view.rects):
         AppLogger.info(f"[grid] file out of visible area: {path}")
+        Notifier.info("File out of visible area")
         return
     view.scroll_to_index(index, animated=True)
 

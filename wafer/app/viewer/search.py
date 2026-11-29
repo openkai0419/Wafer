@@ -1,3 +1,5 @@
+import time
+
 from PySide6 import QtCore
 
 from ...core.profiling import profiler
@@ -5,7 +7,7 @@ from ...core.logs import AppLogger
 from ...core.db.query import run_search
 from ...plugin.query.composer import SearchComposer
 from ...qt.common.rate_limit import qt_debounce
-from ...qt.common.dispatcher import Dispatcher, CancelSlot
+from ...qt.common.dispatcher import Dispatcher, CancelToken
 from ...qt.common.thread import utility_pool
 from ...plugin.query.handler import sort_registry
 from ...builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
@@ -34,6 +36,8 @@ class SearchService(QtCore.QObject):
     search_failed = QtCore.Signal()
     params_changed = QtCore.Signal(dict)
 
+    CANCEL_WITHIN_SECONDS = 5.0
+
     def __init__(self, dbpath_getter, parent=None):
         super().__init__(parent)
         self._dbpath_getter = dbpath_getter
@@ -44,8 +48,10 @@ class SearchService(QtCore.QObject):
         self._directories = None
         self._external_entries = None
         self._entries_builder = None
-        self._search = CancelSlot()
-        self._running_snapshot = None
+        self._running = None
+        self._rerun_force = None
+        self._requested_force = False
+        self._requested_by_user = False
         self._last_snapshot = None
 
     def _load_defaults(self):
@@ -137,23 +143,43 @@ class SearchService(QtCore.QObject):
         if self._params.get("auto_execute", True):
             self.execute()
 
+    def execute(self, force=False, db_updated=False):
+        self._requested_force = self._requested_force or force or db_updated
+        self._requested_by_user = self._requested_by_user or not db_updated
+        self._execute_requested()
+
     @qt_debounce(150)
+    def _execute_requested(self):
+        force, by_user = self._requested_force, self._requested_by_user
+        self._requested_force = self._requested_by_user = False
+        if force or by_user:
+            self._search_now(force=force, db_updated=not by_user)
+
     @profiler.profile
-    def execute(self, force=False):
+    def _search_now(self, force=False, db_updated=False):
         AppLogger.debug("[RUNNING] SearchService.execute")
+        force = force or db_updated
         filter_entries = self.build_filter_entries()
         snapshot = self._query_snapshot(filter_entries)
+        running = self._running
+        live = running is not None and not running.cancel.is_cancelled()
         if not force:
-            if snapshot == self._running_snapshot:
+            if live and snapshot == running.snapshot:
                 return
-            if self._running_snapshot is None and snapshot == self._last_snapshot:
+            if running is None and snapshot == self._last_snapshot:
                 return
-        self._start_search(snapshot, filter_entries, self.resolve_sort(), self._params.get("ascending", True))
+        if running is None:
+            self._start_search(snapshot, filter_entries, self.resolve_sort(), self._params.get("ascending", True))
+        elif live and not db_updated and time.monotonic() - running.started < self.CANCEL_WITHIN_SECONDS:
+            running.cancel.cancel()
+            self._rerun_force = True
+        else:
+            self._rerun_force = bool(self._rerun_force) or force
 
     @profiler.profile
     def _start_search(self, snapshot, filter_entries, sort_plugin, ascending):
-        cancel = self._search.renew()
-        self._running_snapshot = snapshot
+        running = _RunningSearch(snapshot)
+        self._running = running
         self.search_started.emit()
         dbpath = self._dbpath_getter()
 
@@ -162,25 +188,38 @@ class SearchService(QtCore.QObject):
             return paths, sources, aspects, index_paths(paths)
 
         def task():
+            result = None
             try:
-                result = run_search(dbpath, search, cancel.is_cancelled)
+                if not running.cancel.is_cancelled():
+                    result = run_search(dbpath, search, running.cancel.is_cancelled)
             except Exception as e:
                 AppLogger.error(f"Search failed: {e}. Run the search again or change the conditions.", exc=e)
-                result = None
-            if cancel.is_cancelled():
-                return
-            self._dispatcher.invoke(lambda: self._on_search_finished(cancel, snapshot, result))
+            finally:
+                self._dispatcher.invoke(lambda: self._on_search_exited(running, result))
 
-        self._dispatcher.post(task, priority=7, cancel=cancel)
+        self._dispatcher.post(task, priority=7)
 
     @profiler.profile
-    def _on_search_finished(self, cancel, snapshot, result):
-        if cancel.is_cancelled():
+    def _on_search_exited(self, running, result):
+        if running is not self._running:
             return
-        self._running_snapshot = None
-        if result is None:
-            self.search_failed.emit()
-        else:
-            self._last_snapshot = snapshot
-            AppLogger.debug(f"search done: {len(result[0])} results")
-            self.search_finished.emit(*result)
+        self._running = None
+        if not running.cancel.is_cancelled():
+            if result is None:
+                self.search_failed.emit()
+            else:
+                self._last_snapshot = running.snapshot
+                AppLogger.debug(f"search done: {len(result[0])} results")
+                self.search_finished.emit(*result)
+        if self._rerun_force is not None:
+            force, self._rerun_force = self._rerun_force, None
+            self._search_now(force=force)
+
+
+class _RunningSearch:
+    __slots__ = ("cancel", "snapshot", "started")
+
+    def __init__(self, snapshot):
+        self.cancel = CancelToken()
+        self.snapshot = snapshot
+        self.started = time.monotonic()

@@ -158,7 +158,7 @@ class TestOnDbContentUpdated:
         win = self._make_win()
         win._on_db_content_updated("testdb")
         win.search_row_widget.invalidate_key_cache.assert_called_once()
-        win.search.assert_called_once_with(force=True)
+        win.search.assert_called_once_with(db_updated=True)
 
     def test_auto_execute_on_update_disabled_skips_search(self):
         win = self._make_win(auto_execute_on_update=False)

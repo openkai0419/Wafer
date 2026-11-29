@@ -683,9 +683,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.window_state.restore_or_activate()
 
     @QtCore.Slot(bool)
-    def search(self, force=False):
+    def search(self, force=False, db_updated=False):
         self.sync_service_from_ui()
-        self.search_service.execute(force=force)
+        self.search_service.execute(force=force, db_updated=db_updated)
 
     @QtCore.Slot(str)
     def _on_db_content_updated(self, db: str):
@@ -694,7 +694,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self.search_service.get("auto_execute_on_update", True):
             return
         self.search_row_widget.invalidate_key_cache()
-        self.search(force=True)
+        self.search(db_updated=True)
 
     @QtCore.Slot(str, dict)
     def _on_files_changed(self, db: str, changes: dict):

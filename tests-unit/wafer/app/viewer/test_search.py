@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 
 from wafer.app.viewer.search import SearchService
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
@@ -203,7 +204,7 @@ def _queue_searches(svc, monkeypatch, execute):
 
 
 def _execute_now(svc, force=False):
-    SearchService.execute.__wrapped__(svc, force=force)
+    svc._search_now(force=force)
 
 
 def test_a_failed_search_clears_its_state(monkeypatch):
@@ -219,7 +220,7 @@ def test_a_failed_search_clears_its_state(monkeypatch):
 
     assert failed == [True]
     assert finished == []
-    assert svc._running_snapshot is None
+    assert svc._running is None
     assert svc._last_snapshot is None
 
 
@@ -228,13 +229,11 @@ def test_a_new_search_stops_the_running_one_and_only_the_new_result_arrives(monk
     finished, failed = [], []
     svc.search_finished.connect(lambda *a: finished.append(a))
     svc.search_failed.connect(lambda: failed.append(True))
-    stop_seen = []
+    searched = []
 
     def execute(engine, entries, *args):
         keywords = entries[0][1]["keywords"]
-        if keywords == "old":
-            stop_seen.append(engine.should_stop())
-            raise sqlite3.OperationalError("interrupted")
+        searched.append(keywords)
         return [keywords], [keywords], [1.0]
 
     tasks = _queue_searches(svc, monkeypatch, execute)
@@ -245,9 +244,25 @@ def test_a_new_search_stops_the_running_one_and_only_the_new_result_arrives(monk
     for task in tasks:
         task()
 
-    assert stop_seen == [True]
+    assert searched == ["new"]
     assert failed == []
     assert finished == [(["new"], ["new"], [1.0], {"new": 0})]
+
+
+def test_execute_tells_a_db_update_from_a_user_search_inside_the_debounce(monkeypatch):
+    svc = _make_service()
+    requests = []
+    monkeypatch.setattr(svc, "_search_now", lambda **kwargs: requests.append(kwargs))
+
+    svc.execute(db_updated=True)
+    svc.execute()
+    SearchService._execute_requested.__wrapped__(svc)
+    svc.execute(db_updated=True)
+    svc.execute(db_updated=True)
+    SearchService._execute_requested.__wrapped__(svc)
+    SearchService._execute_requested.__wrapped__(svc)
+
+    assert requests == [{"force": True, "db_updated": False}, {"force": True, "db_updated": True}]
 
 
 def test_the_same_conditions_as_the_running_search_do_not_start_another(monkeypatch):
@@ -309,3 +324,111 @@ def test_a_search_sends_the_path_index_built_off_main(monkeypatch):
     _run_search_inline(svc, monkeypatch, lambda *a: (["a", "b"], ["sa", "sb"], [1.0, 2.0]))
 
     assert finished == [(["a", "b"], ["sa", "sb"], [1.0, 2.0], {"a": 0, "b": 1})]
+
+
+class _SlowSearches:
+    def __init__(self, svc, monkeypatch):
+        self.calls = []
+        self.posted = 0
+        self.in_flight = 0
+        self.max_in_flight = 0
+        self.finished = []
+        self.lock = threading.Lock()
+        svc.search_finished.connect(lambda *a: self.finished.append(a[0]))
+        post = svc._dispatcher.post
+
+        def counting_post(fn, **kwargs):
+            self.posted += 1
+            post(fn, **kwargs)
+
+        monkeypatch.setattr(svc._dispatcher, "post", counting_post)
+        monkeypatch.setattr("wafer.app.viewer.search.run_search", self.run_search)
+
+    def run_search(self, dbpath, search, should_stop):
+        call = {"gate": threading.Event(), "should_stop": should_stop}
+        with self.lock:
+            self.calls.append(call)
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        call["gate"].wait(10)
+        with self.lock:
+            self.in_flight -= 1
+        if should_stop():
+            return None
+        return [len(self.calls) - 1], [""], [1.0], {}
+
+    def release(self, index):
+        self.calls[index]["gate"].set()
+
+    def stopped(self, index):
+        return self.calls[index]["should_stop"]()
+
+
+def _request(svc, **kwargs):
+    svc._search_now(**kwargs)
+
+
+def test_db_updates_during_a_search_keep_it_running_and_rerun_once(qtbot, monkeypatch):
+    svc = _make_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    for _ in range(3):
+        _request(svc, db_updated=True)
+
+    assert not searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == [[0]]
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 2)
+    assert searches.finished == [[0], [1]]
+    assert searches.posted == 2
+    assert searches.max_in_flight == 1
+
+
+def test_a_user_search_replaces_a_young_search_after_its_thread_exits(qtbot, monkeypatch):
+    svc = _make_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    svc.set_param("keywords", "a")
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    svc.set_param("keywords", "b")
+    _request(svc)
+
+    assert searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_a_user_search_waits_for_a_search_that_ran_long(qtbot, monkeypatch):
+    svc = _make_service()
+    monkeypatch.setattr(svc, "CANCEL_WITHIN_SECONDS", 0)
+    searches = _SlowSearches(svc, monkeypatch)
+    svc.set_param("keywords", "a")
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    svc.set_param("keywords", "b")
+    _request(svc)
+    svc.set_param("keywords", "c")
+    _request(svc)
+
+    assert not searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == [[0]]
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 2)
+    assert searches.posted == 2
+    assert searches.max_in_flight == 1
+    assert svc._last_snapshot == svc._query_snapshot()

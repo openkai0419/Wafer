@@ -1063,7 +1063,8 @@ def test_the_tray_panel_follows_the_same_notices(qtbot, tmp_path, monkeypatch, q
 
     notices.send_folders_changed([f"{root}/new"])
     notices.send_files_changed(created=[f"{root}/a/x.png"])
-    notices.send_event("update")
+    notices.send_event("files.updated")
+    notices.send_event("meta.updated")
 
     qtbot.waitUntil(lambda: disk.values(f"{root}/new") is not None and disk.values(f"{root}/a").files == 2 and not panel.scanning, timeout=5000)
     assert disk.values(root) == FolderValues(0, 4, 2, 2)

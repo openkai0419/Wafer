@@ -128,12 +128,20 @@ def toggle_auto_execute(ctx):
     svc.set_param("auto_execute", not current)
 
 
-def toggle_auto_execute_on_update(ctx):
+def toggle_auto_execute_on_file_update(ctx):
     svc = _service(ctx)
     if not svc:
         return
-    current = svc.get("auto_execute_on_update", True)
-    svc.set_param("auto_execute_on_update", not current)
+    current = svc.get("auto_execute_on_file_update", True)
+    svc.set_param("auto_execute_on_file_update", not current)
+
+
+def toggle_auto_execute_on_meta_update(ctx):
+    svc = _service(ctx)
+    if not svc:
+        return
+    current = svc.get("auto_execute_on_meta_update", True)
+    svc.set_param("auto_execute_on_meta_update", not current)
 
 
 def _svc():
@@ -169,10 +177,16 @@ class QueryCommands(ActionKit.MenuBase):
                 checked=lambda: _svc().get("auto_execute", True) if _svc() else True,
             ),
             ActionKit.Command(
-                path="qry.toggle_auto_execute_on_update",
-                display="Auto Execute on Database Update",
-                func=toggle_auto_execute_on_update,
-                checked=lambda: _svc().get("auto_execute_on_update", True) if _svc() else True,
+                path="qry.toggle_auto_execute_on_file_update",
+                display="Auto Execute on File Update",
+                func=toggle_auto_execute_on_file_update,
+                checked=lambda: _svc().get("auto_execute_on_file_update", True) if _svc() else True,
+            ),
+            ActionKit.Command(
+                path="qry.toggle_auto_execute_on_meta_update",
+                display="Auto Execute on Metadata Update",
+                func=toggle_auto_execute_on_meta_update,
+                checked=lambda: _svc().get("auto_execute_on_meta_update", True) if _svc() else True,
             ),
             "-",
             ":Search Options",

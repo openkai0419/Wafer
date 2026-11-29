@@ -26,7 +26,8 @@ _DEFAULTS = {
     "include_subfolders": True,
     "include_contained_files": True,
     "auto_execute": True,
-    "auto_execute_on_update": True,
+    "auto_execute_on_file_update": True,
+    "auto_execute_on_meta_update": True,
 }
 
 

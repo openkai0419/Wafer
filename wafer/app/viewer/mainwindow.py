@@ -321,7 +321,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._node = node
 
         b = self._bridge
-        b.db_content_updated.connect(self._on_db_content_updated)
+        b.files_updated.connect(self._on_files_updated)
+        b.meta_updated.connect(self._on_meta_updated)
         b.folder_changed.connect(self._on_folder_changed_ipc)
         b.progress_changed.connect(self.update_progress)
         b.show_toggled.connect(self.toggle_show)
@@ -688,13 +689,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.search_service.execute(force=force, db_updated=db_updated)
 
     @QtCore.Slot(str)
-    def _on_db_content_updated(self, db: str):
+    def _on_files_updated(self, db: str):
+        self._search_after_update(db, "auto_execute_on_file_update")
+
+    @QtCore.Slot(str)
+    def _on_meta_updated(self, db: str):
+        self._search_after_update(db, "auto_execute_on_meta_update")
+
+    def _search_after_update(self, db: str, setting: str):
         if not self._is_my_db(db):
             return
-        if not self.search_service.get("auto_execute_on_update", True):
-            return
         self.search_row_widget.invalidate_key_cache()
-        self.search(db_updated=True)
+        if self.search_service.get(setting, True):
+            self.search(db_updated=True)
 
     @QtCore.Slot(str, dict)
     def _on_files_changed(self, db: str, changes: dict):

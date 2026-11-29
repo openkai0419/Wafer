@@ -7,7 +7,7 @@ from PySide6 import QtCore
 from ...core.logs import AppLogger
 from ...core.ipc.node import Node
 
-UPDATE_TOPICS = ("update", "folderchanged", "files.changed")
+UPDATE_TOPICS = ("files.updated", "meta.updated", "folderchanged", "files.changed")
 
 
 class ViewerIpcBridge(QtCore.QObject):
@@ -15,7 +15,8 @@ class ViewerIpcBridge(QtCore.QObject):
     _update_instance: ViewerIpcBridge | None = None
 
     HANDLERS = {
-        "update": "_on_update",
+        "files.updated": "_on_files_updated",
+        "meta.updated": "_on_meta_updated",
         "folderchanged": "_on_folder_changed",
         "progress": "_on_progress",
         "show_toggle": "_on_show_toggle",
@@ -34,6 +35,8 @@ class ViewerIpcBridge(QtCore.QObject):
     }
 
     db_content_updated = QtCore.Signal(str)
+    files_updated = QtCore.Signal(str)
+    meta_updated = QtCore.Signal(str)
     folder_changed = QtCore.Signal(str, list)
     progress_changed = QtCore.Signal(str, int, int)
     show_toggled = QtCore.Signal(str, bool)
@@ -88,7 +91,13 @@ class ViewerIpcBridge(QtCore.QObject):
     def node(self) -> Node:
         return self._node
 
-    def _on_update(self, msg):
+    def _on_files_updated(self, msg):
+        self.files_updated.emit(msg.db or "")
+        self.db_content_updated.emit(msg.db or "")
+        return True
+
+    def _on_meta_updated(self, msg):
+        self.meta_updated.emit(msg.db or "")
         self.db_content_updated.emit(msg.db or "")
         return True
 

@@ -1,5 +1,7 @@
 from unittest.mock import ANY, MagicMock, call, patch
 
+import pytest
+
 from wafer.qt.common.dispatcher import CancelSlot, CancelToken
 
 
@@ -135,40 +137,49 @@ class TestSearchResultDiffCheck:
         assert win._last_paths is paths
 
 
-class TestOnDbContentUpdated:
-    def _make_win(self, auto_execute_on_update=True):
+class TestOnDbUpdated:
+    def _make_win(self, file_on=True, meta_on=True):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
             from wafer.app.viewer.mainwindow import MainWindow
 
             win = MainWindow.__new__(MainWindow)
             win.search_row_widget = MagicMock()
-            win.search_row_widget.get_sort.return_value = ("path", False)
-            win.search_row_widget.get_values.return_value = {}
-            win.search_row_widget.build_filter_entries.return_value = []
             win.search_service = MagicMock()
-            win.search_service.get.side_effect = lambda key, default=None: auto_execute_on_update if key == "auto_execute_on_update" else default
+            settings = {"auto_execute_on_file_update": file_on, "auto_execute_on_meta_update": meta_on}
+            win.search_service.get.side_effect = lambda key, default=None: settings.get(key, default)
             win.search = MagicMock()
-            win.folder_view = MagicMock()
-            win.folder_view.get_selected_paths.return_value = []
             win.database_path = "test.db"
             win.database_name = "testdb"
             return win
 
-    def test_invalidates_key_cache(self):
+    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated"])
+    def test_an_update_invalidates_the_key_cache_and_searches(self, handler):
         win = self._make_win()
-        win._on_db_content_updated("testdb")
+        getattr(win, handler)("testdb")
         win.search_row_widget.invalidate_key_cache.assert_called_once()
         win.search.assert_called_once_with(db_updated=True)
 
-    def test_auto_execute_on_update_disabled_skips_search(self):
-        win = self._make_win(auto_execute_on_update=False)
-        win._on_db_content_updated("testdb")
-        win.search_row_widget.invalidate_key_cache.assert_not_called()
+    @pytest.mark.parametrize(("handler", "off"), [("_on_files_updated", {"file_on": False}), ("_on_meta_updated", {"meta_on": False})])
+    def test_a_disabled_update_skips_search_but_still_invalidates_the_key_cache(self, handler, off):
+        win = self._make_win(**off)
+        getattr(win, handler)("testdb")
+        win.search_row_widget.invalidate_key_cache.assert_called_once()
         win.search.assert_not_called()
 
-    def test_ignores_other_db(self):
+    def test_file_update_disabled_does_not_block_meta_update(self):
+        win = self._make_win(file_on=False)
+        win._on_meta_updated("testdb")
+        win.search.assert_called_once_with(db_updated=True)
+
+    def test_meta_update_disabled_does_not_block_file_update(self):
+        win = self._make_win(meta_on=False)
+        win._on_files_updated("testdb")
+        win.search.assert_called_once_with(db_updated=True)
+
+    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated"])
+    def test_ignores_other_db(self, handler):
         win = self._make_win()
-        win._on_db_content_updated("other_db")
+        getattr(win, handler)("other_db")
         win.search_row_widget.invalidate_key_cache.assert_not_called()
         win.search.assert_not_called()
 

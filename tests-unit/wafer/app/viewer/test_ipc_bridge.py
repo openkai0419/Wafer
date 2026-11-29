@@ -193,6 +193,24 @@ class TestUpdateBridge:
         bridge.stop()
         assert ViewerIpcBridge.updates() is None
 
+    @pytest.mark.parametrize(("topic", "kind", "other"), [("files.updated", "files_updated", "meta_updated"), ("meta.updated", "meta_updated", "files_updated")])
+    def test_each_update_kind_has_its_signal_and_also_counts_as_a_content_update(self, qtbot, bridge, mock_node, topic, kind, other):
+        topics = [c.args[0] for c in mock_node.subscribe.call_args_list]
+        assert topic in topics and "update" not in topics
+        received = {"kind": [], "other": [], "content": []}
+        getattr(bridge, kind).connect(lambda db: received["kind"].append(db))
+        getattr(bridge, other).connect(lambda db: received["other"].append(db))
+        bridge.db_content_updated.connect(lambda db: received["content"].append(db))
+        handler = bridge.HANDLERS[topic]
+        getattr(bridge, handler)(_FakeMsg(topic=topic, db="d"))
+        assert received == {"kind": ["d"], "other": [], "content": ["d"]}
+
+    def test_the_tray_hears_both_update_kinds(self):
+        from wafer.app.viewer.ipc_bridge import UPDATE_TOPICS
+
+        assert {"files.updated", "meta.updated"} <= set(UPDATE_TOPICS)
+        assert "update" not in UPDATE_TOPICS
+
     def test_a_tray_bridge_listens_only_to_updates_and_is_not_the_viewer(self, qtbot, mock_node):
         from wafer.app.viewer.ipc_bridge import UPDATE_TOPICS, ViewerIpcBridge
 

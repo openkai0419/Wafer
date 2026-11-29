@@ -51,6 +51,8 @@ def in_shown_window(widget: QtWidgets.QWidget | None) -> QtWidgets.QWidget | Non
 
 
 def notification_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
+    if source is not None and not isValid(source):
+        return None
     candidates = (source, QtWidgets.QApplication.focusWidget(), last_focused)
     start = next((widget for widget in candidates if widget is not None and isValid(widget) and not in_popup(widget)), None)
     widget = in_shown_window(start)
@@ -61,12 +63,10 @@ def notification_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget |
 
 def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
     app = QtWidgets.QApplication.instance()
-    if not isinstance(app, QtWidgets.QApplication):
-        log_notice(text, level)
-    elif QtCore.QThread.currentThread() is app.thread():
-        show_notice(text, level, source)
-    else:
+    if isinstance(app, QtWidgets.QApplication):
         QtCore.QTimer.singleShot(0, app, lambda: show_notice(text, level, source))
+    else:
+        log_notice(text, level)
 
 
 def show_notice(text: str, level: str, source: QtWidgets.QWidget | None) -> None:

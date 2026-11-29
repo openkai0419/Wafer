@@ -31,6 +31,16 @@ def focus_memory(installed, monkeypatch):
     monkeypatch.setattr(notifier, "last_focused", None)
 
 
+@pytest.fixture
+def logs():
+    logged = {name: [] for name in ("info", "warning", "error")}
+    for name, lines in logged.items():
+        getattr(AppLogger, f"on_{name}").connect(lines.append)
+    yield logged
+    for name, lines in logged.items():
+        getattr(AppLogger, f"on_{name}").disconnect(lines.append)
+
+
 def make_window(qtbot, *panel_names):
     window = QtWidgets.QWidget()
     layout = QtWidgets.QHBoxLayout(window)
@@ -48,6 +58,25 @@ def make_window(qtbot, *panel_names):
     return window, panels
 
 
+def make_dialog(window):
+    dialog = QtWidgets.QDialog(window)
+    field = QtWidgets.QLineEdit(dialog)
+    QtWidgets.QVBoxLayout(dialog).addWidget(field)
+    return dialog, field
+
+
+def run_dialog(dialog, field, on_focused):
+    def once_focused():
+        if QtWidgets.QApplication.focusWidget() is field:
+            on_focused()
+        else:
+            field.setFocus()
+            QtCore.QTimer.singleShot(20, once_focused)
+
+    QtCore.QTimer.singleShot(0, once_focused)
+    dialog.exec()
+
+
 def editor_of(panel):
     return panel.findChild(QtWidgets.QLineEdit)
 
@@ -60,6 +89,19 @@ def focus(qtbot, widget):
 
 def toasts_on(target):
     return [toast for toast in target.window().findChildren(Toast) if toast.target is target and toast.isVisible()]
+
+
+def toast_count():
+    return sum(isinstance(widget, Toast) for widget in QtWidgets.QApplication.allWidgets())
+
+
+def wait_for_toasts(qtbot, target, texts):
+    qtbot.waitUntil(lambda: [toast.text for toast in toasts_on(target)] == texts, timeout=3000)
+
+
+def wait_for_log(qtbot, logs, level, text):
+    qtbot.waitUntil(lambda: logs[level] == [text], timeout=3000)
+    assert logs == {name: [text] if name == level else [] for name in logs}
 
 
 def test_signals_still_carry_the_text(focus_memory):
@@ -82,7 +124,7 @@ def test_target_is_the_panel_that_holds_focus(qtbot, focus_memory):
     assert notification_target(None) is right
 
     Notifier.info("saved")
-    assert [toast.text for toast in toasts_on(right)] == ["saved"]
+    wait_for_toasts(qtbot, right, ["saved"])
     assert toasts_on(left) == []
     window.close()
 
@@ -94,7 +136,7 @@ def test_source_wins_over_focus(qtbot, focus_memory):
     Notifier.warning("from the left", source=editor_of(left))
 
     assert notification_target(editor_of(left)) is left
-    assert [toast.text for toast in toasts_on(left)] == ["from the left"]
+    wait_for_toasts(qtbot, left, ["from the left"])
     assert toasts_on(right) == []
     window.close()
 
@@ -147,7 +189,7 @@ def test_dialog_on_a_panel_gets_its_own_notice(qtbot, focus_memory):
     assert notification_target(None) is dialog
 
     Notifier.info("saved from the dialog")
-    assert [toast.text for toast in toasts_on(dialog)] == ["saved from the dialog"]
+    wait_for_toasts(qtbot, dialog, ["saved from the dialog"])
     assert toasts_on(left) == []
     dialog.close()
     window.close()
@@ -156,19 +198,8 @@ def test_dialog_on_a_panel_gets_its_own_notice(qtbot, focus_memory):
 def test_accepted_dialog_returns_the_notice_to_the_panel(qtbot, focus_memory, monkeypatch):
     window, (left, right) = make_window(qtbot, "Left", "Right")
     focus(qtbot, editor_of(right))
-    dialog = QtWidgets.QDialog(window)
-    field = QtWidgets.QLineEdit(dialog)
-    QtWidgets.QVBoxLayout(dialog).addWidget(field)
-
-    def accept_once_focused():
-        if QtWidgets.QApplication.focusWidget() is field:
-            dialog.accept()
-        else:
-            field.setFocus()
-            QtCore.QTimer.singleShot(20, accept_once_focused)
-
-    QtCore.QTimer.singleShot(0, accept_once_focused)
-    dialog.exec()
+    dialog, field = make_dialog(window)
+    run_dialog(dialog, field, dialog.accept)
     monkeypatch.setattr(QtWidgets.QApplication, "focusWidget", staticmethod(lambda: None))
     monkeypatch.setattr(notifier, "last_focused", field)
 
@@ -176,17 +207,30 @@ def test_accepted_dialog_returns_the_notice_to_the_panel(qtbot, focus_memory, mo
     assert notification_target(None) is right
 
     Notifier.info("Renamed")
-    assert [toast.text for toast in toasts_on(right)] == ["Renamed"]
+    wait_for_toasts(qtbot, right, ["Renamed"])
     assert toasts_on(left) == []
     window.close()
 
 
-def toast_count():
-    return sum(isinstance(widget, Toast) for widget in QtWidgets.QApplication.allWidgets())
+def test_notice_from_an_ok_handler_shows_on_the_panel_after_the_dialog_closes(qtbot, focus_memory):
+    window, (left, right) = make_window(qtbot, "Left", "Right")
+    focus(qtbot, editor_of(right))
+    dialog, field = make_dialog(window)
+
+    def ok():
+        Notifier.info("UI preset overwritten")
+        dialog.accept()
+
+    run_dialog(dialog, field, ok)
+
+    wait_for_toasts(qtbot, right, ["UI preset overwritten"])
+    assert toasts_on(dialog) == []
+    assert toasts_on(left) == []
+    window.close()
 
 
 @pytest.mark.parametrize("level", ["info", "warning", "error"])
-def test_no_target_logs_instead(qtbot, focus_memory, level):
+def test_no_target_logs_instead(qtbot, focus_memory, logs, level):
     window, (left,) = make_window(qtbot, "Left")
     focus(qtbot, editor_of(left))
     remembered = editor_of(left)
@@ -198,33 +242,42 @@ def test_no_target_logs_instead(qtbot, focus_memory, level):
     qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is None, timeout=3000)
     assert notifier.last_focused is remembered
     before = toast_count()
-    logged = {name: [] for name in ("info", "warning", "error")}
-    for name, lines in logged.items():
-        getattr(AppLogger, f"on_{name}").connect(lines.append)
-    try:
-        getattr(Notifier, level)("nobody to show this")
-    finally:
-        for name, lines in logged.items():
-            getattr(AppLogger, f"on_{name}").disconnect(lines.append)
+
+    getattr(Notifier, level)("nobody to show this")
 
     assert notification_target(None) is None
-    assert logged == {name: ["nobody to show this"] if name == level else [] for name in logged}
+    wait_for_log(qtbot, logs, level, "nobody to show this")
     assert toast_count() == before
 
 
-def test_hidden_panel_logs_instead(qtbot, focus_memory):
+@pytest.mark.parametrize("level", ["info", "warning", "error"])
+def test_closed_source_logs_instead_of_showing_elsewhere(qtbot, focus_memory, logs, level):
+    window, (left, right) = make_window(qtbot, "Left", "Right")
+    focus(qtbot, editor_of(right))
+    origin = QtWidgets.QWidget()
+    origin.setProperty("layout_panel_name", "Closed")
+    destroyed = []
+    origin.destroyed.connect(lambda: destroyed.append(True))
+    origin.deleteLater()
+    qtbot.waitUntil(lambda: bool(destroyed), timeout=3000)
+
+    assert notification_target(origin) is None
+
+    getattr(Notifier, level)("origin is gone", source=origin)
+    wait_for_log(qtbot, logs, level, "origin is gone")
+    assert toasts_on(right) == []
+    assert toasts_on(left) == []
+    window.close()
+
+
+def test_hidden_panel_logs_instead(qtbot, focus_memory, logs):
     window, (left, right) = make_window(qtbot, "Left", "Right")
     focus(qtbot, editor_of(right))
     left.hide()
-    logged = []
-    AppLogger.on_warning.connect(logged.append)
-    try:
-        Notifier.warning("left is hidden", source=editor_of(left))
-    finally:
-        AppLogger.on_warning.disconnect(logged.append)
 
-    assert logged == ["left is hidden"]
-    assert left.findChildren(Toast) == [] and toasts_on(left) == []
+    Notifier.warning("left is hidden", source=editor_of(left))
+
+    wait_for_log(qtbot, logs, "warning", "left is hidden")
     assert not any(toast.target is left for toast in window.findChildren(Toast))
     window.close()
 
@@ -244,6 +297,6 @@ def test_call_from_worker_thread_shows_on_main_thread(qtbot, focus_memory):
     worker.start()
     worker.join()
 
-    qtbot.waitUntil(lambda: [toast.text for toast in toasts_on(left)] == ["finished in the background"], timeout=3000)
+    wait_for_toasts(qtbot, left, ["finished in the background"])
     assert errors == []
     window.close()

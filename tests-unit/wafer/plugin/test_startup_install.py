@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from wafer.core.common.profile import current_profile
+from wafer.core.logs import AppLogger
 from wafer.plugin import installer_queue, startup_install
 from wafer.plugin.installer import InstallResult
 
@@ -21,6 +22,14 @@ def ext_dir(tmp_path):
 def _no_real_process_scan():
     with patch.object(startup_install, "_terminate_conflicting_processes"):
         yield
+
+
+@pytest.fixture
+def install_failures():
+    warnings = []
+    AppLogger.on_warning.connect(warnings.append)
+    yield lambda: [line for line in warnings if "Extension install failed" in line]
+    AppLogger.on_warning.disconnect(warnings.append)
 
 
 def _make_plugin(ext_dir: str, name: str) -> str:
@@ -54,52 +63,51 @@ def test_processes_queue_and_clears_on_success(ext_dir):
     assert installer_queue.read_queue(ext_dir) == []
 
 
-def test_failed_phase_a_skips_phase_b(ext_dir):
+def test_failed_phase_a_skips_phase_b(ext_dir, install_failures):
     plugin_dir = _make_plugin(ext_dir, "ext_bad")
     installer_queue.enqueue(ext_dir, "ext_bad", plugin_dir)
 
     pa, pb = _patch_phases(False, True)
-    with pa, pb as mb, patch("wafer.plugin.startup_install.Notifier") as notifier:
+    with pa, pb as mb:
         startup_install.run_pending_installs(ext_dir)
 
     mb.assert_not_called()
     assert installer_queue.read_queue(ext_dir) == []
-    notifier.warning.assert_called_once()
+    assert install_failures() == ["[StartupInstall] Extension install failed: ext_bad"]
 
 
-def test_failed_phase_b_marked_failed(ext_dir):
+def test_failed_phase_b_marked_failed(ext_dir, install_failures):
     plugin_dir = _make_plugin(ext_dir, "ext_bad")
     installer_queue.enqueue(ext_dir, "ext_bad", plugin_dir)
 
     pa, pb = _patch_phases(True, False)
-    with pa, pb, patch("wafer.plugin.startup_install.Notifier") as notifier:
+    with pa, pb:
         startup_install.run_pending_installs(ext_dir)
 
     assert installer_queue.read_queue(ext_dir) == []
-    notifier.warning.assert_called_once()
+    assert install_failures() == ["[StartupInstall] Extension install failed: ext_bad"]
 
 
-def test_phase_a_exception_treated_as_failure(ext_dir):
+def test_phase_a_exception_treated_as_failure(ext_dir, install_failures):
     plugin_dir = _make_plugin(ext_dir, "ext_x")
     installer_queue.enqueue(ext_dir, "ext_x", plugin_dir)
 
     with (
         patch.object(startup_install, "install_requirements_only", side_effect=RuntimeError("boom")),
         patch.object(startup_install, "run_post_install", return_value=InstallResult(success=True, post_install_ok=True)) as mb,
-        patch("wafer.plugin.startup_install.Notifier") as notifier,
     ):
         startup_install.run_pending_installs(ext_dir)
 
     mb.assert_not_called()
     assert installer_queue.read_queue(ext_dir) == []
-    notifier.warning.assert_called_once()
+    assert install_failures() == ["[StartupInstall] Extension install failed: ext_x"]
 
 
 def test_missing_plugin_dir_marked_failed(ext_dir):
     installer_queue.enqueue(ext_dir, "ghost", os.path.join(ext_dir, "ghost"))
 
     pa, pb = _patch_phases(True, True)
-    with pa as ma, pb as mb, patch("wafer.plugin.startup_install.Notifier"):
+    with pa as ma, pb as mb:
         startup_install.run_pending_installs(ext_dir)
 
     ma.assert_not_called()
@@ -129,7 +137,6 @@ def test_cancel_during_phase_a_keeps_remaining_in_queue(ext_dir):
     with (
         patch.object(startup_install, "install_requirements_only", return_value=cancelled_result),
         patch.object(startup_install, "run_post_install") as mb,
-        patch("wafer.plugin.startup_install.Notifier"),
     ):
         result = startup_install.run_pending_installs(ext_dir)
 
@@ -145,7 +152,7 @@ def test_cancel_request_before_loop_skips_all(ext_dir):
     installer_queue.enqueue(ext_dir, "ext_a", plugin_dir)
 
     pa, pb = _patch_phases(True, True)
-    with pa as ma, pb as mb, patch.object(startup_install, "is_cancel_requested", return_value=True), patch("wafer.plugin.startup_install.Notifier"):
+    with pa as ma, pb as mb, patch.object(startup_install, "is_cancel_requested", return_value=True):
         result = startup_install.run_pending_installs(ext_dir)
 
     assert result is True
@@ -271,7 +278,6 @@ def test_status_writer_created_before_lock_scan(ext_dir):
         patch.object(startup_install, "_terminate_conflicting_processes", side_effect=lambda *a: events.append(("terminate",))),
         patch.object(startup_install, "install_requirements_only", return_value=cancelled_result),
         patch.object(startup_install, "run_post_install") as mb,
-        patch("wafer.plugin.startup_install.Notifier"),
     ):
         startup_install.run_pending_installs(ext_dir)
 

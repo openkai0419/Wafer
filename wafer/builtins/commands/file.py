@@ -14,7 +14,7 @@ from ...core.platform.path_utils import unique_path, get_os_new_folder_name, val
 from ...core.platform.file_operations import PastePlanItem, delete_to_trash
 from ...core.platform.folders import show_in_explorer as reveal_in_explorer, open_with as platform_open_with, make_directory
 from ...core.logs import AppLogger
-from ...qt.common.notifier import Notifier
+from ...qt.common.notifier import Notifier, notification_target
 from ...core.common.paths import containing_dir, normalize_path
 from ...app.viewer.path_reveal import scroll_grid_to_path
 from ...core.common.virtual_paths import is_virtual_path
@@ -195,9 +195,9 @@ def delete_files(ctx):
     paths = _ctx_sources(ctx)
     if not paths:
         return
+    source = notification_target(None)
     if not _confirm_delete(ctx, paths):
         return
-    source = _ctx_widget(ctx)
     _file_cmd_dispatcher.post(lambda: _delete_and_report(paths, source))
 
 

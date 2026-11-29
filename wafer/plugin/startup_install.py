@@ -3,7 +3,6 @@ import time
 
 from ..core.common.profile import current_profile
 from ..core.logs import AppLogger
-from ..qt.common.notifier import Notifier
 from ..core.platform.process_lock import SafeProcessLock
 from . import failed_installs, installer_queue
 from .install_status import INSTALL_WAITER_LOCK_NAME, InstallStatusWriter, clear_cancel, clear_status, is_cancel_requested
@@ -135,15 +134,12 @@ def _notify_result(processed: list, failed: list, cancelled: list) -> None:
     if processed:
         msg = f"Extensions installed: {', '.join(processed)}"
         AppLogger.info(f"[StartupInstall] {msg}")
-        Notifier.info(msg)
     if failed:
         msg = f"Extension install failed: {', '.join(failed)}"
         AppLogger.warning(f"[StartupInstall] {msg}")
-        Notifier.warning(msg)
     if cancelled:
         msg = f"Extension install cancelled: {', '.join(cancelled)} (will retry on next start)"
         AppLogger.info(f"[StartupInstall] {msg}")
-        Notifier.info(msg)
 
 
 def _terminate_conflicting_processes(extensions_dir: str) -> None:

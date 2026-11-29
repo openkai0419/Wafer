@@ -143,6 +143,46 @@ def test_delete_files_keeps_the_file_when_trash_fails(tmp_path, monkeypatch, qtb
     assert warnings == ["Delete failed: a.txt"]
 
 
+def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_path, monkeypatch, qtbot):
+    p = tmp_path / "a.txt"
+    p.write_text("x", encoding="utf-8")
+    window = QtWidgets.QWidget()
+    layout = QtWidgets.QHBoxLayout(window)
+    panels = {}
+    for name in ("Grid View", "Meta Viewer"):
+        panel = QtWidgets.QWidget()
+        panel.setProperty("layout_panel_name", name)
+        QtWidgets.QVBoxLayout(panel).addWidget(QtWidgets.QLineEdit())
+        layout.addWidget(panel)
+        panels[name] = panel
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    def focus(panel):
+        editor = panel.findChild(QtWidgets.QLineEdit)
+        window.activateWindow()
+        editor.setFocus()
+        qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is editor, timeout=3000)
+
+    def confirm_while_focus_moves(dialog):
+        focus(panels["Meta Viewer"])
+        dialog.result_text = "Delete"
+
+    focus(panels["Grid View"])
+    monkeypatch.setattr(file_mod.ThumbnailConfirmDialog, "exec", confirm_while_focus_moves)
+    dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setitem(sys.modules, "send2trash", dummy)
+    reported: list = []
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: reported.append((message, source)))
+
+    file_mod.delete_files(_Ctx(path=str(p)))
+    _wait_file_cmd_pool(qtbot)
+
+    assert reported == [("Delete failed: a.txt", panels["Grid View"])]
+    window.close()
+
+
 def test_delete_files_runs_delete_to_trash_off_the_main_thread(tmp_path, monkeypatch, qtbot):
     import threading
 

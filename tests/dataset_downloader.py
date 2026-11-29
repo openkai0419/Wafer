@@ -10,15 +10,18 @@ Sources:
   Images    -- Lorem Picsum (Unsplash License, free for any use)
   Animated  -- Programmatically generated GIF / APNG / animated WebP
   Videos    -- Blender Sintel trailer (CC BY 3.0)
+  Audio     -- LibriVox (PD), Wikimedia Commons (CC0 / CC BY / CC BY-SA), Sintel soundtrack,
+               LibriSpeech dev-clean (CC BY 4.0, large only), and ffmpeg-generated tones
+  Archives  -- Generated zip files built from the local samples
   COCO      -- Manual download detection (.sample/coco/)
 
 Presets:
-  minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated)
-  standard  -- Normal development (200 images, 4 videos, 30 animated)
-  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated)
+  minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated, audio, archives)
+  standard  -- Normal development (200 images, 4 videos, 30 animated, audio, archives)
+  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated, audio + LibriSpeech, archives)
 
 Usage:
-    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N]
+    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N] [--no-audio] [--no-archive]
     python tests/dataset_downloader.py clean   [--dest PATH]
     python tests/dataset_downloader.py status  [--dest PATH]
 """
@@ -32,6 +35,8 @@ import random
 import struct
 import sys
 import tarfile
+import time
+import urllib.error
 import zipfile
 import zlib
 from datetime import datetime, timezone
@@ -57,11 +62,14 @@ ALLOWED_HOSTS = (
     "www.openslr.org",
 )
 USER_AGENT = "wafer-sample-downloader"
+RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_DEFAULT_WAIT = 5
+RATE_LIMIT_MAX_WAIT = 60
 
 PRESETS = {
-    "minimal": {"images": 30, "videos": 2, "animated": 5},
-    "standard": {"images": 200, "videos": 4, "animated": 30},
-    "large": {"images": 993, "videos": 4, "animated": 100},
+    "minimal": {"images": 30, "videos": 2, "animated": 5, "audio": True, "archive": True, "librispeech": False},
+    "standard": {"images": 200, "videos": 4, "animated": 30, "audio": True, "archive": True, "librispeech": False},
+    "large": {"images": 993, "videos": 4, "animated": 100, "audio": True, "archive": True, "librispeech": True},
 }
 
 
@@ -230,6 +238,11 @@ def _entry(dest: Path, file_path: Path, source: str, lic: str, ftype: str, *, sh
     }
 
 
+def _retry_after_seconds(error: urllib.error.HTTPError) -> int:
+    value = (error.headers or {}).get("Retry-After", "")
+    return min(int(value), RATE_LIMIT_MAX_WAIT) if value.isdigit() else RATE_LIMIT_DEFAULT_WAIT
+
+
 def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path | None:
     path = dest / pinned.name
     if path.exists():
@@ -239,19 +252,28 @@ def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path 
         print(f"  REPLACE (hash mismatch): {pinned.name}")
         path.unlink()
     path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        safe_download(
-            pinned.url,
-            str(path),
-            allowed_hosts=ALLOWED_HOSTS,
-            check_redirects=True,
-            expected_sha256=pinned.sha256,
-            max_bytes=pinned.size,
-            user_agent=USER_AGENT,
-        )
-    except Exception as e:
-        print(f"  FAIL ({pinned.name}): {e}")
-        return None
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            safe_download(
+                pinned.url,
+                str(path),
+                allowed_hosts=ALLOWED_HOSTS,
+                check_redirects=True,
+                expected_sha256=pinned.sha256,
+                max_bytes=pinned.size,
+                user_agent=USER_AGENT,
+            )
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == RATE_LIMIT_RETRIES:
+                print(f"  FAIL ({pinned.name}): {e}")
+                return None
+            wait = _retry_after_seconds(e)
+            print(f"  WAIT {wait}s (rate limited): {pinned.name}")
+            time.sleep(wait)
+        except Exception as e:
+            print(f"  FAIL ({pinned.name}): {e}")
+            return None
     print(f"  {pinned.name}: {pinned.size / (1024 * 1024):.1f} MB")
     new_files.append(_entry(dest, path, pinned.url, pinned.license, pinned.type, sha256=pinned.sha256, credit=pinned.credit))
     return path
@@ -877,7 +899,6 @@ def cmd_download(dest: Path, counts: dict[str, int]):
     for t, c in counts.items():
         print(f"  {t:10s}: {c}")
 
-    manifest = load_manifest(dest)
     new_files: list[dict] = []
 
     for t in ("images", "videos", "animated"):
@@ -888,16 +909,30 @@ def cmd_download(dest: Path, counts: dict[str, int]):
         if handler:
             handler(dest, c, new_files)
 
+    if counts.get("audio"):
+        download_real_audio(dest, new_files)
+        if counts.get("librispeech"):
+            download_librispeech(dest, new_files)
+        generate_audio(dest, new_files)
+    _record(dest, new_files)
+
+    archive_files: list[dict] = []
+    if counts.get("archive"):
+        generate_archives(dest, archive_files)
+    manifest = _record(dest, archive_files)
+
+    print(f"\nDone. {len(new_files) + len(archive_files)} new, {len(manifest['files'])} total in manifest.")
+
+
+def _record(dest: Path, new_files: list[dict]) -> dict:
+    manifest = load_manifest(dest)
     by_path = {e["path"]: e for e in manifest["files"]}
     by_path.update((f["path"], f) for f in new_files)
     manifest["files"] = list(by_path.values())
-
     manifest["downloaded_at"] = datetime.now(timezone.utc).isoformat()
     manifest["dest"] = str(dest)
     _save_manifest(dest, manifest)
-
-    total = len(manifest["files"])
-    print(f"\nDone. {len(new_files)} new, {total} total in manifest.")
+    return manifest
 
 
 def cmd_clean(dest: Path):
@@ -987,6 +1022,7 @@ def cmd_status(dest: Path):
 
 
 def main():
+    sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Dataset downloader for testing")
     parser.add_argument("--dest", default=str(DEFAULT_DEST), help="Download destination (default: .sample/)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -996,6 +1032,8 @@ def main():
     dl.add_argument("--images", type=int, default=None, help="Override image count")
     dl.add_argument("--videos", type=int, default=None, help="Override video count")
     dl.add_argument("--animated", type=int, default=None, help="Override animated count")
+    dl.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="Real and generated audio (default: preset)")
+    dl.add_argument("--archive", action=argparse.BooleanOptionalAction, default=None, help="Generated zip archives (default: preset)")
 
     sub.add_parser("clean", help="Remove all tracked files")
     sub.add_parser("status", help="Show dataset summary")
@@ -1005,12 +1043,9 @@ def main():
 
     if args.command == "download":
         counts = dict(PRESETS[args.preset])
-        if args.images is not None:
-            counts["images"] = args.images
-        if args.videos is not None:
-            counts["videos"] = args.videos
-        if args.animated is not None:
-            counts["animated"] = args.animated
+        for key in ("images", "videos", "animated", "audio", "archive"):
+            if getattr(args, key) is not None:
+                counts[key] = getattr(args, key)
         cmd_download(dest, counts)
     elif args.command == "clean":
         cmd_clean(dest)

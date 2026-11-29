@@ -1,7 +1,9 @@
 import hashlib
 import io
 import re
+import sys
 import tarfile
+import urllib.error
 import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -58,6 +60,37 @@ def test_fetch_pinned_failure_returns_none_and_continues(tmp_path, monkeypatch, 
     assert dd.fetch_pinned(tmp_path, PINNED, new) is None
     assert new == []
     assert "SHA256 mismatch" in capsys.readouterr().out
+
+
+def too_many_requests(retry_after):
+    return urllib.error.HTTPError("https://upload.wikimedia.org/x", 429, "Too many requests", {"Retry-After": retry_after}, None)
+
+
+def test_fetch_pinned_retries_after_429(tmp_path, monkeypatch):
+    attempts = []
+    waits = []
+
+    def flaky(url, dest, **kwargs):
+        attempts.append(url)
+        if len(attempts) < 3:
+            raise too_many_requests("2")
+        write_data(url, dest)
+
+    monkeypatch.setattr(dd, "safe_download", flaky)
+    monkeypatch.setattr(dd.time, "sleep", waits.append)
+    assert dd.fetch_pinned(tmp_path, PINNED, []) is not None
+    assert len(attempts) == 3
+    assert waits == [2, 2]
+
+
+def test_fetch_pinned_gives_up_after_repeated_429(tmp_path, monkeypatch, capsys):
+    def always_429(url, dest, **kwargs):
+        raise too_many_requests("1")
+
+    monkeypatch.setattr(dd, "safe_download", always_429)
+    monkeypatch.setattr(dd.time, "sleep", lambda s: None)
+    assert dd.fetch_pinned(tmp_path, PINNED, []) is None
+    assert "429" in capsys.readouterr().out
 
 
 def test_download_twice_keeps_one_manifest_entry(tmp_path, monkeypatch):
@@ -281,6 +314,43 @@ def test_generated_archives_read_by_zip_extension(tmp_path):
     dd.generate_archives(tmp_path, [])
     members = [e.member for e in list_entries(str(tmp_path / "archive" / "names_cp932.zip"))]
     assert "画像/サンプル_01.png" in members
+
+
+def test_presets_have_audio_archive_flags():
+    assert dd.PRESETS["minimal"]["librispeech"] is False
+    assert dd.PRESETS["standard"]["librispeech"] is False
+    assert dd.PRESETS["large"]["librispeech"] is True
+    assert all(dd.PRESETS[p]["audio"] and dd.PRESETS[p]["archive"] for p in dd.PRESETS)
+
+
+def test_cmd_download_runs_audio_then_archive(tmp_path, monkeypatch):
+    calls = []
+    for name in ("download_real_audio", "download_librispeech", "generate_audio", "generate_archives"):
+        monkeypatch.setattr(dd, name, lambda dest, new, name=name: calls.append(name))
+    dd.cmd_download(tmp_path, {"images": 0, "videos": 0, "animated": 0, "audio": True, "archive": True, "librispeech": False})
+    assert calls == ["download_real_audio", "generate_audio", "generate_archives"]
+
+
+def test_cli_flags_override_preset(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(dd, "cmd_download", lambda dest, counts: seen.update(counts))
+    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(tmp_path), "download", "--preset", "minimal", "--no-audio", "--images", "0"])
+    dd.main()
+    assert seen["audio"] is False and seen["archive"] is True and seen["images"] == 0
+
+
+def test_main_prints_non_cp932_names_without_crashing(tmp_path, monkeypatch):
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp932")
+    monkeypatch.setattr(sys, "stdout", out)
+    dest = tmp_path / "sample_é"
+    e = dest / "audio/real/a.flac"
+    e.parent.mkdir(parents=True)
+    e.write_bytes(b"x")
+    dd._save_manifest(dest, {"files": [dd._entry(dest, e, "s", "l", "audio", sha256="0" * 64)]})
+    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(dest), "status"])
+    dd.main()
+    sys.stdout.flush()
+    assert "audio" in sys.stdout.buffer.getvalue().decode("utf-8")
 
 
 def test_pinned_tables_are_well_formed():

@@ -136,29 +136,72 @@ def test_stop_waits_for_inflight_request(make_worker):
     worker = make_worker()
     worker._node = MagicMock()
     started = threading.Event()
+    stopping = threading.Event()
+    order = []
+
+    def on_request(action, payload, msg):
+        started.set()
+        interrupted = stopping.wait(10)
+        order.append("request done" if interrupted else "request ran to the end")
+        return {"error": "stopping"}
+
+    def shutdown():
+        order.append("plugin shutdown")
+        stopping.set()
+
+    worker._plugin.on_request = on_request
+    worker._plugin.shutdown = shutdown
+    worker._on_service_request(service_request())
+    assert started.wait(5)
+
+    stopper = threading.Thread(target=worker.stop)
+    begin = time.monotonic()
+    stopper.start()
+    stopper.join(5)
+
+    assert not stopper.is_alive()
+    assert time.monotonic() - begin < 5
+    assert order == ["plugin shutdown", "request done"]
+    calls = [c[0] for c in worker._node.mock_calls]
+    assert calls.index("enqueue") < calls.index("stop")
+    assert enqueued_replies(worker._node)[0].payload == {"error": "stopping"}
+
+
+def test_notify_runs_off_the_io_thread_after_the_inflight_request(make_worker):
+    import threading
+    from unittest.mock import MagicMock
+    from wafer.core.ipc.message import Message
+
+    worker = make_worker()
+    worker._node = MagicMock()
+    started = threading.Event()
     release = threading.Event()
     order = []
+    notified_on = []
 
     def on_request(action, payload, msg):
         started.set()
         release.wait(5)
         order.append("request done")
-        return {"ok": True}
+        return {}
+
+    def on_notify(payload):
+        notified_on.append(threading.current_thread())
+        order.append("notify")
 
     worker._plugin.on_request = on_request
-    worker._plugin.shutdown = lambda: order.append("plugin shutdown")
+    worker._plugin.on_notify = on_notify
     worker._on_service_request(service_request())
     assert started.wait(5)
+    try:
+        assert worker._on_notify(Message.build("plugin.notify", {"model": "b"}, src="viewer-1", dst="collector-x")) is True
+        assert order == []
+    finally:
+        release.set()
 
-    stopper = threading.Thread(target=worker.stop)
-    stopper.start()
-    release.set()
-    stopper.join(5)
-
-    assert not stopper.is_alive()
-    assert order == ["request done", "plugin shutdown"]
-    calls = [c[0] for c in worker._node.mock_calls]
-    assert calls.index("enqueue") < calls.index("stop")
+    assert wait_for(lambda: order == ["request done", "notify"])
+    assert notified_on[0] is not threading.current_thread()
+    assert notified_on[0].name.startswith("collector-request")
 
 
 def test_unknown_plugin_raises():
@@ -330,8 +373,9 @@ def test_on_notify_calls_plugin(make_worker):
     mock_msg = MagicMock()
     result = worker._on_notify(mock_msg)
 
-    worker._plugin.on_notify.assert_called_once()
     assert result is True
+    assert wait_for(lambda: worker._plugin.on_notify.called)
+    worker._plugin.on_notify.assert_called_once()
 
 
 def test_worker_shutdown_message_sets_stop(make_worker):

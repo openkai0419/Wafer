@@ -4,16 +4,18 @@ Dataset downloader for visual debugging and stress testing.
 Downloads/generates sample files from permissive-license sources.
 Files are tracked by manifest.json for idempotent downloads and clean removal.
 
+Every real file is pinned by URL, SHA-256 and size; a mismatch is discarded.
+
 Sources:
   Images    -- Lorem Picsum (Unsplash License, free for any use)
   Animated  -- Programmatically generated GIF / APNG / animated WebP
-  Videos    -- Blender Open Movies (CC BY 3.0 / 4.0)
+  Videos    -- Blender Sintel trailer (CC BY 3.0)
   COCO      -- Manual download detection (.sample/coco/)
 
 Presets:
   minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated)
-  standard  -- Normal development (200 images, 5 videos, 30 animated)
-  large     -- Comprehensive visual testing (993 images, 5 videos, 100 animated)
+  standard  -- Normal development (200 images, 4 videos, 30 animated)
+  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated)
 
 Usage:
     python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N]
@@ -22,6 +24,7 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import math
 import random
@@ -30,22 +33,42 @@ import sys
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlparse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from wafer.core.common.downloader import safe_download
+
 DEFAULT_DEST = PROJECT_ROOT / ".sample"
 MANIFEST_NAME = "manifest.json"
 
-_ALLOWED_HOST_SUFFIXES = (
+ALLOWED_HOSTS = (
     "picsum.photos",
     "download.blender.org",
+    "archive.org",
+    "upload.wikimedia.org",
+    "www.openslr.org",
 )
+USER_AGENT = "wafer-sample-downloader"
 
 PRESETS = {
     "minimal": {"images": 30, "videos": 2, "animated": 5},
-    "standard": {"images": 200, "videos": 5, "animated": 30},
-    "large": {"images": 993, "videos": 5, "animated": 100},
+    "standard": {"images": 200, "videos": 4, "animated": 30},
+    "large": {"images": 993, "videos": 4, "animated": 100},
 }
+
+
+class PinnedFile(NamedTuple):
+    name: str
+    url: str
+    sha256: str
+    size: int
+    license: str
+    credit: str
+    type: str
 
 _IMAGE_SIZES = [
     (640, 480),
@@ -58,13 +81,17 @@ _IMAGE_SIZES = [
 
 _IMAGE_FORMATS = ["jpg", "webp", "png"]
 
-_VIDEO_SOURCES = [
-    ("BigBuckBunny_320x180.mp4", "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4", "CC BY 3.0"),
-    ("sintel_trailer-480p.mp4", "https://download.blender.org/durian/trailer/sintel_trailer-480p.mp4", "CC BY 3.0"),
-    ("big_buck_bunny_720p_h264.mov", "https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_720p_h264.mov", "CC BY 3.0"),
-    ("sintel_trailer-720p.mp4", "https://download.blender.org/durian/trailer/sintel_trailer-720p.mp4", "CC BY 3.0"),
-    ("big_buck_bunny_1080p_h264.mov", "https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_1080p_h264.mov", "CC BY 3.0"),
-]
+_SINTEL = "https://download.blender.org/durian/trailer/"
+_SINTEL_CREDIT = "Blender Foundation | durian.blender.org"
+
+VIDEO_FILES = (
+    PinnedFile("video/sintel_trailer-480p.mp4", _SINTEL + "sintel_trailer-480p.mp4", "b670602fa00934ca27c4351bb0efe7ea7a07fae57284e44226025eeed7c51254", 4372373, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+    PinnedFile("video/Sintel_Trailer.480p.DivX_Plus_HD.mkv", _SINTEL + "Sintel_Trailer.480p.DivX_Plus_HD.mkv", "8331fbd17c0b552a6b2c590275e0ec0b0c7dcaac0e35ce8dfbd29094564a6c85", 7420639, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+    PinnedFile("video/sintel_trailer-720p.mp4", _SINTEL + "sintel_trailer-720p.mp4", "cb0fe73fc0a7d543459996c0cdab730997e6eac1013d3ede18796f777cb7f273", 7608204, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+    PinnedFile("video/sintel_trailer-1080p.mp4", _SINTEL + "sintel_trailer-1080p.mp4", "34bbd52a4b89fdf63c8ace50b268da26653a59508288100cd3c23de276db7931", 14621544, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+)
+
+ALL_PINNED = VIDEO_FILES
 
 _ANIMATED_SIZES = [
     (160, 120),
@@ -83,7 +110,7 @@ def _is_trusted_host(url: str) -> bool:
     hostname = urlparse(url).hostname
     if not hostname:
         return False
-    return any(hostname == s or hostname.endswith("." + s) for s in _ALLOWED_HOST_SUFFIXES)
+    return any(hostname == s or hostname.endswith("." + s) for s in ALLOWED_HOSTS)
 
 
 # ---------------------------------------------------------------------------
@@ -91,46 +118,9 @@ def _is_trusted_host(url: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _download_file(url: str, dest: Path, *, timeout: int = 300) -> bool:
-    import requests
-
-    if not _is_trusted_host(url):
-        print(f"  SKIP (untrusted host): {urlparse(url).hostname}")
-        return False
-
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-
-    try:
-        resp = requests.get(url, stream=True, timeout=timeout, allow_redirects=True)
-        if not _is_trusted_host(resp.url):
-            print(f"  SKIP (redirect to untrusted host): {urlparse(resp.url).hostname}")
-            return False
-        resp.raise_for_status()
-
-        total = int(resp.headers.get("content-length", 0))
-        done = 0
-
-        with open(tmp, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=65536):
-                f.write(chunk)
-                done += len(chunk)
-                if total:
-                    mb = done / (1024 * 1024)
-                    total_mb = total / (1024 * 1024)
-                    print(f"\r  {dest.name}: {mb:.1f}/{total_mb:.1f} MB ({done * 100 // total}%)", end="", flush=True)
-                else:
-                    print(f"\r  {dest.name}: {done / (1024 * 1024):.1f} MB", end="", flush=True)
-
-        print()
-        tmp.rename(dest)
-        return True
-
-    except Exception as e:
-        print(f"\n  FAIL ({dest.name}): {e}")
-        if tmp.exists():
-            tmp.unlink()
-        return False
+def file_sha256(path: Path) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _download_bytes(url: str, *, timeout: int = 120) -> bytes | None:
@@ -206,13 +196,42 @@ def _save_manifest(dest: Path, manifest: dict):
         json.dump(manifest, f, indent=2, ensure_ascii=False)
 
 
-def _entry(dest: Path, file_path: Path, source: str, lic: str, ftype: str) -> dict:
+def _entry(dest: Path, file_path: Path, source: str, lic: str, ftype: str, *, sha256: str | None = None, credit: str = "") -> dict:
     return {
         "path": file_path.relative_to(dest).as_posix(),
         "source": source,
         "license": lic,
         "type": ftype,
+        "sha256": sha256 or file_sha256(file_path),
+        "credit": credit,
     }
+
+
+def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path | None:
+    path = dest / pinned.name
+    if path.exists():
+        if file_sha256(path) == pinned.sha256:
+            print(f"  EXISTS: {pinned.name}")
+            return path
+        print(f"  REPLACE (hash mismatch): {pinned.name}")
+        path.unlink()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        safe_download(
+            pinned.url,
+            str(path),
+            allowed_hosts=ALLOWED_HOSTS,
+            check_redirects=True,
+            expected_sha256=pinned.sha256,
+            max_bytes=pinned.size,
+            user_agent=USER_AGENT,
+        )
+    except Exception as e:
+        print(f"  FAIL ({pinned.name}): {e}")
+        return None
+    print(f"  {pinned.name}: {pinned.size / (1024 * 1024):.1f} MB")
+    new_files.append(_entry(dest, path, pinned.url, pinned.license, pinned.type, sha256=pinned.sha256, credit=pinned.credit))
+    return path
 
 
 # ---------------------------------------------------------------------------
@@ -280,35 +299,28 @@ def _download_images(dest: Path, count: int, new_files: list):
         stem = f"picsum_{pid}_{w}x{h}"
         url = f"https://picsum.photos/id/{pid}/{w}/{h}"
 
-        if fmt == "jpg":
-            file_path = img_dir / f"{stem}.jpg"
-            if file_path.exists():
-                print(f"  EXISTS: {file_path.name}")
-                downloaded += 1
+        file_path = img_dir / f"{stem}.{fmt}"
+        if file_path.exists():
+            print(f"  EXISTS: {file_path.name}")
+            downloaded += 1
+            continue
+        try:
+            raw = _download_bytes(url)
+            if raw is None:
                 continue
-            if _download_file(url, file_path):
-                new_files.append(_entry(dest, file_path, "picsum.photos", "Unsplash License", "image"))
-                downloaded += 1
-        else:
-            file_path = img_dir / f"{stem}.{fmt}"
-            if file_path.exists():
-                print(f"  EXISTS: {file_path.name}")
-                downloaded += 1
-                continue
-            try:
-                raw = _download_bytes(url)
-                if raw is None:
-                    continue
+            if fmt == "jpg":
+                file_path.write_bytes(raw)
+            else:
                 img = Image.open(io.BytesIO(raw))
                 save_fmt = "PNG" if fmt == "png" else "WEBP"
                 save_kw = {"quality": 90} if fmt == "webp" else {}
                 img.save(file_path, save_fmt, **save_kw)
-                size_mb = file_path.stat().st_size / (1024 * 1024)
-                print(f"  {file_path.name}: {size_mb:.1f} MB (converted)")
-                new_files.append(_entry(dest, file_path, "picsum.photos", "Unsplash License", "image"))
-                downloaded += 1
-            except Exception as e:
-                print(f"  FAIL ({file_path.name}): {e}")
+            size_mb = file_path.stat().st_size / (1024 * 1024)
+            print(f"  {file_path.name}: {size_mb:.1f} MB")
+            new_files.append(_entry(dest, file_path, "picsum.photos", "Unsplash License", "image"))
+            downloaded += 1
+        except Exception as e:
+            print(f"  FAIL ({file_path.name}): {e}")
 
     print(f"  Images completed: {downloaded}/{count}")
 
@@ -319,23 +331,10 @@ def _download_images(dest: Path, count: int, new_files: list):
 
 
 def _download_videos(dest: Path, count: int, new_files: list):
-    actual = min(count, len(_VIDEO_SOURCES))
-    print(f"\n=== Videos ({actual} files) ===")
-    vid_dir = dest / "video"
-    vid_dir.mkdir(parents=True, exist_ok=True)
-
-    downloaded = 0
-    for name, url, lic in _VIDEO_SOURCES[:actual]:
-        file_path = vid_dir / name
-        if file_path.exists():
-            print(f"  EXISTS: {name}")
-            downloaded += 1
-            continue
-        if _download_file(url, file_path):
-            new_files.append(_entry(dest, file_path, url, lic, "video"))
-            downloaded += 1
-
-    print(f"  Videos completed: {downloaded}/{actual}")
+    chosen = VIDEO_FILES[:count]
+    print(f"\n=== Videos ({len(chosen)} files) ===")
+    downloaded = sum(fetch_pinned(dest, pinned, new_files) is not None for pinned in chosen)
+    print(f"  Videos completed: {downloaded}/{len(chosen)}")
 
 
 # ---------------------------------------------------------------------------
@@ -552,7 +551,6 @@ def cmd_download(dest: Path, counts: dict[str, int]):
         print(f"  {t:10s}: {c}")
 
     manifest = load_manifest(dest)
-    existing = {e["path"] for e in manifest["files"]}
     new_files: list[dict] = []
 
     for t in ("images", "videos", "animated"):
@@ -563,9 +561,9 @@ def cmd_download(dest: Path, counts: dict[str, int]):
         if handler:
             handler(dest, c, new_files)
 
-    for f in new_files:
-        if f["path"] not in existing:
-            manifest["files"].append(f)
+    by_path = {e["path"]: e for e in manifest["files"]}
+    by_path.update((f["path"], f) for f in new_files)
+    manifest["files"] = list(by_path.values())
 
     manifest["downloaded_at"] = datetime.now(timezone.utc).isoformat()
     manifest["dest"] = str(dest)
@@ -578,16 +576,17 @@ def cmd_download(dest: Path, counts: dict[str, int]):
 def cmd_clean(dest: Path):
     manifest = load_manifest(dest)
     removed = 0
+    folders: set[Path] = set()
     for entry in manifest["files"]:
         p = dest / entry["path"]
         if p.exists():
             p.unlink()
             removed += 1
+        folders.update(parent for parent in p.parents if parent != dest and dest in parent.parents)
 
-    for sub in ("image", "video", "animated"):
-        d = dest / sub
-        if d.exists() and not any(d.iterdir()):
-            d.rmdir()
+    for folder in sorted(folders, key=lambda f: len(f.parts), reverse=True):
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
 
     for cache in (dest / "_picsum_ids.json",):
         if cache.exists():

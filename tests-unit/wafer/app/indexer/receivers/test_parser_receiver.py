@@ -425,3 +425,21 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
     assert [cs[:3] for cs in collector_status] == [("a", "p", "ok")]
     assert good_ticket.closed and bad_ticket.closed
     assert "malformed" in caplog.text
+
+
+@pytest.mark.parametrize("update_hash", [["x"], {"h": 1}, 5])
+def test_non_text_update_hash_drops_only_its_message_and_keeps_the_others(collection_db, caplog, update_hash):
+    collection_db.add_source("/a.png", "h1")
+    collection_db.add_source("/b.png", "h2")
+    collection_db.dispatch("/a.png", _FakeHashWriter.NAME)
+    collection_db.dispatch("/b.png", "_test_det_a")
+    receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock())
+    receiver._buffer.append([{"source": "/a.png", "status": True, "update_hash": update_hash, "parser": _FakeHashWriter.NAME}])
+    receiver._buffer.append([{"source": "/b.png", "status": True, "meta_info": {"k": "v"}, "parser": "_test_det_a"}])
+
+    receiver._flush()
+
+    assert collection_db.meta("/b.png") == {"_test_det_a.k": "v"}
+    assert collection_db.status("/b.png", "_test_det_a") == "ok"
+    assert collection_db.status("/a.png", _FakeHashWriter.NAME) == "dispatched"
+    assert "malformed" in caplog.text

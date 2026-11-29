@@ -155,6 +155,8 @@ def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:
         delete_tag_keys = r.get("delete_tag_keys")
         status = r.get("status", False)
         parser = r.get("parser", "")
+        if update_hash is not None and not isinstance(update_hash, str):
+            raise TypeError(f"update_hash must be a str, got {type(update_hash).__name__}")
 
         if status is not None:
             s_status = "ok" if status else "fail"

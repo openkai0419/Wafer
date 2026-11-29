@@ -213,9 +213,10 @@ class PluginDispatcher:
             status_name = self.status_name(plugin)
             if len(self._batches.get(status_name, {})) >= MAX_IN_FLIGHT_BATCHES:
                 continue
+            generation = self._progress.pending_generation(status_name)
             rows = self._read_pending(status_name, self.resolver.batch_size(plugin))
             if not rows:
-                self._progress.close_pending(status_name)
+                self._progress.close_pending(status_name, generation)
                 continue
             batch = self._build_batch(plugin, status_name, rows)
             if not batch:

@@ -48,6 +48,7 @@ class ProgressAggregator:
         self._timer = None
         self._pending_names = set()
         self._pending = {}
+        self._pending_generations = {}
         self._last_change = time.monotonic()
         self._stall_warned = False
 
@@ -80,6 +81,7 @@ class ProgressAggregator:
             for status_name, n in counts.items():
                 if status_name not in self._pending_names or n <= 0:
                     continue
+                self._pending_generations[status_name] = self._pending_generations.get(status_name, 0) + 1
                 ticket = self._pending.get(status_name)
                 if ticket is None or ticket.closed:
                     self._pending[status_name] = self.open(f"pending:{status_name}", n)
@@ -94,8 +96,14 @@ class ProgressAggregator:
                 return self.open(batch_name, n)
             return ticket.split(n, name=batch_name)
 
-    def close_pending(self, status_name):
+    def pending_generation(self, status_name) -> int:
         with self._lock:
+            return self._pending_generations.get(status_name, 0)
+
+    def close_pending(self, status_name, generation):
+        with self._lock:
+            if self._pending_generations.get(status_name, 0) != generation:
+                return
             ticket = self._pending.pop(status_name, None)
             if ticket is not None:
                 ticket.close()

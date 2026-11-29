@@ -153,10 +153,25 @@ def test_take_pending_splits_from_the_queue_and_close_pending_finishes_the_rest(
     b = p.take_pending("exif", 2)
     assert b.name == "batch:exif"
     assert p.total == 5
-    p.close_pending("exif")
+    p.close_pending("exif", p.pending_generation("exif"))
     assert p.done == 3
     b.close()
     assert p.done == 5
+
+
+def test_close_pending_keeps_what_was_queued_after_the_empty_read():
+    p = ProgressAggregator("db", _StubNode())
+    p.track_pending(["exif"])
+    p.add_pending({"exif": 2})
+    read_at = p.pending_generation("exif")
+    p.add_pending({"exif": 600})
+
+    p.close_pending("exif", read_at)
+    assert (p.done, p.total) == (0, 602)
+    assert [t.name for t in p._open] == ["pending:exif"]
+
+    p.close_pending("exif", p.pending_generation("exif"))
+    assert (p.done, p.total) == (602, 602)
 
 
 def test_take_pending_without_a_queue_opens_the_batch():

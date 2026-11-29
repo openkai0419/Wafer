@@ -628,6 +628,24 @@ def test_empty_pending_closes_the_queue(real_db_dispatcher):
     assert _open_names(progress) == ["batch:exif", "batch:exif"]
 
 
+def test_rows_queued_right_after_an_empty_read_stay_open(real_db_dispatcher):
+    dispatcher, writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    sources = ["src0", "src1", "src2"]
+    writer.mark_collected(sources, "exif")
+    writer.watch_pending(progress.add_pending)
+
+    def read_then_queue(status_name, limit):
+        writer.insert_pending(sources, ["exif"])
+        return []
+
+    dispatcher._read_pending = read_then_queue
+    dispatcher._dispatch_pending()
+
+    assert (progress.done, progress.total) == (0, 3)
+    assert _open_names(progress) == ["pending:exif"]
+
+
 def test_startup_counts_leftover_pending_rows(real_db_dispatcher, monkeypatch):
     import threading
 

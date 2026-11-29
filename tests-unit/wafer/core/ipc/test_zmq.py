@@ -10,6 +10,7 @@ import pytest
 import zmq
 
 from wafer.core.common.profile import current_profile
+from wafer.core.ipc import node as node_module
 from wafer.core.ipc import transport
 from wafer.core.ipc.transport import Priority, close_socket
 from wafer.core.logs import AppLogger
@@ -475,7 +476,7 @@ class TestFullPeer:
     def test_sends_to_a_full_peer_neither_block_nor_hold_up_the_others(self, broker, caplog_applogger):
         items = [(b"full", [b"x"])] * 50 + [(b"ok", [b"y"])]
 
-        broker._deliver_batch(items, False)
+        broker._deliver_batch(items)
 
         assert broker._router.blocking_sends == 0
         assert broker._router.delivered == [b"ok"]
@@ -485,24 +486,24 @@ class TestFullPeer:
     def test_coalesced_broadcasts_skip_a_full_peer_without_blocking(self, broker):
         broker._broadcast_q.put(("db.updated", "ALL", ""), ([b"full", b"ok"], [b"z"]))
 
-        broker._deliver_batch(broker._drain_broadcasts(), False)
+        broker._deliver_batch(broker._drain_broadcasts())
 
         assert broker._router.blocking_sends == 0
         assert broker._router.delivered == [b"ok"]
 
     def test_drops_are_counted_and_reported_again_after_the_interval(self, broker, caplog_applogger, monkeypatch):
         monkeypatch.setattr("wafer.core.ipc.broker.DROP_WARN_INTERVAL", 0.0)
-        broker._deliver_batch([(b"full", [b"x"])], False)
+        broker._deliver_batch([(b"full", [b"x"])])
         monkeypatch.setattr("wafer.core.ipc.broker.DROP_WARN_INTERVAL", 3600.0)
-        broker._deliver_batch([(b"full", [b"x"])] * 5, False)
+        broker._deliver_batch([(b"full", [b"x"])] * 5)
         monkeypatch.setattr("wafer.core.ipc.broker.DROP_WARN_INTERVAL", 0.0)
-        broker._deliver_batch([(b"full", [b"x"])], False)
+        broker._deliver_batch([(b"full", [b"x"])])
 
         assert len(caplog_applogger.warnings) == 2
         assert "6 message(s)" in caplog_applogger.warnings[1]
 
     def test_drops_held_back_by_the_interval_are_reported_once_it_passes(self, broker, caplog_applogger):
-        broker._deliver_batch([(b"full", [b"x"])] * 4, False)
+        broker._deliver_batch([(b"full", [b"x"])] * 4)
         broker._report_drops(time.monotonic())
         assert len(caplog_applogger.warnings) == 1
 
@@ -512,7 +513,7 @@ class TestFullPeer:
         assert "3 message(s)" in caplog_applogger.warnings[1]
 
     def test_drops_not_yet_reported_are_reported_when_the_peer_goes_away(self, broker, caplog_applogger):
-        broker._deliver_batch([(b"full", [b"x"])] * 3, False)
+        broker._deliver_batch([(b"full", [b"x"])] * 3)
 
         broker._unregister_peer(b"full")
 
@@ -522,9 +523,9 @@ class TestFullPeer:
         logged = []
         monkeypatch.setattr("wafer.core.ipc.broker.debug_non_recursive", logged.append)
 
-        broker._deliver_batch([(b"stranger", [b"x"])], False)
+        broker._deliver_batch([(b"stranger", [b"x"])])
         broker._router.full.add(b"stranger")
-        broker._deliver_batch([(b"stranger", [b"x"])], False)
+        broker._deliver_batch([(b"stranger", [b"x"])])
 
         assert len(logged) == 1
         assert "stranger" in logged[0]
@@ -1464,3 +1465,167 @@ class TestNodeJoinsOnlyItsOwnBroker:
             for conn in accepted:
                 conn.close()
             listener.close()
+
+
+@pytest.fixture
+def poll_counts(monkeypatch):
+    counts: dict[threading.Thread, int] = {}
+    real_poller = zmq.Poller
+
+    class CountingPoller(real_poller):
+        def poll(self, timeout=None):
+            thread = threading.current_thread()
+            counts[thread] = counts.get(thread, 0) + 1
+            return super().poll(timeout)
+
+    monkeypatch.setattr(zmq, "Poller", CountingPoller)
+    return counts
+
+
+def _wait_heartbeats(broker, node, count):
+    ident = node.node_id.encode()
+    seen: list[float] = []
+
+    def advanced():
+        with broker._lock:
+            peer = broker._peers.get(ident)
+            last_seen = peer.last_seen if peer else None
+        if last_seen is not None and (not seen or last_seen != seen[-1]):
+            seen.append(last_seen)
+        return len(seen) > count
+
+    assert _wait_until(advanced, timeout=count * transport.HEARTBEAT_INTERVAL + 3.0, interval=0.01)
+
+
+class TestIdleWakeups:
+    def test_node_send_from_another_thread_after_long_idle_is_prompt(self):
+        broker = Broker()
+        broker.start()
+        arrived: list[float] = []
+        receiver = Node("indexer")
+        receiver.subscribe("probe.ping", lambda msg: arrived.append(time.perf_counter()) or True)
+        sender = Node("viewer")
+        try:
+            receiver.start(broker.port)
+            sender.start(broker.port)
+            assert receiver.wait_registered(timeout=3.0) and sender.wait_registered(timeout=3.0)
+            _wait_heartbeats(broker, sender, 2)
+
+            sent: list[float] = []
+
+            def send():
+                sent.append(time.perf_counter())
+                sender.send("probe.ping", dst=receiver.node_id)
+
+            threading.Thread(target=send).start()
+            assert _wait_until(lambda: arrived, timeout=3.0, interval=0.001)
+            assert arrived[0] - sent[0] < 0.05
+        finally:
+            sender.stop()
+            receiver.stop()
+            broker.stop()
+
+    def test_broker_dispatch_from_another_thread_after_long_idle_is_prompt(self):
+        broker = Broker()
+        broker.start()
+        arrived: list[float] = []
+        node = Node("indexer")
+        node.subscribe("probe.dispatch", lambda msg: arrived.append(time.perf_counter()) or True)
+        try:
+            node.start(broker.port)
+            assert node.wait_registered(timeout=3.0)
+            _wait_heartbeats(broker, node, 1)
+
+            sent = time.perf_counter()
+            broker.dispatch(Message.build("probe.dispatch", dst="indexer"))
+            assert _wait_until(lambda: arrived, timeout=3.0, interval=0.001)
+            assert arrived[0] - sent < 0.05
+        finally:
+            node.stop()
+            broker.stop()
+
+    def test_idle_node_and_broker_wake_rarely(self, poll_counts):
+        broker = Broker()
+        broker.start()
+        node = Node("viewer")
+        try:
+            node.start(broker.port)
+            assert node.wait_registered(timeout=3.0)
+            _wait_heartbeats(broker, node, 1)
+            started = time.monotonic()
+            node_polls = poll_counts.get(node._io_thread, 0)
+            broker_polls = poll_counts.get(broker._io_thread, 0)
+
+            _wait_heartbeats(broker, node, 2)
+            elapsed = time.monotonic() - started
+
+            assert (poll_counts[node._io_thread] - node_polls) / elapsed <= 4
+            assert (poll_counts[broker._io_thread] - broker_polls) / elapsed <= 4
+        finally:
+            node.stop()
+            broker.stop()
+
+    def test_stop_returns_promptly_while_idle(self, poll_counts):
+        with patch("wafer.core.ipc.node.read_broker_port", return_value=None) as no_broker:
+            unconnected = Node("collector")
+            unconnected.start()
+            assert _wait_until(lambda: no_broker.call_count >= 3, timeout=5.0, interval=0.01)
+            started = time.monotonic()
+            unconnected.stop()
+            assert time.monotonic() - started < 0.5
+            assert not unconnected._io_thread.is_alive()
+
+        broker = Broker()
+        broker.start()
+        node = Node("viewer")
+        node.start(broker.port)
+        assert node.wait_registered(timeout=3.0)
+        _wait_heartbeats(broker, node, 1)
+
+        started = time.monotonic()
+        node.stop()
+        assert time.monotonic() - started < 0.5
+        assert _wait_until(lambda: not broker.peer_counts(), interval=0.01)
+        polls = poll_counts[broker._io_thread]
+        assert _wait_until(lambda: poll_counts[broker._io_thread] > polls, interval=0.01)
+        started = time.monotonic()
+        broker.stop()
+        assert time.monotonic() - started < 0.5
+        assert not node._io_thread.is_alive()
+        assert not broker._io_thread.is_alive()
+
+    def test_message_queued_as_stop_begins_is_still_sent(self, monkeypatch):
+        broker = Broker()
+        broker.start()
+        received: list[str] = []
+        receiver = Node("viewer")
+        receiver.subscribe("probe.kick", lambda msg: received.append(msg.topic) or True)
+        receiver.subscribe("probe.late", lambda msg: received.append(msg.topic) or True)
+        sender = Node("collector")
+        try:
+            receiver.start(broker.port)
+            sender.start(broker.port)
+            assert receiver.wait_registered(timeout=3.0) and sender.wait_registered(timeout=3.0)
+
+            real_drain = node_module.drain_queue
+            armed = threading.Event()
+
+            def drain_then_stop(q, sentinel):
+                drained = real_drain(q, sentinel)
+                if armed.is_set() and threading.current_thread() is sender._io_thread:
+                    armed.clear()
+                    sender.send("probe.late", dst=receiver.node_id)
+                    sender._stop.set()
+                return drained
+
+            monkeypatch.setattr(node_module, "drain_queue", drain_then_stop)
+            armed.set()
+            sender.send("probe.kick", dst=receiver.node_id)
+
+            assert _wait_until(lambda: not sender._io_thread.is_alive(), timeout=3.0)
+            assert _wait_until(lambda: "probe.late" in received, timeout=3.0)
+            assert received == ["probe.kick", "probe.late"]
+        finally:
+            sender.stop()
+            receiver.stop()
+            broker.stop()

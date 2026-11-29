@@ -1,6 +1,8 @@
 from __future__ import annotations
 import contextlib
 import json
+import socket
+import threading
 import time
 from pathlib import Path
 from queue import Empty, Full, Queue
@@ -22,8 +24,7 @@ class Priority:
 HEARTBEAT_INTERVAL = 1
 HEARTBEAT_TIMEOUT = 3
 NODE_TIMEOUT = 5
-POLL_BASE_MS = 10
-POLL_MAX_MS = 50
+BROKER_IDLE_POLL_MS = 1000
 DEFAULT_PORT = 57556
 EPHEMERAL_PORT_MIN = 49152
 EPHEMERAL_PORT_END = 65536
@@ -115,11 +116,47 @@ def drain_queue(q: Queue, sentinel: object) -> tuple[list[Any], bool]:
     return out, seen
 
 
-def adaptive_poll(did_work: bool, idle_streak: int) -> tuple[int, int]:
-    if did_work:
-        return 0, POLL_BASE_MS
-    idle_streak = min(idle_streak + 1, POLL_MAX_MS)
-    return idle_streak, min(POLL_BASE_MS + idle_streak, POLL_MAX_MS)
+class Waker:
+    def __init__(self):
+        self._reader, self._writer = socket.socketpair()
+        self._reader.setblocking(False)
+        self._writer.setblocking(False)
+        self._lock = threading.Lock()
+        self._signalled = False
+        self._closed = False
+
+    def fileno(self) -> int:
+        return self._reader.fileno()
+
+    def wake(self) -> None:
+        with self._lock:
+            if self._signalled or self._closed:
+                return
+            self._signalled = True
+            try:
+                self._writer.send(b"\x00")
+            except OSError as e:
+                self._signalled = False
+                debug_non_recursive(f"waker could not signal the IO loop: {e}")
+
+    def clear(self) -> None:
+        with self._lock:
+            if not self._signalled or self._closed:
+                return
+            try:
+                while self._reader.recv(64):
+                    pass
+            except BlockingIOError:
+                pass
+            except OSError as e:
+                debug_non_recursive(f"waker could not drain its signal: {e}")
+            self._signalled = False
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            self._reader.close()
+            self._writer.close()
 
 
 def write_broker_port(port: int, *, port_file: Path | None = None):

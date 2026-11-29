@@ -10,6 +10,7 @@ import zmq
 from ..logs import AppLogger, debug_non_recursive
 from .transport import (
     APP_ID,
+    BROKER_IDLE_POLL_MS,
     BROKER_LOST_TIMEOUT,
     BROKER_QUEUE_MAX,
     CURRENT_PROFILE,
@@ -17,9 +18,8 @@ from .transport import (
     EPHEMERAL_PORT_END,
     EPHEMERAL_PORT_MIN,
     HEARTBEAT_TIMEOUT,
-    POLL_BASE_MS,
     Priority,
-    adaptive_poll,
+    Waker,
     close_socket,
     drain_queue,
     is_own_peer,
@@ -100,6 +100,7 @@ class Broker:
         self._mid_q: Queue = Queue(maxsize=BROKER_QUEUE_MAX)
         self._low_q: Queue = Queue(maxsize=BROKER_QUEUE_MAX)
         self._broadcast_q = _CoalescingQueue(maxsize=BROKER_QUEUE_MAX)
+        self._waker = Waker()
         self._sentinel = object()
 
         self._peers: dict[bytes, _PeerInfo] = {}
@@ -147,8 +148,11 @@ class Broker:
         self._stop.set()
         self._cancel_restore_debounce(wait=True)
         try_put(self._direct_q, self._sentinel, "broker.stop")
+        self._waker.wake()
         self._io_thread.join(timeout=2.0)
         self._prune_thread.join(timeout=2.0)
+        if not self._io_thread.is_alive():
+            self._waker.close()
         close_socket(self._router)
         remove_broker_port(port_file=self._port_file)
 
@@ -157,6 +161,8 @@ class Broker:
         frames = msg.to_frames()
         for ident in targets:
             try_put(self._direct_q, (ident, frames), f"broker.dispatch:{msg.topic}")
+        if targets:
+            self._waker.wake()
 
     def peer_counts(self) -> dict[str, int]:
         with self._lock:
@@ -362,17 +368,15 @@ class Broker:
         reply = msg.reply({"status": "rejected", "app": APP_ID, "profile": self.profile or ""}, topic="mgmt.rejected")
         try_put(self._direct_q, (ident, reply.to_frames()), "broker.rejected")
 
-    def _deliver_batch(self, items, did_work):
+    def _deliver_batch(self, items):
         for ident, frames in items:
             try:
                 self._router.send_multipart([ident, *frames], flags=zmq.NOBLOCK, copy=False)
-                did_work = True
             except zmq.Again:
                 self._note_drop(ident)
             except zmq.ZMQError as e:
                 if e.errno != zmq.EHOSTUNREACH:
                     AppLogger.debug(f"broker: send error {e}")
-        return did_work
 
     def _note_drop(self, ident: bytes):
         with self._lock:
@@ -404,15 +408,15 @@ class Broker:
     def _io_loop(self):
         poller = zmq.Poller()
         poller.register(self._router, zmq.POLLIN)
-        idle_streak, poll_ms = 0, POLL_BASE_MS
+        poller.register(self._waker, zmq.POLLIN)
 
         while not self._stop.is_set():
             try:
-                events = dict(poller.poll(poll_ms))
+                events = dict(poller.poll(BROKER_IDLE_POLL_MS))
             except zmq.ZMQError as e:
                 AppLogger.warning(f"broker _io_loop poll error, exiting: {e}")
                 break
-            did_work = False
+            self._waker.clear()
 
             if events.get(self._router) == zmq.POLLIN:
                 while True:
@@ -426,23 +430,20 @@ class Broker:
                     msg = Message.from_frames([bytes(f) for f in frames[1:]])
                     if msg:
                         self._route_msg(ident, msg)
-                    did_work = True
 
             batch, sentinel = drain_queue(self._direct_q, self._sentinel)
-            did_work = self._deliver_batch(batch, did_work)
+            self._deliver_batch(batch)
             if sentinel:
                 break
 
             for q in (self._high_q, self._mid_q):
                 items, _ = drain_queue(q, self._sentinel)
-                did_work = self._deliver_batch(items, did_work)
+                self._deliver_batch(items)
 
-            did_work = self._deliver_batch(self._drain_broadcasts(), did_work)
+            self._deliver_batch(self._drain_broadcasts())
 
             low_items, _ = drain_queue(self._low_q, self._sentinel)
-            did_work = self._deliver_batch(low_items, did_work)
-
-            idle_streak, poll_ms = adaptive_poll(did_work, idle_streak)
+            self._deliver_batch(low_items)
 
     def _reaper_loop(self):
         while not self._stop.is_set():

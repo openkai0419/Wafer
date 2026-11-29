@@ -23,6 +23,7 @@ def make_worker():
         worker._stop.set()
         worker._batch_queue.put(None)
         worker._executor.shutdown(wait=True, cancel_futures=True)
+        worker._notify_executor.shutdown(wait=True, cancel_futures=True)
         worker._request_executor.shutdown(wait=True, cancel_futures=True)
 
 
@@ -167,7 +168,7 @@ def test_stop_waits_for_inflight_request(make_worker):
     assert enqueued_replies(worker._node)[0].payload == {"error": "stopping"}
 
 
-def test_notify_runs_off_the_io_thread_after_the_inflight_request(make_worker):
+def test_notify_applies_off_the_io_thread_while_a_request_is_in_flight(make_worker):
     import threading
     from unittest.mock import MagicMock
     from wafer.core.ipc.message import Message
@@ -176,18 +177,23 @@ def test_notify_runs_off_the_io_thread_after_the_inflight_request(make_worker):
     worker._node = MagicMock()
     started = threading.Event()
     release = threading.Event()
-    order = []
+    notify_entered = threading.Event()
+    notify_release = threading.Event()
+    settings = {"model": "a"}
+    seen_by_request = []
     notified_on = []
 
     def on_request(action, payload, msg):
         started.set()
         release.wait(5)
-        order.append("request done")
+        seen_by_request.append(dict(settings))
         return {}
 
     def on_notify(payload):
         notified_on.append(threading.current_thread())
-        order.append("notify")
+        notify_entered.set()
+        notify_release.wait(5)
+        settings.update(payload)
 
     worker._plugin.on_request = on_request
     worker._plugin.on_notify = on_notify
@@ -195,13 +201,17 @@ def test_notify_runs_off_the_io_thread_after_the_inflight_request(make_worker):
     assert started.wait(5)
     try:
         assert worker._on_notify(Message.build("plugin.notify", {"model": "b"}, src="viewer-1", dst="collector-x")) is True
-        assert order == []
+        assert notify_entered.wait(5)
+        notify_release.set()
+        assert wait_for(lambda: settings == {"model": "b"})
+        assert seen_by_request == []
     finally:
+        notify_release.set()
         release.set()
 
-    assert wait_for(lambda: order == ["request done", "notify"])
+    assert wait_for(lambda: seen_by_request == [{"model": "b"}])
     assert notified_on[0] is not threading.current_thread()
-    assert notified_on[0].name.startswith("collector-request")
+    assert notified_on[0].name.startswith("collector-notify")
 
 
 def test_unknown_plugin_raises():

@@ -24,11 +24,13 @@ class CollectorWorker(PluginWorker):
     def __init__(self, db_name: str, plugin_name: str):
         super().__init__(db_name, plugin_name)
         self._request_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="collector-request")
+        self._notify_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="collector-notify")
         self._node.subscribe("service.request", self._on_service_request)
 
     def stop(self):
         self._stop.set()
         self._lifecycle.shutdown_plugin()
+        self._notify_executor.shutdown(wait=True, cancel_futures=True)
         self._request_executor.shutdown(wait=True, cancel_futures=True)
         super().stop()
 
@@ -38,16 +40,16 @@ class CollectorWorker(PluginWorker):
     def process_paths(self, paths, file_info, metadata) -> list[dict]:
         return result_dicts(self._plugin.process_batch(paths, file_info))
 
-    def _submit(self, work, msg) -> bool:
+    def _submit(self, executor, work, msg) -> bool:
         try:
-            self._request_executor.submit(work, msg)
+            executor.submit(work, msg)
             return True
         except RuntimeError as e:
             AppLogger.warning(f"[Collector] {msg.topic} refused while stopping: {self.plugin_name}", exc=e)
             return False
 
     def _on_notify(self, msg) -> bool:
-        self._submit(self._apply_notify, msg)
+        self._submit(self._notify_executor, self._apply_notify, msg)
         return True
 
     def _apply_notify(self, msg):
@@ -59,7 +61,7 @@ class CollectorWorker(PluginWorker):
             AppLogger.warning(f"[Collector] on_notify failed: {self.plugin_name}", exc=e)
 
     def _on_service_request(self, msg) -> bool:
-        if not self._submit(self._answer_request, msg):
+        if not self._submit(self._request_executor, self._answer_request, msg):
             self._node.enqueue(msg.reply({"error": "collector is stopping"}))
         return True
 

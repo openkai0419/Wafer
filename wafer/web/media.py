@@ -26,8 +26,14 @@ def classify(path: str) -> str:
     return "other"
 
 
+_resolved_thumb_dir: str | None = None
+
+
 def thumb_cache_dir() -> str:
-    return str(resolve_cache_path("web_thumbs/"))
+    global _resolved_thumb_dir
+    if _resolved_thumb_dir is None:
+        _resolved_thumb_dir = str(resolve_cache_path("web_thumbs/"))
+    return _resolved_thumb_dir
 
 
 _thumb_cache: DiskCache | None = None
@@ -36,9 +42,10 @@ _thumb_cache_limit_mb = THUMB_CACHE_DEFAULT_MB
 
 
 def set_thumb_cache_limit(limit_mb: int) -> None:
-    global _thumb_cache, _thumb_cache_limit_mb
+    global _thumb_cache, _thumb_cache_limit_mb, _resolved_thumb_dir
     _thumb_cache_limit_mb = limit_mb
     _thumb_cache = None
+    _resolved_thumb_dir = None
 
 
 def thumb_cache() -> DiskCache:

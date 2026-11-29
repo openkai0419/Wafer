@@ -2,7 +2,9 @@ import pytest
 from unittest.mock import MagicMock
 
 from PySide6 import QtCore, QtGui, QtWidgets
+from wafer.qt.meta import searchable as searchable_mod
 from wafer.qt.meta.searchable import (
+    DOC_CACHE_MAX,
     SearchKvDetailDialog,
     SearchableMetaWidget,
     build_value_html,
@@ -423,3 +425,67 @@ def test_delete_request_disables_all_dbs_without_prefix_or_handler(qtbot, monkey
     on_deleted.assert_not_called()
     if delete_everywhere is not None:
         delete_everywhere.assert_not_called()
+
+
+def _count_set_html(monkeypatch):
+    calls = []
+    original = QtGui.QTextDocument.setHtml
+
+    def counting(self, html):
+        calls.append(html)
+        return original(self, html)
+
+    monkeypatch.setattr(QtGui.QTextDocument, "setHtml", counting)
+    return calls
+
+
+def _measure_all(w):
+    option = QtWidgets.QStyleOptionViewItem()
+    option.widget = w._list_view
+    option.font = w.font()
+    for row in range(w._model.rowCount()):
+        w._delegate.sizeHint(option, w._model.index(row))
+    return option
+
+
+def test_doc_cache_is_reused_across_set_data(qtbot, monkeypatch):
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    w.show()
+    w.set_data({"a": "1", "b": "2"})
+    _measure_all(w)
+    calls = _count_set_html(monkeypatch)
+    w.set_data({"a": "1", "b": "2", "c": "3"})
+    _measure_all(w)
+    assert len(calls) == 2
+
+
+def test_doc_cache_is_bounded(qtbot, monkeypatch):
+    monkeypatch.setattr(searchable_mod, "DOC_CACHE_MAX", 8)
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    w.show()
+    w.set_data({f"k{i}": str(i) for i in range(20)})
+    _measure_all(w)
+    assert len(w._delegate._doc_cache) == 8
+    assert DOC_CACHE_MAX == 1024
+
+
+def test_doc_cache_follows_width_and_style_changes(qtbot, monkeypatch):
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    w.show()
+    w.set_data({"a": "1"})
+    option = _measure_all(w)
+    calls = _count_set_html(monkeypatch)
+    w._list_view.resize(250, 300)
+    w._delegate.sizeHint(option, w._model.index(0))
+    assert len(calls) == 2
+    big = QtGui.QFont(option.font)
+    big.setPointSize(option.font.pointSize() + 6)
+    option.font = big
+    w._delegate.sizeHint(option, w._model.index(0))
+    assert len(calls) == 4

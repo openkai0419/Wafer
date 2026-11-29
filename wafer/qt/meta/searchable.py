@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -102,7 +103,8 @@ def build_value_html(text: str, query: str, ctx=None) -> str:
     return result
 
 
-_KEY_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
+DOC_CACHE_MAX = 1024
+_KEY_HTML_ROLE =QtCore.Qt.ItemDataRole.UserRole + 1
 _VAL_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 2
 _LOCKED_ROLE = QtCore.Qt.ItemDataRole.UserRole + 3
 _STATE_ROLE = QtCore.Qt.ItemDataRole.UserRole + 4
@@ -153,26 +155,20 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.key_width = dpix(120)
-        self._doc_cache: dict[int, tuple[QtGui.QTextDocument, QtGui.QTextDocument, int, int]] = {}
-        self._last_width: int = 0
-
-    def invalidate_cache(self):
-        self._doc_cache.clear()
-        self._last_width = 0
+        self._doc_cache: OrderedDict[tuple, tuple[QtGui.QTextDocument, QtGui.QTextDocument, int, int]] = OrderedDict()
 
     def _get_docs(self, index, font, total_w):
-        if self._last_width != total_w:
-            self._doc_cache.clear()
-            self._last_width = total_w
-
-        row = index.row()
-        cached = self._doc_cache.get(row)
+        key_w = min(self.key_width, int(total_w * 0.4))
+        key_html = index.data(_KEY_HTML_ROLE) or ""
+        val_html = index.data(_VAL_HTML_ROLE) or ""
+        cache_key = (key_html, val_html, total_w, key_w, font.key())
+        cached = self._doc_cache.get(cache_key)
         if cached is not None:
+            self._doc_cache.move_to_end(cache_key)
             return cached
 
         pad = dpix(_PAD)
         spacing = dpix(_SPACING)
-        key_w = min(self.key_width, int(total_w * 0.4))
         side_w = dpix(18)
         val_w = total_w - key_w - spacing - side_w
 
@@ -180,18 +176,20 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
         doc_key.setDocumentMargin(0)
         doc_key.setDefaultFont(font)
         doc_key.setTextWidth(key_w)
-        doc_key.setHtml(index.data(_KEY_HTML_ROLE) or "")
+        doc_key.setHtml(key_html)
 
         doc_val = QtGui.QTextDocument()
         doc_val.setDocumentMargin(0)
         doc_val.setDefaultFont(font)
         doc_val.setTextWidth(max(val_w, dpix(50)))
-        doc_val.setHtml(index.data(_VAL_HTML_ROLE) or "")
+        doc_val.setHtml(val_html)
 
         h = max(int(doc_key.size().height()), int(doc_val.size().height())) + 2 * pad
 
         entry = (doc_key, doc_val, h, side_w)
-        self._doc_cache[row] = entry
+        self._doc_cache[cache_key] = entry
+        while len(self._doc_cache) > DOC_CACHE_MAX:
+            self._doc_cache.popitem(last=False)
         return entry
 
     def paint(self, painter: QtGui.QPainter, option, index):
@@ -619,7 +617,6 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             val_html = build_value_html(val, query, ctx)
             rows.append((key_html, val_html, bool(self._locks.get(key, False)), self._states.get(key, "")))
 
-        self._delegate.invalidate_cache()
         self._model.reset_rows(rows)
         self.count_changed.emit(len(self._data))
 

@@ -58,3 +58,13 @@ def test_the_binding_window_hiding_drops_the_pressed_key(bound_widget):
     manager, window, widget, _, runs = bound_widget
     _press_release(manager, widget, lambda: manager.eventFilter(window, QtCore.QEvent(QtCore.QEvent.Hide)))
     assert runs == []
+
+
+def test_hide_and_focus_out_do_not_call_widget_at(bound_widget, monkeypatch):
+    manager, window, widget, other, runs = bound_widget
+    ShortcutManager.set_scope_mode("cursor")
+    calls = []
+    monkeypatch.setattr(QtWidgets.QApplication, "widgetAt", staticmethod(lambda *a: calls.append(a)))
+    manager.eventFilter(other, QtCore.QEvent(QtCore.QEvent.FocusOut))
+    manager.eventFilter(window, QtCore.QEvent(QtCore.QEvent.Hide))
+    assert calls == []

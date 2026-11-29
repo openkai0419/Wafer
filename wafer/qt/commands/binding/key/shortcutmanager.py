@@ -130,6 +130,10 @@ class ShortcutManager(QtCore.QObject):
             return False
         if not isinstance(obj, QtWidgets.QWidget):
             return False
+        if et in (QtCore.QEvent.FocusOut, QtCore.QEvent.Hide):
+            if self._covers_bound_widget(obj):
+                self._reset_states()
+            return False
         if ShortcutManager._scope_mode == "cursor":
             wid = self._resolve_target_widget_id_cursor()
         else:
@@ -190,9 +194,13 @@ class ShortcutManager(QtCore.QObject):
             if payload is not None and not suppress_commands:
                 self._exec(wid, payload, e)
             return False
-        target = self._widget_refs.get(wid)
-        if target is None or obj is target or obj.isAncestorOf(target):
-            self._reset_states()
+        return False
+
+    def _covers_bound_widget(self, obj: QtWidgets.QWidget) -> bool:
+        for wid in self._get_targets():
+            target = self._widget_refs.get(wid)
+            if target is None or obj is target or obj.isAncestorOf(target):
+                return True
         return False
 
     def _exec(self, wid: int, payload: CommandPayload, event: QtGui.QKeyEvent | None = None):

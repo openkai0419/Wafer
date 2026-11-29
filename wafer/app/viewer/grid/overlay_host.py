@@ -24,6 +24,7 @@ _STATE_NAMESPACE = "grid/overlay"
 DEFAULT_BADGE_RADIUS = 8
 MIN_BADGE_RADIUS = 4
 MAX_BADGE_RADIUS = 40
+OVERLAY_BLEED = 1
 
 
 class GridOverlayHost(QtCore.QObject):
@@ -99,20 +100,26 @@ class GridOverlayHost(QtCore.QObject):
         self._cell_visible[name] = visible
         self.request_update()
 
-    def paint(self, painter: QtGui.QPainter, grid_view, map_rect: Callable[[QtCore.QRectF], QtCore.QRectF]) -> None:
-        context = self._build_context(grid_view, map_rect)
+    def paint(
+        self,
+        painter: QtGui.QPainter,
+        grid_view,
+        map_rect: Callable[[QtCore.QRectF], QtCore.QRectF],
+        clip: QtGui.QRegion | None = None,
+    ) -> None:
+        cell_plugins = self._visible_cell_plugins()
+        context = self._build_context(grid_view, map_rect, None if cell_plugins else clip)
         if not context.cells:
             return
-        self._paint_cell_overlays(painter, context)
+        self._paint_cell_overlays(painter, context, cell_plugins)
         if self._badge_visible:
             self._paint_badge_overlays(painter, context)
 
-    def _paint_cell_overlays(self, painter: QtGui.QPainter, context: GridOverlayContext) -> None:
-        for plugin in self._plugins:
-            if not isinstance(plugin, BaseCellOverlayPlugin):
-                continue
-            if not self.cell_overlay_visible(plugin.NAME):
-                continue
+    def _visible_cell_plugins(self) -> list[BaseCellOverlayPlugin]:
+        return [plugin for plugin in self._plugins if isinstance(plugin, BaseCellOverlayPlugin) and self.cell_overlay_visible(plugin.NAME)]
+
+    def _paint_cell_overlays(self, painter: QtGui.QPainter, context: GridOverlayContext, cell_plugins: list[BaseCellOverlayPlugin]) -> None:
+        for plugin in cell_plugins:
             for cell in context.cells:
                 try:
                     plugin.paint_cell(painter, cell.viewport_rect, cell, context)
@@ -205,10 +212,18 @@ class GridOverlayHost(QtCore.QObject):
                 helper.bind_host(self)
                 self._helpers[instance.NAME] = helper
 
-    def _build_context(self, grid_view, map_rect: Callable[[QtCore.QRectF], QtCore.QRectF]) -> GridOverlayContext:
+    def _build_context(
+        self,
+        grid_view,
+        map_rect: Callable[[QtCore.QRectF], QtCore.QRectF],
+        clip: QtGui.QRegion | None = None,
+    ) -> GridOverlayContext:
         if not grid_view.visible_indices or not grid_view.rects:
             return GridOverlayContext((), self.database_path(), self.database_name())
         view_rect = grid_view._scene_view_rect()
+        if clip is not None:
+            clip_bounds = clip.boundingRect().adjusted(-OVERLAY_BLEED, -OVERLAY_BLEED, OVERLAY_BLEED, OVERLAY_BLEED)
+            view_rect = view_rect.intersected(grid_view.mapToScene(clip_bounds).boundingRect().toAlignedRect())
         cells: list[GridOverlayCell] = []
         paths = grid_view.items.paths
         sources = grid_view.items.sources
@@ -222,6 +237,9 @@ class GridOverlayHost(QtCore.QObject):
             if not path:
                 continue
             scene_rect = QtCore.QRectF(rect)
+            viewport_rect = map_rect(scene_rect)
+            if clip is not None and not clip.intersects(viewport_rect.adjusted(-OVERLAY_BLEED, -OVERLAY_BLEED, OVERLAY_BLEED, OVERLAY_BLEED).toAlignedRect()):
+                continue
             source = sources[index] if index < len(sources) else path
             cells.append(
                 GridOverlayCell(
@@ -229,7 +247,7 @@ class GridOverlayHost(QtCore.QObject):
                     path=str(path),
                     source=str(source or path),
                     scene_rect=scene_rect,
-                    viewport_rect=map_rect(scene_rect),
+                    viewport_rect=viewport_rect,
                 )
             )
         return GridOverlayContext(tuple(cells), self.database_path(), self.database_name())

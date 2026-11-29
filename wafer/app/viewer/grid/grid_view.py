@@ -85,7 +85,7 @@ class _SelectionOverlay(QtWidgets.QWidget):
                 text = fm.elidedText(str(g._drop_preview_text or ""), QtCore.Qt.ElideMiddle, max(1, int(inner.width() - g._half_pos)))
                 painter.drawText(inner.toRect(), QtCore.Qt.AlignHCenter | QtCore.Qt.AlignVCenter, f"{title}\n{text}".strip())
                 painter.restore()
-        g._paint_grid_overlays(painter, self._map_rect)
+        g._paint_grid_overlays(painter, self._map_rect, QtGui.QRegion(event.region()))
         painter.end()
 
 
@@ -812,10 +812,10 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._overlay.raise_()
         self.viewport().update()
 
-    def _paint_grid_overlays(self, painter, map_rect):
+    def _paint_grid_overlays(self, painter, map_rect, clip=None):
         host = self._overlay_host or getattr(self.root, "grid_overlay_host", None)
         if host is not None:
-            host.paint(painter, self, map_rect)
+            host.paint(painter, self, map_rect, clip)
 
     @profiler.profile
     def _calculate_visible_indices(self, view_rect):

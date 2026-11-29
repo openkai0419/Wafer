@@ -42,6 +42,23 @@ class TestSelectionOverlay:
         pixmap = overlay.grab()
         assert not pixmap.isNull()
 
+    def test_selection_overlay_passes_the_paint_region(self, qtbot):
+        grid = MagicMock()
+        grid.rects = None
+        grid._rect_select_dragging = False
+        grid._drop_preview_rect = None
+        grid.items.selected_indices.return_value = set()
+        parent = QtWidgets.QWidget()
+        qtbot.addWidget(parent)
+        overlay = self._cls(grid, parent)
+        overlay.resize(100, 100)
+        region = QtGui.QRegion(QtCore.QRect(10, 10, 20, 20)) + QtGui.QRegion(QtCore.QRect(60, 60, 10, 10))
+
+        overlay.render(QtGui.QPixmap(100, 100), QtCore.QPoint(), region)
+
+        clip = grid._paint_grid_overlays.call_args.args[2]
+        assert clip == region
+
 
 class TestGridViewOverlayIntegration:
     @pytest.fixture(autouse=True)

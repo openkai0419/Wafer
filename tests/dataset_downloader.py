@@ -443,6 +443,117 @@ def download_librispeech(dest: Path, new_files: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Generated audio (ffmpeg lavfi)
+# ---------------------------------------------------------------------------
+
+
+class AudioVariant(NamedTuple):
+    fmt: str
+    channels: int
+    rate: int
+    seconds: float
+    tags: str
+    cover: bool
+
+    @property
+    def file_name(self) -> str:
+        layout = {1: "mono", 2: "stereo", 6: "5.1"}[self.channels]
+        cover = "_cover" if self.cover else ""
+        return f"gen_{self.fmt}_{layout}_{self.rate // 1000}k_{self.seconds:g}s_tag-{self.tags}{cover}.{self.fmt}"
+
+
+_ALL_RATES = frozenset({8000, 44100, 48000, 96000})
+_ALL_CHANNELS = frozenset({1, 2, 6})
+FORMAT_LIMITS = {
+    "mp3": (frozenset({8000, 44100, 48000}), frozenset({1, 2})),
+    "flac": (_ALL_RATES, _ALL_CHANNELS),
+    "wav": (_ALL_RATES, _ALL_CHANNELS),
+    "ogg": (_ALL_RATES, _ALL_CHANNELS),
+    "m4a": (_ALL_RATES, _ALL_CHANNELS),
+    "opus": (frozenset({8000, 48000}), _ALL_CHANNELS),
+}
+COVER_FORMATS = frozenset({"mp3", "flac", "m4a"})
+AUDIO_CODECS = {"mp3": "libmp3lame", "flac": "flac", "wav": "pcm_s16le", "ogg": "libvorbis", "m4a": "aac", "opus": "libopus"}
+AUDIO_TAGS = {
+    "none": {},
+    "en": {"title": "Sample Tone", "artist": "Wafer Sample", "album": "Generated"},
+    "ja": {"title": "テスト音声", "artist": "ウェーハー", "album": "生成サンプル"},
+}
+
+GENERATED_AUDIO = (
+    AudioVariant("mp3", 2, 44100, 3, "ja", True),
+    AudioVariant("mp3", 1, 8000, 0.1, "none", False),
+    AudioVariant("mp3", 2, 48000, 3, "none", False),
+    AudioVariant("mp3", 2, 44100, 600, "en", False),
+    AudioVariant("flac", 2, 44100, 3, "ja", True),
+    AudioVariant("flac", 6, 96000, 3, "en", False),
+    AudioVariant("flac", 1, 8000, 0.1, "none", False),
+    AudioVariant("wav", 2, 44100, 3, "en", False),
+    AudioVariant("wav", 6, 48000, 3, "none", False),
+    AudioVariant("wav", 1, 96000, 0.1, "ja", False),
+    AudioVariant("ogg", 2, 44100, 3, "ja", False),
+    AudioVariant("ogg", 6, 48000, 3, "en", False),
+    AudioVariant("ogg", 1, 8000, 0.1, "none", False),
+    AudioVariant("m4a", 2, 44100, 3, "ja", True),
+    AudioVariant("m4a", 6, 48000, 3, "en", False),
+    AudioVariant("m4a", 1, 96000, 0.1, "none", False),
+    AudioVariant("opus", 2, 48000, 3, "ja", False),
+    AudioVariant("opus", 6, 48000, 3, "en", False),
+    AudioVariant("opus", 1, 8000, 0.1, "none", False),
+)
+
+
+def ffmpeg_audio_args(ffmpeg: str, variant: AudioVariant, cover: Path | None, out: Path) -> list[str]:
+    args = [ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=440:sample_rate={variant.rate}:duration={variant.seconds:g}"]
+    if variant.cover and cover is not None:
+        args += ["-i", str(cover), "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v:0", "attached_pic"]
+    args += ["-ac", str(variant.channels), "-ar", str(variant.rate), "-c:a", AUDIO_CODECS[variant.fmt]]
+    if variant.fmt == "opus" and variant.channels > 2:
+        args += ["-mapping_family", "1"]
+    if variant.fmt == "mp3":
+        args += ["-id3v2_version", "3"]
+    for key, value in AUDIO_TAGS[variant.tags].items():
+        args += ["-metadata", f"{key}={value}"]
+    return args + [str(out)]
+
+
+def _write_cover(path: Path) -> Path:
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (300, 300), (40, 60, 120))
+    ImageDraw.Draw(img).ellipse([60, 60, 240, 240], fill=(230, 180, 60))
+    img.save(path, "PNG")
+    return path
+
+
+def generate_audio(dest: Path, new_files: list[dict]) -> None:
+    print(f"\n=== Generated audio ({len(GENERATED_AUDIO)} files) ===")
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        print("  SKIP audio generation: ffmpeg not found (install the ffmpeg extension)")
+        return
+    out_dir = dest / "audio/generated"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cover = _write_cover(out_dir / "_cover.png")
+    try:
+        for variant in GENERATED_AUDIO:
+            out = out_dir / variant.file_name
+            if out.exists():
+                print(f"  EXISTS: {variant.file_name}")
+                continue
+            try:
+                run_external(ffmpeg_audio_args(ffmpeg, variant, cover, out), timeout=300, capture_output=True, check=True)
+            except Exception as e:
+                print(f"  FAIL ({variant.file_name}): {e}")
+                out.unlink(missing_ok=True)
+                continue
+            print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
+            new_files.append(_entry(dest, out, "generated", "N/A", "audio"))
+    finally:
+        cover.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
 # Animated image generator
 # ---------------------------------------------------------------------------
 

@@ -172,6 +172,59 @@ def test_download_librispeech_extracts_lists_and_removes_archive(tmp_path, monke
     dd.download_librispeech(tmp_path, [])
 
 
+def test_generated_audio_covers_every_condition():
+    v = dd.GENERATED_AUDIO
+    assert {x.fmt for x in v} == {"mp3", "flac", "wav", "ogg", "m4a", "opus"}
+    assert {x.channels for x in v} == {1, 2, 6}
+    assert {x.rate for x in v} == {8000, 44100, 48000, 96000}
+    assert {x.seconds for x in v} == {0.1, 3, 600}
+    assert {x.tags for x in v} == {"none", "en", "ja"}
+    assert {x.cover for x in v} == {True, False}
+    assert {x.fmt for x in v if x.cover} == dd.COVER_FORMATS
+
+
+def test_generated_audio_respects_format_limits():
+    for x in dd.GENERATED_AUDIO:
+        rates, channels = dd.FORMAT_LIMITS[x.fmt]
+        assert x.rate in rates and x.channels in channels
+        assert not x.cover or x.fmt in dd.COVER_FORMATS
+        assert x.seconds != 600 or (x.fmt, x.channels) == ("mp3", 2)
+
+
+def test_generated_file_names_are_unique():
+    names = [x.file_name for x in dd.GENERATED_AUDIO]
+    assert len(names) == len(set(names))
+    assert dd.AudioVariant("mp3", 2, 44100, 3, "ja", True).file_name == "gen_mp3_stereo_44k_3s_tag-ja_cover.mp3"
+    assert dd.AudioVariant("opus", 6, 8000, 0.1, "none", False).file_name == "gen_opus_5.1_8k_0.1s_tag-none.opus"
+
+
+def test_ffmpeg_args_carry_japanese_tags_and_cover(tmp_path):
+    args = dd.ffmpeg_audio_args("ffmpeg", dd.AudioVariant("mp3", 2, 44100, 3, "ja", True), tmp_path / "c.png", tmp_path / "o.mp3")
+    assert any(a.startswith("title=") and any("぀" <= ch <= "ヿ" or "一" <= ch <= "鿿" for ch in a) for a in args)
+    assert str(tmp_path / "c.png") in args
+    assert args[-1] == str(tmp_path / "o.mp3")
+
+
+def test_generate_audio_skips_without_ffmpeg(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: None)
+    new = []
+    dd.generate_audio(tmp_path, new)
+    assert "ffmpeg not found" in capsys.readouterr().out
+    assert new == []
+
+
+@pytest.mark.skipif(dd.find_ffmpeg() is None, reason="ffmpeg extension lib not installed")
+def test_generate_short_variants_with_real_ffmpeg(tmp_path, monkeypatch):
+    monkeypatch.setattr(dd, "GENERATED_AUDIO", tuple(x for x in dd.GENERATED_AUDIO if x.seconds == 0.1 or x.cover))
+    new = []
+    dd.generate_audio(tmp_path, new)
+    assert sorted(e["path"] for e in new) == sorted(f"audio/generated/{x.file_name}" for x in dd.GENERATED_AUDIO)
+    assert all((tmp_path / e["path"]).stat().st_size > 0 for e in new)
+    assert all(e["type"] == "audio" and e["source"] == "generated" for e in new)
+    dd.generate_audio(tmp_path, again := [])
+    assert again == []
+
+
 def test_pinned_tables_are_well_formed():
     assert dd.ALL_PINNED
     for p in dd.ALL_PINNED:

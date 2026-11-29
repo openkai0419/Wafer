@@ -298,6 +298,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         bar = self._primary_bar()
         value = self._effective_scroll_top(bar)
         length = self._layout_viewport_len
+        lo, hi = bar.minimum(), bar.maximum()
+        at_end = hi > lo and (value <= lo if self._is_primary_reversed() else value >= hi)
         if self._is_center_anchor():
             anchor_fraction = 0.5
         else:
@@ -309,7 +311,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self.items.last_selected_index(),
             value,
             length,
-            self._is_at_scroll_end(bar),
+            at_end,
             self._displayed_shape,
             self._hz,
             anchor_fraction,
@@ -474,6 +476,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
 
     @profiler.profile
     def set_paths(self, path_list, sources, aspect_ratios, keep_scroll=True, path_index=None):
+        if not keep_scroll:
+            self._jump_to_selection = True
         if not path_list:
             self.invalidate()
             self.items.clear()
@@ -486,7 +490,6 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self.invalidate()
         self.last_selections = self.items.selected_paths()
         self._last_anchor_path = self.items.last_selected_path()
-        self._jump_to_selection = not keep_scroll
         self._clear_all_widgets()
         with self.items.selection_noemit():
             self.items.set_items(path_list, sources, aspect_ratios, path_index)
@@ -646,6 +649,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._scroll_target = target
         distance = abs(bar.value() - target)
         if not animated or distance < 2:
+            if self._scroll_anim is not None:
+                self._scroll_anim.stop()
             bar.setValue(target)
             return
         if self._scroll_anim is None:
@@ -744,6 +749,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             with self.items.selection_noemit():
                 self.items.set_selected(indexes, last=-1)
             self.last_selections = []
+        if self._primary_viewport_size() <= 0:
+            return
         self._scroll_to(self._kept_scroll_value(), animated=False)
         self._displayed_shape = self._requested_shape
         self._layout_viewport_len = self._primary_viewport_size()
@@ -756,11 +763,12 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._pending_scroll_index = index
 
     def _kept_scroll_value(self):
-        if self._pending_scroll_index is not None:
-            index, self._pending_scroll_index = self._pending_scroll_index, None
-            return self.index_scroll_value(index if index < len(self.rects) else 0)
-        if self._jump_to_selection:
-            self._jump_to_selection = False
+        pending, jump = self._pending_scroll_index, self._jump_to_selection
+        self._pending_scroll_index = None
+        self._jump_to_selection = False
+        if pending is not None:
+            return self.index_scroll_value(pending if pending < len(self.rects) else 0)
+        if jump:
             index = self.items.last_selected_index()
             return self.index_scroll_value(0 if index is None else index)
         if self._snapshot is None:

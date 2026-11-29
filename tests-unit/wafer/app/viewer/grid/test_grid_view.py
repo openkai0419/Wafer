@@ -854,6 +854,7 @@ class TestOnLayoutReadyWidgetRerender:
         fake.last_selections = []
         fake._pending_scroll_index = None
         fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
+        fake._primary_viewport_size.return_value = 600
         fake.rects = []
         return fake
 
@@ -1119,6 +1120,59 @@ class TestScrollKeep:
         rect = gv.rects[gv.items.index_of_path(anchor)]
         assert rect.bottom() > bar.value()
         assert rect.top() < bar.value() + gv._primary_viewport_size()
+
+
+    OTHER = [f"/other/{i}.png" for i in range(40)]
+
+    def test_empty_folder_in_between_starts_the_new_folder_at_the_top(self, gv):
+        gv._primary_bar().setValue(2500)
+        gv.set_paths([], [], [], keep_scroll=False)
+        gv.set_paths(self.OTHER, self.OTHER, [1.0] * 40)
+        gv._on_layout_ready(_rows(40))
+        assert gv._primary_bar().value() == gv._primary_bar().minimum()
+
+    def test_restore_index_with_folder_change_does_not_jump_on_the_next_zoom(self, gv):
+        gv.set_pending_scroll_index(20)
+        gv.set_paths(self.OTHER, self.OTHER, [1.0] * 40, keep_scroll=False)
+        gv._on_layout_ready(_rows(40))
+        assert gv.get_center_image_index() == 20
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.base_height = 160
+        gv._recalc_layout()
+        gv._on_layout_ready(_rows(40, 160))
+        self.assert_kept(gv, anchor, before)
+
+    def test_collapsing_and_expanding_keeps_view(self, gv):
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.setMinimumSize(0, 0)
+        gv.resize(800, 0)
+        QtWidgets.QApplication.processEvents()
+        gv._on_layout_ready(_rows(40))
+        gv.resize(800, 600)
+        QtWidgets.QApplication.processEvents()
+        gv._on_layout_ready(_rows(40))
+        self.assert_kept(gv, anchor, before)
+
+    def test_relayout_during_animated_scroll_keeps_the_target(self, gv, qtbot):
+        gv._scroll_to(2500, animated=True)
+        gv.base_height = 160
+        gv._recalc_layout()
+        gv._on_layout_ready(_rows(40, 160))
+        kept = gv._primary_bar().value()
+        qtbot.waitUntil(lambda: gv._scroll_anim.state() != QtCore.QAbstractAnimation.Running, timeout=2000)
+        assert gv._primary_bar().value() == kept
+
+    def test_scrollbar_mode_does_not_follow_the_end_when_everything_fit(self, gv):
+        gv.set_keep_mode("scrollbar")
+        few = self.PATHS[:3]
+        gv.set_paths(few, few, [1.0] * 3)
+        gv._on_layout_ready(_rows(3))
+        assert gv._primary_bar().maximum() == gv._primary_bar().minimum()
+        gv.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
+        gv._on_layout_ready(_rows(40))
+        assert gv._primary_bar().value() - gv._primary_bar().minimum() <= gv.spacing
 
 
 class TestScrollKeepReversed:

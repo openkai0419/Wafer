@@ -123,6 +123,20 @@ class TestFlatten:
         assert meta["VideoCodec"] == "h264"
         assert meta["Width"] == "1920"
 
+    def test_cover_art_has_no_frame_rate(self):
+        data = {
+            "format": {"format_name": "mp3"},
+            "streams": [
+                {"codec_type": "audio", "codec_name": "mp3", "sample_rate": "44100", "channels": 2},
+                {"codec_type": "video", "codec_name": "png", "width": 300, "height": 300, "r_frame_rate": "90000/1", "disposition": {"attached_pic": 1}},
+            ],
+        }
+        meta, aspect = flatten(data)
+        assert "FrameRate" not in meta
+        assert meta["VideoCodec"] == "png"
+        assert meta["Width"] == "300"
+        assert aspect == 1.0
+
 
 @pytest.mark.parametrize(
     "rotation_fields, expected",

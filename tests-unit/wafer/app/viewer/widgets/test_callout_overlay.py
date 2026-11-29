@@ -1,3 +1,4 @@
+import pytest
 from PySide6 import QtCore, QtWidgets
 
 from wafer.app.viewer.widgets.callout_overlay import CalloutOverlay
@@ -79,6 +80,25 @@ def test_hide_stops_timer(qtbot):
     window.close()
 
 
-def test_callout_has_no_suspend_or_resume():
-    assert not hasattr(CalloutOverlay, "suspend")
-    assert not hasattr(CalloutOverlay, "resume")
+def test_callout_stays_visible_when_another_window_is_activated(qtbot):
+    window, target = make_target(qtbot)
+    overlay = CalloutOverlay(target, "Test")
+    overlay.show()
+    other = QtWidgets.QWidget()
+    qtbot.addWidget(other)
+    other.show()
+    other.activateWindow()
+    deadline = QtCore.QDeadlineTimer(1000)
+    while QtWidgets.QApplication.activeWindow() is not other and not deadline.hasExpired():
+        qtbot.wait(10)
+    if QtWidgets.QApplication.activeWindow() is not other:
+        other.close()
+        window.close()
+        pytest.skip("another window could not become the active window")
+
+    qtbot.waitUntil(lambda: overlay.windowOpacity() == 1.0, timeout=2000)
+
+    assert overlay.isVisible()
+    assert overlay.track_timer.isActive()
+    other.close()
+    window.close()

@@ -1,3 +1,4 @@
+import pytest
 from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.widgets.anchored_popup import AnchoredPopup
@@ -100,6 +101,32 @@ def test_popup_closes_when_target_is_deleted(qtbot):
     window.close()
 
 
+def test_show_does_nothing_while_target_is_hidden(qtbot):
+    window, target = make_window(qtbot)
+    popup = Box(target)
+    target.hide()
+
+    popup.show()
+
+    assert not popup.isVisible()
+    assert not popup.track_timer.isActive()
+    window.close()
+
+
+def test_show_closes_when_target_is_already_deleted(qtbot):
+    window, target = make_window(qtbot)
+    popup = Box(target)
+    destroyed = watch_destroyed(popup)
+    target.deleteLater()
+    QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+    popup.show()
+
+    assert not popup.isVisible()
+    qtbot.waitUntil(lambda: bool(destroyed), timeout=2000)
+    window.close()
+
+
 def test_popup_does_not_take_focus(qtbot):
     window, target = make_window(qtbot)
     window.activateWindow()
@@ -107,14 +134,33 @@ def test_popup_does_not_take_focus(qtbot):
     deadline = QtCore.QDeadlineTimer(1000)
     while QtWidgets.QApplication.focusWidget() is not target and not deadline.hasExpired():
         qtbot.wait(10)
-    before = (QtWidgets.QApplication.focusWidget(), QtWidgets.QApplication.activeWindow(), window.isActiveWindow())
+    if QtWidgets.QApplication.focusWidget() is not target or QtWidgets.QApplication.activeWindow() is not window:
+        window.close()
+        pytest.skip("the test window could not become the active window")
     popup = Box(target)
 
     popup.show()
     qtbot.waitUntil(lambda: popup.windowOpacity() == 1.0, timeout=2000)
 
-    assert (QtWidgets.QApplication.focusWidget(), QtWidgets.QApplication.activeWindow(), window.isActiveWindow()) == before
+    assert QtWidgets.QApplication.focusWidget() is target
+    assert QtWidgets.QApplication.activeWindow() is window
     assert not popup.isActiveWindow()
+    window.close()
+
+
+def test_a_dismissed_popup_does_not_show_again(qtbot):
+    window, target = make_window(qtbot)
+    popup = Box(target)
+    popup.show()
+    popup.dismiss()
+
+    popup.show()
+
+    assert not popup.track_timer.isActive()
+    assert popup.fade.endValue() == 0.0
+    with qtbot.waitSignal(popup.dismissed, timeout=2000):
+        pass
+    assert not popup.isVisible()
     window.close()
 
 

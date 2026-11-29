@@ -345,51 +345,113 @@ class TestProgress:
         win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
 
 
-class TestFolderCallout:
-    def _make_win(self, qtbot):
-        from types import SimpleNamespace
+def make_callout_host(qtbot, folders=()):
+    from types import SimpleNamespace
 
+    from PySide6 import QtWidgets
+
+    from wafer.app.viewer.mainwindow import MainWindow
+
+    class CalloutHost(QtWidgets.QMainWindow):
+        changeEvent = MainWindow.changeEvent
+        _check_folder_callout = MainWindow._check_folder_callout
+        _show_folder_callout = MainWindow._show_folder_callout
+        _dismiss_folder_callout = MainWindow._dismiss_folder_callout
+        _forget_folder_callout = MainWindow._forget_folder_callout
+        _on_folder_callout_destroyed = MainWindow._on_folder_callout_destroyed
+        _recheck_folder_callout = MainWindow._recheck_folder_callout
+
+    host = CalloutHost()
+    qtbot.addWidget(host)
+    shell = QtWidgets.QWidget()
+    qtbot.addWidget(shell)
+    host._closed = False
+    host._folder_callout = None
+    host._add_folder_btn = QtWidgets.QPushButton("Add", shell)
+    host.setting_db = MagicMock()
+    host.setting_db.get_all_parent_folders.return_value = list(folders)
+    host.folder_view = SimpleNamespace(roots=tuple(folders))
+    host.show()
+    shell.show()
+    qtbot.waitExposed(shell)
+    return host, shell
+
+
+def show_callout(qtbot, host):
+    with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+        host._check_folder_callout([])
+    callout = host._folder_callout
+    qtbot.waitUntil(lambda: callout.isVisible(), timeout=2000)
+    return callout
+
+
+def rebuild_shell(qtbot, host, shell):
+    from PySide6 import QtWidgets
+
+    new_shell = QtWidgets.QWidget()
+    qtbot.addWidget(new_shell)
+    host._add_folder_btn.setParent(new_shell)
+    host._add_folder_btn.show()
+    new_shell.show()
+    shell.deleteLater()
+    return new_shell
+
+
+class TestFolderCallout:
+    def test_the_callout_stays_when_the_window_is_deactivated_or_minimized(self, qtbot):
+        from PySide6 import QtCore, QtWidgets
+
+        host, shell = make_callout_host(qtbot)
+        callout = show_callout(qtbot, host)
+        qtbot.waitUntil(lambda: callout.windowOpacity() == 1.0, timeout=2000)
+
+        QtWidgets.QApplication.sendEvent(host, QtCore.QEvent(QtCore.QEvent.ActivationChange))
+        QtWidgets.QApplication.sendEvent(host, QtCore.QEvent(QtCore.QEvent.WindowStateChange))
+
+        assert callout.isVisible()
+        assert callout.track_timer.isActive()
+        assert callout.fade.endValue() == 1.0
+        assert host._folder_callout is callout
+
+    def test_a_callout_lost_with_its_window_comes_back_on_the_new_window(self, qtbot):
+        host, shell = make_callout_host(qtbot)
+        old = show_callout(qtbot, host)
+
+        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+            new_shell = rebuild_shell(qtbot, host, shell)
+            qtbot.waitUntil(lambda: host._folder_callout not in (None, old) and host._folder_callout.isVisible(), timeout=3000)
+
+        assert host._folder_callout.parent() is new_shell
+
+    def test_a_callout_lost_with_its_window_stays_gone_once_folders_exist(self, qtbot):
+        host, shell = make_callout_host(qtbot)
+        show_callout(qtbot, host)
+        host.setting_db.get_all_parent_folders.return_value = ["/root"]
+        host.folder_view.roots = ("/root",)
+        checks = []
+        host._check_folder_callout = lambda roots: checks.append(roots)
+
+        rebuild_shell(qtbot, host, shell)
+
+        qtbot.waitUntil(lambda: bool(checks), timeout=2000)
+        assert checks == [("/root",)]
+        assert host._folder_callout is None
+
+    def test_a_dismissed_callout_is_forgotten_and_not_brought_back(self, qtbot):
         from PySide6 import QtWidgets
 
-        from wafer.app.viewer.mainwindow import MainWindow
-
-        owner = QtWidgets.QWidget()
-        qtbot.addWidget(owner)
-        button = QtWidgets.QPushButton("Add", owner)
-        owner.show()
-        win = SimpleNamespace(_folder_callout=None, _add_folder_btn=button, _show_folder_callout=MagicMock())
-        win._dismiss_folder_callout = lambda: MainWindow._dismiss_folder_callout(win)
-        win._forget_folder_callout = lambda callout: MainWindow._forget_folder_callout(win, callout)
-        return win, owner, MainWindow
-
-    def test_the_window_does_not_hide_the_callout_on_deactivation(self):
-        from wafer.app.viewer.mainwindow import MainWindow
-
-        assert "changeEvent" not in vars(MainWindow)
-
-    def test_a_callout_closed_with_its_owner_window_is_forgotten(self, qtbot):
-        win, owner, MainWindow = self._make_win(qtbot)
-        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
-            MainWindow._check_folder_callout(win, [])
-        callout = win._folder_callout
-        assert callout is not None
-
-        owner.deleteLater()
-
-        qtbot.waitUntil(lambda: win._folder_callout is None, timeout=2000)
-
-    def test_a_dismissed_callout_is_forgotten(self, qtbot):
-        win, owner, MainWindow = self._make_win(qtbot)
-        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
-            MainWindow._check_folder_callout(win, [])
-        callout = win._folder_callout
+        host, shell = make_callout_host(qtbot)
+        callout = show_callout(qtbot, host)
         callout.fade.setDuration(20)
+        destroyed = []
+        callout.destroyed.connect(lambda: destroyed.append(True))
 
         with qtbot.waitSignal(callout.dismissed, timeout=2000):
-            callout.dismiss()
+            host._add_folder_btn.pressed.emit()
+        qtbot.waitUntil(lambda: bool(destroyed), timeout=2000)
+        QtWidgets.QApplication.processEvents()
 
-        assert win._folder_callout is None
-        owner.close()
+        assert host._folder_callout is None
 
 
 class TestReloadFolderList:

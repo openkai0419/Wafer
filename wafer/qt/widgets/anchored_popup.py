@@ -29,7 +29,12 @@ class AnchoredPopup(QtWidgets.QWidget):
         raise NotImplementedError
 
     def show(self) -> None:
-        self.reposition()
+        if self.dismissing:
+            return
+        if not self.target_shown():
+            self.withdraw()
+            return
+        self.move(self.anchor_position())
         self.setWindowOpacity(0.0)
         super().show()
         self.track_timer.start()
@@ -44,12 +49,18 @@ class AnchoredPopup(QtWidgets.QWidget):
         self.dismissing = True
         self.fade_to(0.0)
 
-    def reposition(self) -> None:
-        if not isValid(self.target):
-            self.close()
-            return
-        if not self.target.isVisible():
+    def target_shown(self) -> bool:
+        return isValid(self.target) and self.target.isVisible()
+
+    def withdraw(self) -> None:
+        if isValid(self.target):
             self.hide()
+        else:
+            self.close()
+
+    def reposition(self) -> None:
+        if not self.target_shown():
+            self.withdraw()
             return
         position = self.anchor_position()
         if position != self.pos():

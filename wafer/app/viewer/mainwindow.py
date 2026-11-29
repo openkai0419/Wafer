@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from PySide6 import QtCore, QtWidgets
+from shiboken6 import isValid
 from ...core.common.paths import data_db_path, setting_db_path, list_setting_db_names
 from ...qt.common.dpi import dpix
 from ...core.profiling import profiler
@@ -232,12 +233,12 @@ class MainWindow(QtWidgets.QMainWindow):
         if self._folder_callout is not None:
             return
         add_btn = getattr(self, "_add_folder_btn", None)
-        if add_btn is None:
+        if add_btn is None or not isValid(add_btn):
             return
         callout = CalloutOverlay(add_btn, t("add folders from here"))
         callout.dismissed.connect(lambda: self._forget_folder_callout(callout))
-        callout.destroyed.connect(lambda: self._forget_folder_callout(callout))
-        add_btn.pressed.connect(self._dismiss_folder_callout)
+        callout.destroyed.connect(lambda: self._on_folder_callout_destroyed(callout))
+        add_btn.pressed.connect(callout.dismiss)
         self._folder_callout = callout
         QtCore.QTimer.singleShot(300, self._show_folder_callout)
 
@@ -256,6 +257,16 @@ class MainWindow(QtWidgets.QMainWindow):
     def _forget_folder_callout(self, callout: CalloutOverlay):
         if self._folder_callout is callout:
             self._folder_callout = None
+
+    def _on_folder_callout_destroyed(self, callout: CalloutOverlay):
+        if self._folder_callout is not callout:
+            return
+        self._folder_callout = None
+        QtCore.QTimer.singleShot(0, self, self._recheck_folder_callout)
+
+    def _recheck_folder_callout(self):
+        if not self._closed:
+            self._check_folder_callout(self.folder_view.roots)
 
     def _update_title(self):
         name = self._slot_entry.name if self._slot_entry else ""

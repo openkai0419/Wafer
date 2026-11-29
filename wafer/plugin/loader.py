@@ -103,6 +103,17 @@ def _fingerprint_or_none(name: str, folder: str) -> str | None:
         return None
 
 
+_added_dll_directories: set[str] = set()
+
+
+def _add_dll_directory_once(path: str) -> None:
+    key = os.path.normcase(path)
+    if key in _added_dll_directories:
+        return
+    os.add_dll_directory(path)
+    _added_dll_directories.add(key)
+
+
 def _setup_dll_directory(folder: str):
     lib_dir = os.path.join(folder, "lib")
     if not os.path.isdir(lib_dir):
@@ -110,7 +121,7 @@ def _setup_dll_directory(folder: str):
     if lib_dir not in os.environ.get("PATH", "").split(os.pathsep):
         os.environ["PATH"] = lib_dir + os.pathsep + os.environ.get("PATH", "")
     if sys.platform == "win32":
-        os.add_dll_directory(lib_dir)
+        _add_dll_directory_once(lib_dir)
 
 
 def _setup_packages_dll_directories(packages_dir: str):
@@ -120,7 +131,7 @@ def _setup_packages_dll_directories(packages_dir: str):
         if entry.is_dir(follow_symlinks=False) and entry.name.endswith(".libs"):
             if entry.path not in os.environ.get("PATH", "").split(os.pathsep):
                 os.environ["PATH"] = entry.path + os.pathsep + os.environ.get("PATH", "")
-            os.add_dll_directory(entry.path)
+            _add_dll_directory_once(entry.path)
 
 
 class PluginLoader:

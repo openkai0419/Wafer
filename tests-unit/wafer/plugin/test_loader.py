@@ -295,6 +295,23 @@ class TestSetupPackagesDllDirectories:
         assert len(added) == 1
         assert added[0] == str(packages / "numpy.libs")
 
+    def test_registers_each_directory_once(self, tmp_path, monkeypatch):
+        packages = tmp_path / ".packages"
+        (packages / "numpy.libs").mkdir(parents=True)
+        extension = tmp_path / "ext"
+        (extension / "lib").mkdir(parents=True)
+        monkeypatch.setattr(sys, "platform", "win32")
+        monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+        monkeypatch.setattr(loader_module, "_added_dll_directories", set())
+        added = []
+        monkeypatch.setattr(os, "add_dll_directory", added.append)
+
+        for _ in range(3):
+            loader_module._setup_packages_dll_directories(str(packages))
+            loader_module._setup_dll_directory(str(extension))
+
+        assert added == [str(packages / "numpy.libs"), str(extension / "lib")]
+
     def test_noop_when_no_dir(self, tmp_path, monkeypatch):
         from wafer.plugin.loader import _setup_packages_dll_directories
 

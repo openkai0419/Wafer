@@ -476,15 +476,15 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
 
     @profiler.profile
     def set_paths(self, path_list, sources, aspect_ratios, keep_scroll=True, path_index=None):
+        if self.items.paths == path_list and self.items.sources == sources and self.items.aspect_ratios == aspect_ratios:
+            self.layout_ready.emit()
+            return
         if not keep_scroll:
             self._jump_to_selection = True
         if not path_list:
             self.invalidate()
             self.items.clear()
             self._clear_all_widgets()
-            self.layout_ready.emit()
-            return
-        if self.items.paths == path_list and self.items.sources == sources and self.items.aspect_ratios == aspect_ratios:
             self.layout_ready.emit()
             return
         self.invalidate()

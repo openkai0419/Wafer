@@ -1073,6 +1073,18 @@ class TestScrollKeep:
         gv._on_layout_ready(_rows(40, 160))
         self.assert_kept(gv, anchor, before)
 
+    def test_identical_folder_change_then_zoom_keeps_view(self, gv):
+        gv.items.set_selected([2])
+        gv._primary_bar().setValue(2500)
+        QtWidgets.QApplication.processEvents()
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.set_paths(list(self.PATHS), list(self.PATHS), [1.0] * 40, keep_scroll=False)
+        gv.base_height = 160
+        gv._recalc_layout()
+        gv._on_layout_ready(_rows(40, 160))
+        self.assert_kept(gv, anchor, before)
+
     def test_scrollbar_at_end_follows_new_end(self, gv):
         gv.set_keep_mode("scrollbar")
         bar = gv._primary_bar()

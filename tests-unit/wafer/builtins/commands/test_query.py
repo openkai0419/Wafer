@@ -29,6 +29,19 @@ def test_commands_exclude_removed_query_option_commands():
     assert "qry.set_keyword_delimiter" not in paths
 
 
+def test_requery_on_parameter_change_is_separated_from_auto_execute_on_updates():
+    items = QueryCommands.commands()
+    paths = [str(item.path) if hasattr(item, "path") else item for item in items]
+    requery = paths.index("qry.toggle_auto_execute")
+
+    assert items[requery].display == "Re-query on Parameter Change"
+    assert paths[requery + 1 : requery + 4] == [
+        "-",
+        "qry.toggle_auto_execute_on_file_update",
+        "qry.toggle_auto_execute_on_meta_update",
+    ]
+
+
 def test_commands_include_sort_added_by_extension(monkeypatch):
     from wafer.plugin.query.base import BaseSortPlugin
     from wafer.plugin.query.handler import sort_registry

@@ -172,10 +172,11 @@ class QueryCommands(ActionKit.MenuBase):
             ),
             ActionKit.Command(
                 path="qry.toggle_auto_execute",
-                display="Auto Execute on Parameter Change",
+                display="Re-query on Parameter Change",
                 func=toggle_auto_execute,
                 checked=lambda: _svc().get("auto_execute", True) if _svc() else True,
             ),
+            "-",
             ActionKit.Command(
                 path="qry.toggle_auto_execute_on_file_update",
                 display="Auto Execute on File Update",

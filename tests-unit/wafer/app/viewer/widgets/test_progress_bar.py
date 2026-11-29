@@ -100,3 +100,48 @@ def test_hover_proxy_follows_a_width_change_made_while_hidden(qtbot):
 
     assert proxy.geometry() == bar.geometry().adjusted(-margin, -margin, margin, margin)
     window.close()
+
+
+def test_glow_runs_at_33ms_with_the_same_speed(qtbot):
+    from wafer.app.viewer.widgets import progress_bar
+
+    bar = ThinProgressBar()
+    qtbot.addWidget(bar)
+    bar.show()
+    bar._maximum = 10
+    bar._animated_value = 5
+    bar.fadeIn()
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 1.0)
+
+    assert progress_bar.GLOW_INTERVAL_MS == 33
+    assert bar._glow_timer.interval() == 33
+    before = bar._glow_offset
+    bar._updateGlow()
+    assert bar._glow_offset - before == pytest.approx(0.01 * 33 / 15)
+
+
+def test_glow_does_not_repaint_while_minimized(qtbot, monkeypatch):
+    window = QtWidgets.QWidget()
+    qtbot.addWidget(window)
+    layout = QtWidgets.QVBoxLayout(window)
+    bar = ThinProgressBar()
+    layout.addWidget(bar)
+    window.show()
+    qtbot.waitExposed(window)
+    bar._maximum = 10
+    bar._animated_value = 5
+    bar.fadeIn()
+    qtbot.waitUntil(lambda: bar.getColorOpacity() == 1.0)
+    updates = []
+    monkeypatch.setattr(bar, "update", lambda *a: updates.append(1))
+
+    window.showMinimized()
+    qtbot.waitUntil(window.isMinimized)
+    offset = bar._glow_offset
+    bar._updateGlow()
+    assert not updates and bar._glow_offset == offset
+
+    window.showNormal()
+    qtbot.waitUntil(lambda: not window.isMinimized())
+    bar._updateGlow()
+    assert updates and bar._glow_offset > offset

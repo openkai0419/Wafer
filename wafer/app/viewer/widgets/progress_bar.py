@@ -3,6 +3,10 @@ from ....qt.common.dpi import dpix
 from ....qt.theme import ThemeManager
 
 
+GLOW_INTERVAL_MS = 33
+GLOW_STEP = 0.01 * GLOW_INTERVAL_MS / 15
+
+
 class HoverProxy(QtWidgets.QWidget):
     def __init__(self, target_widget, margin=None):
         if margin is None:
@@ -111,8 +115,10 @@ class ThinProgressBar(QtWidgets.QWidget):
         self.update()
 
     def _updateGlow(self):
+        if not self.isVisible() or self.window().isMinimized():
+            return
         if self._color_opacity > 0.0 and 0 < self._animated_value < self._maximum:
-            self._glow_offset += 0.01
+            self._glow_offset += GLOW_STEP
             if self._glow_offset > 1.4:
                 self._glow_offset = -0.4
             self.update()
@@ -132,7 +138,7 @@ class ThinProgressBar(QtWidgets.QWidget):
     def fadeIn(self):
         self._fadeTo(1.0)
         if not self._glow_timer.isActive():
-            self._glow_timer.start(15)
+            self._glow_timer.start(GLOW_INTERVAL_MS)
 
     def fadeOut(self, immediate=False):
         if immediate:

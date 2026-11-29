@@ -5,7 +5,10 @@ from ...core.common.signal import Signal
 from ...core.logs import AppLogger
 from ..widgets.toast import show_toast
 
+RECENT_PANELS = 8
+
 last_focused: QtWidgets.QWidget | None = None
+recent_panels: list[QtWidgets.QWidget] = []
 
 
 class Notifier:
@@ -33,10 +36,27 @@ def in_popup(widget: QtWidgets.QWidget) -> bool:
     return widget.window().windowType() == QtCore.Qt.Popup
 
 
+def panel_of(widget: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
+    while not widget.property("layout_panel_name"):
+        if widget.isWindow():
+            return None
+        widget = widget.parentWidget()
+    return widget
+
+
+def accepts_notices(panel: QtWidgets.QWidget) -> bool:
+    return panel.property("shows_notices") is not False
+
+
 def remember_focus(old: QtWidgets.QWidget | None, now: QtWidgets.QWidget | None) -> None:
     global last_focused
-    if now is not None and not in_popup(now):
-        last_focused = now
+    if now is None or in_popup(now):
+        return
+    last_focused = now
+    panel = panel_of(now)
+    if panel is not None and accepts_notices(panel):
+        others = [recent for recent in recent_panels if recent is not panel and isValid(recent)]
+        recent_panels[:] = [panel, *others[: RECENT_PANELS - 1]]
 
 
 def install_notifier(app: QtWidgets.QApplication) -> None:
@@ -56,9 +76,29 @@ def notification_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget |
     candidates = (source, QtWidgets.QApplication.focusWidget(), last_focused)
     start = next((widget for widget in candidates if widget is not None and isValid(widget) and not in_popup(widget)), None)
     widget = in_shown_window(start)
-    while widget is not None and not widget.property("layout_panel_name") and not widget.isWindow():
-        widget = widget.parentWidget()
-    return widget
+    if widget is None:
+        return None
+    panel = panel_of(widget)
+    if panel is None:
+        return widget.window()
+    if accepts_notices(panel):
+        return panel
+    return accepting_panel_in(panel.window())
+
+
+def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget:
+    def shown_here(panel: QtWidgets.QWidget) -> bool:
+        return panel.isVisible() and panel.window() is window
+
+    recent = next((panel for panel in recent_panels if isValid(panel) and shown_here(panel)), None)
+    if recent is not None:
+        return recent
+    panels = [
+        widget
+        for widget in window.findChildren(QtWidgets.QWidget)
+        if widget.property("layout_panel_name") and accepts_notices(widget) and shown_here(widget)
+    ]
+    return max(panels, key=lambda panel: panel.width() * panel.height(), default=window)
 
 
 def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:

@@ -29,6 +29,7 @@ def installed(qapp):
 @pytest.fixture
 def focus_memory(installed, monkeypatch):
     monkeypatch.setattr(notifier, "last_focused", None)
+    monkeypatch.setattr(notifier, "recent_panels", [])
 
 
 @pytest.fixture
@@ -52,6 +53,26 @@ def make_window(qtbot, *panel_names):
         layout.addWidget(panel)
         panels.append(panel)
     window.resize(400, 200)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+    return window, panels
+
+
+def make_sized_window(qtbot, *specs):
+    window = QtWidgets.QWidget()
+    layout = QtWidgets.QHBoxLayout(window)
+    panels = []
+    for name, accepts, width, focusable in specs:
+        panel = QtWidgets.QWidget()
+        panel.setProperty("layout_panel_name", name)
+        panel.setProperty("shows_notices", accepts)
+        panel.setFixedSize(width, 80)
+        editor = QtWidgets.QLineEdit()
+        editor.setFocusPolicy(QtCore.Qt.StrongFocus if focusable else QtCore.Qt.NoFocus)
+        QtWidgets.QVBoxLayout(panel).addWidget(editor)
+        layout.addWidget(panel)
+        panels.append(panel)
     qtbot.addWidget(window)
     window.show()
     qtbot.waitExposed(window)
@@ -175,6 +196,62 @@ def test_widget_outside_panels_targets_its_window(qtbot, focus_memory):
 
     assert notification_target(None) is window
     assert notification_target(editor) is window
+    window.close()
+
+
+def test_bar_sends_the_notice_to_the_last_panel_that_accepts_notices(qtbot, focus_memory):
+    window, (grid, search, meta) = make_sized_window(qtbot, ("Grid", True, 300, False), ("Search", False, 100, True), ("Meta", True, 150, True))
+    focus(qtbot, editor_of(meta))
+    focus(qtbot, editor_of(search))
+
+    assert notification_target(None) is meta
+    assert notification_target(editor_of(search)) is meta
+
+    Notifier.info("searched", source=editor_of(search))
+    wait_for_toasts(qtbot, meta, ["searched"])
+    assert toasts_on(search) == []
+    assert toasts_on(grid) == []
+    window.close()
+
+
+def test_bar_uses_the_largest_panel_when_none_was_touched(qtbot, focus_memory):
+    window, (small, search, grid) = make_sized_window(qtbot, ("Small", True, 120, False), ("Search", False, 100, True), ("Grid", True, 300, False))
+    focus(qtbot, editor_of(search))
+
+    assert notification_target(None) is grid
+    window.close()
+
+
+def test_panels_touched_in_another_window_are_not_used(qtbot, focus_memory):
+    other, (other_meta,) = make_sized_window(qtbot, ("Meta", True, 150, True))
+    window, (small, search, grid) = make_sized_window(qtbot, ("Small", True, 120, False), ("Search", False, 100, True), ("Grid", True, 300, False))
+    focus(qtbot, editor_of(other_meta))
+    focus(qtbot, editor_of(search))
+
+    assert notifier.recent_panels == [other_meta]
+    assert notification_target(None) is grid
+    other.close()
+    window.close()
+
+
+def test_a_closed_remembered_panel_falls_back_to_the_largest(qtbot, focus_memory):
+    window, (small, search, grid) = make_sized_window(qtbot, ("Small", True, 120, True), ("Search", False, 100, True), ("Grid", True, 300, False))
+    focus(qtbot, editor_of(small))
+    focus(qtbot, editor_of(search))
+    destroyed = []
+    small.destroyed.connect(lambda: destroyed.append(True))
+    small.deleteLater()
+    qtbot.waitUntil(lambda: bool(destroyed), timeout=3000)
+
+    assert notification_target(None) is grid
+    window.close()
+
+
+def test_window_with_only_bars_gets_the_notice(qtbot, focus_memory):
+    window, (toolbar, search) = make_sized_window(qtbot, ("Toolbar", False, 200, True), ("Search", False, 100, True))
+    focus(qtbot, editor_of(toolbar))
+
+    assert notification_target(None) is window
     window.close()
 
 

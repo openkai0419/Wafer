@@ -37,6 +37,7 @@ class PanelEntry:
     name: str
     factory: Callable[[], QtWidgets.QWidget]
     closable: bool = True
+    shows_notices: bool = True
     widget: QtWidgets.QWidget | None = None
     dock_widget: PanelDockWidget | None = None
     floating_window: FloatingWindow | None = None
@@ -77,10 +78,11 @@ class LayoutManager(QtCore.QObject):
         factory: Callable[[], QtWidgets.QWidget],
         *,
         closable: bool = True,
+        shows_notices: bool = True,
     ) -> PanelEntry:
         if name in self._panels:
             self.unregister(name)
-        entry = PanelEntry(name=name, factory=factory, closable=closable)
+        entry = PanelEntry(name=name, factory=factory, closable=closable, shows_notices=shows_notices)
         self._panels[name] = entry
         self._register_toggle_command(name)
         if self._pending_state is not None:
@@ -91,6 +93,7 @@ class LayoutManager(QtCore.QObject):
         if entry.widget is None:
             entry.widget = entry.factory()
         entry.widget.setProperty("layout_panel_name", entry.name)
+        entry.widget.setProperty("shows_notices", entry.shows_notices)
         return entry.widget
 
     def unregister(self, name: str):

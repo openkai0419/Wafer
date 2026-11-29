@@ -410,9 +410,9 @@ class MainWindow(QtWidgets.QMainWindow):
         UI.register_instance("FileViewModel", self.file_model)
         UI.register_instance("GridItemModel", self.grid_items)
 
-        self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False)
+        self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False, shows_notices=False)
         self._layout_manager.register("Folder Tree", self._create_folder_panel)
-        self._layout_manager.register("Search", lambda: self.search_row_widget)
+        self._layout_manager.register("Search", lambda: self.search_row_widget, shows_notices=False)
         self._layout_manager.register("Grid View", lambda: self.grid_view)
         self._layout_manager.register("Content Viewer", lambda: self.content_viewer)
         self._layout_manager.register("Meta Viewer", lambda: self.meta_viewer_widget)
@@ -880,6 +880,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 name,
                 plugin.create_widget,
                 closable=plugin.CLOSABLE,
+                shows_notices=plugin.SHOWS_NOTICES,
             )
 
     def _run_panel_plugin_startups(self):

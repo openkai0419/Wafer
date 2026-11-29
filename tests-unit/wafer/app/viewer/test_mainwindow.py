@@ -887,3 +887,37 @@ class TestOpenRequest:
         restored[0]()
         win.open_path_request.assert_not_called()
         prompt.assert_called_once_with()
+
+
+class TestPanelPluginRegistration:
+    def test_plugin_panels_pass_whether_they_show_notices(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+        from wafer.plugin.panel.base import BasePanelPlugin
+
+        class BarPanel(BasePanelPlugin):
+            NAME = "bar_panel"
+            SHOWS_NOTICES = False
+
+            def create_widget(self):
+                return MagicMock()
+
+        class ListPanel(BasePanelPlugin):
+            NAME = "list_panel"
+
+            def create_widget(self):
+                return MagicMock()
+
+        plugins = {"bar_panel": BarPanel(), "list_panel": ListPanel()}
+        registry = MagicMock()
+        registry.list_all.return_value = [BarPanel, ListPanel]
+        registry.instance.side_effect = plugins.get
+        win._layout_manager = MagicMock()
+
+        with patch("wafer.plugin.panel.handler.panel_registry", registry):
+            MainWindow._register_panel_plugins(win)
+
+        shows = {c.args[0]: c.kwargs["shows_notices"] for c in win._layout_manager.register.call_args_list}
+        assert shows == {"bar_panel": False, "list_panel": True}

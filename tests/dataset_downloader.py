@@ -31,6 +31,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import random
 import shutil
 import struct
@@ -51,11 +52,13 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from wafer.core.common.atomic_file import write_text_atomic
 from wafer.core.common.downloader import safe_download
 from wafer.core.platform.process import run_external
 
 DEFAULT_DEST = PROJECT_ROOT / ".sample"
 MANIFEST_NAME = "manifest.json"
+PARTIAL_SUFFIX = ".part"
 
 ALLOWED_HOSTS = (
     "picsum.photos",
@@ -226,9 +229,7 @@ def load_manifest(dest: Path | None = None) -> dict:
 
 
 def _save_manifest(dest: Path, manifest: dict):
-    dest.mkdir(parents=True, exist_ok=True)
-    with open(dest / MANIFEST_NAME, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    write_text_atomic(dest / MANIFEST_NAME, json.dumps(manifest, indent=2, ensure_ascii=False))
 
 
 def _entry(dest: Path, file_path: Path, source: str, lic: str, ftype: str, *, sha256: str | None = None, credit: str = "") -> dict:
@@ -575,6 +576,8 @@ def _failure_reason(error: Exception) -> str:
 
 
 def _generate_with_ffmpeg(dest: Path, out: Path, ftype: str, commands: Callable[[Path], list[list[str]]], timeout: int, new_files: list[dict]) -> None:
+    partial = out.with_name(out.name + PARTIAL_SUFFIX)
+    partial.unlink(missing_ok=True)
     if out.exists():
         print(f"  EXISTS: {out.name}")
     else:
@@ -585,7 +588,8 @@ def _generate_with_ffmpeg(dest: Path, out: Path, ftype: str, commands: Callable[
             except Exception as e:
                 print(f"  FAIL ({out.name}): {_failure_reason(e)}")
                 return
-            shutil.move(Path(work) / out.name, out)
+            shutil.move(Path(work) / out.name, partial)
+        os.replace(partial, out)
         print(f"  {out.name}: {out.stat().st_size / 1024:.0f} KB")
     new_files.append(_entry(dest, out, "generated", "N/A", ftype))
 
@@ -1108,6 +1112,9 @@ def cmd_clean(dest: Path):
             p.unlink()
             removed += 1
         folders.update(parent for parent in p.parents if parent != dest and dest in parent.parents)
+
+    for partial in [p for folder in folders for p in folder.glob("*" + PARTIAL_SUFFIX)]:
+        partial.unlink()
 
     for folder in sorted(folders, key=lambda f: len(f.parts), reverse=True):
         if folder.is_dir() and not any(folder.iterdir()):

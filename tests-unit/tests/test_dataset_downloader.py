@@ -1,7 +1,11 @@
+import builtins
+import errno
 import hashlib
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -116,6 +120,41 @@ def test_interrupted_download_keeps_fetched_files_in_manifest(tmp_path, monkeypa
     with pytest.raises(KeyboardInterrupt):
         dd.cmd_download(tmp_path, {"videos": 1, "animated": 1})
     assert [e["path"] for e in dd.load_manifest(tmp_path)["files"]] == ["video/x.mp4"]
+
+
+def test_interrupted_manifest_write_keeps_the_previous_manifest(tmp_path, monkeypatch):
+    previous = {"files": [{"path": "video/x.mp4"}], "downloaded_at": None, "dest": str(tmp_path)}
+    dd._save_manifest(tmp_path, previous)
+    real_open = builtins.open
+
+    class InterruptedWrite:
+        def __init__(self, file):
+            self.file = file
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.file.close()
+
+        def write(self, text):
+            self.file.write(text[: len(text) // 2])
+            self.file.flush()
+            raise KeyboardInterrupt
+
+        def __getattr__(self, name):
+            return getattr(self.file, name)
+
+    def interrupting_open(file, mode="r", *args, **kwargs):
+        opened = real_open(file, mode, *args, **kwargs)
+        return InterruptedWrite(opened) if "w" in mode and Path(file).parent == tmp_path else opened
+
+    monkeypatch.setattr(builtins, "open", interrupting_open)
+    with pytest.raises(KeyboardInterrupt):
+        dd._save_manifest(tmp_path, {"files": [], "downloaded_at": "now", "dest": str(tmp_path)})
+    monkeypatch.setattr(builtins, "open", real_open)
+    assert dd.load_manifest(tmp_path) == previous
+    assert [p.name for p in tmp_path.iterdir()] == [dd.MANIFEST_NAME]
 
 
 def test_rerun_lists_files_missing_from_manifest_and_clean_removes_them(tmp_path, monkeypatch):
@@ -686,6 +725,41 @@ def test_interrupted_generation_leaves_no_final_file(tmp_path, monkeypatch, work
     generate(tmp_path, new := [])
     assert (tmp_path / folder / file_name).read_bytes() == b"done" and len(new) == 1
     assert list(work_root.iterdir()) == []
+
+
+def _interrupt_move_across_drives(tmp_path, monkeypatch):
+    _only_variant(monkeypatch, "GENERATED_VIDEO", "h264_aac.mp4")
+    monkeypatch.setattr(dd, "run_external", lambda args, **kwargs: Path(args[-1]).write_bytes(b"x" * 4096))
+
+    def cross_drive(src, dst):
+        raise OSError(errno.EXDEV, "cross-device link")
+
+    def interrupted_copy(fsrc, fdst, length=0):
+        fdst.write(fsrc.read(1024))
+        raise KeyboardInterrupt
+
+    real_copy = shutil._copyfileobj_readinto
+    monkeypatch.setattr(os, "rename", cross_drive)
+    monkeypatch.setattr(shutil, "_copyfileobj_readinto", interrupted_copy)
+    with pytest.raises(KeyboardInterrupt):
+        dd.generate_videos(tmp_path, [])
+    monkeypatch.setattr(shutil, "_copyfileobj_readinto", real_copy)
+    assert not (tmp_path / "video/generated/h264_aac.mp4").exists()
+
+
+def test_move_interrupted_across_drives_is_regenerated(tmp_path, monkeypatch, work_root):
+    _interrupt_move_across_drives(tmp_path, monkeypatch)
+    monkeypatch.setattr(dd, "run_external", lambda args, **kwargs: Path(args[-1]).write_bytes(b"done"))
+    dd.generate_videos(tmp_path, new := [])
+    gen = tmp_path / "video/generated"
+    assert [p.name for p in gen.iterdir()] == ["h264_aac.mp4"] and (gen / "h264_aac.mp4").read_bytes() == b"done"
+    assert [e["path"] for e in new] == ["video/generated/h264_aac.mp4"]
+
+
+def test_clean_removes_a_move_interrupted_across_drives(tmp_path, monkeypatch, work_root):
+    _interrupt_move_across_drives(tmp_path, monkeypatch)
+    dd.cmd_clean(tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["work"]
 
 
 def test_failure_reason_is_the_last_stderr_line(tmp_path, monkeypatch, capsys, work_root):

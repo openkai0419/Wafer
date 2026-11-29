@@ -1,5 +1,7 @@
 import hashlib
+import io
 import re
+import tarfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -107,6 +109,67 @@ def test_extract_blender_audio_copies_aac_track(tmp_path, monkeypatch):
     out = tmp_path / "audio/real/sintel_trailer.m4a"
     assert out.stat().st_size > 0
     assert new == [dd._entry(tmp_path, out, sintel.url, "CC BY 3.0", "audio", credit=sintel.credit)]
+
+
+def add_member(tar, name, data):
+    info = tarfile.TarInfo(name)
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+
+
+def add_symlink(tar, name, target):
+    info = tarfile.TarInfo(name)
+    info.type = tarfile.SYMTYPE
+    info.linkname = target
+    tar.addfile(info)
+
+
+def test_extract_audio_members_keeps_only_safe_audio(tmp_path):
+    archive = tmp_path / "a.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        add_member(tar, "LibriSpeech/dev-clean/1/2/1-2-0000.flac", b"f")
+        add_member(tar, "LibriSpeech/dev-clean/1/2/1-2.trans.txt", b"t")
+        add_member(tar, "LibriSpeech/LICENSE.TXT", b"l")
+        add_member(tar, "LibriSpeech/run.exe", b"x")
+        add_member(tar, "../escape.flac", b"x")
+        add_member(tar, "/abs.flac", b"x")
+        add_symlink(tar, "LibriSpeech/link.flac", "../../outside.flac")
+    target = tmp_path / "out"
+    expected = ["LibriSpeech/LICENSE.TXT", "LibriSpeech/dev-clean/1/2/1-2-0000.flac", "LibriSpeech/dev-clean/1/2/1-2.trans.txt"]
+    extracted = dd.extract_audio_members(archive, target)
+    assert sorted(p.relative_to(target).as_posix() for p in extracted) == expected
+    assert not (tmp_path / "escape.flac").exists()
+    assert sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()) == expected
+
+
+def test_extract_audio_members_refuses_without_data_filter(tmp_path, monkeypatch):
+    archive = tmp_path / "a.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        add_member(tar, "a.flac", b"f")
+    monkeypatch.delattr(tarfile, "data_filter")
+    with pytest.raises(RuntimeError, match="3.11.4"):
+        dd.extract_audio_members(archive, tmp_path / "out")
+    assert not (tmp_path / "out").exists()
+
+
+def test_download_librispeech_extracts_lists_and_removes_archive(tmp_path, monkeypatch):
+    def fake_fetch(dest, pinned, new_files):
+        path = dest / pinned.name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(path, "w:gz") as tar:
+            add_member(tar, "LibriSpeech/dev-clean/1/2/1-2-0000.flac", b"f")
+        new_files.append(dd._entry(dest, path, pinned.url, pinned.license, "audio", sha256="0" * 64))
+        return path
+
+    monkeypatch.setattr(dd, "fetch_pinned", fake_fetch)
+    new = []
+    dd.download_librispeech(tmp_path, new)
+    assert [e["path"] for e in new] == ["audio/real/librispeech/LibriSpeech/dev-clean/1/2/1-2-0000.flac"]
+    assert new[0]["license"] == "CC BY 4.0"
+    assert not (tmp_path / dd.LIBRISPEECH.name).exists()
+    monkeypatch.setattr(dd, "fetch_pinned", lambda *a, **k: pytest.fail("fetched again"))
+    dd._save_manifest(tmp_path, {"files": new})
+    dd.download_librispeech(tmp_path, [])
 
 
 def test_pinned_tables_are_well_formed():

@@ -30,9 +30,10 @@ import math
 import random
 import struct
 import sys
+import tarfile
 import zlib
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlparse
 
@@ -107,7 +108,11 @@ REAL_AUDIO_FILES = (
     PinnedFile("audio/real/commons_lb_job.mp3", _COMMONS + "f/fc/Lb-job1.mp3", "6366e6a670ef7ec44de7ade2ea9331ae551036068dfa21da1ff18504cbe1e055", 49380, "CC0 1.0", "Lëtzebuerger Online Dictionnaire | commons.wikimedia.org/wiki/File:Lb-job1.mp3", "audio"),
 )
 
-ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES
+LIBRISPEECH = PinnedFile("audio/real/librispeech/dev-clean.tar.gz", "https://www.openslr.org/resources/12/dev-clean.tar.gz", "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3", 337926286, "CC BY 4.0", "LibriSpeech (Panayotov et al.) | openslr.org/12", "audio")
+LIBRISPEECH_DIR = "audio/real/librispeech"
+LIBRISPEECH_SUFFIXES = (".flac", ".txt")
+
+ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES + (LIBRISPEECH,)
 
 _ANIMATED_SIZES = [
     (160, 120),
@@ -393,6 +398,48 @@ def download_real_audio(dest: Path, new_files: list[dict]) -> None:
         print("  SKIP Sintel audio: ffmpeg not found (install the ffmpeg extension)")
         return
     extract_blender_audio(dest, ffmpeg, new_files)
+
+
+def _is_plain_relative(name: str) -> bool:
+    path = PurePosixPath(name)
+    return not path.is_absolute() and ".." not in path.parts and ":" not in name
+
+
+def extract_audio_members(archive: Path, target: Path) -> list[Path]:
+    if not hasattr(tarfile, "data_filter"):
+        raise RuntimeError("Safe tar extraction needs Python 3.11.4 or later")
+    extracted = []
+    with tarfile.open(archive, "r:gz") as tar:
+        for member in tar:
+            if not member.isfile() or not member.name.lower().endswith(LIBRISPEECH_SUFFIXES):
+                continue
+            if not _is_plain_relative(member.name):
+                print(f"  SKIP unsafe member: {member.name}")
+                continue
+            target.mkdir(parents=True, exist_ok=True)
+            try:
+                tar.extract(member, target, filter="data")
+            except tarfile.FilterError as e:
+                print(f"  SKIP unsafe member: {member.name} ({e})")
+                continue
+            extracted.append(target / member.name)
+    return extracted
+
+
+def download_librispeech(dest: Path, new_files: list[dict]) -> None:
+    print("\n=== LibriSpeech dev-clean ===")
+    prefix = LIBRISPEECH_DIR + "/"
+    if any(e["path"].startswith(prefix) and (dest / e["path"]).exists() for e in load_manifest(dest)["files"]):
+        print(f"  EXISTS: {LIBRISPEECH_DIR}")
+        return
+    archive = fetch_pinned(dest, LIBRISPEECH, new_files)
+    if archive is None:
+        return
+    new_files[:] = [e for e in new_files if e["path"] != LIBRISPEECH.name]
+    extracted = extract_audio_members(archive, dest / LIBRISPEECH_DIR)
+    archive.unlink()
+    new_files.extend(_entry(dest, path, LIBRISPEECH.url, LIBRISPEECH.license, "audio", credit=LIBRISPEECH.credit) for path in extracted)
+    print(f"  LibriSpeech extracted: {len(extracted)} files")
 
 
 # ---------------------------------------------------------------------------

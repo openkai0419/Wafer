@@ -8,8 +8,8 @@ from aiohttp import WSMsgType, web
 from wafer.core.ipc.node import Node
 from wafer.core.logs import AppLogger
 
-RELAY_TOPICS = ("update", "folderchanged", "progress", "db.created", "db.deleted", "tags.updated")
-DB_CHANGE_TOPICS = ("update", "db.created", "db.deleted", "tags.updated")
+RELAY_TOPICS = ("files.updated", "meta.updated", "folderchanged", "progress", "db.created", "db.deleted", "tags.updated")
+DB_CHANGE_TOPICS = ("files.updated", "meta.updated", "db.created", "db.deleted", "tags.updated")
 
 routes = web.RouteTableDef()
 

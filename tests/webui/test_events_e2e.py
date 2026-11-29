@@ -50,7 +50,8 @@ def test_indexer_events_leave_the_page_as_it_is(evented_page, topic):
     assert [url for url in requests if "/api/query" in url] == []
 
 
-def test_an_update_refetches_the_metadata_without_searching_again(evented_page):
+@pytest.mark.parametrize("topic", ["files.updated", "meta.updated"])
+def test_an_update_refetches_the_metadata_without_searching_again(evented_page, topic):
     page = evented_page
     page.query_selector_all("#grid-canvas .cell")[0].click()
     page.wait_for_selector("#viewer:not(.hidden)")
@@ -59,7 +60,7 @@ def test_an_update_refetches_the_metadata_without_searching_again(evented_page):
     requests = []
     page.on("request", lambda request: requests.append(request.url))
 
-    _emit(page, "update")
+    _emit(page, topic)
     page.click("#viewer-next")
     page.wait_for_function("document.querySelector('#viewer-caption').textContent.startsWith('2/')")
     page.wait_for_function("!document.querySelector('#meta-panel').classList.contains('pending')")

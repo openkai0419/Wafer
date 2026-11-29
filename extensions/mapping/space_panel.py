@@ -20,6 +20,7 @@ from wafer.core.db.recollect import Recollect
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.lang.manager import t
 from wafer.core.logs import AppLogger
+from wafer.plugin import BaseParserPlugin
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.settings import PluginSettings
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
@@ -36,7 +37,6 @@ from .map_host import MapHost
 from .map_toolbar import MapToolbar
 from .map_view import MapView
 from .params import TrainParams, ViewParams
-from .parser import MappingParser
 from .session import KEY_MODEL, OUTPUT_PREFIX, SPACE_KEYS, MapError, MapResult, SpaceLayout
 from .space import Preset, SpaceModel, SpaceStatus, count_placed, load_preset, model_dir, read_status, save_preset, space_model
 from .tuning import TuningPanel
@@ -602,7 +602,7 @@ class MappingSpaceWidget(QtWidgets.QWidget):
             return
         self.apply_preset(preset)
         self.status = SpaceStatus("training", preset.version)
-        MappingParser.notify_to(MappingParser.NAME, db=db_name)
+        BaseParserPlugin.notify_to(OUTPUT_PREFIX, db=db_name)
         if Recollect.reset(collector=OUTPUT_PREFIX, db_scope=db_name) == 0:
             AppLogger.warning(f"[Mapping] Saved space preset v{preset.version} for {db_name}, but no indexer received the retraining request; save again to retry")
             self.notice = t("Could not reach the indexer; try again.")

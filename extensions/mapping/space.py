@@ -159,7 +159,7 @@ def space_model(db_name: str, preset: Preset) -> SpaceModel | None:
             AppLogger.warning(f"[Mapping] Cannot read the space model of {db_name}; retrain from the Settings tab", exc=e)
             model = None
         if model is not None:
-            AppLogger.info(f"[Mapping] Loaded space v{preset.version} of {db_name} ({len(model.paths)} files) in {time.perf_counter() - started:.1f}s")
+            AppLogger.debug(f"[Mapping] Loaded space v{preset.version} of {db_name} ({len(model.paths)} files) in {time.perf_counter() - started:.1f}s")
         _model_cache.clear()
         _model_cache[db_name] = (key, model)
         return model
@@ -238,7 +238,7 @@ class SpaceModel:
         if active.size < 3:
             raise MapError("Not enough files have values for the selected keys.")
         combined, stats, scales = projection.combine_blocks([(label, dense[active], present[active], weight) for label, dense, present, weight in blocks], params.seed)
-        AppLogger.info("[Mapping] Key shares: " + " ".join(f"{stat.label}={stat.contribution:.0%} (missing {stat.missing})" for stat in stats))
+        AppLogger.debug("[Mapping] Key shares: " + " ".join(f"{stat.label}={stat.contribution:.0%} (missing {stat.missing})" for stat in stats))
         progress("layout")
         coords = embed_space(combined, params, cancelled)
         model = cls(preset, encoders, reducers, scales, [paths[i] for i in active], combined.astype(np.float16), coords.astype(np.float32), time.time())
@@ -357,7 +357,7 @@ class SpaceModel:
             if preset is None:
                 raise ValueError("invalid preset in model")
             if preset.to_dict() != current.to_dict():
-                AppLogger.info(f"[Mapping] The saved space model v{current.version} in {directory} was built from other settings; it will be retrained")
+                AppLogger.debug(f"[Mapping] The saved space model v{current.version} in {directory} was built from other settings; it will be retrained")
                 return None
             with np.load(stem.with_suffix(".npz")) as arrays:
                 paths = decode_paths(arrays["paths"])

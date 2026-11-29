@@ -5,6 +5,8 @@ import pytest
 
 from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.app.indexer.dispatch.parser_dispatcher import ParserDispatcher
+from wafer.app.indexer.runtime import progress_aggregator
+from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.core.db.db_utils import open_readonly
 
 
@@ -116,7 +118,8 @@ class _BusyLane:
 
 
 @pytest.fixture
-def real_db_dispatcher(tmp_path):
+def real_db_dispatcher(tmp_path, monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 60.0)
     writer = DatabaseWriter(tmp_path / "test.db")
     writer.start()
     writer.initialize()
@@ -124,15 +127,17 @@ def real_db_dispatcher(tmp_path):
     writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
     writer.insert_pending(sources, ["sample"])
     lane = _BusyLane()
-    dispatcher = ParserDispatcher("testdb", tmp_path / "test.db", lane, writer, MagicMock(), plugins=["sample"])
+    dispatcher = ParserDispatcher("testdb", tmp_path / "test.db", lane, writer, ProgressAggregator("testdb", MagicMock()), plugins=["sample"])
     dispatcher._node = MagicMock()
     dispatcher._node.nudge_undelivered.return_value = False
     dispatcher._read_conn = open_readonly(tmp_path / "test.db")
     with patch.object(ParserDispatcher, "resolver") as resolver:
         resolver.status_name.return_value = "sample"
         resolver.batch_size.return_value = 2
+        resolver.batch_timeout.return_value = 60.0
         resolver.trigger_keys.return_value = ()
         yield dispatcher, writer, lane, resolver
+    dispatcher._progress._cancel_timer()
     dispatcher._read_conn.close()
     writer.close()
 
@@ -171,6 +176,20 @@ def test_trigger_arriving_after_the_skip_is_not_overwritten_by_a_late_mark(real_
     assert all(_statuses(writer)[s] == "pending" for s in skipped)
 
 
+def test_untriggered_paths_complete_their_pending_share(real_db_dispatcher):
+    dispatcher, writer, _lane, resolver = real_db_dispatcher
+    resolver.trigger_keys.return_value = ("exiftool.PNG:Comment",)
+    progress = dispatcher._progress
+    progress.add_pending({"sample": 3})
+
+    with patch.object(writer.db, "get_trigger_metadata", side_effect=lambda paths, keys: {paths[0]: {}}):
+        dispatcher._dispatch_pending()
+
+    assert (progress.done, progress.total) == (1, 3)
+    (sent,) = dispatcher._batches["sample"].values()
+    assert sent.ticket.total == 1
+
+
 def test_sources_are_dispatched_before_the_batch_leaves(real_db_dispatcher):
     dispatcher, writer, _lane, _resolver = real_db_dispatcher
     seen = {}
@@ -197,7 +216,8 @@ def test_a_batch_that_could_not_be_sent_is_sent_again(real_db_dispatcher):
     with pytest.raises(sqlite3.OperationalError):
         dispatcher._dispatch_pending()
     assert set(_statuses(writer).values()) == {"pending"}
-    dispatcher._progress.increment.assert_not_called()
+    assert dispatcher._progress.total == 0
+    assert dispatcher._batches.get("sample", {}) == {}
 
     dispatcher._dispatch_pending()
     first, second = _sent_paths(dispatcher)

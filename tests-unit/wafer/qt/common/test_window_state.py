@@ -5,9 +5,33 @@ import pytest
 from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.common.geometry import constrain_to_screens
-from wafer.qt.common.window_state import DialogLayoutStore, WindowSnapshot, WindowStateController
+from wafer.qt.common.window_state import DialogLayoutStore, WindowSnapshot, WindowStateController, WinIdWatcher
 
 WS = QtCore.Qt.WindowState
+
+
+class TestWinIdWatcher:
+    def test_reports_the_new_native_handle_only_on_win_id_change(self, qtbot):
+        window = QtWidgets.QWidget()
+        qtbot.addWidget(window)
+        handles = []
+        WinIdWatcher(window, handles.append)
+
+        handle = int(window.winId())
+        QtWidgets.QApplication.sendEvent(window, QtCore.QEvent(QtCore.QEvent.LayoutRequest))
+
+        assert handles == [handle]
+
+    def test_lets_the_window_handle_every_event(self, qtbot):
+        window = QtWidgets.QWidget()
+        qtbot.addWidget(window)
+        WinIdWatcher(window, lambda handle: None)
+        window.show()
+        qtbot.waitExposed(window)
+
+        window.resize(321, 123)
+        qtbot.waitUntil(lambda: window.size() == QtCore.QSize(321, 123))
+        window.close()
 
 
 def _wait_state(qtbot, win, check, timeout=3000):

@@ -47,3 +47,24 @@ def test_thumb_cache_uses_the_given_limit(monkeypatch, tmp_path):
     assert media.thumb_cache().size_limit_bytes == media.THUMB_CACHE_DEFAULT_MB * 1024 * 1024
     media.set_thumb_cache_limit(128)
     assert media.thumb_cache().size_limit_bytes == 128 * 1024 * 1024
+
+
+def test_thumb_cache_dir_is_resolved_once(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(media, "_resolved_thumb_dir", None)
+    monkeypatch.setattr(media, "resolve_cache_path", lambda rel: calls.append(rel) or tmp_path / rel)
+    first = media.thumb_cache_dir()
+    assert media.thumb_cache_dir() == first
+    assert len(calls) == 1
+
+
+def test_set_thumb_cache_limit_resets_the_dir(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(media, "_resolved_thumb_dir", None)
+    monkeypatch.setattr(media, "_thumb_cache", None)
+    monkeypatch.setattr(media, "_thumb_cache_limit_mb", media.THUMB_CACHE_DEFAULT_MB)
+    monkeypatch.setattr(media, "resolve_cache_path", lambda rel: calls.append(rel) or tmp_path / rel)
+    media.thumb_cache_dir()
+    media.set_thumb_cache_limit(128)
+    media.thumb_cache_dir()
+    assert len(calls) == 2

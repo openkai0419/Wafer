@@ -31,7 +31,7 @@ def request_cancel() -> None:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(str(time.time()))
-        AppLogger.info("[InstallStatus] cancel requested")
+        AppLogger.debug("[InstallStatus] cancel requested")
     except OSError as e:
         AppLogger.warning(f"[InstallStatus] cancel write failed: {e}", exc=e)
 

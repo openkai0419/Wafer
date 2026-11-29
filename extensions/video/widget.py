@@ -406,7 +406,7 @@ class PlaybackSlotManager:
         self._player_pool.clear()
         self._warming_count = 0
         self._cooled_down = True
-        AppLogger.info("PlaybackSlotManager cooled down (idle timeout)")
+        AppLogger.debug("PlaybackSlotManager cooled down (idle timeout)")
 
     def _ensure_warm(self):
         if not self._cooled_down:
@@ -416,7 +416,7 @@ class PlaybackSlotManager:
 
         self._warm_cancel = CancelToken()
         self._warm_players()
-        AppLogger.info("PlaybackSlotManager rewarmed")
+        AppLogger.debug("PlaybackSlotManager rewarmed")
 
     @profiler.profile
     def _acquire(self) -> MpvGLOverlay | None:

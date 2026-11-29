@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 import os
 import time
 import threading
@@ -17,10 +18,9 @@ from .transport import (
     HEARTBEAT_INTERVAL,
     NODE_QUEUE_MAX,
     NODE_TIMEOUT,
-    POLL_BASE_MS,
     RECONNECT_FORCE_INTERVAL,
     Priority,
-    adaptive_poll,
+    Waker,
     close_socket,
     drain_queue,
     is_own_peer,
@@ -35,6 +35,7 @@ from .message import Message
 from .outbox import OutboxStore, read_outbox_of, remove_outbox_batch_from, scan_all_outbox
 
 _OUTBOX_POLL = 30.0
+LOW_PRIORITY_WAKE_AT = NODE_QUEUE_MAX // 2
 
 
 class Node:
@@ -70,6 +71,7 @@ class Node:
         self._timing_lock = threading.Lock()
 
         self._out_q: Queue = Queue(maxsize=NODE_QUEUE_MAX)
+        self._waker = Waker()
         self._sentinel = object()
         self._pending: dict[str, tuple[str, Queue]] = {}
         self._pending_lock = threading.Lock()
@@ -127,7 +129,7 @@ class Node:
         if target_port:
             self._connect(target_port, stamp)
         else:
-            AppLogger.info(f"no broker announced in {self._port_file} yet, waiting for it (node={self.node_id})")
+            AppLogger.debug(f"no broker announced in {self._port_file} yet, waiting for it (node={self.node_id})")
         self._io_thread = threading.Thread(target=self._io_loop, daemon=True)
         self._io_thread.start()
         if self._outbox_thread:
@@ -136,9 +138,11 @@ class Node:
     def stop(self):
         self._stop.set()
         self._outbox_event.set()
-        try_put(self._out_q, self._sentinel, "node.stop")
+        self._put_out(self._sentinel, "node.stop")
         if self._io_thread:
             self._io_thread.join(timeout=2.0)
+        if not (self._io_thread and self._io_thread.is_alive()):
+            self._waker.close()
         if self._outbox_thread and self._outbox_thread.is_alive():
             self._outbox_thread.join(timeout=2.0)
         if self._outbox:
@@ -150,14 +154,19 @@ class Node:
 
     def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", priority: int = Priority.MID):
         msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, priority=priority)
-        try_put(self._out_q, msg.to_frames(), f"node.send:{topic}")
+        self._put_out(msg.to_frames(), f"node.send:{topic}", wake=priority != Priority.LOW)
 
     def enqueue(self, msg: Message):
-        try_put(self._out_q, msg.to_frames(), f"node.enqueue:{msg.topic}")
+        self._put_out(msg.to_frames(), f"node.enqueue:{msg.topic}")
 
     def send_coalesced(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = ""):
         msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, coalesce=True)
-        try_put(self._out_q, msg.to_frames(), f"node.coalesced:{topic}")
+        self._put_out(msg.to_frames(), f"node.coalesced:{topic}")
+
+    def _put_out(self, item: Any, label: str, *, wake: bool = True):
+        try_put(self._out_q, item, label)
+        if wake or self._out_q.qsize() >= LOW_PRIORITY_WAKE_AT:
+            self._waker.wake()
 
     def send_reliable(self, topic: str, payload: Any = None, *, dst: str, db: str = ""):
         self._open_outbox().push(topic, payload, dst, db)
@@ -186,7 +195,7 @@ class Node:
             self._pending[rid] = (topic, q)
         try:
             msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, rid=rid)
-            try_put(self._out_q, msg.to_frames(), f"node.request:{topic}")
+            self._put_out(msg.to_frames(), f"node.request:{topic}")
             try:
                 return q.get(timeout=timeout)
             except Empty:
@@ -276,23 +285,18 @@ class Node:
             self._last_connect_time = time.monotonic()
         self._registered.clear()
 
-    def _drain_inbound(self) -> bool:
+    def _drain_inbound(self):
         dealer = self._dealer
-        if dealer is None:
-            return False
-        did_work = False
-        while self._dealer is dealer:
+        while dealer is not None and self._dealer is dealer:
             try:
                 frames = dealer.recv_multipart(flags=zmq.NOBLOCK, copy=False)
             except (zmq.Again, zmq.ZMQError):
-                return did_work
+                return
             msg = Message.from_frames([bytes(f) for f in frames])
             if msg:
                 with self._timing_lock:
                     self._last_recv = time.monotonic()
                 self._handle_received(msg)
-            did_work = True
-        return did_work
 
     def _ensure_connection(self):
         # A plugin holding the GIL (a model load) stops this thread while messages wait in the socket.
@@ -312,16 +316,16 @@ class Node:
         if not new_port:
             return
         if self._dealer is None:
-            AppLogger.info(f"broker announced on port {new_port}, connecting (node={self.node_id})")
+            AppLogger.debug(f"broker announced on port {new_port}, connecting (node={self.node_id})")
             self._connect(new_port, stamp)
         elif new_port != self._current_port:
-            AppLogger.info(f"broker port changed: {self._current_port} -> {new_port}")
+            AppLogger.debug(f"broker port changed: {self._current_port} -> {new_port}")
             self._connect(new_port, stamp)
         else:
             with self._timing_lock:
                 should_reconnect = time.monotonic() - self._last_connect_time > RECONNECT_FORCE_INTERVAL
             if should_reconnect:
-                AppLogger.info(f"forcing reconnect on same port {new_port}")
+                AppLogger.debug(f"forcing reconnect on same port {new_port}")
                 self._connect(new_port, stamp)
 
     def _send_to_broker(self, topic: str, payload: Any = None) -> bool:
@@ -376,7 +380,7 @@ class Node:
             self._unregistered_since = None
             self._register_warned = False
             self._foreign_broker_warned = False
-            AppLogger.info(f"registered as {self.node_id}, viewer_id={self._viewer_id}")
+            AppLogger.debug(f"registered as {self.node_id}, viewer_id={self._viewer_id}")
             return
 
         if msg.topic == "mgmt.not_registered":
@@ -420,10 +424,23 @@ class Node:
                 AppLogger.warning("broker_lost callback failed", exc=e)
         return True
 
-    def _io_loop(self):
+    def _poller_for(self, dealer: zmq.Socket | None) -> zmq.Poller:
         poller = zmq.Poller()
+        self._waker.register_in(poller)
+        if dealer is not None:
+            poller.register(dealer, zmq.POLLIN)
+        return poller
+
+    def _poll(self, poller: zmq.Poller, next_tick: float) -> dict:
+        wait_ms = self._waker.poll_timeout(math.ceil(max(0.0, next_tick - time.monotonic()) * 1000))
+        if poller.sockets:
+            return dict(poller.poll(wait_ms))
+        self._stop.wait(wait_ms / 1000)
+        return {}
+
+    def _io_loop(self):
         dealer: zmq.Socket | None = None
-        idle_streak, poll_ms = 0, POLL_BASE_MS
+        poller = self._poller_for(dealer)
         next_tick = 0.0
 
         while not self._stop.is_set():
@@ -438,42 +455,60 @@ class Node:
                     break
             if self._dealer is not dealer:
                 dealer = self._dealer
-                poller = zmq.Poller()
-                if dealer is not None:
-                    poller.register(dealer, zmq.POLLIN)
-            if dealer is None:
-                self._stop.wait(max(0.0, next_tick - time.monotonic()))
-                continue
+                poller = self._poller_for(dealer)
 
             try:
-                events = dict(poller.poll(poll_ms))
+                events = self._poll(poller, next_tick)
             except zmq.ZMQError as e:
                 AppLogger.warning(f"node _io_loop poll error, exiting: {e}")
                 break
-            did_work = False
+            if self._waker.clear():
+                poller = self._poller_for(dealer)
+            if dealer is None:
+                continue
 
             if events.get(dealer) == zmq.POLLIN:
-                did_work = self._drain_inbound()
+                self._drain_inbound()
             if self._dealer is not dealer or not self._registered.is_set():
-                idle_streak, poll_ms = adaptive_poll(did_work, idle_streak)
                 continue
 
             batch, sentinel = drain_queue(self._out_q, self._sentinel)
             for i, frames in enumerate(batch):
                 try:
                     dealer.send_multipart(list(frames), copy=False)
-                    did_work = True
                 except zmq.Again:
                     for remaining in batch[i:]:
-                        try_put(self._out_q, remaining, "node.resend")
+                        self._put_out(remaining, "node.resend")
                     break
                 except Exception as e:
                     AppLogger.debug(f"node send error: {e}")
             if sentinel:
                 break
 
-            idle_streak, poll_ms = adaptive_poll(did_work, idle_streak)
+        self._leave_broker()
 
-        if self._dealer is not None:
-            self._send_to_broker("mgmt.unregister")
-            close_socket(self._dealer)
+    def _leave_broker(self):
+        dealer = self._dealer
+        if dealer is None:
+            return
+        if self._registered.is_set():
+            self._flush_out_q(dealer)
+        self._send_to_broker("mgmt.unregister")
+        close_socket(dealer)
+
+    def _flush_out_q(self, dealer: zmq.Socket):
+        while True:
+            try:
+                frames = self._out_q.get_nowait()
+            except Empty:
+                return
+            if frames is self._sentinel:
+                continue
+            try:
+                dealer.send_multipart(list(frames), flags=zmq.NOBLOCK, copy=False)
+            except zmq.Again:
+                AppLogger.debug(f"node stopping with {self._out_q.qsize() + 1} message(s) unsent, the broker is not taking them (node={self.node_id})")
+                return
+            except zmq.ZMQError as e:
+                AppLogger.debug(f"node flush on stop failed (node={self.node_id}): {e}")
+                return

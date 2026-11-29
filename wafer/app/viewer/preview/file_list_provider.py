@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6 import QtCore
 
-from ....core.db.query import FileSearchEngine
+from ....core.db.query import run_search
 from ....core.logs import AppLogger
 from ....qt.common.dispatcher import Dispatcher, CancelToken
 from ....qt.common.thread import utility_pool
@@ -124,7 +124,7 @@ class FileListProvider(QtCore.QObject):
         def task():
             entries = [(SourceChildrenFilter, {"source": source}, None)]
             try:
-                result = self._execute(dbpath, entries, sort_plugin, ascending)
+                result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
             except Exception as e:
                 AppLogger.warning(f"Contained files query failed, opening the file alone: {source}", exc=e)
                 result = ([], [], [])
@@ -155,18 +155,14 @@ class FileListProvider(QtCore.QObject):
                     None,
                 )
             ]
-            result = self._execute(dbpath, entries, sort_plugin, ascending)
+            result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
             if not cancel.is_cancelled():
                 self._dispatcher.invoke(lambda r=result: self._on_dir_ready(r, cancel))
 
         self._dispatcher.post(task, cancel=cancel)
 
-    def _execute(self, dbpath, entries, sort_plugin, ascending):
-        engine = FileSearchEngine(dbpath)
-        try:
-            return self._composer.execute(engine, entries, sort_plugin, ascending)
-        finally:
-            engine.close()
+    def _execute(self, dbpath, entries, sort_plugin, ascending, cancel: CancelToken):
+        return run_search(dbpath, lambda engine: self._composer.execute(engine, entries, sort_plugin, ascending), cancel.is_cancelled)
 
     def _on_dir_ready(self, result, cancel):
         if cancel.is_cancelled():

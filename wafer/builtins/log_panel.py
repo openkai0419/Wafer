@@ -91,6 +91,8 @@ class _LogTab(QtWidgets.QPlainTextEdit):
         color = colors.get(entry["level"], colors["info"])
         level_tag = entry["level"].upper().ljust(8)
         src_tag = f"[{entry['src']}]"
+        if entry["db"]:
+            src_tag += f" [{entry['db']}]"
         line = f"{entry['time']} {level_tag} {src_tag} {entry['text']}"
 
         bar = self.verticalScrollBar()
@@ -141,8 +143,12 @@ class LogPanel(QtWidgets.QWidget):
         toolbar.setContentsMargins(dpix(4), dpix(2), dpix(4), dpix(2))
 
         self._level_combo = QtWidgets.QComboBox()
-        self._level_combo.addItems(["ALL", "DEBUG", "INFO", "WARNING", "ERROR"])
-        self._level_combo.setCurrentText("DEBUG")
+        if AppLogger.debug_enabled:
+            self._level_combo.addItems(["ALL", "DEBUG", "INFO", "WARNING", "ERROR"])
+            self._level_combo.setCurrentText("DEBUG")
+        else:
+            self._level_combo.addItems(["ALL", "INFO", "WARNING", "ERROR"])
+            self._level_combo.setCurrentText("INFO")
         self._level_combo.currentTextChanged.connect(self._rebuild_all_tabs)
         toolbar.addWidget(QtWidgets.QLabel(t("Level:")))
         toolbar.addWidget(self._level_combo)
@@ -192,7 +198,7 @@ class LogPanel(QtWidgets.QWidget):
         if isinstance(current, _LogTab):
             current.scroll_to_bottom()
 
-    def append_log(self, level: str, text: str, src: str = "", db: str = ""):
+    def append_log(self, level: str, text: str, src: str = "", db: str = "", process_db: str = ""):
         src = src or f"{AppLogger._role or 'app'}-{os.getpid()}"
         entry = {
             "time": datetime.now().strftime("%H:%M:%S.%f")[:-3],
@@ -214,8 +220,9 @@ class LogPanel(QtWidgets.QWidget):
             self._connect_tab_scroll_signals(tab)
             self._src_tabs[src] = tab
             role, pid = _parse_src(src)
-            label = f"{role}:{pid}" if pid else src
+            label = f"{role}:{process_db}" if process_db else f"{role}:{pid}" if pid else src
             self._tab_widget.addTab(tab, label)
+            self._tab_widget.setTabToolTip(self._tab_widget.indexOf(tab), src)
 
         if self._matches_filter(entry):
             auto = self._auto_scroll.isChecked()

@@ -10,5 +10,5 @@ VIRTUAL_PATH_SEPARATOR = "::"
 DEV_MODE = _os.environ.get("WAFER_DEV") == "1"
 
 _MEMWATCH = _os.environ.get("WAFER_MEMWATCH", "").lower()
-MEMWATCH = _MEMWATCH in ("1", "on", "trace")
-MEMWATCH_TRACE = _MEMWATCH == "trace"
+MEMWATCH = DEV_MODE and _MEMWATCH in ("1", "on", "trace")
+MEMWATCH_TRACE = MEMWATCH and _MEMWATCH == "trace"

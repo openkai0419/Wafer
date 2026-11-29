@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from wafer.plugin import CommandMeta, CommandParam, MenuGroup, MenuPath, require
-from wafer.qt.common.notifier import Notifier
+from wafer.plugin import CommandMeta, CommandParam, MenuGroup, MenuPath, Notifier, require
 
 PANEL_NAME = "Mapping"
 

@@ -105,7 +105,7 @@ def test_save_and_retrain_bumps_version_and_resets_collection(widget):
 def test_save_tells_the_parser_of_that_database_before_retraining(widget, monkeypatch):
     w, _saved, resets = widget
     events = []
-    monkeypatch.setattr(space_panel.MappingParser, "notify_to", staticmethod(lambda name, payload=None, db="": events.append((name, db, len(resets)))))
+    monkeypatch.setattr(space_panel.BaseParserPlugin, "notify_to", staticmethod(lambda name, payload=None, db="": events.append((name, db, len(resets)))))
     w.save_and_retrain()
     assert events == [("mapping", "db1", 0)] and len(resets) == 1
 
@@ -688,3 +688,9 @@ def test_refresh_reads_nothing_while_the_parser_is_off(qtbot, monkeypatch):
     qtbot.wait(200)
     assert w.content.currentWidget() is w.blocked
     w.close()
+
+
+def test_the_module_exposes_no_plugin_class_defined_elsewhere():
+    from wafer.plugin.loader import _discover_plugins
+
+    assert [cls for _, cls in _discover_plugins(space_panel) if cls.__module__ != space_panel.__name__] == []

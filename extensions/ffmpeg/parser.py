@@ -103,7 +103,7 @@ def flatten(data: dict) -> tuple[dict[str, str], float | None]:
             if pf := stream.get("pix_fmt"):
                 meta["PixelFormat"] = pf
             fps = _parse_frame_rate(stream.get("r_frame_rate", ""))
-            if fps:
+            if fps and stream.get("disposition", {}).get("attached_pic") != 1:
                 meta["FrameRate"] = f"{fps:.3f}"
             if vbr := stream.get("bit_rate"):
                 meta["VideoBitrate"] = vbr

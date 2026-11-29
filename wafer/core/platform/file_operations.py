@@ -228,7 +228,7 @@ def _save_remote_item(item: ParsedItem, target_path: str) -> OperationResult:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             _write_replacing(target, [item.source])
-            AppLogger.info(f"Saved binary data to {target_path}")
+            AppLogger.debug(f"Saved binary data to {target_path}")
             return OperationResult(action="save", src="(binary)", dst=target_path, status="ok")
         except Exception as e:
             AppLogger.warning(f"Failed to save dropped data to {target_path}", exc=e)
@@ -245,7 +245,7 @@ def _save_remote_item(item: ParsedItem, target_path: str) -> OperationResult:
                 if resp.status_code != 200:
                     raise ValueError(f"HTTP {resp.status_code}")
                 _write_replacing(target, resp.iter_content(chunk_size=1024 * 256))
-            AppLogger.info(f"Downloaded: {src_info} -> {target_path}")
+            AppLogger.debug(f"Downloaded: {src_info} -> {target_path}")
             return OperationResult(action="download", src=src_info, dst=target_path, status="ok")
         except Exception as e:
             AppLogger.warning(f"Failed to download {src_info}: {e}")
@@ -319,7 +319,7 @@ AskConflict = Callable[[PasteConflict], PasteAnswer]
 
 
 def keep_both(conflict: PasteConflict) -> PasteAnswer:
-    AppLogger.info(f"{conflict.dst} already exists, so it is kept and {conflict.name} is saved under a new name")
+    AppLogger.debug(f"{conflict.dst} already exists, so it is kept and {conflict.name} is saved under a new name")
     return "rename"
 
 
@@ -503,7 +503,7 @@ class FileExecutor:
     def _overwrite(self, src: Path, dst: Path, action: Literal["copy", "cut"]) -> Path:
         if src.is_dir() or dst.is_dir():
             renamed = Path(unique_path(dst.parent, dst.name))
-            AppLogger.info(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
+            AppLogger.debug(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
             return self._copy_or_move(src, renamed, action)
         staged = _staging_path(dst)
         try:

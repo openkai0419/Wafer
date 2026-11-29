@@ -44,7 +44,7 @@ def _make_window(**overrides):
         apply_bars=MagicMock(),
         run_folder_worker=MagicMock(),
     )
-    w.search_service = _SearchService({"include_subfolders": True, "include_contained_files": True, "auto_execute": True, "auto_execute_on_update": True})
+    w.search_service = _SearchService({"include_subfolders": True, "include_contained_files": True, "auto_execute": True, "auto_execute_on_file_update": True, "auto_execute_on_meta_update": True})
     w.sync_service_from_ui = MagicMock()
     w.search = MagicMock()
     for k, v in overrides.items():
@@ -123,12 +123,14 @@ class TestPathStateCoordinator:
 class TestQueryStateCoordinator:
     def test_capture_persists_query_options(self):
         w = _make_window()
-        w.search_service = _SearchService({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_update": False})
+        w.search_service = _SearchService({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_file_update": False, "auto_execute_on_meta_update": False})
         out = QueryStateCoordinator(w).capture()
         assert out["include_subfolders"] is False
         assert out["include_contained_files"] is False
         assert out["auto_execute"] is False
-        assert out["auto_execute_on_update"] is False
+        assert out["auto_execute_on_file_update"] is False
+        assert out["auto_execute_on_meta_update"] is False
+        assert "auto_execute_on_update" not in out
         assert out["bars"] == [{"filter": "text"}]
         assert out["sort_by"] == "none"
         assert out["ascending"] is False
@@ -148,12 +150,14 @@ class TestQueryStateCoordinator:
                 "include_subfolders": False,
                 "include_contained_files": False,
                 "auto_execute": False,
-                "auto_execute_on_update": False,
+                "auto_execute_on_file_update": False,
+                "auto_execute_on_meta_update": False,
             }
         )
-        spy.assert_called_once_with({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_update": False})
+        spy.assert_called_once_with({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_file_update": False, "auto_execute_on_meta_update": False})
         assert w.search_service.get("auto_execute") is False
-        assert w.search_service.get("auto_execute_on_update") is False
+        assert w.search_service.get("auto_execute_on_file_update") is False
+        assert w.search_service.get("auto_execute_on_meta_update") is False
         assert w.search_service.get("include_subfolders") is False
         assert w.search_service.get("include_contained_files") is False
         w.search_row_widget.set_sort.assert_called_once_with("name", True)
@@ -169,6 +173,16 @@ class TestQueryStateCoordinator:
         w.search_service.set_params = spy
         QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False})
         spy.assert_not_called()
+
+    def test_restore_ignores_the_old_update_key(self, monkeypatch):
+        from PySide6 import QtCore
+
+        monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, fn: None)
+        w = _make_window()
+        QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False, "auto_execute_on_update": False})
+        assert w.search_service.get("auto_execute_on_file_update") is True
+        assert w.search_service.get("auto_execute_on_meta_update") is True
+        assert w.search_service.get("auto_execute_on_update") is None
 
     def test_restore_invalid_input_noop(self):
         w = _make_window()

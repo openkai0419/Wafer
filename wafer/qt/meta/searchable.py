@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -102,6 +103,9 @@ def build_value_html(text: str, query: str, ctx=None) -> str:
     return result
 
 
+HEIGHT_CACHE_MAX = 4096
+DOC_CACHE_MIN = 64
+_ROW_HEIGHTS: OrderedDict[tuple, int] = OrderedDict()
 _KEY_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
 _VAL_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 2
 _LOCKED_ROLE = QtCore.Qt.ItemDataRole.UserRole + 3
@@ -149,30 +153,33 @@ class _MetaListModel(QtCore.QAbstractListModel):
         return None
 
 
+def _store_height(cache_key: tuple, height: int):
+    _ROW_HEIGHTS[cache_key] = height
+    _ROW_HEIGHTS.move_to_end(cache_key)
+    while len(_ROW_HEIGHTS) > HEIGHT_CACHE_MAX:
+        _ROW_HEIGHTS.popitem(last=False)
+
+
 class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.key_width = dpix(120)
-        self._doc_cache: dict[int, tuple[QtGui.QTextDocument, QtGui.QTextDocument, int, int]] = {}
-        self._last_width: int = 0
+        self._doc_cache: OrderedDict[tuple, tuple[QtGui.QTextDocument, QtGui.QTextDocument, int, int]] = OrderedDict()
 
-    def invalidate_cache(self):
-        self._doc_cache.clear()
-        self._last_width = 0
+    def _cache_key(self, index, font, total_w):
+        key_w = min(self.key_width, int(total_w * 0.4))
+        return (index.data(_KEY_HTML_ROLE) or "", index.data(_VAL_HTML_ROLE) or "", total_w, key_w, font.key())
 
     def _get_docs(self, index, font, total_w):
-        if self._last_width != total_w:
-            self._doc_cache.clear()
-            self._last_width = total_w
-
-        row = index.row()
-        cached = self._doc_cache.get(row)
+        cache_key = self._cache_key(index, font, total_w)
+        key_html, val_html, _, key_w, _ = cache_key
+        cached = self._doc_cache.get(cache_key)
         if cached is not None:
+            self._doc_cache.move_to_end(cache_key)
             return cached
 
         pad = dpix(_PAD)
         spacing = dpix(_SPACING)
-        key_w = min(self.key_width, int(total_w * 0.4))
         side_w = dpix(18)
         val_w = total_w - key_w - spacing - side_w
 
@@ -180,18 +187,22 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
         doc_key.setDocumentMargin(0)
         doc_key.setDefaultFont(font)
         doc_key.setTextWidth(key_w)
-        doc_key.setHtml(index.data(_KEY_HTML_ROLE) or "")
+        doc_key.setHtml(key_html)
 
         doc_val = QtGui.QTextDocument()
         doc_val.setDocumentMargin(0)
         doc_val.setDefaultFont(font)
         doc_val.setTextWidth(max(val_w, dpix(50)))
-        doc_val.setHtml(index.data(_VAL_HTML_ROLE) or "")
+        doc_val.setHtml(val_html)
 
         h = max(int(doc_key.size().height()), int(doc_val.size().height())) + 2 * pad
 
         entry = (doc_key, doc_val, h, side_w)
-        self._doc_cache[row] = entry
+        self._doc_cache[cache_key] = entry
+        limit = max(DOC_CACHE_MIN, 2 * index.model().rowCount())
+        while len(self._doc_cache) > limit:
+            self._doc_cache.popitem(last=False)
+        _store_height(cache_key, h)
         return entry
 
     def paint(self, painter: QtGui.QPainter, option, index):
@@ -230,7 +241,12 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
         pad = dpix(_PAD)
         view = option.widget
         total_w = (view.viewport().width() - 2 * pad) if view else dpix(400)
-        _, _, h, _ = self._get_docs(index, option.font, total_w)
+        cache_key = self._cache_key(index, option.font, total_w)
+        h = _ROW_HEIGHTS.get(cache_key)
+        if h is None:
+            h = self._get_docs(index, option.font, total_w)[2]
+        else:
+            _ROW_HEIGHTS.move_to_end(cache_key)
         return QtCore.QSize(total_w + 2 * pad, h)
 
 
@@ -619,7 +635,6 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             val_html = build_value_html(val, query, ctx)
             rows.append((key_html, val_html, bool(self._locks.get(key, False)), self._states.get(key, "")))
 
-        self._delegate.invalidate_cache()
         self._model.reset_rows(rows)
         self.count_changed.emit(len(self._data))
 
@@ -691,7 +706,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
         else:
             rid = self._submit_upsert(new_key, value, locked)
         if rid:
-            AppLogger.info(f"[SearchKV] save submitted scope={self._context.scope} key={self._to_full(new_key)}")
+            AppLogger.debug(f"[SearchKV] save submitted scope={self._context.scope} key={self._to_full(new_key)}")
 
     def _submit_upsert(self, key: str, value: str, locked: bool, *, lock_only: bool = False) -> str | None:
         if not self._can_submit():
@@ -721,7 +736,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             target_id=self._context.path if self._context.scope == "meta_info" else None,
         )
         if rid:
-            AppLogger.info(f"[SearchKV] delete submitted scope={self._context.scope} key={self._to_full(key)}")
+            AppLogger.debug(f"[SearchKV] delete submitted scope={self._context.scope} key={self._to_full(key)}")
 
     def _current_displayed_keys(self) -> set[str]:
         return set(self._data)

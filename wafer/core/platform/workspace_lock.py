@@ -31,7 +31,7 @@ class WorkspaceLock(WindowLock):
             return False
         probe = WorkspaceLock.acquire(slot_id)
         if probe is None:
-            AppLogger.info(f"WorkspaceLock: kept the lock file of open workspace {slot_id}")
+            AppLogger.debug(f"WorkspaceLock: kept the lock file of open workspace {slot_id}")
             return False
         probe.release()
         try:

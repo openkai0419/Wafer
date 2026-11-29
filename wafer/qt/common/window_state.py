@@ -18,6 +18,18 @@ class WindowSnapshot:
         window.setWindowState(self.state)
 
 
+class WinIdWatcher(QtCore.QObject):
+    def __init__(self, window: QtWidgets.QWidget, on_change):
+        super().__init__(window)
+        self._on_change = on_change
+        window.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        if event.type() == QtCore.QEvent.WinIdChange:
+            self._on_change(int(obj.winId()))
+        return False
+
+
 class WindowStateController:
     def __init__(self, window: QtWidgets.QMainWindow):
         self._window = window

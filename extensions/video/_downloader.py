@@ -66,12 +66,12 @@ def ensure_mpv_dll(version: str = ""):
         return True
     tmp = tempfile.mkdtemp()
     try:
-        AppLogger.info(f"[video] Resolving latest mpv-dev asset via {_RELEASES_API_URL}")
+        AppLogger.debug(f"[video] Resolving latest mpv-dev asset via {_RELEASES_API_URL}")
         url, expected, label = _find_asset()
         AppLogger.info(f"[video] Downloading mpv DLL: {label}")
         archive = os.path.join(tmp, "mpv-dev.7z")
         safe_download(url, archive, allowed_hosts=_ALLOWED_HOSTS, expected_sha256=expected)
-        AppLogger.info("[video] archive checksum verified")
+        AppLogger.debug("[video] archive checksum verified")
         extract_7z_members(archive, _LIB_DIR, (_DLL_NAME,))
         write_lib_version(_LIB_DIR, version)
         _setup_dll_path()

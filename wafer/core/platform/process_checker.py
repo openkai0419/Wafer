@@ -29,7 +29,7 @@ class ParentProcessChecker:
             return
         self._thread = threading.Thread(target=self._watch_loop, daemon=True)
         self._thread.start()
-        AppLogger.info(f"ParentProcessChecker started: monitoring pid={self._parent_pid}")
+        AppLogger.debug(f"ParentProcessChecker started: monitoring pid={self._parent_pid}")
 
     def stop(self):
         self._stop.set()

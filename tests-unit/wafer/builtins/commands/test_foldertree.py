@@ -281,7 +281,7 @@ def _capture(monkeypatch, sources):
     monkeypatch.setattr(
         foldertree_module.Command, "invoke", lambda command_id, extras=None, **kw: calls["invoke"].append((command_id, extras))
     )
-    monkeypatch.setattr(foldertree_module.Notifier, "info", lambda text: calls["notices"].append(text))
+    monkeypatch.setattr(foldertree_module.Notifier, "info", lambda text, source=None: calls["notices"].append(text))
     return calls
 
 
@@ -381,7 +381,7 @@ def test_a_new_request_cancels_the_one_still_collecting(qtbot, monkeypatch, tmp_
 def test_disk_requests_hand_their_cancel_token_to_the_walk(qtbot, monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(foldertree_module, "disk_files", lambda folders, recursive, cancel=None: seen.append(cancel) or [])
-    monkeypatch.setattr(foldertree_module.Notifier, "info", lambda text: None)
+    monkeypatch.setattr(foldertree_module.Notifier, "info", lambda text, source=None: None)
     run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.cut", True)
     qtbot.waitUntil(lambda: bool(seen), timeout=3000)
     assert callable(getattr(seen[0], "is_cancelled", None)) and not seen[0].is_cancelled()

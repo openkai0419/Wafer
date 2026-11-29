@@ -72,7 +72,7 @@ class TranslationManager:
                 return
             out = {k: existing.get(k, {}) for k in sorted(existing.keys() | new_keys)}
             write_json_file(output_path, out, indent=2, ensure_ascii=False)
-        AppLogger.info(f"Missing keys written to: {output_path}")
+        AppLogger.debug(f"Missing keys written to: {output_path}")
 
 
 init_translator(get_resource_path() / "translations.json")

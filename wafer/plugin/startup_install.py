@@ -3,7 +3,6 @@ import time
 
 from ..core.common.profile import current_profile
 from ..core.logs import AppLogger
-from ..qt.common.notifier import Notifier
 from ..core.platform.process_lock import SafeProcessLock
 from . import failed_installs, installer_queue
 from .install_status import INSTALL_WAITER_LOCK_NAME, InstallStatusWriter, clear_cancel, clear_status, is_cancel_requested
@@ -12,7 +11,7 @@ from .installer import cleanup_legacy_dirs, install_requirements_only, run_post_
 
 def run_pending_installs(extensions_dir: str) -> bool:
     if current_profile() is not None:
-        AppLogger.info("[StartupInstall] Skipped: a debug profile never installs extensions")
+        AppLogger.debug("[StartupInstall] Skipped: a debug profile never installs extensions")
         return False
     cleanup_legacy_dirs(extensions_dir)
     if not installer_queue.has_pending_queue(extensions_dir):
@@ -35,7 +34,7 @@ def run_pending_installs(extensions_dir: str) -> bool:
     for name, reason in failed:
         failed_installs.mark_failed(extensions_dir, name, reason)
     elapsed = time.monotonic() - started_at
-    AppLogger.info(f"[StartupInstall] Completed in {elapsed:.1f}s (ok={len(processed)}, failed={len(failed)}, cancelled={len(cancelled)})")
+    AppLogger.debug(f"[StartupInstall] Completed in {elapsed:.1f}s (ok={len(processed)}, failed={len(failed)}, cancelled={len(cancelled)})")
     error = None
     if cancelled:
         error = f"Cancelled: {', '.join(cancelled)}"
@@ -63,7 +62,7 @@ def _execute_installs(extensions_dir: str, entries: list, writer: InstallStatusW
             cancelled.extend(e.name for e in entries[i - 1 :] if e.name not in cancelled)
             break
         writer.begin_item(i, entry.name, "pip")
-        AppLogger.info(f"[StartupInstall] pip ({i}/{total}) {entry.name}")
+        AppLogger.debug(f"[StartupInstall] pip ({i}/{total}) {entry.name}")
         ok, was_cancelled, reason = _install_one_phase_a(extensions_dir, entry, on_log=writer.append_log)
         if was_cancelled:
             cancelled.append(entry.name)
@@ -78,7 +77,7 @@ def _execute_installs(extensions_dir: str, entries: list, writer: InstallStatusW
             cancelled.extend(e.name for e in pending[i - 1 :] if e.name not in cancelled)
             break
         writer.begin_item(i, entry.name, "post_install")
-        AppLogger.info(f"[StartupInstall] post_install ({i}/{len(pending)}) {entry.name}")
+        AppLogger.debug(f"[StartupInstall] post_install ({i}/{len(pending)}) {entry.name}")
         ok, was_cancelled, reason = _install_one_phase_b(extensions_dir, entry, on_log=writer.append_log)
         if was_cancelled:
             cancelled.append(entry.name)
@@ -100,10 +99,10 @@ def _install_one_phase_a(extensions_dir: str, entry, on_log=None):
     try:
         result = install_requirements_only(plugin_dir, extensions_dir, on_log=on_log, is_cancelled=is_cancel_requested)
         if result.cancelled:
-            AppLogger.info(f"[StartupInstall] pip install cancelled: {entry.name}")
+            AppLogger.debug(f"[StartupInstall] pip install cancelled: {entry.name}")
             return False, True, ""
         if result.success:
-            AppLogger.info(f"[StartupInstall] pip install complete: {entry.name}")
+            AppLogger.debug(f"[StartupInstall] pip install complete: {entry.name}")
             return True, False, ""
         AppLogger.warning(f"[StartupInstall] pip install failed: {entry.name}")
         return False, False, "pip install failed (see log)"
@@ -119,10 +118,10 @@ def _install_one_phase_b(extensions_dir: str, entry, on_log=None):
     try:
         result = run_post_install(plugin_dir, extensions_dir, on_log=on_log, is_cancelled=is_cancel_requested)
         if result.cancelled:
-            AppLogger.info(f"[StartupInstall] post_install cancelled: {entry.name}")
+            AppLogger.debug(f"[StartupInstall] post_install cancelled: {entry.name}")
             return False, True, ""
         if result.success and result.post_install_ok:
-            AppLogger.info(f"[StartupInstall] post_install complete: {entry.name}")
+            AppLogger.debug(f"[StartupInstall] post_install complete: {entry.name}")
             return True, False, ""
         AppLogger.warning(f"[StartupInstall] post_install failed: {entry.name}")
         return False, False, "post_install failed (see log)"
@@ -135,15 +134,12 @@ def _notify_result(processed: list, failed: list, cancelled: list) -> None:
     if processed:
         msg = f"Extensions installed: {', '.join(processed)}"
         AppLogger.info(f"[StartupInstall] {msg}")
-        Notifier.info(msg)
     if failed:
         msg = f"Extension install failed: {', '.join(failed)}"
         AppLogger.warning(f"[StartupInstall] {msg}")
-        Notifier.warning(msg)
     if cancelled:
         msg = f"Extension install cancelled: {', '.join(cancelled)} (will retry on next start)"
         AppLogger.info(f"[StartupInstall] {msg}")
-        Notifier.info(msg)
 
 
 def _terminate_conflicting_processes(extensions_dir: str) -> None:
@@ -156,5 +152,5 @@ def _terminate_conflicting_processes(extensions_dir: str) -> None:
     if not targets:
         return
     names = ", ".join(f"pid={p.pid}" for p in targets)
-    AppLogger.info(f"[StartupInstall] terminating {len(targets)} app process(es) ({len(debug_targets)} debug) before install (waiter={waiter_pid}): {names}")
+    AppLogger.debug(f"[StartupInstall] terminating {len(targets)} app process(es) ({len(debug_targets)} debug) before install (waiter={waiter_pid}): {names}")
     AppProcess.terminate_and_wait(targets)

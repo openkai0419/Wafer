@@ -145,6 +145,12 @@ class FlorenceCollector(BaseInferenceCollector):
     def preview(self, engine: FlorenceInference, thumb, settings: dict) -> dict:
         return {"tags": self.run_tasks(engine, thumb, settings or self._settings)}
 
+    def after_engines_unloaded(self) -> None:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
     def device_info(self) -> dict:
         try:
             import torch

@@ -38,6 +38,19 @@ class TestVideoViewerWidgetInit:
         assert w._player_area.testAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow)
         w.cleanup()
 
+    def test_player_area_paints_black_over_what_was_there(self, qtbot):
+        from PySide6 import QtGui
+        from extensions.video.viewer_widget import VideoViewerWidget
+
+        w = VideoViewerWidget()
+        area = w._player_area
+        area.resize(100, 80)
+        image = QtGui.QImage(area.size(), QtGui.QImage.Format.Format_RGB32)
+        image.fill(QtGui.QColor(255, 0, 0))
+        area.render(image)
+        assert image.pixelColor(50, 40) == QtGui.QColor(0, 0, 0)
+        w.cleanup()
+
 
 class TestVideoViewerWidgetLoad:
     def test_load_starts_pos_timer(self, qtbot, _patch_mpv_viewer):

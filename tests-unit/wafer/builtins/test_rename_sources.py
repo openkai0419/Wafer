@@ -180,6 +180,11 @@ class TestExtSource:
     def test_custom_empty(self):
         assert ExtSource("custom", "").evaluate(_seg()) == ""
 
+    def test_custom_ignores_leading_dots(self):
+        assert ExtSource("custom", ".png").evaluate(_seg()) == ".png"
+        assert ExtSource("custom", "..png").evaluate(_seg()) == ".png"
+        assert ExtSource("custom", ".").evaluate(_seg()) == ""
+
     def test_serialise_roundtrip(self):
         s = ExtSource("custom", "webp")
         data = s.serialise()

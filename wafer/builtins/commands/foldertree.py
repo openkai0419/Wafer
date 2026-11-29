@@ -1,4 +1,5 @@
 import os
+from functools import partial
 from collections.abc import Callable, Iterable
 
 from PySide6 import QtCore, QtWidgets
@@ -123,7 +124,7 @@ def run_on_folder_files(ctx, command_id: str, collect: Callable[[list[str], Canc
     folders = _ctx_normalized_paths(ctx)
     if not folders:
         return
-    notify = ctx.get("notify") or Notifier.info
+    notify = ctx.get("notify") or partial(Notifier.info, source=_ctx_tree(ctx))
     dispatcher = _files_dispatcher()
     token = _files_slot.renew()
     collecting = [True]

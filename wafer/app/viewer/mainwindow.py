@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from PySide6 import QtCore, QtWidgets
+from shiboken6 import isValid
 from ...core.common.paths import data_db_path, setting_db_path, list_setting_db_names
 from ...qt.common.dpi import dpix
 from ...core.profiling import profiler
@@ -42,8 +43,8 @@ from ...qt.commands.bridge import UI, Command, Menu
 from ...qt.commands.command.menu import MenuPath
 from ...qt.layout.manager import LayoutManager
 from ...core.store.state import StateStore
-from ...qt.common.window_state import WindowStateController
-from ...qt.common.dispatcher import Dispatcher, CancelToken
+from ...qt.common.window_state import WindowStateController, WinIdWatcher
+from ...qt.common.dispatcher import Dispatcher, CancelToken, CancelSlot
 from ...qt.common.thread import utility_pool
 from ...core.platform.taskbar import apply_window_identity
 from ...core.platform.workspace_lock import WorkspaceLock
@@ -76,6 +77,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._last_aspects = None
         self._folder_changed = False
         self._dispatcher = Dispatcher(utility_pool)
+        self._node: Node | None = None
+        self._progress_query = CancelSlot()
         self._db_reload_cancel: CancelToken | None = None
         self._db_reload_callbacks: list[Callable[[], None]] = []
         self.search_service = SearchService(lambda: self.database_path, parent=self)
@@ -94,11 +97,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._show_loading()
         self._acquire_slot_async(self.slot_id)
         apply_window_identity(self.winId())
-
-    def event(self, event):
-        if event.type() == QtCore.QEvent.WinIdChange:
-            self._workspace_lock.set_window(int(self.winId()))
-        return super().event(event)
+        WinIdWatcher(self, self._workspace_lock.set_window)
 
     def _acquire_slot_async(self, requested_id):
         store = self._workspace_store
@@ -163,8 +162,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.search_service.reset_state()
         self._last_paths = None
         self.search_row_widget.invalidate_key_cache()
-        self.progress_bar.setProgress(0)
-        self.progress_bar.setMaximum(0)
+        self.progress_bar.setProgress(0, 0)
+        self.query_progress()
         self.refresh_db_selector()
         self._update_title()
         AppLogger.info(f"reload_database: {name}")
@@ -224,7 +223,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._db_reload_cancel = None
         self._hide_loading()
-        Notifier.error(f'Failed to load database "{name}"')
+        Notifier.error(f'Failed to load database "{name}"', source=self)
         self._run_db_reload_callbacks()
 
     def _check_folder_callout(self, roots):
@@ -234,11 +233,12 @@ class MainWindow(QtWidgets.QMainWindow):
         if self._folder_callout is not None:
             return
         add_btn = getattr(self, "_add_folder_btn", None)
-        if add_btn is None:
+        if add_btn is None or not isValid(add_btn):
             return
         callout = CalloutOverlay(add_btn, t("add folders from here"))
-        callout.dismissed.connect(self._on_folder_callout_dismissed)
-        add_btn.pressed.connect(self._dismiss_folder_callout)
+        callout.dismissed.connect(lambda: self._forget_folder_callout(callout))
+        callout.destroyed.connect(lambda: self._on_folder_callout_destroyed(callout))
+        add_btn.pressed.connect(callout.dismiss)
         self._folder_callout = callout
         QtCore.QTimer.singleShot(300, self._show_folder_callout)
 
@@ -254,8 +254,19 @@ class MainWindow(QtWidgets.QMainWindow):
         if self._folder_callout is not None:
             self._folder_callout.dismiss()
 
-    def _on_folder_callout_dismissed(self):
+    def _forget_folder_callout(self, callout: CalloutOverlay):
+        if self._folder_callout is callout:
+            self._folder_callout = None
+
+    def _on_folder_callout_destroyed(self, callout: CalloutOverlay):
+        if self._folder_callout is not callout:
+            return
         self._folder_callout = None
+        QtCore.QTimer.singleShot(0, self, self._recheck_folder_callout)
+
+    def _recheck_folder_callout(self):
+        if not self._closed:
+            self._check_folder_callout(self.folder_view.roots)
 
     def _update_title(self):
         name = self._slot_entry.name if self._slot_entry else ""
@@ -286,15 +297,22 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.database_name == name:
             self.reload_database(self.database_combo.currentText())
 
-    @QtCore.Slot(str, int)
-    def update_progress_value(self, db, value):
+    @QtCore.Slot(str, int, int)
+    def update_progress(self, db, done, total):
         if self._is_my_db(db):
-            self.progress_bar.setProgress(int(value))
+            self.progress_bar.setProgress(int(done), int(total))
 
-    @QtCore.Slot(str, int)
-    def update_progress_maximum(self, db, value):
-        if self._is_my_db(db):
-            self.progress_bar.setMaximum(int(value))
+    def query_progress(self):
+        node, db = self._node, self.database_name
+        if node is None or not db:
+            return
+        cancel = self._progress_query.renew()
+
+        def task():
+            if node.wait_registered(5.0) and not cancel.is_cancelled():
+                node.send("progress.query", dst="indexer", db=db)
+
+        self._dispatcher.post(task, cancel=cancel)
 
     def start_ipc_listener(self):
         node = Node("viewer")
@@ -303,10 +321,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._node = node
 
         b = self._bridge
-        b.db_content_updated.connect(self._on_db_content_updated)
+        b.files_updated.connect(self._on_files_updated)
+        b.meta_updated.connect(self._on_meta_updated)
         b.folder_changed.connect(self._on_folder_changed_ipc)
-        b.progress_updated.connect(self.update_progress_value)
-        b.progress_maximum.connect(self.update_progress_maximum)
+        b.progress_changed.connect(self.update_progress)
         b.show_toggled.connect(self.toggle_show)
         b.slot_closed.connect(self._on_slot_closed)
         b.slot_restarted.connect(self._on_slot_restarted)
@@ -326,6 +344,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         b.start()
         UI.register_instance("ViewerIpcBridge", b)
+        self.query_progress()
 
     @profiler.profile
     def setup_ui(self):
@@ -392,9 +411,9 @@ class MainWindow(QtWidgets.QMainWindow):
         UI.register_instance("FileViewModel", self.file_model)
         UI.register_instance("GridItemModel", self.grid_items)
 
-        self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False)
+        self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False, shows_notices=False)
         self._layout_manager.register("Folder Tree", self._create_folder_panel)
-        self._layout_manager.register("Search", lambda: self.search_row_widget)
+        self._layout_manager.register("Search", lambda: self.search_row_widget, shows_notices=False)
         self._layout_manager.register("Grid View", lambda: self.grid_view)
         self._layout_manager.register("Content Viewer", lambda: self.content_viewer)
         self._layout_manager.register("Meta Viewer", lambda: self.meta_viewer_widget)
@@ -405,9 +424,6 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.overlay_stack = OverlayStack(self.grid_view)
         UI.register_instance("OverlayStack", self.overlay_stack)
-        Notifier.on_info.connect(lambda t: self.overlay_stack.push(t, "info"))
-        Notifier.on_warning.connect(lambda t: self.overlay_stack.push(t, "warning"))
-        Notifier.on_error.connect(lambda t: self.overlay_stack.push(t, "error"))
         self.loading_indicator = OverlayLoadingIndicator()
         self.overlay_stack.push_persistent(self.loading_indicator, key="loading")
         self.grid_view.layout_started.connect(self._on_layout_started)
@@ -499,7 +515,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "layout_mode": self.grid_view.layout_mode,
             "scroll_index": self.grid_view.get_center_image_index(),
             "scroll_anchor": self.grid_view.scroll_anchor,
-            "follow_selection_on_update": self.grid_view.follow_selection_on_update,
+            "keep_mode": self.grid_view.keep_mode,
         }
 
     def _restore_grid(self, state):
@@ -520,9 +536,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("top")
             elif anchor == "grid.scroll_anchor_center":
                 self.grid_view.set_scroll_anchor("center")
-        follow = state.get("follow_selection_on_update")
-        if isinstance(follow, bool):
-            self.grid_view.set_follow_selection_on_update(follow)
+        if "keep_mode" in state:
+            self.grid_view.set_keep_mode(state["keep_mode"])
         if "zoom" in state:
             self.grid_view.layout_ready.connect(self._clear_zoom_restore_guard, QtCore.Qt.SingleShotConnection)
 
@@ -583,20 +598,6 @@ class MainWindow(QtWidgets.QMainWindow):
     @qt_debounce(1000)
     def reload_folderlist(self):
         self._reload_folderlist_now()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        callout = getattr(self, "_folder_callout", None)
-        if callout is None:
-            return
-        etype = event.type()
-        if etype == QtCore.QEvent.ActivationChange:
-            if self.isActiveWindow():
-                callout.resume()
-            else:
-                callout.suspend()
-        elif etype == QtCore.QEvent.WindowStateChange and self.isMinimized():
-            callout.suspend()
 
     def moveEvent(self, event):
         super().moveEvent(event)
@@ -683,18 +684,24 @@ class MainWindow(QtWidgets.QMainWindow):
         self.window_state.restore_or_activate()
 
     @QtCore.Slot(bool)
-    def search(self, force=False):
+    def search(self, force=False, db_updated=False):
         self.sync_service_from_ui()
-        self.search_service.execute(force=force)
+        self.search_service.execute(force=force, db_updated=db_updated)
 
     @QtCore.Slot(str)
-    def _on_db_content_updated(self, db: str):
+    def _on_files_updated(self, db: str):
+        self._search_after_update(db, "auto_execute_on_file_update")
+
+    @QtCore.Slot(str)
+    def _on_meta_updated(self, db: str):
+        self._search_after_update(db, "auto_execute_on_meta_update")
+
+    def _search_after_update(self, db: str, setting: str):
         if not self._is_my_db(db):
             return
-        if not self.search_service.get("auto_execute_on_update", True):
-            return
         self.search_row_widget.invalidate_key_cache()
-        self.search(force=True)
+        if self.search_service.get(setting, True):
+            self.search(db_updated=True)
 
     @QtCore.Slot(str, dict)
     def _on_files_changed(self, db: str, changes: dict):
@@ -879,6 +886,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 name,
                 plugin.create_widget,
                 closable=plugin.CLOSABLE,
+                shows_notices=plugin.SHOWS_NOTICES,
             )
 
     def _run_panel_plugin_startups(self):
@@ -894,10 +902,10 @@ class MainWindow(QtWidgets.QMainWindow):
             except Exception as e:
                 AppLogger.warning(f"Failed to start panel plugin: {cls.NAME}", exc=e)
 
-    @QtCore.Slot(str, str, str, str)
-    def _on_dev_log(self, level: str, text: str, src: str, db: str):
+    @QtCore.Slot(str, str, str, str, str)
+    def _on_dev_log(self, level: str, text: str, src: str, db: str, process_db: str):
         from ...builtins.log_panel import LogPanel
 
         panel = LogPanel.instance()
         if panel is not None:
-            panel.append_log(level, text, src=src, db=db)
+            panel.append_log(level, text, src=src, db=db, process_db=process_db)

@@ -1,4 +1,6 @@
-from unittest.mock import patch
+import sqlite3
+import threading
+
 from wafer.app.viewer.search import SearchService
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
 
@@ -193,14 +195,23 @@ def _run_search_inline(svc, monkeypatch, execute):
     svc._start_search(("none", True, ()), [], None, True)
 
 
-def test_a_failed_search_clears_its_state_and_runs_the_pending_search(monkeypatch):
+def _queue_searches(svc, monkeypatch, execute):
+    tasks = []
+    monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: tasks.append(fn))
+    monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
+    monkeypatch.setattr(svc._composer, "execute", execute)
+    return tasks
+
+
+def _execute_now(svc, force=False):
+    svc._search_now(force=force)
+
+
+def test_a_failed_search_clears_its_state(monkeypatch):
     svc = _make_service()
     failed, finished = [], []
     svc.search_failed.connect(lambda: failed.append(True))
     svc.search_finished.connect(lambda *a: finished.append(a))
-    svc._pending_snapshot = ("name", True, ())
-    rerun = []
-    monkeypatch.setattr(svc, "execute", lambda force=False: rerun.append(force))
 
     def broken(*args):
         raise RuntimeError("database is locked")
@@ -209,17 +220,96 @@ def test_a_failed_search_clears_its_state_and_runs_the_pending_search(monkeypatc
 
     assert failed == [True]
     assert finished == []
-    assert svc._current_cancel is None
-    assert svc._query_start_time is None
+    assert svc._running is None
     assert svc._last_snapshot is None
-    assert svc._pending_snapshot is None
-    assert rerun == [True]
+
+
+def test_a_new_search_stops_the_running_one_and_only_the_new_result_arrives(monkeypatch):
+    svc = _make_service()
+    finished, failed = [], []
+    svc.search_finished.connect(lambda *a: finished.append(a))
+    svc.search_failed.connect(lambda: failed.append(True))
+    searched = []
+
+    def execute(engine, entries, *args):
+        keywords = entries[0][1]["keywords"]
+        searched.append(keywords)
+        return [keywords], [keywords], [1.0]
+
+    tasks = _queue_searches(svc, monkeypatch, execute)
+    svc.set_param("keywords", "old")
+    _execute_now(svc)
+    svc.set_param("keywords", "new")
+    _execute_now(svc)
+    for task in tasks:
+        task()
+
+    assert searched == ["new"]
+    assert failed == []
+    assert finished == [(["new"], ["new"], [1.0], {"new": 0})]
+
+
+def test_execute_tells_a_db_update_from_a_user_search_inside_the_debounce(monkeypatch):
+    svc = _make_service()
+    requests = []
+    monkeypatch.setattr(svc, "_search_now", lambda **kwargs: requests.append(kwargs))
+
+    svc.execute(db_updated=True)
+    svc.execute()
+    SearchService._execute_requested.__wrapped__(svc)
+    svc.execute(db_updated=True)
+    svc.execute(db_updated=True)
+    SearchService._execute_requested.__wrapped__(svc)
+    SearchService._execute_requested.__wrapped__(svc)
+
+    assert requests == [{"force": True, "db_updated": False}, {"force": True, "db_updated": True}]
+
+
+def test_the_same_conditions_as_the_running_search_do_not_start_another(monkeypatch):
+    svc = _make_service()
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: ([], [], []))
+
+    _execute_now(svc)
+    _execute_now(svc)
+
+    assert len(tasks) == 1
+
+
+def test_the_shown_conditions_are_not_searched_again(monkeypatch):
+    svc = _make_service()
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: ([], [], []))
+    _execute_now(svc)
+    tasks.pop()()
+
+    _execute_now(svc)
+    assert tasks == []
+    _execute_now(svc, force=True)
+    assert len(tasks) == 1
+
+
+def test_going_back_to_the_shown_conditions_replaces_a_running_search(monkeypatch):
+    svc = _make_service()
+    finished = []
+    svc.search_finished.connect(lambda *a: finished.append(a[0]))
+    tasks = _queue_searches(svc, monkeypatch, lambda engine, entries, *a: ([entries[0][1]["keywords"]], [""], [1.0]))
+    svc.set_param("keywords", "a")
+    _execute_now(svc)
+    tasks.pop()()
+
+    svc.set_param("keywords", "ab")
+    _execute_now(svc)
+    svc.set_param("keywords", "a")
+    _execute_now(svc)
+    for task in tasks:
+        task()
+
+    assert finished == [["a"], ["a"]]
 
 
 def test_a_search_closes_its_engine(monkeypatch):
     svc = _make_service()
     closed = []
-    monkeypatch.setattr("wafer.app.viewer.search.FileSearchEngine.close", lambda self: closed.append(self))
+    monkeypatch.setattr("wafer.core.db.query.FileSearchEngine.close", lambda self: closed.append(self))
 
     _run_search_inline(svc, monkeypatch, lambda *a: ([], [], []))
 
@@ -234,3 +324,172 @@ def test_a_search_sends_the_path_index_built_off_main(monkeypatch):
     _run_search_inline(svc, monkeypatch, lambda *a: (["a", "b"], ["sa", "sb"], [1.0, 2.0]))
 
     assert finished == [(["a", "b"], ["sa", "sb"], [1.0, 2.0], {"a": 0, "b": 1})]
+
+
+class _SlowSearches:
+    def __init__(self, svc, monkeypatch):
+        self.calls = []
+        self.posted = 0
+        self.in_flight = 0
+        self.max_in_flight = 0
+        self.finished = []
+        self.lock = threading.Lock()
+        svc.search_finished.connect(lambda *a: self.finished.append(a[0]))
+        post = svc._dispatcher.post
+
+        def counting_post(fn, **kwargs):
+            self.posted += 1
+            post(fn, **kwargs)
+
+        monkeypatch.setattr(svc._dispatcher, "post", counting_post)
+        monkeypatch.setattr("wafer.app.viewer.search.run_search", self.run_search)
+
+    def run_search(self, dbpath, search, should_stop):
+        call = {"gate": threading.Event(), "should_stop": should_stop, "dbpath": dbpath}
+        with self.lock:
+            self.calls.append(call)
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        call["gate"].wait(10)
+        with self.lock:
+            self.in_flight -= 1
+        if should_stop():
+            return None
+        return [len(self.calls) - 1], [""], [1.0], {}
+
+    def release(self, index):
+        self.calls[index]["gate"].set()
+
+    def stopped(self, index):
+        return self.calls[index]["should_stop"]()
+
+
+def _request(svc, **kwargs):
+    svc._search_now(**kwargs)
+
+
+def test_db_updates_during_a_search_keep_it_running_and_rerun_once(qtbot, monkeypatch):
+    svc = _make_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    for _ in range(3):
+        _request(svc, db_updated=True)
+
+    assert not searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == [[0]]
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 2)
+    assert searches.finished == [[0], [1]]
+    assert searches.posted == 2
+    assert searches.max_in_flight == 1
+
+
+def test_a_user_search_replaces_a_young_search_after_its_thread_exits(qtbot, monkeypatch):
+    svc = _make_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    svc.set_param("keywords", "a")
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    svc.set_param("keywords", "b")
+    _request(svc)
+
+    assert searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_a_user_search_waits_for_a_search_that_ran_long(qtbot, monkeypatch):
+    svc = _make_service()
+    monkeypatch.setattr(svc, "CANCEL_WITHIN_SECONDS", 0)
+    searches = _SlowSearches(svc, monkeypatch)
+    svc.set_param("keywords", "a")
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    svc.set_param("keywords", "b")
+    _request(svc)
+    svc.set_param("keywords", "c")
+    _request(svc)
+
+    assert not searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == [[0]]
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 2)
+    assert searches.posted == 2
+    assert searches.max_in_flight == 1
+    assert svc._last_snapshot == svc._query_snapshot()
+
+
+def _switchable_service():
+    db = {"path": "A"}
+    return SearchService(dbpath_getter=lambda: db["path"]), db
+
+
+def test_switching_the_database_replaces_a_search_that_ran_long(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    monkeypatch.setattr(svc, "CANCEL_WITHIN_SECONDS", 0)
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    _request(svc)
+
+    assert searches.stopped(0)
+    assert searches.posted == 1
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.calls[1]["dbpath"] == "B"
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_a_result_from_a_database_switched_away_from_is_not_shown(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    assert searches.finished == []
+    assert searches.calls[1]["dbpath"] == "B"
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.max_in_flight == 1
+
+
+def test_switching_the_database_replaces_a_search_with_the_same_conditions(qtbot, monkeypatch):
+    svc, db = _switchable_service()
+    searches = _SlowSearches(svc, monkeypatch)
+    _request(svc)
+    qtbot.waitUntil(lambda: len(searches.calls) == 1)
+
+    db["path"] = "B"
+    _request(svc)
+
+    assert searches.stopped(0)
+    searches.release(0)
+    qtbot.waitUntil(lambda: len(searches.calls) == 2)
+    searches.release(1)
+    qtbot.waitUntil(lambda: len(searches.finished) == 1)
+    assert searches.finished == [[1]]
+    assert searches.calls[1]["dbpath"] == "B"

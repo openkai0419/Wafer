@@ -15,15 +15,14 @@ from ..runtime.task import Task, TaskPriority
 _UNSET = object()
 
 
-def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
+def _write_batched(writer: DatabaseWriter, data: dict[str, Any]) -> int:
     cs = data["collector_status"]
     img = data["image_entries"]
     meta = data["meta_info_entries"]
     tags = data["tag_entries"]
     total = max(len(cs), len(img), len(meta), len(tags))
     if total <= BATCH_SIZE:
-        writer.upsert_results(img, meta, tags, cs)
-        return
+        return writer.upsert_results(img, meta, tags, cs)
     for i in range(0, total, BATCH_SIZE):
         writer.upsert_results(
             img[i : i + BATCH_SIZE],
@@ -32,33 +31,7 @@ def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
             cs[i : i + BATCH_SIZE],
             cleanup=False,
         )
-    writer.cleanup_source_extensions(img, cs)
-
-
-def _merge_parsed(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    image_entries: list[tuple] = []
-    meta_info_entries: list[tuple] = []
-    tag_entries: list[tuple] = []
-    source_keys: dict[str, set[str]] = {}
-    collector_status_map: dict[tuple[str, str], tuple] = {}
-    for e in entries:
-        image_entries.extend(e["image_entries"])
-        meta_info_entries.extend(e["meta_info_entries"])
-        tag_entries.extend(e["tag_entries"])
-        for source, keys in e["source_keys"].items():
-            source_keys.setdefault(source, set()).update(keys)
-        for cs in e["collector_status"]:
-            cs_key = (cs[0], cs[1])
-            prev = collector_status_map.get(cs_key)
-            if prev is None or cs[2] == "ok":
-                collector_status_map[cs_key] = cs
-    return {
-        "image_entries": image_entries,
-        "meta_info_entries": meta_info_entries,
-        "tag_entries": tag_entries,
-        "source_keys": source_keys,
-        "collector_status": list(collector_status_map.values()),
-    }
+    return writer.cleanup_source_extensions(img, cs)
 
 
 class CollectorReceiver:
@@ -67,7 +40,7 @@ class CollectorReceiver:
         self._on_batch_done = on_batch_done
         self._writer = writer
         self._progress = progress
-        self._buffer = ResultBuffer(_merge_parsed)
+        self._buffer = ResultBuffer(_parse_batch, "collector")
         self._parser_request_dispatch = None
         self._parser_writer = None
 
@@ -81,14 +54,21 @@ class CollectorReceiver:
             AppLogger.warning(f"collect.result: invalid payload type: {type(payload)}")
             return True
         collector = payload.get("collector", "")
-        if self._on_batch_done:
-            self._on_batch_done(collector, payload.get("paused", []))
+        sent = self._on_batch_done(collector, payload.get("batch"), payload.get("paused", [])) if self._on_batch_done else None
+        ticket = sent.ticket if sent else None
         results = payload.get("results", [])
-        if results:
-            for r in results:
-                r.setdefault("collector", collector)
-            parsed = _parse_batch(results)
-            need_submit = self._buffer.append(parsed, len(results))
+        if not results:
+            if ticket is not None:
+                ticket.close()
+        else:
+            try:
+                for r in results:
+                    r.setdefault("collector", collector)
+                need_submit = self._buffer.append(results, ticket)
+            except Exception:
+                if ticket is not None:
+                    ticket.close()
+                raise
             if need_submit:
                 self._schedule_flush()
         return True
@@ -107,17 +87,23 @@ class CollectorReceiver:
 
     @profiler.profile
     def _flush(self):
-        data, count = self._buffer.drain()
-        if not data:
-            return
-        _write_batched(self._writer, data)
-        self._progress.increment(count, 0)
-        self._progress.send_event("update")
-        AppLogger.info(f"[Receiver] Flushed {count} results")
-        if self._parser_writer:
-            from .parser_receiver import trigger_parser_pending
+        messages, count, tickets = self._buffer.drain()
+        try:
+            if not count:
+                return
+            data = self._buffer.parse(messages)
+            removed_children = _write_batched(self._writer, data)
+            if removed_children or any(source_extension for *_, source_extension in data["image_entries"]):
+                self._progress.send_event("files.updated")
+            self._progress.send_event("meta.updated")
+            AppLogger.debug(f"[Receiver] Flushed {count} results")
+            if self._parser_writer:
+                from .parser_receiver import trigger_parser_pending
 
-            trigger_parser_pending(data["source_keys"], self._parser_writer, self._parser_request_dispatch)
+                trigger_parser_pending(data["source_keys"], self._parser_writer, self._parser_request_dispatch)
+        finally:
+            for ticket in tickets:
+                ticket.close()
         if self._buffer.has_pending():
             self._schedule_flush()
 

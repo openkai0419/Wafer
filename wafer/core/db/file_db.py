@@ -5,17 +5,23 @@ import shutil
 import sqlite3
 import threading
 import time
+from bisect import bisect_right
+from collections import Counter
+from itertools import chain, islice
 from pathlib import Path
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
-from .query import path_prefix_condition
+from .query import path_prefix_bounds, path_prefix_condition
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
 from ..profiling import profiler
 from ..logs import AppLogger
+
+PeerFinder = Callable[[sqlite3.Cursor, list[str]], dict[str, set[str]]]
+PEER_CHUNK = 900
 
 OPEN_BUSY_TIMEOUT_SECONDS = 120.0
 WRITE_BUSY_TIMEOUT_SECONDS = 3.0
@@ -128,10 +134,29 @@ def source_tree_condition(prefix: str) -> tuple[str, list[str]]:
     return f"(source = ? OR {clause})", [prefix, *args]
 
 
-def _chunked(values: Sequence, size: int = 900):
-    values = list(values)
-    for i in range(0, len(values), size):
-        yield values[i : i + size]
+def outermost_trees(prefixes: Iterable[str]) -> list[str]:
+    kept: list[str] = []
+    for prefix in sorted(prefixes, key=child_prefix):
+        if not kept or not child_prefix(prefix).startswith(child_prefix(kept[-1])):
+            kept.append(prefix)
+    return kept
+
+
+def in_any_tree(trees: Sequence[str]) -> Callable[[str], bool]:
+    bounds = [path_prefix_bounds(child_prefix(tree)) for tree in outermost_trees(trees)]
+    lowers = [lower for lower, _ in bounds]
+
+    def contains(source: str) -> bool:
+        index = bisect_right(lowers, source) - 1
+        return index >= 0 and source < bounds[index][1]
+
+    return contains
+
+
+def _chunked(values: Iterable, size: int = 900):
+    iterator = iter(values)
+    while chunk := list(islice(iterator, size)):
+        yield chunk
 
 
 def read_existing_sources(conn: sqlite3.Connection) -> dict[str, tuple[float, int]]:
@@ -141,6 +166,23 @@ def read_existing_sources(conn: sqlite3.Connection) -> dict[str, tuple[float, in
         return {source: (mtime, size) for source, mtime, size in cur.fetchall()}
     finally:
         cur.close()
+
+
+def count_pending_sources(conn: sqlite3.Connection, collector: str) -> int:
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT COUNT(*) FROM collection_status WHERE collector = ? AND status = 'pending'", (collector,))
+        return cur.fetchone()[0]
+    finally:
+        cur.close()
+
+
+_SQL_INSERT_PENDING = """INSERT INTO collection_status (source, collector, status, collected_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(source, collector) DO UPDATE SET
+        status       = 'pending',
+        collected_at = NULL
+    WHERE collection_status.status != 'pending'"""
 
 
 def read_pending_sources(conn: sqlite3.Connection, collector: str, limit: int) -> list[tuple[str, float, int, str]]:
@@ -208,7 +250,20 @@ _SQL_UPSERT_COLLECTION_STATUS = """INSERT INTO collection_status (source, collec
     VALUES (?, ?, ?, ?)
     ON CONFLICT(source, collector) DO UPDATE SET
         status       = excluded.status,
-        collected_at = excluded.collected_at"""
+        collected_at = excluded.collected_at
+    WHERE collection_status.status != 'pending'"""
+
+_SQL_REQUEUED_SOURCES = """SELECT cs.source, cs.collector FROM json_each(?) AS j
+    JOIN collection_status AS cs
+        ON cs.source = json_extract(j.value, '$[0]') AND cs.collector = json_extract(j.value, '$[1]')
+    WHERE cs.status = 'pending'"""
+
+_SQL_QUEUE_PEERS = """INSERT INTO collection_status (source, collector, status, collected_at)
+    SELECT source, ?, 'pending', NULL FROM sources WHERE source IN (SELECT value FROM json_each(?))
+    ON CONFLICT(source, collector) DO UPDATE SET
+        status       = 'pending',
+        collected_at = NULL
+    WHERE collection_status.status != 'pending'"""
 
 _EXPECTED_SIGNATURES: dict[str, frozenset] = {}
 
@@ -251,6 +306,8 @@ class FileDB:
         self.conn: sqlite3.Connection | None = None
         self.read_conn: sqlite3.Connection | None = None
         self._write_lock = threading.Lock()
+        self.peer_finder: PeerFinder | None = None
+        self.on_peers_queued: Callable[[dict[str, int]], None] | None = None
 
     @profiler.profile
     def start(self):
@@ -260,7 +317,7 @@ class FileDB:
         self.conn.execute(f"PRAGMA busy_timeout={int(WRITE_BUSY_TIMEOUT_SECONDS * 1000)}")
         waited = time.perf_counter() - opening
         if waited > WRITE_BUSY_TIMEOUT_SECONDS:
-            AppLogger.info(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
+            AppLogger.debug(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
         uri = Path(self.db_path).resolve().as_uri()
         self.read_conn = connect_with_retry(f"{uri}?mode=ro", timeout=1.0, uri=True, check_same_thread=False)
         apply_read_pragmas(self.read_conn)
@@ -452,60 +509,80 @@ class FileDB:
             AppLogger.warning(f"Failed to load previous data from DB: {e}", exc=e)
             return {}
 
-    @staticmethod
-    def _hashes_of_sources(cur, sources: Sequence[str]) -> set[str]:
-        hashes: set[str] = set()
-        for chunk in _chunked(sources):
-            placeholders = ",".join(["?"] * len(chunk))
-            rows = cur.execute(f"SELECT file_hash FROM sources WHERE source IN ({placeholders})", chunk).fetchall()
-            hashes.update(file_hash for (file_hash,) in rows if file_hash)
-        return hashes
+    def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]], deleted: Callable[[str], bool] | None = None):
+        if self.peer_finder is None:
+            return
+        for chunk in _chunked(sources, PEER_CHUNK):
+            for name, peers in self.peer_finder(cur, chunk).items():
+                found.setdefault(name, set()).update(peers if deleted is None else (peer for peer in peers if not deleted(peer)))
+
+    def _tree_sources(self, trees: Iterable[str]):
+        reader = self.conn.cursor()
+        try:
+            for prefix in trees:
+                condition, args = source_tree_condition(prefix)
+                yield from (source for (source,) in reader.execute(f"SELECT source FROM sources WHERE {condition}", args))
+        finally:
+            reader.close()
 
     @staticmethod
-    def _sources_sharing_hashes(cur, hashes) -> list[str]:
-        sources: list[str] = []
-        for chunk in _chunked(sorted(hashes)):
-            placeholders = ",".join(["?"] * len(chunk))
-            rows = cur.execute(f"SELECT source FROM sources WHERE file_hash IN ({placeholders})", chunk).fetchall()
-            sources.extend(source for (source,) in rows)
-        return sources
+    def _queue_peers(cur, found: dict[str, set[str]]) -> dict[str, int]:
+        counts = {}
+        for name, sources in found.items():
+            cur.execute(_SQL_QUEUE_PEERS, (name, json.dumps(list(sources))))
+            if cur.rowcount > 0:
+                counts[name] = cur.rowcount
+        if counts:
+            AppLogger.debug(f"[DB] Re-queued peers: {', '.join(f'{name}={count}' for name, count in counts.items())}")
+        return counts
+
+    def _report_queued_peers(self, counts: dict[str, int]):
+        if counts and self.on_peers_queued is not None:
+            self.on_peers_queued(counts)
 
     @profiler.profile
-    def delete_sources_by_paths(self, paths: Sequence[str]) -> list[str]:
+    def delete_sources_by_paths(self, paths: Sequence[str]) -> None:
         if not paths:
-            return []
+            return
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                hashes = self._hashes_of_sources(cur, paths)
+                found: dict[str, set[str]] = {}
+                if self.peer_finder is not None:
+                    doomed = set(paths)
+                    self._collect_peers(cur, doomed, found, doomed.__contains__)
                 cur.executemany("DELETE FROM sources WHERE source = ?", [(p,) for p in paths])
-                return self._sources_sharing_hashes(cur, hashes)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
-    def delete_sources_by_path_prefixes(self, paths: Sequence[str]) -> list[str]:
+    def delete_sources_by_path_prefixes(self, paths: Sequence[str]) -> None:
         prefixes = tuple(dict.fromkeys(p for p in paths if p))
         if not prefixes:
-            return []
+            return
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                hashes = self._hashes_of_sources(cur, prefixes)
-                existing = set()
-                for chunk in _chunked(prefixes):
-                    placeholders = ",".join(["?"] * len(chunk))
-                    rows = cur.execute(f"SELECT source FROM sources WHERE source IN ({placeholders})", chunk).fetchall()
-                    existing.update(row[0] for row in rows)
-                    cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in chunk])
-                for prefix in (path for path in prefixes if path not in existing):
+                existing = self._existing_values(cur, "sources", "source", prefixes)
+                trees = [prefix for prefix in prefixes if prefix not in existing]
+                found: dict[str, set[str]] = {}
+                if self.peer_finder is not None:
+                    in_trees = in_any_tree(trees)
+
+                    def deleted(source: str) -> bool:
+                        return source in existing or in_trees(source)
+
+                    self._collect_peers(cur, chain(existing, self._tree_sources(outermost_trees(trees))), found, deleted)
+                cur.executemany("DELETE FROM sources WHERE source = ?", [(path,) for path in existing])
+                for prefix in trees:
                     condition, args = source_tree_condition(prefix)
-                    rows = cur.execute(f"SELECT file_hash FROM sources WHERE {condition}", args).fetchall()
-                    hashes.update(file_hash for (file_hash,) in rows if file_hash)
                     cur.execute(f"DELETE FROM sources WHERE {condition}", args)
-                return self._sources_sharing_hashes(cur, hashes)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
     def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
@@ -515,6 +592,11 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
+                found: dict[str, set[str]] = {}
+                new_paths = list(dict.fromkeys(new for _, new in pairs))
+                if self.peer_finder is not None:
+                    overwritten = self._existing_values(cur, "sources", "source", new_paths)
+                    self._collect_peers(cur, dict.fromkeys([old for old, _ in pairs] + [new for new in new_paths if new in overwritten]), found)
                 cur.execute("PRAGMA foreign_keys=ON")
                 for old, new in pairs:
                     if old != new:
@@ -531,8 +613,11 @@ class FileDB:
                         "UPDATE files SET name = ? WHERE path = ?",
                         [(display_name(new_path), new_path) for new_path in path_map.values()],
                     )
+                self._collect_peers(cur, new_paths, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
         return missing
 
     def load_source_signatures(self, paths: Sequence[str]) -> dict[str, tuple[str, int | None]]:
@@ -580,23 +665,21 @@ class FileDB:
             )
 
     @staticmethod
-    def _migrate_tags_on_hash_change(cur, source_entries) -> list[tuple[str, str, str]]:
-        if not source_entries:
-            return []
+    def _hash_changes(cur, source_entries) -> list[tuple[str, str, str]]:
         new_hash_by_path = {e[0]: e[1] for e in source_entries if e[0] and e[1]}
-        if not new_hash_by_path:
-            return []
-        paths = list(new_hash_by_path.keys())
         old_hash_by_path: dict[str, str] = {}
-        for chunk in _chunked(paths):
+        for chunk in _chunked(new_hash_by_path):
             ph = ",".join(["?"] * len(chunk))
             rows = cur.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({ph})", chunk).fetchall()
             for src, fh in rows:
                 if fh:
                     old_hash_by_path[src] = fh
-        migrations = [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
+        return [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
+
+    @staticmethod
+    def _migrate_tags(cur, migrations: list[tuple[str, str, str]]):
         if not migrations:
-            return []
+            return
         for _, new_hash, old_hash in migrations:
             cur.execute(
                 """INSERT INTO tags (file_hash, key, value, value_num, locked)
@@ -604,8 +687,7 @@ class FileDB:
                 ON CONFLICT(file_hash, key) DO NOTHING""",
                 (new_hash, old_hash),
             )
-        AppLogger.info(f"[DB] Migrated tags for {len(migrations)} sources with content change")
-        return migrations
+        AppLogger.debug(f"[DB] Migrated tags for {len(migrations)} sources with content change")
 
     @staticmethod
     def _normalize_file_entries(image_entries):
@@ -640,27 +722,38 @@ class FileDB:
         return entries
 
     @profiler.profile
-    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str]]) -> list[str]:
-        entries = [(source, file_hash) for source, file_hash in hash_updates or () if source and file_hash]
+    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str, str | None]]) -> list[str]:
+        entries = [entry for entry in hash_updates or () if entry[0] and entry[1]]
         if not entries:
             return []
+        base_hashes = {source: base_hash for source, _, _, base_hash in entries}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                self._ensure_hash_indexes(cur, entries)
-                migrations = self._migrate_tags_on_hash_change(cur, entries)
+                requeued = set(cur.execute(_SQL_REQUEUED_SOURCES, (json.dumps([(source, parser) for source, _, parser, _ in entries]),)))
+                migrations = self._hash_changes(cur, [entry for entry in entries if (entry[0], entry[2]) not in requeued])
+                stale = {path for path, _, current in migrations if current != base_hashes[path]}
+                if stale:
+                    AppLogger.debug(f"[DB] Skipped file_hash updates of {len(stale)} sources changed while they were hashed")
+                    migrations = [m for m in migrations if m[0] not in stale]
                 if not migrations:
                     return []
+                changed = [path for path, _, _ in migrations]
+                found: dict[str, set[str]] = {}
+                self._collect_peers(cur, changed, found)
+                self._ensure_hash_indexes(cur, migrations)
+                self._migrate_tags(cur, migrations)
                 cur.executemany(
                     "UPDATE sources SET file_hash = ? WHERE source = ?",
                     [(new_hash, path) for path, new_hash, _ in migrations],
                 )
-                affected_hashes = {new for _, new, _ in migrations} | {old for _, _, old in migrations}
-                impacted = self._sources_sharing_hashes(cur, affected_hashes)
+                self._collect_peers(cur, changed, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] Updated file_hash for {len(migrations)} sources, {len(impacted)} impacted")
-        return impacted
+        self._report_queued_peers(queued)
+        AppLogger.debug(f"[DB] Updated file_hash for {len(changed)} sources")
+        return changed
 
     @profiler.profile
     def upsert_basic_sources(self, source_entries, image_entries, meta_info_entries=()):
@@ -668,19 +761,25 @@ class FileDB:
             cur = self.conn.cursor()
             try:
                 source_entries = self._normalize_source_entries(source_entries)
+                sources = [entry[0] for entry in source_entries]
+                found: dict[str, set[str]] = {}
+                self._collect_peers(cur, sources, found)
                 self._ensure_hash_indexes(cur, source_entries)
-                self._migrate_tags_on_hash_change(cur, source_entries)
+                self._migrate_tags(cur, self._hash_changes(cur, source_entries))
                 cur.executemany(_SQL_UPSERT_SOURCES, source_entries)
                 image_entries = self._normalize_file_entries(image_entries)
                 if image_entries:
                     cur.executemany(_SQL_UPSERT_FILES_COALESCE, image_entries)
                 if meta_info_entries:
                     cur.executemany(_SQL_UPSERT_META, meta_info_entries)
+                self._collect_peers(cur, sources, found)
+                queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
+        self._report_queued_peers(queued)
 
     @profiler.profile
-    def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True):
+    def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -700,24 +799,25 @@ class FileDB:
                 if collector_status_entries:
                     cur.executemany(_SQL_UPSERT_COLLECTION_STATUS, collector_status_entries)
                 if cleanup:
-                    self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
+                    return self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
+                return 0
             finally:
                 cur.close()
 
     @profiler.profile
-    def cleanup_source_extension_children(self, image_entries, collector_status_entries):
+    def cleanup_source_extension_children(self, image_entries, collector_status_entries) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
                 entries = self._normalize_file_entries(image_entries)
-                self._delete_missing_source_extension_children(cur, entries, collector_status_entries)
+                return self._delete_missing_source_extension_children(cur, entries, collector_status_entries)
             finally:
                 cur.close()
 
-    def _delete_missing_source_extension_children(self, cur, image_entries, collector_status_entries):
+    def _delete_missing_source_extension_children(self, cur, image_entries, collector_status_entries) -> int:
         ok_pairs = {(src, collector) for src, collector, status, *_ in (collector_status_entries or []) if src and collector and status == "ok"}
         if not ok_pairs:
-            return
+            return 0
         keep_by_pair: dict[tuple[str, str], set[str]] = {pair: set() for pair in ok_pairs}
         for path, source, _name, _aspect, source_extension in image_entries or []:
             if not source_extension or path == source:
@@ -736,7 +836,8 @@ class FileDB:
                 cur.executemany("DELETE FROM files WHERE path = ?", stale)
                 deleted += len(stale)
         if deleted:
-            AppLogger.info(f"[DB] Deleted stale source extension child rows: {deleted}")
+            AppLogger.debug(f"[DB] Deleted stale source extension child rows: {deleted}")
+        return deleted
 
     def _drop_unregistered_results(self, cur, image_entries, meta_info_entries, tag_entries, collector_status_entries):
         sources = {e[1] for e in image_entries} | {e[0] for e in tag_entries} | {e[0] for e in collector_status_entries}
@@ -766,36 +867,35 @@ class FileDB:
         return found
 
     @profiler.profile
-    def insert_pending_collection(self, sources, collectors):
+    def insert_pending_collection(self, sources, collectors) -> dict[str, int]:
+        counts: dict[str, int] = {}
         if not sources or not collectors:
-            return
+            return counts
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                entries = [(s, c, "pending", None) for s in sources for c in collectors]
-                try:
-                    cur.executemany(
-                        """INSERT INTO collection_status (source, collector, status, collected_at)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT(source, collector) DO UPDATE SET
-                            status       = 'pending',
-                            collected_at = NULL""",
-                        entries,
-                    )
-                except sqlite3.IntegrityError:
-                    existing = self._existing_values(cur, "sources", "source", sources)
-                    entries = [e for e in entries if e[0] in existing]
-                    if entries:
-                        cur.executemany(
-                            """INSERT INTO collection_status (source, collector, status, collected_at)
-                            VALUES (?, ?, ?, ?)
-                            ON CONFLICT(source, collector) DO UPDATE SET
-                                status       = 'pending',
-                                collected_at = NULL""",
-                            entries,
-                        )
+                existing = None
+                for collector in collectors:
+                    entries = [(s, collector, "pending", None) for s in sources]
+                    cur.execute("SAVEPOINT insert_pending")
+                    try:
+                        cur.executemany(_SQL_INSERT_PENDING, entries)
+                        added = cur.rowcount
+                    except sqlite3.IntegrityError:
+                        cur.execute("ROLLBACK TO insert_pending")
+                        if existing is None:
+                            existing = self._existing_values(cur, "sources", "source", sources)
+                        entries = [e for e in entries if e[0] in existing]
+                        added = 0
+                        if entries:
+                            cur.executemany(_SQL_INSERT_PENDING, entries)
+                            added = cur.rowcount
+                    cur.execute("RELEASE insert_pending")
+                    if added > 0:
+                        counts[collector] = added
             finally:
                 cur.close()
+        return counts
 
     @profiler.profile
     def get_pending_sources(self, collector, limit=5000):
@@ -863,12 +963,12 @@ class FileDB:
                 cur.close()
         changed = sum(len(sources) for sources in reset.values())
         if changed:
-            AppLogger.info(f"[DB] Reset {changed} stale dispatched entries to pending")
+            AppLogger.debug(f"[DB] Reset {changed} stale dispatched entries to pending")
         return reset
 
     @profiler.profile
     def delete_orphan_records(self):
-        AppLogger.info("CLEANING UP DATABASE")
+        AppLogger.debug("CLEANING UP DATABASE")
         try:
             with self._write_lock:
                 cur = self.get_writer_cursor()
@@ -893,9 +993,9 @@ class FileDB:
 
                     self.conn.commit()
 
-                    AppLogger.info("RUNNING VACUUM")
+                    AppLogger.debug("RUNNING VACUUM")
                     cur.execute("VACUUM")
-                    AppLogger.info("RUNNING ANALYZE")
+                    AppLogger.debug("RUNNING ANALYZE")
                     cur.execute("ANALYZE")
                     self.conn.commit()
                 finally:
@@ -904,7 +1004,7 @@ class FileDB:
             AppLogger.warning(f"DATABASE CLEANUP FAILED: {e}", exc=e)
         else:
             self.try_checkpoint()
-            AppLogger.info("DATABASE CLEANUP END")
+            AppLogger.info("[DB] Cleanup and optimize finished")
 
     @staticmethod
     def _source_scopes(sources: Sequence[str] | None, prefixes: Sequence[str] | None):
@@ -960,23 +1060,17 @@ class FileDB:
                 cur.execute(f"DELETE FROM collection_status WHERE 1{cs_clause}", cs_arg)
         return meta_deleted, tags_deleted, child_deleted
 
-    def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> int:
-        sql = "UPDATE collection_status SET status = 'pending', collected_at = NULL"
+    def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> dict[str, int]:
         collector_clause = " AND collector = ?" if collector else ""
-        affected = 0
-        scopes = list(self._source_scopes(sources, prefixes))
-        if scopes:
-            for source_filter, filter_args in scopes:
-                args = list(filter_args) + ([collector] if collector else [])
-                cur.execute(f"{sql} WHERE ({source_filter}){collector_clause}", args)
-                affected += cur.execute("SELECT changes()").fetchone()[0]
-        elif collector:
-            cur.execute(sql + " WHERE collector = ?", (collector,))
-            affected = cur.execute("SELECT changes()").fetchone()[0]
-        else:
-            cur.execute(sql)
-            affected = cur.execute("SELECT changes()").fetchone()[0]
-        return affected
+        collector_args = [collector] if collector else []
+        scopes = [(f" AND ({source_filter})", list(filter_args)) for source_filter, filter_args in self._source_scopes(sources, prefixes)] or [("", [])]
+        counts: Counter[str] = Counter()
+        for scope_clause, scope_args in scopes:
+            where = f"status != 'pending'{scope_clause}{collector_clause}"
+            args = scope_args + collector_args
+            counts.update(dict(cur.execute(f"SELECT collector, COUNT(*) FROM collection_status WHERE {where} GROUP BY collector", args).fetchall()))
+            cur.execute(f"UPDATE collection_status SET status = 'pending', collected_at = NULL WHERE {where}", args)
+        return dict(counts)
 
     @staticmethod
     def _scope_label(sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> str:
@@ -1002,9 +1096,10 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                affected = self._mark_pending_cur(cur, collector, sources, prefixes)
+                counts = self._mark_pending_cur(cur, collector, sources, prefixes)
             finally:
                 cur.close()
+        affected = sum(counts.values())
         AppLogger.info(f"[DB] Recollect reset: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, affected={affected}")
         return affected
 
@@ -1017,13 +1112,14 @@ class FileDB:
         *,
         delete: bool = False,
         re_collect: bool = True,
-    ) -> tuple[int, int, int, int]:
+    ) -> tuple[int, int, int, dict[str, int]]:
         sources = [s for s in sources if s] or None if sources else None
         prefixes = [p for p in prefixes if p] or None if prefixes else None
         if delete and collector is None and not sources and not prefixes:
             AppLogger.warning("[DB] reset_collection: refusing whole-DB delete without a collector or source scope; use forget to wipe a database. Deleting skipped.")
             delete = False
-        meta_deleted = tags_deleted = child_deleted = pending = 0
+        meta_deleted = tags_deleted = child_deleted = 0
+        pending: dict[str, int] = {}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -1040,7 +1136,7 @@ class FileDB:
             finally:
                 cur.close()
         AppLogger.info(
-            f"[DB] Reset collection: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}, children={child_deleted}, meta={meta_deleted}, tags={tags_deleted}, pending={pending}"
+            f"[DB] Reset collection: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}, children={child_deleted}, meta={meta_deleted}, tags={tags_deleted}, pending={sum(pending.values())}"
         )
         return meta_deleted, tags_deleted, child_deleted, pending
 
@@ -1052,7 +1148,7 @@ class FileDB:
                 affected = cur.execute("SELECT changes()").fetchone()[0]
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] Deleted all sources (forget whole DB): {affected}")
+        AppLogger.debug(f"[DB] Deleted all sources (forget whole DB): {affected}")
         return affected
 
     def delete_meta_and_tags_by_keys(self, delete_entries: list[tuple[str, str | None, list[str], list[str]]]):

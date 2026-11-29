@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import hashlib
 import threading
 import time
@@ -31,6 +32,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
     ENGINE_IDLE_TIMEOUT: float = 30.0
     ENGINE_RETRY_INTERVAL: float = 300.0
     KEEP_ACTIVE_ENGINE: bool = True
+    RELEASE_AFTER_USE_DELAY: float = 1.0
     MODEL_KEY: str = "model"
     DEFAULT_MODEL: str = ""
 
@@ -41,6 +43,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
         self._last_used: dict[str, float] = {}
         self._in_use: Counter[str] = Counter()
         self._engine_lock = threading.Lock()
+        self._release_timer: threading.Timer | None = None
         self._idle_timer: threading.Timer | None = None
         self._hash_cache: OrderedDict[str, dict] = OrderedDict()
         self._pixel_cache: OrderedDict[str, dict] = OrderedDict()
@@ -59,6 +62,16 @@ class BaseInferenceCollector(BaseSingletonCollector):
 
     @abstractmethod
     def device_info(self) -> dict: ...
+
+    def after_engines_unloaded(self) -> None:
+        pass
+
+    def release_unloaded_memory(self):
+        gc.collect()
+        try:
+            self.after_engines_unloaded()
+        except Exception as e:
+            AppLogger.warning(f"{self.NAME} after_engines_unloaded failed", exc=e)
 
     @property
     def model(self) -> str:
@@ -85,6 +98,16 @@ class BaseInferenceCollector(BaseSingletonCollector):
             with self._engine_lock:
                 self._in_use[model] -= 1
                 self._last_used[model] = time.monotonic()
+                if not self._in_use[model] and self._engines.get(model) is not engine and self._release_timer is None and not self.stopping.is_set():
+                    self._release_timer = threading.Timer(self.RELEASE_AFTER_USE_DELAY, self.release_after_use)
+                    self._release_timer.daemon = True
+                    self._release_timer.start()
+
+    def release_after_use(self):
+        with self._engine_lock:
+            self._release_timer = None
+        if not self.stopping.is_set():
+            self.release_unloaded_memory()
 
     def load_engine_or_raise(self, model: str):
         if self.stopping.is_set():
@@ -93,9 +116,12 @@ class BaseInferenceCollector(BaseSingletonCollector):
         if failed_at is not None and time.monotonic() - failed_at < self.ENGINE_RETRY_INTERVAL:
             raise EngineUnavailable(f"{self.NAME} engine '{model}' failed to load recently")
         keep = self.model if self.KEEP_ACTIVE_ENGINE else None
-        for loaded in [m for m in self._engines if m != keep]:
+        replaced = [m for m in self._engines if m != keep]
+        for loaded in replaced:
             del self._engines[loaded]
-            AppLogger.info(f"{self.NAME} engine '{loaded}' unloaded for '{model}'")
+            AppLogger.debug(f"{self.NAME} engine '{loaded}' unloaded for '{model}'")
+        if replaced:
+            self.release_unloaded_memory()
         try:
             engine = self.load_engine(model)
         except Exception as e:
@@ -121,15 +147,20 @@ class BaseInferenceCollector(BaseSingletonCollector):
                 oldest = min(now if self._in_use[m] else self._last_used.get(m, now) for m in self._engines)
                 self._start_idle_timer(oldest + self.ENGINE_IDLE_TIMEOUT - now)
         for model in idle:
-            AppLogger.info(f"{self.NAME} engine '{model}' unloaded (idle timeout)")
+            AppLogger.debug(f"{self.NAME} engine '{model}' unloaded (idle timeout)")
+        if idle:
+            self.release_unloaded_memory()
 
     def unload_engines(self, keep: str | None = None):
         with self._engine_lock:
-            for model in [m for m in self._engines if m != keep]:
+            unloaded = [m for m in self._engines if m != keep]
+            for model in unloaded:
                 del self._engines[model]
             if not self._engines and self._idle_timer is not None:
                 self._idle_timer.cancel()
                 self._idle_timer = None
+        if unloaded:
+            self.release_unloaded_memory()
 
     def cache_put(self, cache: OrderedDict, key: str, value: dict):
         cache[key] = value
@@ -144,10 +175,14 @@ class BaseInferenceCollector(BaseSingletonCollector):
         self._pixel_cache.clear()
         if self.model != old_model:
             self.unload_engines(keep=self.model)
-        AppLogger.info(f"{self.NAME} settings reloaded (caches cleared): {self._settings}")
+        AppLogger.debug(f"{self.NAME} settings reloaded (caches cleared): {self._settings}")
 
     def shutdown(self):
         self.stopping.set()
+        with self._engine_lock:
+            if self._release_timer is not None:
+                self._release_timer.cancel()
+                self._release_timer = None
         self.unload_engines()
         self._hash_cache.clear()
         self._pixel_cache.clear()

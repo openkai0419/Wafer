@@ -96,7 +96,7 @@ class DiskCache:
                     total -= size
                     removed += 1
         if removed:
-            AppLogger.info(f"[disk_cache] {self.root.name}: swept {removed} entries")
+            AppLogger.debug(f"[disk_cache] {self.root.name}: swept {removed} entries")
         return removed
 
 

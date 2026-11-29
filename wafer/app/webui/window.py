@@ -8,13 +8,14 @@ from ...builtins.log_panel import LogPanelPlugin
 from ...qt.commands.bridge import Command, Context, Menu, UI
 from ...core.lang.manager import t
 from ...qt.common.dpi import dpix
+from ...qt.common.window_state import WinIdWatcher
 from ...core.common.profile import current_profile, profile_label
 from ...core.logs import AppLogger
 
 
 class WebUIWindow(QtWidgets.QWidget):
     shutdown_requested = QtCore.Signal()
-    remote_log_received = QtCore.Signal(str, str, str, str)
+    remote_log_received = QtCore.Signal(str, str, str, str, str)
     _server_stopped = QtCore.Signal()
     _failure_reported = QtCore.Signal(str)
 
@@ -56,18 +57,14 @@ class WebUIWindow(QtWidgets.QWidget):
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(top)
         layout.addWidget(self._log_panel, 1)
-
-    def event(self, event):
-        if event.type() == QtCore.QEvent.WinIdChange:
-            self._lock.set_window(int(self.winId()))
-        return super().event(event)
+        WinIdWatcher(self, self._lock.set_window)
 
     def bind_remote_logs(self):
         self.server.on_dev_log = self.remote_log_received.emit
 
-    @QtCore.Slot(str, str, str, str)
-    def _on_remote_log(self, level: str, text: str, src: str, db: str):
-        self._log_panel.append_log(level, text, src=src, db=db)
+    @QtCore.Slot(str, str, str, str, str)
+    def _on_remote_log(self, level: str, text: str, src: str, db: str, process_db: str):
+        self._log_panel.append_log(level, text, src=src, db=db, process_db=process_db)
 
     @property
     def _node(self):
@@ -100,7 +97,7 @@ class WebUIWindow(QtWidgets.QWidget):
         self.close()
 
     def closeEvent(self, event):
-        AppLogger.info("WebUI window closing, stopping server.")
+        AppLogger.debug("WebUI window closing, stopping server.")
         if not self._closing:
             self._closing = True
             threading.Thread(target=self._stop_server, name="webui-stop", daemon=True).start()

@@ -1,6 +1,8 @@
 from __future__ import annotations
 import contextlib
 import json
+import socket
+import threading
 import time
 from pathlib import Path
 from queue import Empty, Full, Queue
@@ -22,8 +24,8 @@ class Priority:
 HEARTBEAT_INTERVAL = 1
 HEARTBEAT_TIMEOUT = 3
 NODE_TIMEOUT = 5
-POLL_BASE_MS = 10
-POLL_MAX_MS = 50
+BROKER_IDLE_POLL_MS = 1000
+WAKER_FALLBACK_POLL_MS = 50
 DEFAULT_PORT = 57556
 EPHEMERAL_PORT_MIN = 49152
 EPHEMERAL_PORT_END = 65536
@@ -115,11 +117,101 @@ def drain_queue(q: Queue, sentinel: object) -> tuple[list[Any], bool]:
     return out, seen
 
 
-def adaptive_poll(did_work: bool, idle_streak: int) -> tuple[int, int]:
-    if did_work:
-        return 0, POLL_BASE_MS
-    idle_streak = min(idle_streak + 1, POLL_MAX_MS)
-    return idle_streak, min(POLL_BASE_MS + idle_streak, POLL_MAX_MS)
+def _socket_pair() -> tuple[socket.socket, socket.socket]:
+    reader, writer = socket.socketpair()
+    reader.setblocking(False)
+    writer.setblocking(False)
+    return reader, writer
+
+
+class Waker:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._pair: tuple[socket.socket, socket.socket] | None = _socket_pair()
+        self._signalled = False
+        self._broken: str | None = None
+        self._closed = False
+        self._warned = False
+
+    @property
+    def usable(self) -> bool:
+        return self._pair is not None and not self._closed
+
+    def fileno(self) -> int:
+        return self._pair[0].fileno() if self._pair is not None else -1
+
+    def register_in(self, poller: zmq.Poller) -> None:
+        if self.usable:
+            poller.register(self, zmq.POLLIN)
+
+    def poll_timeout(self, wanted_ms: int) -> int:
+        return wanted_ms if self.usable else min(wanted_ms, WAKER_FALLBACK_POLL_MS)
+
+    def wake(self) -> None:
+        with self._lock:
+            if self._signalled or not self.usable:
+                return
+            self._signalled = True
+            try:
+                self._pair[1].send(b"\x00")
+            except OSError as e:
+                self._broken = str(e) or type(e).__name__
+                debug_non_recursive(f"waker could not signal the IO loop: {e}")
+
+    def clear(self) -> bool:
+        with self._lock:
+            if not self.usable:
+                return False
+            reason = self._broken or self._drain()
+            if reason is None:
+                self._signalled = False
+                return False
+            renew_error = self._renew()
+            first = not self._warned
+            self._warned = True
+        self._report_broken(reason, renew_error, first)
+        return True
+
+    def _drain(self) -> str | None:
+        reader = self._pair[0]
+        try:
+            while True:
+                if not reader.recv(64):
+                    return "closed by the other end"
+        except BlockingIOError:
+            return None
+        except OSError as e:
+            return str(e) or type(e).__name__
+
+    def _renew(self) -> OSError | None:
+        for sock in self._pair:
+            sock.close()
+        self._signalled = False
+        self._broken = None
+        try:
+            self._pair = _socket_pair()
+        except OSError as e:
+            self._pair = None
+            return e
+        return None
+
+    @staticmethod
+    def _report_broken(reason: str, renew_error: OSError | None, first: bool) -> None:
+        from ..logs import AppLogger
+
+        if renew_error is not None:
+            AppLogger.warning(f"IPC wake-up channel broke ({reason}) and could not be recreated ({renew_error}); this process now checks for messages to send every {WAKER_FALLBACK_POLL_MS} ms")
+        elif first:
+            AppLogger.warning(f"IPC wake-up channel broke ({reason}); recreated it (a firewall or antivirus may be resetting local connections)")
+        else:
+            AppLogger.debug(f"IPC wake-up channel broke again ({reason}); recreated it")
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            if self._pair is not None:
+                for sock in self._pair:
+                    sock.close()
 
 
 def write_broker_port(port: int, *, port_file: Path | None = None):
@@ -145,7 +237,7 @@ def _note_unreadable(path: Path, error: OSError) -> None:
     _unreadable_port_files.add(path)
     from ..logs import AppLogger
 
-    AppLogger.info(f"{path} cannot be read yet, so the broker port is not available yet: {error}")
+    AppLogger.debug(f"{path} cannot be read yet, so the broker port is not available yet: {error}")
 
 
 def _note_readable(path: Path) -> None:

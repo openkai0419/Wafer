@@ -244,7 +244,7 @@ def warm_up() -> None:
             AppLogger.warning("[Mapping] Preparing the layout engine failed; the first map will take longer", exc=e)
             return
         _warmed_up = True
-        AppLogger.info(f"[Mapping] Prepared the layout engine in {time.perf_counter() - started:.1f}s")
+        AppLogger.debug(f"[Mapping] Prepared the layout engine in {time.perf_counter() - started:.1f}s")
 
 
 def relabel_by_size(labels: np.ndarray) -> np.ndarray:

@@ -1,6 +1,8 @@
 from unittest.mock import ANY, MagicMock, call, patch
 
-from wafer.qt.common.dispatcher import CancelToken
+import pytest
+
+from wafer.qt.common.dispatcher import CancelSlot, CancelToken
 
 
 class TestUpdateTitle:
@@ -135,40 +137,49 @@ class TestSearchResultDiffCheck:
         assert win._last_paths is paths
 
 
-class TestOnDbContentUpdated:
-    def _make_win(self, auto_execute_on_update=True):
+class TestOnDbUpdated:
+    def _make_win(self, file_on=True, meta_on=True):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
             from wafer.app.viewer.mainwindow import MainWindow
 
             win = MainWindow.__new__(MainWindow)
             win.search_row_widget = MagicMock()
-            win.search_row_widget.get_sort.return_value = ("path", False)
-            win.search_row_widget.get_values.return_value = {}
-            win.search_row_widget.build_filter_entries.return_value = []
             win.search_service = MagicMock()
-            win.search_service.get.side_effect = lambda key, default=None: auto_execute_on_update if key == "auto_execute_on_update" else default
+            settings = {"auto_execute_on_file_update": file_on, "auto_execute_on_meta_update": meta_on}
+            win.search_service.get.side_effect = lambda key, default=None: settings.get(key, default)
             win.search = MagicMock()
-            win.folder_view = MagicMock()
-            win.folder_view.get_selected_paths.return_value = []
             win.database_path = "test.db"
             win.database_name = "testdb"
             return win
 
-    def test_invalidates_key_cache(self):
+    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated"])
+    def test_an_update_invalidates_the_key_cache_and_searches(self, handler):
         win = self._make_win()
-        win._on_db_content_updated("testdb")
+        getattr(win, handler)("testdb")
         win.search_row_widget.invalidate_key_cache.assert_called_once()
-        win.search.assert_called_once_with(force=True)
+        win.search.assert_called_once_with(db_updated=True)
 
-    def test_auto_execute_on_update_disabled_skips_search(self):
-        win = self._make_win(auto_execute_on_update=False)
-        win._on_db_content_updated("testdb")
-        win.search_row_widget.invalidate_key_cache.assert_not_called()
+    @pytest.mark.parametrize(("handler", "off"), [("_on_files_updated", {"file_on": False}), ("_on_meta_updated", {"meta_on": False})])
+    def test_a_disabled_update_skips_search_but_still_invalidates_the_key_cache(self, handler, off):
+        win = self._make_win(**off)
+        getattr(win, handler)("testdb")
+        win.search_row_widget.invalidate_key_cache.assert_called_once()
         win.search.assert_not_called()
 
-    def test_ignores_other_db(self):
+    def test_file_update_disabled_does_not_block_meta_update(self):
+        win = self._make_win(file_on=False)
+        win._on_meta_updated("testdb")
+        win.search.assert_called_once_with(db_updated=True)
+
+    def test_meta_update_disabled_does_not_block_file_update(self):
+        win = self._make_win(meta_on=False)
+        win._on_files_updated("testdb")
+        win.search.assert_called_once_with(db_updated=True)
+
+    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated"])
+    def test_ignores_other_db(self, handler):
         win = self._make_win()
-        win._on_db_content_updated("other_db")
+        getattr(win, handler)("other_db")
         win.search_row_widget.invalidate_key_cache.assert_not_called()
         win.search.assert_not_called()
 
@@ -265,6 +276,193 @@ class TestSupersededDbReload:
         restore_done.assert_not_called()
         win.folder_view.set_folders.assert_not_called()
         assert win._db_reload_callbacks == [restore_done]
+
+
+class TestProgress:
+    def _make_win(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+            win.database_name = "db1"
+            win.database_path = "db1.db"
+            win.progress_bar = MagicMock()
+            win._dispatcher = MagicMock()
+            win._node = MagicMock()
+            win._progress_query = CancelSlot()
+            win.search_service = MagicMock()
+            win.search_row_widget = MagicMock()
+            win.refresh_db_selector = MagicMock()
+            win._update_title = MagicMock()
+            win._reload_db_async = MagicMock()
+            return win
+
+    def test_update_progress_shows_only_its_own_database(self):
+        win = self._make_win()
+        win.update_progress("other", 1, 2)
+        win.progress_bar.setProgress.assert_not_called()
+        win.update_progress("db1", 1, 2)
+        win.progress_bar.setProgress.assert_called_once_with(1, 2)
+
+    def test_query_progress_waits_for_the_node_off_the_main_thread(self):
+        win = self._make_win()
+        win.query_progress()
+        win._node.wait_registered.assert_not_called()
+        win._node.send.assert_not_called()
+        win._dispatcher.post.call_args.args[0]()
+        win._node.wait_registered.assert_called_once_with(5.0)
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db1")
+
+    def test_query_progress_sends_nothing_when_the_node_never_registers(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = False
+        win.query_progress()
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_not_called()
+
+    def test_switching_database_queries_its_progress(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = True
+        win.reload_database("db2")
+        win.progress_bar.setProgress.assert_called_once_with(0, 0)
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
+
+
+    def test_reload_database_without_ipc_still_reloads(self):
+        win = self._make_win()
+        win._node = None
+        win.reload_database("db2")
+        assert win.database_name == "db2"
+        win._reload_db_async.assert_called_once_with("db2", None)
+        win._dispatcher.post.assert_not_called()
+
+    def test_no_query_without_a_database_name(self):
+        win = self._make_win()
+        win.database_name = None
+        win.query_progress()
+        win._dispatcher.post.assert_not_called()
+
+    def test_a_superseded_query_sends_nothing(self):
+        win = self._make_win()
+        win._node.wait_registered.return_value = True
+        win.query_progress()
+        first = win._dispatcher.post.call_args.args[0]
+        win.database_name = "db2"
+        win.query_progress()
+        first()
+        win._node.send.assert_not_called()
+        win._dispatcher.post.call_args.args[0]()
+        win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
+
+
+def make_callout_host(qtbot, folders=()):
+    from types import SimpleNamespace
+
+    from PySide6 import QtWidgets
+
+    from wafer.app.viewer.mainwindow import MainWindow
+
+    class CalloutHost(QtWidgets.QMainWindow):
+        changeEvent = MainWindow.changeEvent
+        _check_folder_callout = MainWindow._check_folder_callout
+        _show_folder_callout = MainWindow._show_folder_callout
+        _dismiss_folder_callout = MainWindow._dismiss_folder_callout
+        _forget_folder_callout = MainWindow._forget_folder_callout
+        _on_folder_callout_destroyed = MainWindow._on_folder_callout_destroyed
+        _recheck_folder_callout = MainWindow._recheck_folder_callout
+
+    host = CalloutHost()
+    qtbot.addWidget(host)
+    shell = QtWidgets.QWidget()
+    qtbot.addWidget(shell)
+    host._closed = False
+    host._folder_callout = None
+    host._add_folder_btn = QtWidgets.QPushButton("Add", shell)
+    host.setting_db = MagicMock()
+    host.setting_db.get_all_parent_folders.return_value = list(folders)
+    host.folder_view = SimpleNamespace(roots=tuple(folders))
+    host.show()
+    shell.show()
+    qtbot.waitExposed(shell)
+    return host, shell
+
+
+def show_callout(qtbot, host):
+    with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+        host._check_folder_callout([])
+    callout = host._folder_callout
+    qtbot.waitUntil(lambda: callout.isVisible(), timeout=2000)
+    return callout
+
+
+def rebuild_shell(qtbot, host, shell):
+    from PySide6 import QtWidgets
+
+    new_shell = QtWidgets.QWidget()
+    qtbot.addWidget(new_shell)
+    host._add_folder_btn.setParent(new_shell)
+    host._add_folder_btn.show()
+    new_shell.show()
+    shell.deleteLater()
+    return new_shell
+
+
+class TestFolderCallout:
+    def test_the_callout_stays_when_the_window_is_deactivated_or_minimized(self, qtbot):
+        from PySide6 import QtCore, QtWidgets
+
+        host, shell = make_callout_host(qtbot)
+        callout = show_callout(qtbot, host)
+        qtbot.waitUntil(lambda: callout.windowOpacity() == 1.0, timeout=2000)
+
+        QtWidgets.QApplication.sendEvent(host, QtCore.QEvent(QtCore.QEvent.ActivationChange))
+        QtWidgets.QApplication.sendEvent(host, QtCore.QEvent(QtCore.QEvent.WindowStateChange))
+
+        assert callout.isVisible()
+        assert callout.track_timer.isActive()
+        assert callout.fade.endValue() == 1.0
+        assert host._folder_callout is callout
+
+    def test_a_callout_lost_with_its_window_comes_back_on_the_new_window(self, qtbot):
+        host, shell = make_callout_host(qtbot)
+        old = show_callout(qtbot, host)
+
+        with patch("wafer.app.viewer.mainwindow.t", lambda text: text):
+            new_shell = rebuild_shell(qtbot, host, shell)
+            qtbot.waitUntil(lambda: host._folder_callout not in (None, old) and host._folder_callout.isVisible(), timeout=3000)
+
+        assert host._folder_callout.parent() is new_shell
+
+    def test_a_callout_lost_with_its_window_stays_gone_once_folders_exist(self, qtbot):
+        host, shell = make_callout_host(qtbot)
+        show_callout(qtbot, host)
+        host.setting_db.get_all_parent_folders.return_value = ["/root"]
+        host.folder_view.roots = ("/root",)
+        checks = []
+        host._check_folder_callout = lambda roots: checks.append(roots)
+
+        rebuild_shell(qtbot, host, shell)
+
+        qtbot.waitUntil(lambda: bool(checks), timeout=2000)
+        assert checks == [("/root",)]
+        assert host._folder_callout is None
+
+    def test_a_dismissed_callout_is_forgotten_and_not_brought_back(self, qtbot):
+        from PySide6 import QtWidgets
+
+        host, shell = make_callout_host(qtbot)
+        callout = show_callout(qtbot, host)
+        callout.fade.setDuration(20)
+        destroyed = []
+        callout.destroyed.connect(lambda: destroyed.append(True))
+
+        with qtbot.waitSignal(callout.dismissed, timeout=2000):
+            host._add_folder_btn.pressed.emit()
+        qtbot.waitUntil(lambda: bool(destroyed), timeout=2000)
+        QtWidgets.QApplication.processEvents()
+
+        assert host._folder_callout is None
 
 
 class TestReloadFolderList:
@@ -593,17 +791,10 @@ class TestWorkspaceLock:
 
         assert order.mock_calls == [call.bridge.stop(), call.workspace_lock.release()]
 
-    def test_window_handle_change_rewrites_the_lock_owner(self):
-        from PySide6 import QtCore, QtWidgets
+    def test_the_window_does_not_handle_events_in_python(self):
+        from wafer.app.viewer.mainwindow import MainWindow
 
-        win = self._make_win()
-        win.winId = MagicMock(return_value=77)
-
-        with patch.object(QtWidgets.QMainWindow, "event", return_value=True):
-            assert win.event(QtCore.QEvent(QtCore.QEvent.WinIdChange)) is True
-            win.event(QtCore.QEvent(QtCore.QEvent.LayoutRequest))
-
-        win._workspace_lock.set_window.assert_called_once_with(77)
+        assert "event" not in vars(MainWindow)
 
     def test_slot_acquired_always_restores_from_the_slot(self):
         from wafer.core.store.workspace import WindowSlot
@@ -707,3 +898,63 @@ class TestOpenRequest:
         restored[0]()
         win.open_path_request.assert_not_called()
         prompt.assert_called_once_with()
+
+
+class TestPanelPluginRegistration:
+    def test_plugin_panels_pass_whether_they_show_notices(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+        from wafer.plugin.panel.base import BasePanelPlugin
+
+        class BarPanel(BasePanelPlugin):
+            NAME = "bar_panel"
+            SHOWS_NOTICES = False
+
+            def create_widget(self):
+                return MagicMock()
+
+        class ListPanel(BasePanelPlugin):
+            NAME = "list_panel"
+
+            def create_widget(self):
+                return MagicMock()
+
+        plugins = {"bar_panel": BarPanel(), "list_panel": ListPanel()}
+        registry = MagicMock()
+        registry.list_all.return_value = [BarPanel, ListPanel]
+        registry.instance.side_effect = plugins.get
+        win._layout_manager = MagicMock()
+
+        with patch("wafer.plugin.panel.handler.panel_registry", registry):
+            MainWindow._register_panel_plugins(win)
+
+        shows = {c.args[0]: c.kwargs["shows_notices"] for c in win._layout_manager.register.call_args_list}
+        assert shows == {"bar_panel": False, "list_panel": True}
+
+
+class TestGridState:
+    def _make_win(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+            win.grid_view = MagicMock()
+            win.grid_view.keep_mode = "selection"
+            return win
+
+    def test_save_grid_writes_keep_mode(self):
+        state = self._make_win()._save_grid()
+        assert state["keep_mode"] == "selection"
+        assert "follow_selection_on_update" not in state
+
+    def test_restore_grid_reads_keep_mode(self):
+        win = self._make_win()
+        win._restore_grid({"keep_mode": "center_path"})
+        win.grid_view.set_keep_mode.assert_called_once_with("center_path")
+
+    def test_restore_grid_ignores_the_old_key(self):
+        win = self._make_win()
+        win._restore_grid({"follow_selection_on_update": True})
+        win.grid_view.set_keep_mode.assert_not_called()

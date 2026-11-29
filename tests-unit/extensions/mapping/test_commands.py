@@ -39,12 +39,17 @@ def test_add_and_remove_use_selected_paths(monkeypatch):
 def test_set_without_paths_does_nothing(monkeypatch):
     widget = MagicMock()
     window = MagicMock(database_path="db")
-    notifications = []
     monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    monkeypatch.setattr(commands.Notifier, "info", staticmethod(notifications.append))
     commands.mapping_set(Ctx(**{"instance:MainWindow": window}))
     widget.map_tab.set_files.assert_not_called()
-    assert notifications == ["No files selected"]
+
+
+def test_set_without_paths_tells_the_user(monkeypatch):
+    shown = []
+    monkeypatch.setattr(commands.Notifier, "info", shown.append)
+    monkeypatch.setattr(commands, "_panel", lambda w: MagicMock())
+    commands.mapping_set(Ctx(**{"instance:MainWindow": MagicMock()}))
+    assert shown == ["No files selected"]
 
 
 def test_command_ids():

@@ -1,6 +1,11 @@
+import inspect
+import sqlite3
+from collections.abc import Sequence
+
+from ...core.db.file_db import PeerFinder
 from ...core.logs import AppLogger
 from ..registry import PluginRegistry
-from .base import BaseSingletonParser, required_collectors
+from .base import BaseParser, BaseSingletonParser, required_collectors
 
 
 class ParserResolver:
@@ -60,6 +65,25 @@ class ParserResolver:
 
     def parsers_for_keys(self, keys: set[str]) -> list[str]:
         return [cls.NAME for cls in self.registry.list_all() if keys & set(self.trigger_keys(cls.NAME))]
+
+    def peer_finder(self, names: Sequence[str]) -> PeerFinder | None:
+        classes = [cls for name in names if (cls := self.registry.get(name)) is not None and inspect.getattr_static(cls, "peers") is not inspect.getattr_static(BaseParser, "peers")]
+        if not classes:
+            return None
+
+        def find(cursor: sqlite3.Cursor, sources: list[str]) -> dict[str, set[str]]:
+            found: dict[str, set[str]] = {}
+            for cls in classes:
+                try:
+                    peers = set(cls.peers(cursor, sources))
+                except Exception as e:
+                    AppLogger.warning(f"[ParserResolver] peers failed for {cls.NAME}; its peers are skipped", exc=e)
+                    continue
+                if peers:
+                    found[cls.NAME] = peers
+            return found
+
+        return find
 
     def status_name(self, name: str) -> str:
         return name

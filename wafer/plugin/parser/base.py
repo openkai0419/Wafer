@@ -4,7 +4,7 @@ import sqlite3
 import threading
 from abc import abstractmethod
 from dataclasses import dataclass, asdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, TypeVar
 
 from ..registry import BasePlugin
@@ -62,6 +62,10 @@ class BaseParser(RetryLater, BasePlugin):
     @classmethod
     def trigger_keys(cls, db_name: str) -> tuple[str, ...]:
         return cls.TRIGGER_KEYS
+
+    @classmethod
+    def peers(cls, cursor: sqlite3.Cursor, sources: list[str]) -> Iterable[str]:
+        return ()
 
     @abstractmethod
     def process(self, path: str, file_info: tuple, metadata: dict) -> ParserResult: ...

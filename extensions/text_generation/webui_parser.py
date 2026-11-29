@@ -7,7 +7,7 @@ from ._common import as_json_dict, stringify_meta_info
 
 TRIGGER_KEYS = ("exiftool.PNG:Parameters", "exiftool.ExifIFD:UserComment")
 
-re_param = re.compile(r'\s*(\w[\w \-/]+):\s*("(?:\\.|[^\\"])+"|[^,]*)(?:,|$)')
+re_param = re.compile(r'\s*(\w[\w \-/]+):\s*("(?:\\.|[^\\"])+"|\{[^{}]*\}|[^,]*)(?:,|$)')
 re_imagesize = re.compile(r"^(\d+)x(\d+)$")
 
 

@@ -49,13 +49,6 @@ class FakeWindow(QtCore.QObject):
 
 
 @pytest.fixture
-def notifications(monkeypatch):
-    shown = []
-    monkeypatch.setattr(path_reveal.Notifier, "info", staticmethod(shown.append))
-    return shown
-
-
-@pytest.fixture
 def info_logs(monkeypatch):
     logged = []
     monkeypatch.setattr(path_reveal.AppLogger, "info", staticmethod(logged.append))
@@ -250,20 +243,26 @@ def test_reveal_cancels_a_deferred_scroll_already_triggered(qtbot):
     window.grid_view.scroll_to_index.assert_not_called()
 
 
-def test_scroll_reports_a_file_missing_from_the_grid(qtbot, notifications):
+def test_scroll_skips_a_file_missing_from_the_grid(qtbot):
     window = FakeWindow(selected=["F:/p/other"], grid_paths=())
     revealer = PathRevealer(window)
 
     revealer.reveal(FILE, select_folder=True, scroll_grid=True, show_viewer=False)
     apply_selection(window)
     window.grid_view.layout_ready.emit()
-    qtbot.waitUntil(lambda: bool(notifications))
+    qtbot.wait(50)
 
     window.grid_view.scroll_to_index.assert_not_called()
-    assert notifications == ["File not found in view"]
 
 
-def test_scroll_grid_to_path_reports_out_of_layout(notifications):
+@pytest.fixture
+def notices(monkeypatch):
+    shown = []
+    monkeypatch.setattr(path_reveal.Notifier, "info", shown.append)
+    return shown
+
+
+def test_scroll_grid_to_path_skips_out_of_layout(notices):
     view = FakeGridView()
     view.rects = []
     items = MagicMock()
@@ -272,4 +271,26 @@ def test_scroll_grid_to_path_reports_out_of_layout(notifications):
     scroll_grid_to_path(items, view, FILE)
 
     view.scroll_to_index.assert_not_called()
-    assert notifications == ["File out of visible area"]
+    assert notices == ["File out of visible area"]
+
+
+def test_scroll_grid_to_path_tells_the_user_when_the_file_is_not_in_the_grid(notices):
+    view = FakeGridView()
+    items = MagicMock()
+    items.index_of_path.return_value = None
+
+    scroll_grid_to_path(items, view, FILE)
+
+    view.scroll_to_index.assert_not_called()
+    assert notices == ["File not found in view"]
+
+
+def test_scroll_grid_to_path_scrolls_without_a_notice_when_found(notices):
+    view = FakeGridView()
+    items = MagicMock()
+    items.index_of_path.return_value = 3
+
+    scroll_grid_to_path(items, view, FILE)
+
+    view.scroll_to_index.assert_called_once_with(3, animated=True)
+    assert notices == []

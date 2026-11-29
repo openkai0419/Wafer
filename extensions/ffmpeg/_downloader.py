@@ -61,12 +61,12 @@ def ensure_ffmpeg(version: str = ""):
         return True
     tmp = tempfile.mkdtemp()
     try:
-        AppLogger.info(f"[ffmpeg] Fetching checksum: {_SHA256_URL}")
+        AppLogger.debug(f"[ffmpeg] Fetching checksum: {_SHA256_URL}")
         expected = _fetch_expected_sha256()
         AppLogger.info(f"[ffmpeg] Downloading ffmpeg essentials: {_ARCHIVE_URL}")
         archive = os.path.join(tmp, "ffmpeg-essentials.7z")
         safe_download(_ARCHIVE_URL, archive, allowed_hosts=_ALLOWED_HOSTS, expected_sha256=expected)
-        AppLogger.info("[ffmpeg] archive checksum verified")
+        AppLogger.debug("[ffmpeg] archive checksum verified")
         extract_7z_members(archive, _LIB_DIR, _BINARIES)
         write_lib_version(_LIB_DIR, version)
         AppLogger.info("[ffmpeg] ffprobe + ffmpeg installed successfully")

@@ -301,10 +301,11 @@ function setupSettings() {
 }
 
 const connBanner = document.getElementById('conn-banner');
+const DB_UPDATE_TOPICS = ['files.updated', 'meta.updated'];
 
 connectEvents(
   (event) => {
-    if (event.topic === 'update' && event.db === state.db) {
+    if (DB_UPDATE_TOPICS.includes(event.topic) && event.db === state.db) {
       keyPicker.invalidate();
       meta.invalidate();
     }

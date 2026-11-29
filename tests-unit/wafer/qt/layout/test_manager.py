@@ -1959,3 +1959,17 @@ class TestNonClosableFloatingWindow:
         _process()
 
         assert not floating.isVisible()
+
+
+class TestShowsNotices:
+    def test_panels_accept_notices_unless_registered_otherwise(self, layout_env):
+        mgr, win, panels = layout_env
+        bar = _make_panel("bar")
+        mgr.register("bar", lambda: bar, shows_notices=False)
+        mgr._tree.root = insert_panel(mgr._tree.root, "bar")
+        mgr._rebuild()
+        _process()
+
+        assert bar.property("layout_panel_name") == "bar"
+        assert bar.property("shows_notices") is False
+        assert panels["grid"].property("shows_notices") is True

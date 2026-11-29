@@ -228,7 +228,7 @@ class AppProcess:
         procs = matcher.find_by_args_subset() if compare == "subset" else matcher.find_by_args_exact()
         if exclude_self:
             procs = [p for p in procs if p.pid != os.getpid()]
-        AppLogger.info(f"terminate_cmd: {len(procs)} processes found (wait={wait})")
+        AppLogger.debug(f"terminate_cmd: {len(procs)} processes found (wait={wait})")
         if recursive:
             cls.terminate_tree(procs, timeout=timeout, kill_timeout=kill_timeout)
         elif wait:
@@ -283,7 +283,7 @@ class AppProcess:
         children = AppProcess.children(recursive=True)
         if not children:
             return
-        AppLogger.info(f"shutdown_children: terminating {len(children)} child processes")
+        AppLogger.debug(f"shutdown_children: terminating {len(children)} child processes")
         AppProcess.terminate_and_wait(children, timeout, kill_timeout)
 
     @classmethod
@@ -313,13 +313,13 @@ class AppProcess:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
         if alive:
-            AppLogger.info(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
+            AppLogger.debug(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
             psutil.wait_procs(alive, timeout=kill_timeout)
 
     @classmethod
     def force_close_all(cls, timeout=5, kill_timeout=3):
         procs = cls.list_app(exclude_self=True)
-        AppLogger.info(f"force_close_all: terminating {len(procs)} app processes")
+        AppLogger.debug(f"force_close_all: terminating {len(procs)} app processes")
         cls.terminate_and_wait(procs, timeout=timeout, kill_timeout=kill_timeout)
         return len(procs)
 
@@ -340,7 +340,7 @@ class AppProcess:
     def start_indexer(cls, db_name: str):
         tray_pid = cls.tray_pid()
         if tray_pid is None:
-            AppLogger.info(f"start_indexer: tray is not running; it starts the indexer for '{db_name}' when it starts")
+            AppLogger.debug(f"start_indexer: tray is not running; it starts the indexer for '{db_name}' when it starts")
             return None
         return cls.new_main("--indexer", db_name, "--parent-pid", str(tray_pid))
 
@@ -359,7 +359,7 @@ class AppProcess:
     @staticmethod
     def new_main(*args, extra_env=None, **popen_kwargs):
         proc = AppProcess.spawn(AppProcess.base_command() + list(args), extra_env=extra_env, **popen_kwargs)
-        AppLogger.info(f"new_main: spawned pid={proc.pid} args={list(args)}")
+        AppLogger.debug(f"new_main: spawned pid={proc.pid} args={list(args)}")
         return proc
 
     @staticmethod

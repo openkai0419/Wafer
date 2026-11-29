@@ -3,10 +3,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from wafer.app.indexer.receivers import collector_receiver
+from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
+from wafer.app.indexer.runtime import progress_aggregator
+from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.collector_receiver import (
     CollectorReceiver,
     _parse_batch,
-    _merge_parsed,
     _write_batched,
 )
 from wafer.app.indexer.receivers._batch_utils import BATCH_SIZE
@@ -27,9 +29,67 @@ def no_flush_delay(monkeypatch):
 def _make_receiver():
     scheduler = MagicMock()
     writer = MagicMock()
+    writer.upsert_results.return_value = 0
+    writer.cleanup_source_extensions.return_value = 0
     progress = MagicMock()
     receiver = CollectorReceiver(scheduler, writer, progress)
     return receiver, scheduler, writer, progress
+
+
+def _flush_one(receiver, scheduler, result):
+    receiver.handle_result(_StubMsg({"collector": "zip", "results": [result]}))
+    scheduler.submit.call_args[0][0].run()
+
+
+def test_archive_children_written_are_a_file_update(no_flush_delay):
+    receiver, scheduler, _, progress = _make_receiver()
+    _flush_one(receiver, scheduler, {"source": "/z.zip", "path": build_virtual_path("/z.zip", "a.png"), "status": True})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
+
+
+def test_archive_children_removed_are_a_file_update(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    writer.upsert_results.return_value = 2
+    _flush_one(receiver, scheduler, {"source": "/z.zip", "status": True})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
+
+
+def test_plain_metadata_is_only_a_metadata_update(no_flush_delay):
+    receiver, scheduler, _, progress = _make_receiver()
+    _flush_one(receiver, scheduler, {"source": "/a.png", "status": True, "meta_info": {"w": 1}})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
+
+
+def test_write_batched_returns_the_removed_children_of_every_chunk():
+    writer = MagicMock()
+    writer.upsert_results.return_value = 0
+    writer.cleanup_source_extensions.return_value = 3
+    data = {"collector_status": [("/s", "zip", "ok", 1.0)] * (BATCH_SIZE + 1), "image_entries": [], "meta_info_entries": [], "tag_entries": []}
+    assert _write_batched(writer, data) == 3
+    writer.upsert_results.return_value = 4
+    assert _write_batched(writer, {**data, "collector_status": [("/s", "zip", "ok", 1.0)]}) == 4
+
+
+class _Node:
+    def send_coalesced(self, *args, **kwargs):
+        pass
+
+    def send(self, *args, **kwargs):
+        pass
+
+
+@pytest.fixture
+def aggregator(monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 3600.0)
+    agg = ProgressAggregator("db", _Node())
+    yield agg
+    agg._cancel_timer()
+
+
+def _ticket_receiver_pair(aggregator, receiver_cls, writer, size=1):
+    ticket = aggregator.open("batch", size)
+    receiver = receiver_cls(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, ticket))
+    return receiver, ticket
 
 
 def test_handle_result_invalid_payload():
@@ -59,8 +119,8 @@ def test_handle_result_empty_results():
 def test_each_result_message_ends_one_batch_of_its_collector():
     done = MagicMock()
     receiver = CollectorReceiver(MagicMock(), MagicMock(), MagicMock(), on_batch_done=done)
-    receiver.handle_result(_StubMsg({"collector": "exif", "results": [], "paused": ["/a.png"]}))
-    done.assert_called_once_with("exif", ["/a.png"])
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [], "paused": ["/a.png"], "batch": "b1"}))
+    done.assert_called_once_with("exif", "b1", ["/a.png"])
 
 
 def test_handle_result_sets_collector_on_results(no_flush_delay):
@@ -91,8 +151,7 @@ def test_coalescing_multiple_batches(no_flush_delay):
     assert writer.upsert_results.called
     cs_args = writer.upsert_results.call_args[0][3]
     assert len(cs_args) == 50
-    progress.increment.assert_called_once_with(50, 0)
-    progress.send_event.assert_called_once_with("update")
+    progress.send_event.assert_called_once_with("meta.updated")
 
 
 def test_flush_reschedules_on_pending(no_flush_delay):
@@ -113,25 +172,16 @@ def test_flush_reschedules_on_pending(no_flush_delay):
     assert second_task.name == "flush_collection_results"
 
 
-def test_merge_parsed_ok_overrides_fail():
-    entries = [
-        {
-            "image_entries": [],
-            "meta_info_entries": [],
-            "tag_entries": [],
-            "source_keys": {},
-            "collector_status": [("src", "exif", "fail", 1.0)],
-        },
-        {
-            "image_entries": [],
-            "meta_info_entries": [],
-            "tag_entries": [],
-            "source_keys": {},
-            "collector_status": [("src", "exif", "ok", 2.0)],
-        },
-    ]
-    merged = _merge_parsed(entries)
-    assert merged["collector_status"][0][2] == "ok"
+def test_flush_writes_only_the_later_result_for_the_same_source(no_flush_delay):
+    receiver, scheduler, writer, _ = _make_receiver()
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": True, "meta_info": {"k": "old"}}, {"source": "b", "status": True}]}))
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": False}]}))
+
+    scheduler.submit.call_args[0][0].run()
+
+    _, meta, _, collector_status = writer.upsert_results.call_args[0]
+    assert meta == []
+    assert sorted(cs[:3] for cs in collector_status) == [("a", "exif", "fail"), ("b", "exif", "ok")]
 
 
 def test_write_batched_runs_source_extension_cleanup_after_chunks():
@@ -366,9 +416,84 @@ def test_status_none_adds_children_without_removing_the_others(collection_db):
 
 
 @pytest.mark.parametrize("settled", [True, False])
-def test_settled_result_decides_status_over_status_none_in_another_batch(settled):
-    first = _parse_batch([{"source": "/a.png", "status": None, "collector": "c"}])
-    second = _parse_batch([{"source": "/a.png", "status": settled, "collector": "c"}])
+def test_settled_result_decides_status_over_status_none_in_the_same_message(settled):
+    unsettled = {"source": "/a.png", "status": None, "collector": "c"}
+    result = {"source": "/a.png", "status": settled, "collector": "c"}
 
-    for batches in ([first, second], [second, first]):
-        assert [cs[2] for cs in _merge_parsed(batches)["collector_status"]] == ["ok" if settled else "fail"]
+    for results in ([unsettled, result], [result, unsettled]):
+        assert [cs[2] for cs in _parse_batch(results)["collector_status"]] == ["ok" if settled else "fail"]
+
+
+def _results(n, source="a.zip"):
+    return [{"source": source, "path": f"{source}::{i}", "status": True} for i in range(n)]
+
+
+def test_ticket_closes_only_after_the_results_are_written(aggregator):
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": _results(1)}))
+    assert not ticket.closed
+    receiver._flush()
+    assert ticket.closed
+
+
+def test_reply_without_results_closes_at_once(aggregator):
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [], "paused": ["a"]}))
+    assert ticket.closed
+
+
+def test_reply_with_missing_ticket_is_harmless():
+    receiver = CollectorReceiver(MagicMock(), MagicMock(), MagicMock(), on_batch_done=lambda *a: None)
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": []}))
+
+
+def test_many_results_from_one_path_count_once(aggregator):
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": _results(5)}))
+    receiver._flush()
+    assert (aggregator.done, aggregator.total) == (1, 1)
+
+
+def test_ticket_closes_when_the_write_raises(aggregator):
+    writer = MagicMock()
+    writer.upsert_results.side_effect = RuntimeError("boom")
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, writer)
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": _results(1)}))
+    with pytest.raises(RuntimeError):
+        receiver._flush()
+    assert ticket.closed
+
+
+def test_ticket_closes_when_reading_the_buffer_raises(aggregator, monkeypatch):
+    monkeypatch.setattr("wafer.app.indexer.receivers._batch_utils.latest_results", MagicMock(side_effect=RuntimeError("boom")))
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": _results(1)}))
+    with pytest.raises(RuntimeError):
+        receiver._flush()
+    assert ticket.closed
+
+
+def test_malformed_result_closes_the_ticket_and_raises(aggregator):
+    receiver, ticket = _ticket_receiver_pair(aggregator, CollectorReceiver, MagicMock())
+
+    with pytest.raises(Exception):
+        receiver.handle_result(_StubMsg({"collector": "exif", "results": ["not a dict"]}))
+
+    assert ticket.closed
+
+
+@pytest.mark.parametrize("malformed", [{"source": "b", "status": True, "meta_info": None}, {"source": ["x"], "status": True}])
+def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggregator, caplog, malformed):
+    good_ticket, bad_ticket = aggregator.open("batch", 1), aggregator.open("batch", 1)
+    tickets = iter([good_ticket, bad_ticket])
+    writer = MagicMock()
+    receiver = CollectorReceiver(MagicMock(), writer, aggregator, on_batch_done=lambda *a: SentBatch(0.0, 0.0, next(tickets)))
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [{"source": "a", "status": True}]}))
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": [malformed]}))
+
+    receiver._flush()
+
+    _, _, _, collector_status = writer.upsert_results.call_args[0]
+    assert [cs[:3] for cs in collector_status] == [("a", "exif", "ok")]
+    assert good_ticket.closed and bad_ticket.closed
+    assert "malformed" in caplog.text

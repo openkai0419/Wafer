@@ -164,7 +164,7 @@ class MemoryWatchdog:
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._report_loop, name="mem-watchdog", daemon=True)
         self._thread.start()
-        AppLogger.info(f"[MemWatch] started (interval={self.interval}s, trace={self.trace})")
+        AppLogger.debug(f"[MemWatch] started (interval={self.interval}s, trace={self.trace})")
 
     def _report_loop(self):
         import psutil
@@ -185,7 +185,7 @@ class MemoryWatchdog:
         self._peak_rss = max(self._peak_rss, rss)
         mb = 1024 * 1024
         role = AppLogger._role or "root"
-        AppLogger.info(f"[MemWatch] {role}(pid={os.getpid()}) RSS={rss / mb:.1f}MB delta={delta / mb:+.1f}MB/{self.interval}s peak={self._peak_rss / mb:.1f}MB")
+        AppLogger.debug(f"[MemWatch] {role}(pid={os.getpid()}) RSS={rss / mb:.1f}MB delta={delta / mb:+.1f}MB/{self.interval}s peak={self._peak_rss / mb:.1f}MB")
         if self.trace:
             self.report_tracemalloc()
 
@@ -193,9 +193,9 @@ class MemoryWatchdog:
         import tracemalloc
 
         stats = tracemalloc.take_snapshot().statistics("lineno")[:8]
-        AppLogger.info("[MemWatch] top allocations by size:")
+        AppLogger.debug("[MemWatch] top allocations by size:")
         for stat in stats:
-            AppLogger.info(f"  {stat}")
+            AppLogger.debug(f"  {stat}")
 
     def stop(self):
         self._stop_event.set()
@@ -203,7 +203,7 @@ class MemoryWatchdog:
         if self._thread is not None:
             self._thread.join(timeout=3)
             self._thread = None
-        AppLogger.info("[MemWatch] stopped")
+        AppLogger.debug("[MemWatch] stopped")
 
 
 memwatch = MemoryWatchdog()

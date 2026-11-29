@@ -79,6 +79,17 @@ class TestFilterTab:
         tab._on_check_all()
         assert tab._filter_keys == set()
 
+    def test_check_all_label_follows_the_search(self, qtbot, monkeypatch):
+        from wafer.core.lang.manager import t
+
+        tab = _make_tab(qtbot, monkeypatch)
+        tab._search.setText("IFD0")
+        tab._on_check_all()
+        assert tab._filter_keys == {"IFD0:Make", "IFD0:Model"}
+        assert tab._check_all_btn.text() == t("Uncheck All")
+        tab._search.setText("")
+        assert tab._check_all_btn.text() == t("Check All")
+
     def test_compute_delete_keys_blacklist(self, qtbot, monkeypatch):
         tab = _make_tab(qtbot, monkeypatch)
         tab._filter_keys = {"IFD0:Make"}

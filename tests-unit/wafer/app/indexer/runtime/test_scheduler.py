@@ -1,11 +1,12 @@
 import threading
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
 from wafer.app.indexer.runtime import scheduler as scheduler_module
 from wafer.app.indexer.runtime.scheduler import TaskScheduler, PeriodicTask
-from wafer.app.indexer.runtime.task import Task, TaskPriority
+from wafer.app.indexer.runtime.task import CancelToken, Task, TaskPriority
 
 
 @pytest.fixture(autouse=True)
@@ -452,3 +453,105 @@ def test_immediate_lane_resets_idle_timer(scheduler):
     )
     assert done.wait(timeout=5.0)
     assert wait_until(lambda: scheduler._last_active_time > stale)
+
+
+@pytest.mark.parametrize("priority", [TaskPriority.REALTIME, TaskPriority.SCAN])
+def test_ticket_closes_after_the_task_runs(scheduler, priority):
+    ticket = MagicMock()
+    done = threading.Event()
+    order = []
+    ticket.close.side_effect = lambda: (order.append("close"), done.set())
+    scheduler.submit(
+        Task.create(
+            "ticketed",
+            priority=priority,
+            run=lambda: order.append("run"),
+            on_complete=lambda: order.append("complete"),
+            ticket=ticket,
+        )
+    )
+    assert done.wait(timeout=5.0)
+    assert order == ["run", "complete", "close"]
+    ticket.close.assert_called_once_with()
+
+
+def test_ticket_closes_after_the_task_raises(scheduler):
+    ticket = MagicMock()
+    done = threading.Event()
+    ticket.close.side_effect = lambda: done.set()
+
+    def boom():
+        raise RuntimeError("boom")
+
+    scheduler.submit(Task.create("raising", run=boom, ticket=ticket))
+    assert done.wait(timeout=5.0)
+    ticket.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("priority", [TaskPriority.REALTIME, TaskPriority.SCAN])
+def test_ticket_closes_when_the_task_is_skipped_as_cancelled(scheduler, priority):
+    ticket = MagicMock()
+    done = threading.Event()
+    ticket.close.side_effect = lambda: done.set()
+    ran = []
+    token = CancelToken()
+    token.cancel()
+    scheduler.submit(
+        Task.create(
+            "skipped",
+            priority=priority,
+            run=lambda: ran.append(1),
+            cancel_token=token,
+            ticket=ticket,
+        )
+    )
+    assert done.wait(timeout=5.0)
+    assert ran == []
+    ticket.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("priority", [TaskPriority.REALTIME, TaskPriority.SCAN])
+def test_ticket_closes_when_cancel_all_drains_the_queue(priority):
+    s = TaskScheduler()
+    s.start()
+    try:
+        barrier = threading.Event()
+        started = threading.Event()
+        s.submit(
+            Task.create(
+                "blocker",
+                priority=priority,
+                run=lambda: (started.set(), barrier.wait(5.0)),
+            )
+        )
+        assert started.wait(timeout=5.0)
+        ran = []
+        tickets = [MagicMock() for _ in range(3)]
+        for i, ticket in enumerate(tickets):
+            s.submit(
+                Task.create(
+                    f"pending_{i}",
+                    priority=priority,
+                    run=lambda: ran.append(1),
+                    ticket=ticket,
+                )
+            )
+        s.cancel_all()
+        for ticket in tickets:
+            ticket.close.assert_called_once_with()
+        barrier.set()
+        assert wait_until(s.is_idle)
+        assert ran == []
+    finally:
+        barrier.set()
+        s.stop()
+
+
+def test_ticket_close_failure_does_not_stop_the_scheduler(scheduler):
+    ticket = MagicMock()
+    ticket.close.side_effect = RuntimeError("close failed")
+    done = threading.Event()
+    scheduler.submit(Task.create("bad_close", run=lambda: None, ticket=ticket))
+    scheduler.submit(Task.create("after", run=lambda: None, on_complete=done.set))
+    assert done.wait(timeout=5.0)
+    ticket.close.assert_called_once_with()

@@ -1,3 +1,4 @@
+import logging
 import os
 from unittest.mock import patch, MagicMock
 
@@ -5,6 +6,11 @@ import pytest
 
 import wafer.constants
 from wafer.core.logs import AppLogger
+
+
+@pytest.fixture(autouse=True)
+def _debug_enabled(monkeypatch):
+    monkeypatch.setattr(AppLogger, "debug_enabled", True)
 
 
 @pytest.fixture(autouse=True)
@@ -18,17 +24,14 @@ def _clear_signals():
         AppLogger.on_debug,
     ]
     saved = [list(s._callbacks) for s in signals]
-    saved_node = AppLogger._node
-    saved_role = AppLogger._role
     for s in signals:
         s._callbacks.clear()
     AppLogger._node = None
     AppLogger._role = ""
+    AppLogger._db = ""
     yield
     for s, cb in zip(signals, saved):
         s._callbacks = cb
-    AppLogger._node = saved_node
-    AppLogger._role = saved_role
 
 
 class TestAppLogger:
@@ -40,6 +43,21 @@ class TestAppLogger:
         for level in levels:
             getattr(AppLogger, level)(f"test {level}")
         assert received == {level: [f"test {level}"] for level in levels}
+
+    def test_debug_is_silent_when_disabled(self, monkeypatch):
+        from wafer.core.logs import debug_non_recursive
+
+        monkeypatch.setattr(AppLogger, "debug_enabled", False)
+        node = MagicMock()
+        AppLogger.set_node(node, role="r")
+        received = []
+        AppLogger.on_debug.connect(received.append)
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.debug("hidden")
+            debug_non_recursive("hidden too")
+        assert received == []
+        node.send.assert_not_called()
+        logger.debug.assert_not_called()
 
     def test_error_with_exc(self):
         exc = ValueError("original")
@@ -126,6 +144,106 @@ class TestAppLogger:
             _create_exception_hook()(ValueError, ValueError("boom"), None)
 
 
+class TestDbTag:
+    def test_file_line_and_payload_carry_db(self):
+        node = MagicMock()
+        received = []
+        AppLogger.on_info.connect(received.append)
+        with patch("wafer.core.logs._LoggerFactory.get"):
+            AppLogger.set_node(node, role="indexer", db="nai")
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.info("[Scanner] Full scan")
+        logger.info.assert_called_once_with("[nai] [Scanner] Full scan")
+        assert received == ["[Scanner] Full scan"]
+        assert node.send.call_args_list[0][0][1]["db"] == "nai"
+
+    def test_no_prefix_without_db(self):
+        with patch("wafer.core.logs._logger") as logger:
+            AppLogger.info("plain")
+        logger.info.assert_called_once_with("plain")
+
+    def test_db_scope_overrides_and_restores(self):
+        with patch("wafer.core.logs._LoggerFactory.get"):
+            AppLogger.set_role("collector-wd14", db="")
+        with AppLogger.db_scope("a"):
+            assert AppLogger.current_db() == "a"
+        assert AppLogger.current_db() == ""
+
+    def test_db_scope_does_not_leak_to_other_threads(self):
+        import threading
+
+        entered = threading.Event()
+        release = threading.Event()
+
+        def hold():
+            with AppLogger.db_scope("a"):
+                entered.set()
+                release.wait(5)
+
+        t = threading.Thread(target=hold)
+        t.start()
+        try:
+            assert entered.wait(5)
+            assert AppLogger.current_db() == ""
+        finally:
+            release.set()
+            t.join()
+
+    def test_log_id_includes_db(self):
+        from wafer.core.logs import _make_log_id
+
+        assert _make_log_id("indexer", "nai") == f"indexer-nai_{os.getpid()}"
+        assert _make_log_id("indexer") == f"indexer_{os.getpid()}"
+
+    def test_cleanup_reads_pid_after_db_with_digits(self, tmp_path):
+        from wafer.core.logs import _cleanup_old_logs
+
+        (tmp_path / "indexer-nai_2024_1234.log").write_text("x")
+        with patch("wafer.core.logs._is_pid_active", side_effect=lambda pid: pid == 1234):
+            _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
+        assert (tmp_path / "indexer-nai_2024_1234.log").exists()
+
+    @staticmethod
+    def _run_cleanup(tmp_path, monkeypatch, failing_call, error):
+        from wafer.core.logs import _cleanup_old_logs
+
+        for i in range(1, 5):
+            (tmp_path / f"viewer_{i}.log").write_text("x")
+        target = str(tmp_path / "viewer_2.log")
+
+        def raising(original):
+            def wrapper(path, *args, **kwargs):
+                if os.fspath(path) == target:
+                    raise error(path)
+                return original(path, *args, **kwargs)
+
+            return wrapper
+
+        if failing_call == "getmtime":
+            monkeypatch.setattr(os.path, "getmtime", raising(os.path.getmtime))
+        else:
+            monkeypatch.setattr(os, "remove", raising(os.remove))
+        warnings = []
+        monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))
+        monkeypatch.setattr(AppLogger, "error", lambda msg, *a, **k: warnings.append(msg))
+        with patch("wafer.core.logs._is_pid_active", return_value=False):
+            _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
+        return warnings
+
+    @pytest.mark.parametrize("failing_call", ["getmtime", "remove"])
+    def test_cleanup_skips_files_removed_by_another_process(self, tmp_path, monkeypatch, failing_call):
+        warnings = self._run_cleanup(tmp_path, monkeypatch, failing_call, FileNotFoundError)
+        assert sorted(p.name for p in tmp_path.iterdir()) in (["viewer_2.log"], [])
+        assert not any((tmp_path / n).exists() for n in ("viewer_1.log", "viewer_3.log", "viewer_4.log"))
+        assert warnings == []
+
+    def test_cleanup_warns_once_when_remove_is_denied(self, tmp_path, monkeypatch):
+        warnings = self._run_cleanup(tmp_path, monkeypatch, "remove", PermissionError)
+        assert len(warnings) == 1
+        assert "viewer_2.log" in warnings[0]
+        assert (tmp_path / "viewer_2.log").exists()
+
+
 class TestLoggerFactory:
     @pytest.fixture(autouse=True)
     def _reset_factory(self):
@@ -165,6 +283,18 @@ class TestLoggerFactory:
             expected_id = f"viewer_{pid}"
             assert _LoggerFactory._log_id == expected_id
             assert _LoggerFactory._file_handler.baseFilename.endswith(f"{expected_id}.log")
+
+    @pytest.mark.parametrize("enabled,level", [(False, logging.INFO), (True, logging.DEBUG)])
+    def test_handler_level_follows_debug_enabled(self, tmp_path, monkeypatch, enabled, level):
+        from wafer.core.logs import _LoggerFactory
+
+        monkeypatch.setattr(AppLogger, "debug_enabled", enabled)
+        _LoggerFactory._instance = None
+        _LoggerFactory._file_handler = None
+        _LoggerFactory._log_id = None
+        with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
+            _LoggerFactory.get("")
+        assert _LoggerFactory._file_handler.level == level
 
     def test_set_role_does_not_recreate_on_same_role(self, tmp_path):
         import os

@@ -90,7 +90,7 @@ def _sync_explorer_menu():
     from wafer.core.common.profile import current_profile
 
     if current_profile() is not None:
-        AppLogger.info('Explorer menu sync skipped: a debug profile leaves the shared entry alone')
+        AppLogger.debug('Explorer menu sync skipped: a debug profile leaves the shared entry alone')
         return
     from wafer.core.platform import explorer_menu
 
@@ -109,6 +109,7 @@ def _enable_shared_opengl_contexts():
 def _create_app(*, shared_opengl=True):
     from PySide6 import QtWidgets
     from wafer.qt.common.app_icon import get_icon
+    from wafer.qt.common.notifier import install_notifier
     from wafer.qt.common.tooltip import install_instant_tooltips
     from wafer.qt.widgets.dialogs import show_unexpected_error
 
@@ -123,6 +124,7 @@ def _create_app(*, shared_opengl=True):
     app.setApplicationVersion(__version__)
     app.setWindowIcon(get_icon())
     install_instant_tooltips(app)
+    install_notifier(app)
     AppLogger.on_uncaught_exception.connect(show_unexpected_error)
     return app
 
@@ -175,7 +177,7 @@ def _entry_tray():
 
             procs = AppProcess.get_by_args_subset('--indexer')
             AppProcess.terminate_and_wait(procs)
-            AppLogger.info('TRAY RUNNING')
+            AppLogger.info('Tray started')
 
             app = _create_app()
             _attach_debug_agent('tray')
@@ -192,7 +194,7 @@ def _entry_tray():
             exit_code = app.exec()
             restart = tray_icon.restart_requested
     except FileExistsError:
-        AppLogger.info('tray already running, this instance exits (single-tray lock held by another process)')
+        AppLogger.debug('tray already running, this instance exits (single-tray lock held by another process)')
         return
     if restart:
         AppProcess.new_main('--tray')
@@ -202,7 +204,7 @@ def _entry_indexer(name, parent_pid=None):
     try:
         setproctitle.setproctitle(f'{APP_NAME}-indexer-{name}')
         with SafeProcessLock(f'{APP_DATA_DIR_NAME}_{name}', parent_pid=parent_pid):
-            AppLogger.info(f'indexer start: {name}')
+            AppLogger.debug(f'indexer start: {name}')
             from wafer.app.indexer.main_indexer import IndexerProcess
             from wafer.core.platform.process_checker import ParentProcessChecker
 
@@ -215,7 +217,7 @@ def _entry_indexer(name, parent_pid=None):
                 if shutdown_once.is_set():
                     return
                 shutdown_once.set()
-                AppLogger.info('[Indexer] Shutting down...')
+                AppLogger.debug('[Indexer] Shutting down...')
                 indexer.stop()
                 stop_event.set()
 
@@ -228,14 +230,14 @@ def _entry_indexer(name, parent_pid=None):
                 checker.start()
             indexer.zmq.on_broker_lost(lambda: stop_event.set() or shutdown_once.set())
 
-            AppLogger.info('[Indexer] Running. Press Ctrl+C to exit.')
+            AppLogger.debug('[Indexer] Running. Press Ctrl+C to exit.')
             stop_event.wait()
             shutdown()
 
             if checker:
                 checker.stop()
     except FileExistsError:
-        AppLogger.info(f"Indexer '{name}' is already running.")
+        AppLogger.debug(f"Indexer '{name}' is already running.")
 
 def _entry_collector(name, plugin, parent_pid=None):
     try:
@@ -243,7 +245,7 @@ def _entry_collector(name, plugin, parent_pid=None):
         from wafer.app.collector.worker import run_collector as _run
         _run(name, plugin, parent_pid=parent_pid)
     except FileExistsError:
-        AppLogger.info(f"Collector '{plugin}' for '{name}' is already running.")
+        AppLogger.debug(f"Collector '{plugin}' for '{name}' is already running.")
 
 def _entry_parser(name, plugin, parent_pid=None):
     try:
@@ -251,7 +253,7 @@ def _entry_parser(name, plugin, parent_pid=None):
         from wafer.app.parser.worker import run_parser as _run
         _run(name, plugin, parent_pid=parent_pid)
     except FileExistsError:
-        AppLogger.info(f"Parser '{plugin}' for '{name}' is already running.")
+        AppLogger.debug(f"Parser '{plugin}' for '{name}' is already running.")
 
 def _entry_webui(args):
     setproctitle.setproctitle(f'{APP_NAME}-webui')
@@ -263,7 +265,7 @@ def _entry_webui(args):
     host, port = WebUISettings().resolve_bind(args.host, args.port)
     lock = claim_webui()
     if lock is None:
-        AppLogger.info('WebUI is already running.')
+        AppLogger.debug('WebUI is already running.')
         return
     if args.no_ui:
         lock.mark_headless()
@@ -388,7 +390,7 @@ def main():
         _wait_install_then_load_plugins(app)
         _entry_viewer(app, lock=lock, pick=args.pick, seed_slot=args.seed_slot, open_request=open_request)
 if __name__ == '__main__':
-    atexit.register(lambda: AppLogger.info(f'process exit (pid={os.getpid()})'))
+    atexit.register(lambda: AppLogger.debug(f'process exit (pid={os.getpid()})'))
     try:
         main()
     except SystemExit:

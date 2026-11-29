@@ -156,7 +156,7 @@ def test_sample_db_setup_registers_only_sample(tmp_path, sample):
 
     parents, ignores, patterns = SettingDB(str(root / "dirs" / "sample.db")).get_all_folder_settings()
     assert parents == [normalize_path(sample)]
-    assert ignores == [normalize_path(sample / "coco" / "train2017"), normalize_path(sample / "coco" / "unlabeled2017")]
+    assert ignores == [normalize_path(sample / "coco" / "train2017"), normalize_path(sample / "coco" / "unlabeled2017"), normalize_path(sample / "audio" / "real" / "librispeech")]
     pattern_re = compile_ignore_patterns(patterns)
 
     def in_scope(path):
@@ -167,6 +167,8 @@ def test_sample_db_setup_registers_only_sample(tmp_path, sample):
     assert not in_scope(sample / "coco" / "train2017" / "000000000001.jpg")
     assert not in_scope(sample / "coco" / "unlabeled2017" / "x.jpg")
     assert not in_scope(sample / "coco" / "val2017.zip")
+    assert not in_scope(sample / "audio" / "real" / "librispeech" / "x.flac")
+    assert in_scope(sample / "audio" / "real" / "a.mp3")
     assert not in_scope(tmp_path / "elsewhere.jpg")
 
 

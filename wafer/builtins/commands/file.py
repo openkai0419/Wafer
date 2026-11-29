@@ -14,7 +14,7 @@ from ...core.platform.path_utils import unique_path, get_os_new_folder_name, val
 from ...core.platform.file_operations import PastePlanItem, delete_to_trash
 from ...core.platform.folders import show_in_explorer as reveal_in_explorer, open_with as platform_open_with, make_directory
 from ...core.logs import AppLogger
-from ...qt.common.notifier import Notifier
+from ...qt.common.notifier import Notifier, notification_target
 from ...core.common.paths import containing_dir, normalize_path
 from ...app.viewer.path_reveal import scroll_grid_to_path
 from ...core.common.virtual_paths import is_virtual_path
@@ -146,10 +146,15 @@ def _count_delete_targets(paths: list[str], token: CancelToken) -> tuple[int, bo
     return files, has_dir
 
 
+def _ctx_widget(ctx):
+    widget = ctx.get("widget") if hasattr(ctx, "get") else None
+    if widget is None and hasattr(ctx, "get_instance"):
+        widget = ctx.get_instance("ContentViewerWidget") or ctx.get_instance("GridView") or ctx.get_instance("FolderTree")
+    return widget
+
+
 def _confirm_delete(ctx, paths) -> bool:
-    parent = ctx.get("widget") if hasattr(ctx, "get") else None
-    if parent is None and hasattr(ctx, "get_instance"):
-        parent = ctx.get_instance("ContentViewerWidget") or ctx.get_instance("GridView") or ctx.get_instance("FolderTree")
+    parent = _ctx_widget(ctx)
     title = "Delete"
     head = "Are you sure to delete"
 
@@ -179,20 +184,21 @@ def _confirm_delete(ctx, paths) -> bool:
     return dialog.result_text == "Delete"
 
 
-def _delete_and_report(paths: list[str]) -> None:
+def _delete_and_report(paths: list[str], source) -> None:
     for r in delete_to_trash(paths):
         if r.status == "error":
             AppLogger.warning(f"Delete failed: {r.src} ({r.error})")
-            _file_cmd_dispatcher.invoke(lambda name=os.path.basename(r.src): Notifier.warning(f"Delete failed: {name}"))
+            _file_cmd_dispatcher.invoke(lambda name=os.path.basename(r.src): Notifier.warning(f"Delete failed: {name}", source=source))
 
 
 def delete_files(ctx):
     paths = _ctx_sources(ctx)
     if not paths:
         return
+    source = notification_target(None)
     if not _confirm_delete(ctx, paths):
         return
-    _file_cmd_dispatcher.post(lambda: _delete_and_report(paths))
+    _file_cmd_dispatcher.post(lambda: _delete_and_report(paths, source))
 
 
 def paste_here(ctx, overwrite_mode: str = "skip"):
@@ -287,7 +293,7 @@ def rename_file(ctx):
         return
     if results[0].status == "ok":
         final = Path(results[0].dst).name if results[0].dst else new_name
-        Notifier.info(f"Renamed: {old_name} \u2192 {final}")
+        Notifier.info(f"Renamed: {old_name} → {final}")
     else:
         AppLogger.warning(f"Rename failed: {path} ({results[0].error})")
         Notifier.warning(f"Rename failed: {results[0].error}")

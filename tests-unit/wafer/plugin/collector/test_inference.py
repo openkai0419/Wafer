@@ -259,3 +259,108 @@ def test_shutdown_stops_the_timer(collector):
     assert collector._engines == {}
     assert collector._idle_timer is None
     assert timer.finished.is_set()
+
+
+class HookCollector(DummyCollector):
+    def __init__(self):
+        super().__init__()
+        self.hook_calls = 0
+        self.lock_free_in_hook = None
+
+    def after_engines_unloaded(self):
+        self.hook_calls += 1
+        self.lock_free_in_hook = self._engine_lock.acquire(blocking=False)
+        if self.lock_free_in_hook:
+            self._engine_lock.release()
+
+
+@pytest.fixture
+def hooked():
+    c = HookCollector()
+    yield c
+    c.shutdown()
+
+
+@pytest.fixture
+def gc_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr("wafer.plugin.collector.inference.gc.collect", lambda *a: calls.append(1) or 0)
+    return calls
+
+
+def test_unload_idle_engines_collects_and_calls_hook(hooked, gc_calls):
+    hooked.unload_idle_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (0, 0)
+    hooked.engine("a")
+    hooked._last_used["a"] -= hooked.ENGINE_IDLE_TIMEOUT + 1
+    hooked.unload_idle_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    assert hooked.lock_free_in_hook is True
+
+
+def test_unload_engines_and_model_switch_call_hook(hooked, gc_calls):
+    hooked.unload_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (0, 0)
+    hooked.engine("a")
+    hooked.unload_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    assert hooked.lock_free_in_hook is True
+    hooked.engine("a")
+    hooked.engine("b")
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    hooked.engine("c")
+    assert (len(gc_calls), hooked.hook_calls) == (2, 2)
+
+
+def test_hook_failure_is_logged_and_unload_continues(hooked, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("wafer.plugin.collector.inference.AppLogger.warning", lambda text, **kw: warnings.append(text))
+    monkeypatch.setattr(hooked, "after_engines_unloaded", MagicMock(side_effect=RuntimeError("boom")))
+    hooked.engine("a")
+    hooked.unload_engines()
+    assert hooked._engines == {}
+    assert len(warnings) == 1
+
+
+def test_base_hook_does_nothing(collector):
+    assert collector.after_engines_unloaded() is None
+
+
+def test_engine_removed_while_in_use_calls_hook_after_caller_lets_go(hooked, gc_calls, monkeypatch):
+    import weakref
+
+    monkeypatch.setattr(hooked, "RELEASE_AFTER_USE_DELAY", 0.01)
+    alive_at_hook = []
+    refs = []
+    original = hooked.after_engines_unloaded
+
+    def hook():
+        alive_at_hook.append(refs[0]() is not None)
+        original()
+
+    monkeypatch.setattr(hooked, "after_engines_unloaded", hook)
+
+    def caller():
+        with hooked.engine_in_use("a") as engine:
+            refs.append(weakref.ref(engine))
+            hooked.unload_engines()
+            return engine.model
+
+    caller()
+    assert hooked.hook_calls == 1
+    deadline = time.monotonic() + 5
+    while hooked.hook_calls < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert hooked.hook_calls == 2
+    assert alive_at_hook[-1] is False
+
+
+def test_model_switch_evicting_in_use_engine_calls_hook_when_user_leaves(hooked, gc_calls, monkeypatch):
+    monkeypatch.setattr(hooked, "RELEASE_AFTER_USE_DELAY", 0.01)
+    with hooked.engine_in_use("b"):
+        hooked.engine("c")
+        assert hooked.hook_calls == 1
+    deadline = time.monotonic() + 5
+    while hooked.hook_calls < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert hooked.hook_calls == 2

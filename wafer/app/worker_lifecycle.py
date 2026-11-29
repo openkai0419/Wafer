@@ -106,8 +106,8 @@ class PluginWorker:
     def start(self):
         self._node.start()
         self._batch_thread.start()
-        AppLogger.set_node(self._node, role=f"{self.KIND}-{self.plugin_name}")
-        AppLogger.info(f"{type(self).__name__} started: plugin={self.plugin_name} db={self.db_name}")
+        AppLogger.set_node(self._node, role=f"{self.KIND}-{self.plugin_name}", db="" if self._singleton else self.db_name)
+        AppLogger.info(f"{type(self).__name__} started: plugin={self.plugin_name}")
 
     def stop(self):
         self._stop.set()
@@ -123,7 +123,7 @@ class PluginWorker:
 
     def _on_notify(self, msg) -> bool:
         self._plugin.on_notify(msg.payload if isinstance(msg.payload, dict) else None)
-        AppLogger.info(f"[{self.label}] Notified: {self.plugin_name}")
+        AppLogger.debug(f"[{self.label}] Notified: {self.plugin_name}")
         return True
 
     def _on_rescan(self, msg) -> bool:
@@ -133,7 +133,7 @@ class PluginWorker:
     def _on_shutdown(self, msg) -> bool:
         self._stop.set()
         self._batch_queue.put(None)
-        AppLogger.info(f"[{self.label}] Shutdown requested: {self.plugin_name}")
+        AppLogger.debug(f"[{self.label}] Shutdown requested: {self.plugin_name}")
         return True
 
     def _handle_batch(self, msg) -> bool:
@@ -146,7 +146,7 @@ class PluginWorker:
         paths = payload.get("paths", [])
         if not paths:
             return True
-        self._batch_queue.put((paths, payload.get("file_info", {}), payload.get("metadata", {}), msg.db))
+        self._batch_queue.put((paths, payload.get("file_info", {}), payload.get("metadata", {}), msg.db, payload.get("batch")))
         return True
 
     def _batch_loop(self):
@@ -171,7 +171,11 @@ class PluginWorker:
             done |= finished
         return done, not_done
 
-    def _process_batch(self, batch_paths, file_info_raw, metadata, db):
+    def _process_batch(self, batch_paths, file_info_raw, metadata, db, batch_id=None):
+        with AppLogger.db_scope(db):
+            self._run_batch(batch_paths, file_info_raw, metadata, db, batch_id)
+
+    def _run_batch(self, batch_paths, file_info_raw, metadata, db, batch_id=None):
         try:
             retries = self._plugin.retries
             paths = [p for p in batch_paths if not retries.is_paused(p)]
@@ -181,18 +185,20 @@ class PluginWorker:
             returned = threading.Event()
 
             def process_one(p):
-                try:
-                    return self.process_path(p, file_info[p], metadata[p])
-                except Exception as e:
-                    AppLogger.warning(f"[{self.label}] process failed: {p}: {e}", exc=e)
-                    return [] if self._stop.is_set() or returned.is_set() else self.error_results([p], e)
+                with AppLogger.db_scope(db):
+                    try:
+                        return self.process_path(p, file_info[p], metadata[p])
+                    except Exception as e:
+                        AppLogger.warning(f"[{self.label}] process failed: {p}: {e}", exc=e)
+                        return [] if self._stop.is_set() or returned.is_set() else self.error_results([p], e)
 
             def process_all():
-                try:
-                    return self.process_paths(paths, file_info, metadata)
-                except Exception as e:
-                    AppLogger.warning(f"[{self.label}] process_batch failed for {len(paths)} paths: {e}", exc=e)
-                    return [] if self._stop.is_set() or returned.is_set() else self.error_results(paths, e)
+                with AppLogger.db_scope(db):
+                    try:
+                        return self.process_paths(paths, file_info, metadata)
+                    except Exception as e:
+                        AppLogger.warning(f"[{self.label}] process_batch failed for {len(paths)} paths: {e}", exc=e)
+                        return [] if self._stop.is_set() or returned.is_set() else self.error_results(paths, e)
 
             if not paths:
                 futures = {}
@@ -212,20 +218,20 @@ class PluginWorker:
             if not_done:
                 unfinished = sum(len(futures[f]) for f in not_done) - len(not_started)
                 if self._stop.is_set():
-                    AppLogger.info(f"[{self.label}] Stopping: {unfinished + len(not_started)}/{len(paths)} paths are retried later")
+                    AppLogger.debug(f"[{self.label}] Stopping: {unfinished + len(not_started)}/{len(paths)} paths are retried later")
                 else:
                     AppLogger.warning(f"[{self.label}] batch timeout: {unfinished}/{len(paths)} unfinished, {len(not_started)} not started (retried later)")
             retries.forget(r["source"] for r in results if r.get("status") is not None)
             paused = [p for p in batch_paths if retries.is_paused(p)]
             self._node.send_reliable(
                 self.RESULT_TOPIC,
-                {self.KIND: self.status_name, "results": results, "paused": paused},
+                {self.KIND: self.status_name, "results": results, "paused": paused, "batch": batch_id},
                 dst="indexer",
                 db=db,
             )
-            AppLogger.info(f"[{self.label}] Sent {len(results)} results for db={db}")
+            AppLogger.debug(f"[{self.label}] Sent {len(results)} results")
         except Exception as e:
-            AppLogger.error(f"[{self.label}] _process_batch failed: {e}", exc=e)
+            AppLogger.error(f"[{self.label}] batch failed: {e}", exc=e)
 
     @classmethod
     def run(cls, db_name: str, plugin_name: str, parent_pid: int | None = None):
@@ -250,12 +256,12 @@ class PluginWorker:
                     checker.start()
                 worker._node.on_broker_lost(lambda: worker._stop.set())
 
-                AppLogger.info(f"[{label}] Running.")
+                AppLogger.debug(f"[{label}] Running.")
                 worker.wait()
-                AppLogger.info(f"[{label}] Shutting down...")
+                AppLogger.debug(f"[{label}] Shutting down...")
                 worker.stop()
 
                 if checker:
                     checker.stop()
         except FileExistsError:
-            AppLogger.info(f"{label} '{plugin_name}' for '{db_name}' is already running.")
+            AppLogger.debug(f"{label} '{plugin_name}' for '{db_name}' is already running.")

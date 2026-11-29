@@ -10,15 +10,16 @@ import zmq
 from ..logs import AppLogger, debug_non_recursive
 from .transport import (
     APP_ID,
+    BROKER_IDLE_POLL_MS,
+    BROKER_LOST_TIMEOUT,
     BROKER_QUEUE_MAX,
     CURRENT_PROFILE,
     DEFAULT_PORT,
     EPHEMERAL_PORT_END,
     EPHEMERAL_PORT_MIN,
     HEARTBEAT_TIMEOUT,
-    POLL_BASE_MS,
     Priority,
-    adaptive_poll,
+    Waker,
     close_socket,
     drain_queue,
     is_own_peer,
@@ -32,6 +33,7 @@ from .transport import (
 from .message import Message
 
 DROP_WARN_INTERVAL = 10.0
+PRUNED_PEER_REVIVE_WINDOW = BROKER_LOST_TIMEOUT
 
 
 class _PeerInfo:
@@ -98,11 +100,13 @@ class Broker:
         self._mid_q: Queue = Queue(maxsize=BROKER_QUEUE_MAX)
         self._low_q: Queue = Queue(maxsize=BROKER_QUEUE_MAX)
         self._broadcast_q = _CoalescingQueue(maxsize=BROKER_QUEUE_MAX)
+        self._waker = Waker()
         self._sentinel = object()
 
         self._peers: dict[bytes, _PeerInfo] = {}
         self._by_role: dict[str, set[bytes]] = {}
         self._by_node_id: dict[str, bytes] = {}
+        self._pruned: dict[bytes, tuple[_PeerInfo, float]] = {}
         self._refused: set[bytes] = set()
         self._drops: dict[bytes, tuple[int, float | None]] = {}
         self._lock = threading.RLock()
@@ -123,29 +127,32 @@ class Broker:
                 self._router.bind(f"tcp://127.0.0.1:{bind_port}")
                 return bind_port
             except zmq.ZMQError as e:
-                AppLogger.info(f"Broker port {bind_port} unavailable ({e}), binding a free port")
+                AppLogger.debug(f"Broker port {bind_port} unavailable ({e}), binding a free port")
         return self._bind_free_port()
 
     def _bind_free_port(self) -> int:
         try:
             return self._router.bind_to_random_port("tcp://127.0.0.1", min_port=DEFAULT_PORT + 1, max_port=EPHEMERAL_PORT_END)
         except zmq.ZMQBindError as e:
-            AppLogger.info(f"no free broker port above {DEFAULT_PORT} ({e}), trying below it")
+            AppLogger.debug(f"no free broker port above {DEFAULT_PORT} ({e}), trying below it")
             return self._router.bind_to_random_port("tcp://127.0.0.1", min_port=EPHEMERAL_PORT_MIN, max_port=DEFAULT_PORT)
 
     def start(self):
-        AppLogger.info(f"Broker bound: tcp://127.0.0.1:{self.port} profile={self.profile or '-'}")
+        AppLogger.debug(f"Broker bound: tcp://127.0.0.1:{self.port} profile={self.profile or '-'}")
         write_broker_port(self.port, port_file=self._port_file)
         self._io_thread.start()
         self._prune_thread.start()
 
     def stop(self):
-        AppLogger.info("Broker stopping")
+        AppLogger.debug("Broker stopping")
         self._stop.set()
         self._cancel_restore_debounce(wait=True)
         try_put(self._direct_q, self._sentinel, "broker.stop")
+        self._waker.wake()
         self._io_thread.join(timeout=2.0)
         self._prune_thread.join(timeout=2.0)
+        if not self._io_thread.is_alive():
+            self._waker.close()
         close_socket(self._router)
         remove_broker_port(port_file=self._port_file)
 
@@ -154,6 +161,8 @@ class Broker:
         frames = msg.to_frames()
         for ident in targets:
             try_put(self._direct_q, (ident, frames), f"broker.dispatch:{msg.topic}")
+        if targets:
+            self._waker.wake()
 
     def peer_counts(self) -> dict[str, int]:
         with self._lock:
@@ -162,11 +171,13 @@ class Broker:
     def _register_peer(self, ident: bytes, role: str, db_set: set[str], node_id: str, session_id: str = "") -> int | None:
         with self._lock:
             old = self._peers.get(ident)
+            pruned = self._pruned.pop(ident, None)
             if old:
                 self._by_role.get(old.role, set()).discard(ident)
                 self._by_node_id.pop(old.node_id, None)
-                if old.role != role:
-                    self._viewer_ids.pop(ident, None)
+            previous = old or (pruned[0] if pruned else None)
+            if previous and previous.role != role:
+                self._viewer_ids.pop(ident, None)
             peer = _PeerInfo(role, db_set, node_id, session_id)
             self._peers[ident] = peer
             self._by_role.setdefault(role, set()).add(ident)
@@ -185,7 +196,7 @@ class Broker:
                 self._on_viewer_connected(session_id)
             elif role == "webui" and session_id:
                 self._on_webui_connected()
-            AppLogger.info(f"peer added: {node_id} role={role} db={db_set} session={session_id}")
+            AppLogger.debug(f"peer added: {node_id} role={role} db={db_set} session={session_id}")
             return viewer_id
 
     def _unregister_peer(self, ident: bytes):
@@ -193,7 +204,7 @@ class Broker:
             peer = self._peers.pop(ident, None)
             if not peer:
                 return
-            AppLogger.info(f"peer removed: {peer.node_id}")
+            AppLogger.debug(f"peer removed: {peer.node_id}")
             self._by_role.get(peer.role, set()).discard(ident)
             self._by_node_id.pop(peer.node_id, None)
             self._viewer_ids.pop(ident, None)
@@ -202,6 +213,39 @@ class Broker:
                 AppLogger.warning(f"broker: dropped {unreported} message(s) to {peer.node_id} before it went away")
             if peer.role == "viewer" or (peer.role == "webui" and peer.session_id):
                 self._on_restorable_peer_disconnected()
+
+    def _prune_stale_peers(self, now: float):
+        with self._lock:
+            for ident in [i for i, (_, pruned_at) in self._pruned.items() if now - pruned_at > PRUNED_PEER_REVIVE_WINDOW]:
+                self._forget_pruned(ident)
+            for ident in [i for i, peer in self._peers.items() if now - peer.last_seen > HEARTBEAT_TIMEOUT]:
+                peer = self._peers[ident]
+                viewer_id = self._viewer_ids.get(ident)
+                AppLogger.debug(f"pruning stale peer: {peer.node_id}")
+                self._unregister_peer(ident)
+                if viewer_id is not None:
+                    self._viewer_ids[ident] = viewer_id
+                self._pruned[ident] = (peer, now)
+
+    def _forget_pruned(self, ident: bytes):
+        with self._lock:
+            if self._pruned.pop(ident, None) and ident not in self._peers:
+                self._viewer_ids.pop(ident, None)
+
+    def _is_registered_or_revived(self, ident: bytes) -> bool:
+        with self._lock:
+            if ident in self._peers:
+                return True
+            entry = self._pruned.get(ident)
+            if entry is None:
+                return False
+            peer, pruned_at = entry
+            if time.monotonic() - pruned_at > PRUNED_PEER_REVIVE_WINDOW:
+                self._forget_pruned(ident)
+                return False
+            AppLogger.debug(f"revived stale peer: {peer.node_id}")
+            self._register_peer(ident, peer.role, peer.db_set, peer.node_id, peer.session_id)
+            return True
 
     def _refresh_peer(self, ident: bytes):
         with self._lock:
@@ -256,17 +300,17 @@ class Broker:
                 reply_payload["viewer_id"] = viewer_id
             reply = msg.reply(reply_payload, topic="mgmt.registered")
             try_put(self._direct_q, (ident, reply.to_frames()), "broker.registered")
-            AppLogger.info(f"registered: {node_id} role={role} db={db_set}")
+            AppLogger.debug(f"registered: {node_id} role={role} db={db_set}")
             return
 
         if topic == "mgmt.unregister":
-            self._unregister_peer(ident)
+            with self._lock:
+                self._forget_pruned(ident)
+                self._unregister_peer(ident)
             return
 
         if topic == "mgmt.heartbeat":
-            with self._lock:
-                known = ident in self._peers
-            if not known:
+            if not self._is_registered_or_revived(ident):
                 reply = msg.reply(None, topic="mgmt.not_registered")
                 try_put(self._direct_q, (ident, reply.to_frames()), "broker.not_registered")
                 return
@@ -281,9 +325,7 @@ class Broker:
             try_put(self._direct_q, (ident, reply.to_frames()), "broker.count_reply")
             return
 
-        with self._lock:
-            known = ident in self._peers
-        if not known:
+        if not self._is_registered_or_revived(ident):
             debug_non_recursive(f"broker: dropped {topic} from unregistered {msg.source}")
             reply = Message.build("mgmt.not_registered", src="broker", dst=msg.source)
             try_put(self._direct_q, (ident, reply.to_frames()), "broker.not_registered")
@@ -326,17 +368,15 @@ class Broker:
         reply = msg.reply({"status": "rejected", "app": APP_ID, "profile": self.profile or ""}, topic="mgmt.rejected")
         try_put(self._direct_q, (ident, reply.to_frames()), "broker.rejected")
 
-    def _deliver_batch(self, items, did_work):
+    def _deliver_batch(self, items):
         for ident, frames in items:
             try:
                 self._router.send_multipart([ident, *frames], flags=zmq.NOBLOCK, copy=False)
-                did_work = True
             except zmq.Again:
                 self._note_drop(ident)
             except zmq.ZMQError as e:
                 if e.errno != zmq.EHOSTUNREACH:
                     AppLogger.debug(f"broker: send error {e}")
-        return did_work
 
     def _note_drop(self, ident: bytes):
         with self._lock:
@@ -365,18 +405,23 @@ class Broker:
     def _drain_broadcasts(self) -> list[tuple[bytes, list[bytes]]]:
         return [(t, frames) for _key, (targets, frames) in self._broadcast_q.drain() for t in targets]
 
-    def _io_loop(self):
+    def _poller(self) -> zmq.Poller:
         poller = zmq.Poller()
         poller.register(self._router, zmq.POLLIN)
-        idle_streak, poll_ms = 0, POLL_BASE_MS
+        self._waker.register_in(poller)
+        return poller
+
+    def _io_loop(self):
+        poller = self._poller()
 
         while not self._stop.is_set():
             try:
-                events = dict(poller.poll(poll_ms))
+                events = dict(poller.poll(self._waker.poll_timeout(BROKER_IDLE_POLL_MS)))
             except zmq.ZMQError as e:
                 AppLogger.warning(f"broker _io_loop poll error, exiting: {e}")
                 break
-            did_work = False
+            if self._waker.clear():
+                poller = self._poller()
 
             if events.get(self._router) == zmq.POLLIN:
                 while True:
@@ -390,32 +435,25 @@ class Broker:
                     msg = Message.from_frames([bytes(f) for f in frames[1:]])
                     if msg:
                         self._route_msg(ident, msg)
-                    did_work = True
 
             batch, sentinel = drain_queue(self._direct_q, self._sentinel)
-            did_work = self._deliver_batch(batch, did_work)
+            self._deliver_batch(batch)
             if sentinel:
                 break
 
             for q in (self._high_q, self._mid_q):
                 items, _ = drain_queue(q, self._sentinel)
-                did_work = self._deliver_batch(items, did_work)
+                self._deliver_batch(items)
 
-            did_work = self._deliver_batch(self._drain_broadcasts(), did_work)
+            self._deliver_batch(self._drain_broadcasts())
 
             low_items, _ = drain_queue(self._low_q, self._sentinel)
-            did_work = self._deliver_batch(low_items, did_work)
-
-            idle_streak, poll_ms = adaptive_poll(did_work, idle_streak)
+            self._deliver_batch(low_items)
 
     def _reaper_loop(self):
         while not self._stop.is_set():
             now = time.monotonic()
-            with self._lock:
-                stale = [(ident, peer.node_id) for ident, peer in self._peers.items() if now - peer.last_seen > HEARTBEAT_TIMEOUT]
-            for ident, node_id in stale:
-                AppLogger.info(f"pruning stale peer: {node_id}")
-                self._unregister_peer(ident)
+            self._prune_stale_peers(now)
             self._report_drops(now)
             self._stop.wait(1)
 

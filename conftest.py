@@ -121,6 +121,15 @@ def _close_qt_widgets_after_test():
         _record_cleanup_error("process qt events after driver reset", e)
 
 
+@pytest.fixture(autouse=True)
+def _restore_app_logger_state():
+    import wafer.core.logs as logs
+
+    saved = (AppLogger._node, AppLogger._role, AppLogger._db, logs._logger, logs._role)
+    yield
+    AppLogger._node, AppLogger._role, AppLogger._db, logs._logger, logs._role = saved
+
+
 def pytest_collection_finish(session):
     gc.collect()
     gc.freeze()

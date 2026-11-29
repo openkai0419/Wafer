@@ -79,3 +79,11 @@ class TestWebUiImageParser:
         result = self.parser.process("img.jpg", (100, 1.0), {"exiftool.ExifIFD:UserComment": SAMPLE})
         assert result.status is True
         assert result.meta_info["Steps"] == "20"
+
+    def test_unquoted_json_value_is_kept_whole(self):
+        raw = 'p\nSteps: 20, Sampler: Euler, CFG scale: 7, Hashes: {"model": "deadbeef12", "vae": "cafe0001"}, Version: v1.8.0'
+        meta = parse_infotext(raw)
+        assert meta["Hashes/model"] == "deadbeef12"
+        assert meta["Hashes/vae"] == "cafe0001"
+        assert meta["Version"] == "v1.8.0"
+        assert "Hashes" not in meta

@@ -1,3 +1,4 @@
+from shiboken6 import isValid
 from PySide6 import QtWidgets, QtCore
 from ...qt.common.dpi import dpix
 from ...core.logs import AppLogger
@@ -230,6 +231,9 @@ class PluginManagerWidget(QtWidgets.QWidget):
         save_btn.setObjectName("save_btn")
         revert_btn = QtWidgets.QPushButton(t("Revert"))
         revert_btn.setObjectName("cancel_btn")
+        save_btn.setDefault(True)
+        self._restart_btn.setAutoDefault(False)
+        revert_btn.setAutoDefault(False)
         self._restart_btn.clicked.connect(lambda: Command.run("win.restart_all"))
         save_btn.clicked.connect(self._on_save)
         revert_btn.clicked.connect(self._on_revert)
@@ -310,7 +314,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         self._settings.merge_restart_scope(scope)
         if has_changes:
             self._settings.set_enabled_overrides(enabled_overrides)
-            self._settings.set_active_folders(self._ext_tab.active_folder_names())
+            self._settings.set_active_folders(self._ext_tab.active_folder_names(self._settings.active_folders()))
             for key, order in orders.items():
                 self._settings.set_priority_order(key, order)
             AppLogger.info(f"[PluginManager] Saved: enabled_overrides={enabled_overrides}, orders={orders}")
@@ -383,7 +387,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         vbar = scroll_area.verticalScrollBar()
         pos = vbar.value()
         refresh_fn()
-        QtCore.QTimer.singleShot(0, lambda: vbar.setValue(pos))
+        QtCore.QTimer.singleShot(0, lambda: vbar.setValue(pos) if isValid(vbar) else None)
 
     def showEvent(self, event):
         super().showEvent(event)

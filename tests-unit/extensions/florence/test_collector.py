@@ -515,3 +515,19 @@ class TestBatchInference:
             results, _ = run_batch(self.collector, paths)
         assert ensure.call_count == 2
         assert [r.status for r in results] == [True, True]
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_after_engines_unloaded_empties_cuda_cache(monkeypatch, available):
+    import sys
+    import types
+
+    torch = types.ModuleType("torch")
+    torch.cuda = types.SimpleNamespace(is_available=lambda: available, empty_cache=MagicMock())
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    collector = FlorenceCollector()
+    try:
+        collector.after_engines_unloaded()
+    finally:
+        collector.shutdown()
+    assert torch.cuda.empty_cache.call_count == (1 if available else 0)

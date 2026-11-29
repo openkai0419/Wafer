@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Collection
 from typing import Any
 
 from ....core.logs import AppLogger
@@ -20,6 +21,7 @@ def trigger_parser_pending(
     source_keys: dict[str, set[str]],
     writer: DatabaseWriter,
     request_dispatch=None,
+    exclude: Collection[tuple[str, str]] = frozenset(),
 ):
     if not source_keys:
         return
@@ -30,7 +32,7 @@ def trigger_parser_pending(
     dispatched = False
     for name in matched:
         trigger = set(parser_resolver.trigger_keys(name))
-        filtered = [s for s, keys in source_keys.items() if keys & trigger]
+        filtered = [s for s, keys in source_keys.items() if keys & trigger and (s, name) not in exclude]
         if not filtered:
             continue
         status_name = parser_resolver.status_name(name)
@@ -58,42 +60,13 @@ def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
         )
 
 
-def _merge_parsed(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    meta_info_entries: list[tuple] = []
-    tag_entries: list[tuple] = []
-    delete_entries: list[tuple] = []
-    hash_updates: list[tuple[str, str]] = []
-    source_keys: dict[str, set[str]] = {}
-    collector_status_map: dict[tuple[str, str], tuple] = {}
-    for e in entries:
-        meta_info_entries.extend(e["meta_info_entries"])
-        tag_entries.extend(e["tag_entries"])
-        delete_entries.extend(e["delete_entries"])
-        hash_updates.extend(e["hash_updates"])
-        for source, keys in e["source_keys"].items():
-            source_keys.setdefault(source, set()).update(keys)
-        for cs in e["collector_status"]:
-            cs_key = (cs[0], cs[1])
-            prev = collector_status_map.get(cs_key)
-            if prev is None or cs[2] == "ok":
-                collector_status_map[cs_key] = cs
-    return {
-        "meta_info_entries": meta_info_entries,
-        "tag_entries": tag_entries,
-        "delete_entries": delete_entries,
-        "hash_updates": hash_updates,
-        "source_keys": source_keys,
-        "collector_status": list(collector_status_map.values()),
-    }
-
-
 class ParserReceiver:
     def __init__(self, scheduler: TaskScheduler, writer: DatabaseWriter, progress: ProgressAggregator, on_batch_done=None):
         self._scheduler = scheduler
         self._on_batch_done = on_batch_done
         self._writer = writer
         self._progress = progress
-        self._buffer = ResultBuffer(_merge_parsed)
+        self._buffer = ResultBuffer(_parse_batch, "parser")
         self._request_dispatch = None
 
     def set_request_dispatch(self, fn):
@@ -105,14 +78,25 @@ class ParserReceiver:
             AppLogger.warning(f"parse.result: invalid payload type: {type(payload)}")
             return True
         parser = payload.get("parser", "")
-        if self._on_batch_done:
-            self._on_batch_done(parser, payload.get("paused", []))
+        sent = self._on_batch_done(parser, payload.get("batch"), payload.get("paused", [])) if self._on_batch_done else None
+        ticket = sent.ticket if sent else None
         results = payload.get("results", [])
-        if results:
-            for r in results:
-                r.setdefault("parser", parser)
-            parsed = _parse_batch(results)
-            need_submit = self._buffer.append(parsed, len(results))
+        if not results:
+            if ticket is not None:
+                ticket.close()
+        else:
+            try:
+                file_hashes = sent.file_hashes if sent else {}
+                for r in results:
+                    r.setdefault("parser", parser)
+                    source = r.get("source")
+                    if r.get("update_hash") is not None:
+                        r["base_hash"] = file_hashes.get(source) if isinstance(source, str) else None
+                need_submit = self._buffer.append(results, ticket)
+            except Exception:
+                if ticket is not None:
+                    ticket.close()
+                raise
             if need_submit:
                 self._schedule_flush()
         return True
@@ -131,19 +115,24 @@ class ParserReceiver:
 
     @profiler.profile
     def _flush(self):
-        data, count = self._buffer.drain()
-        if not data:
-            return
-        impacted_sources = self._writer.update_source_hashes(data["hash_updates"])
-        _write_batched(self._writer, data)
-        self._progress.increment(count, 0)
-        self._progress.send_event("update")
-        AppLogger.info(f"[ParserReceiver] Flushed {count} results")
+        messages, count, tickets = self._buffer.drain()
+        try:
+            if not count:
+                return
+            data = self._buffer.parse(messages)
+            changed_sources = self._writer.update_source_hashes(data["hash_updates"])
+            _write_batched(self._writer, data)
+            self._progress.send_event("meta.updated")
+            AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
 
-        source_keys = data["source_keys"]
-        for source in impacted_sources:
-            source_keys.setdefault(source, set()).add("file_hash")
-        trigger_parser_pending(source_keys, self._writer, self._request_dispatch)
+            source_keys = data["source_keys"]
+            hash_writers = {source: parser for source, _, parser, _ in data["hash_updates"]}
+            for source in changed_sources:
+                source_keys.setdefault(source, set()).add("file_hash")
+            trigger_parser_pending(source_keys, self._writer, self._request_dispatch, exclude={(source, hash_writers[source]) for source in changed_sources})
+        finally:
+            for ticket in tickets:
+                ticket.close()
 
         if self._buffer.has_pending():
             self._schedule_flush()
@@ -153,7 +142,7 @@ def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:
     meta_info_entries: list[tuple] = []
     tag_entries: list[tuple] = []
     delete_entries: list[tuple] = []
-    hash_updates: list[tuple[str, str]] = []
+    hash_updates: list[tuple[str, str, str, str | None]] = []
     source_keys: dict[str, set[str]] = {}
     collector_status_map: dict[tuple[str, str], tuple] = {}
     predicate_cache: dict[str, Any] = {}
@@ -169,6 +158,8 @@ def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:
         delete_tag_keys = r.get("delete_tag_keys")
         status = r.get("status", False)
         parser = r.get("parser", "")
+        if update_hash is not None and not isinstance(update_hash, str):
+            raise TypeError(f"update_hash must be a str, got {type(update_hash).__name__}")
 
         if status is not None:
             s_status = "ok" if status else "fail"
@@ -178,7 +169,7 @@ def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:
 
         if status is None or status:
             if update_hash and source:
-                hash_updates.append((source, update_hash))
+                hash_updates.append((source, update_hash, parser, r.get("base_hash")))
             prefix = f"{parser}." if parser else ""
             keep = predicate_cache.get(parser, _UNSET)
             if keep is _UNSET:

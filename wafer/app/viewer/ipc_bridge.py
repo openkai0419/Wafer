@@ -7,7 +7,7 @@ from PySide6 import QtCore
 from ...core.logs import AppLogger
 from ...core.ipc.node import Node
 
-UPDATE_TOPICS = ("update", "folderchanged", "files.changed")
+UPDATE_TOPICS = ("files.updated", "meta.updated", "folderchanged", "files.changed")
 
 
 class ViewerIpcBridge(QtCore.QObject):
@@ -15,10 +15,10 @@ class ViewerIpcBridge(QtCore.QObject):
     _update_instance: ViewerIpcBridge | None = None
 
     HANDLERS = {
-        "update": "_on_update",
+        "files.updated": "_on_files_updated",
+        "meta.updated": "_on_meta_updated",
         "folderchanged": "_on_folder_changed",
         "progress": "_on_progress",
-        "maximum": "_on_maximum",
         "show_toggle": "_on_show_toggle",
         "slot.close": "_on_slot_close",
         "slot.restart": "_on_slot_restart",
@@ -35,9 +35,10 @@ class ViewerIpcBridge(QtCore.QObject):
     }
 
     db_content_updated = QtCore.Signal(str)
+    files_updated = QtCore.Signal(str)
+    meta_updated = QtCore.Signal(str)
     folder_changed = QtCore.Signal(str, list)
-    progress_updated = QtCore.Signal(str, int)
-    progress_maximum = QtCore.Signal(str, int)
+    progress_changed = QtCore.Signal(str, int, int)
     show_toggled = QtCore.Signal(str, bool)
     slot_closed = QtCore.Signal(str)
     slot_restarted = QtCore.Signal(str)
@@ -47,7 +48,7 @@ class ViewerIpcBridge(QtCore.QObject):
     app_shutdown = QtCore.Signal()
     db_created = QtCore.Signal(str)
     db_deleted = QtCore.Signal(str)
-    remote_log_received = QtCore.Signal(str, str, str, str)
+    remote_log_received = QtCore.Signal(str, str, str, str, str)
     tags_updated = QtCore.Signal(dict)
     files_changed = QtCore.Signal(str, dict)
     settings_received = QtCore.Signal(dict)
@@ -90,7 +91,13 @@ class ViewerIpcBridge(QtCore.QObject):
     def node(self) -> Node:
         return self._node
 
-    def _on_update(self, msg):
+    def _on_files_updated(self, msg):
+        self.files_updated.emit(msg.db or "")
+        self.db_content_updated.emit(msg.db or "")
+        return True
+
+    def _on_meta_updated(self, msg):
+        self.meta_updated.emit(msg.db or "")
         self.db_content_updated.emit(msg.db or "")
         return True
 
@@ -101,20 +108,12 @@ class ViewerIpcBridge(QtCore.QObject):
 
     def _on_progress(self, msg):
         try:
-            value = int(msg.payload)
-        except (ValueError, TypeError) as e:
+            done = int(msg.payload["done"])
+            total = int(msg.payload["total"])
+        except (ValueError, TypeError, KeyError) as e:
             AppLogger.debug(f"[IPC] invalid progress payload: {msg.payload!r}", exc=e)
             return True
-        self.progress_updated.emit(msg.db or "", value)
-        return True
-
-    def _on_maximum(self, msg):
-        try:
-            value = int(msg.payload)
-        except (ValueError, TypeError) as e:
-            AppLogger.debug(f"[IPC] invalid maximum payload: {msg.payload!r}", exc=e)
-            return True
-        self.progress_maximum.emit(msg.db or "", value)
+        self.progress_changed.emit(msg.db or "", done, total)
         return True
 
     def _on_show_toggle(self, msg):
@@ -190,5 +189,5 @@ class ViewerIpcBridge(QtCore.QObject):
         p = msg.payload
         if not isinstance(p, dict):
             return True
-        self.remote_log_received.emit(str(p.get("level", "info")), str(p.get("text", "")), msg.source, msg.db or "")
+        self.remote_log_received.emit(str(p.get("level", "info")), str(p.get("text", "")), msg.source, str(p.get("db") or msg.db or ""), msg.db or "")
         return True

@@ -230,6 +230,43 @@ def test_type_text_and_key(qtbot, window):
     qtbot.waitUntil(lambda: edit.text() == "ab")
 
 
+@pytest.mark.parametrize("text", ["テスト", "猫 cat 犬", "café", "😀", "ｱ　全角"])
+def test_type_text_types_text_qtest_cannot_map_to_keys(qtbot, window, text):
+    edit = window.findChild(QtWidgets.QLineEdit)
+    edited = []
+    edit.textEdited.connect(edited.append)
+    qt_inspect.type_text("Search", text)
+    assert edit.text() == text
+    assert edited[-1] == text
+
+
+@pytest.mark.parametrize("field", [QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit])
+def test_type_text_reaches_multiline_fields(qtbot, window, field):
+    edit = field()
+    edit.setPlaceholderText("Notes")
+    window.layout().addWidget(edit)
+    edit.show()
+    qtbot.waitExposed(edit)
+    qt_inspect.type_text("Notes", "メモ abc")
+    assert edit.toPlainText() == "メモ abc"
+
+
+@pytest.mark.parametrize("text", ["a\nb", "\x00", "tab\there", "\x7f"])
+def test_type_text_refuses_control_characters_before_typing(qtbot, window, text):
+    edit = window.findChild(QtWidgets.QLineEdit)
+    with pytest.raises(ValueError, match="key"):
+        qt_inspect.type_text("Search", text)
+    assert edit.text() == ""
+
+
+def test_modal_input_types_japanese(qtbot):
+    dialog = make_rename_dialog()
+    dialog.findChild(QtWidgets.QLineEdit).setText("old")
+    QtCore.QTimer.singleShot(0, lambda: (qt_inspect.modal_input("name", "新しい名前"), qt_inspect.modal_click("OK")))
+    assert dialog.exec() == 1
+    assert dialog.findChild(QtWidgets.QLineEdit).text() == "新しい名前"
+
+
 class Pad(QtWidgets.QWidget):
     def __init__(self):
         super().__init__()

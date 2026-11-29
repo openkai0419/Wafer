@@ -23,7 +23,7 @@ class StartupTasks:
             return False
         from ..core.logs import AppLogger
 
-        AppLogger.info("Update check skipped: a debug profile leaves updates alone")
+        AppLogger.debug("Update check skipped: a debug profile leaves updates alone")
         return True
 
     @staticmethod

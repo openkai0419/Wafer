@@ -75,7 +75,7 @@ def _create_ui_preset(w, name: str) -> str:
     )
     _store().save_ui_preset(preset)
     Notifier.info(f"UI preset saved: {name}")
-    AppLogger.info(f"ui_preset saved: {name} ({preset.preset_id})")
+    AppLogger.info(f"UI preset saved: {name} ({preset.preset_id})")
     return preset.preset_id
 
 
@@ -83,7 +83,7 @@ def _overwrite_ui_preset(w, preset: UIPreset) -> None:
     state = w.ui_coord.capture()
     if _store().update_ui_preset(preset.preset_id, state.get("window_state", {}), state.get("component_states", {})):
         Notifier.info(f"UI preset overwritten: {preset.name}")
-        AppLogger.info(f"ui_preset overwritten: {preset.name} ({preset.preset_id})")
+        AppLogger.info(f"UI preset overwritten: {preset.name} ({preset.preset_id})")
 
 
 @require(w="MainWindow")
@@ -143,7 +143,7 @@ def _create_path_preset(w, name: str) -> str:
     )
     _store().save_path_preset(preset)
     Notifier.info(f"Path preset saved: {name}")
-    AppLogger.info(f"path_preset saved: {name} ({preset.preset_id})")
+    AppLogger.info(f"Path preset saved: {name} ({preset.preset_id})")
     return preset.preset_id
 
 
@@ -156,7 +156,7 @@ def _overwrite_path_preset(w, preset: PathPreset) -> None:
         list(state.get("selected") or []),
     ):
         Notifier.info(f"Path preset overwritten: {preset.name}")
-        AppLogger.info(f"path_preset overwritten: {preset.name} ({preset.preset_id})")
+        AppLogger.info(f"Path preset overwritten: {preset.name} ({preset.preset_id})")
 
 
 @require(w="MainWindow")
@@ -220,7 +220,7 @@ def _create_query_preset(w, name: str) -> str:
     )
     _store().save_query_preset(preset)
     Notifier.info(f"Query preset saved: {name}")
-    AppLogger.info(f"query_preset saved: {name} ({preset.preset_id})")
+    AppLogger.info(f"Query preset saved: {name} ({preset.preset_id})")
     return preset.preset_id
 
 
@@ -233,7 +233,7 @@ def _overwrite_query_preset(w, preset: QueryPreset) -> None:
         bool(state.get("ascending", False)),
     ):
         Notifier.info(f"Query preset overwritten: {preset.name}")
-        AppLogger.info(f"query_preset overwritten: {preset.name} ({preset.preset_id})")
+        AppLogger.info(f"Query preset overwritten: {preset.name} ({preset.preset_id})")
 
 
 @require(w="MainWindow")
@@ -316,7 +316,7 @@ def rename_slot(ctx, w, slot_id: str = "", name: str = ""):
         else:
             w._bridge.node.send("slot.renamed", {"slot_id": slot_id, "name": new_name}, dst="viewer")
         Notifier.info(f"Workspace slot renamed: {new_name}")
-        AppLogger.info(f"workspace slot renamed: {new_name} ({slot_id})")
+        AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
 
 
 @require(w="MainWindow")
@@ -332,7 +332,7 @@ def delete_slot(ctx, w, slot_id: str = ""):
     if store.forget_slot_snapshot(slot_id):
         WorkspaceLock.delete_file_if_unused(slot_id)
         Notifier.info("Workspace slot removed from Recent")
-        AppLogger.info(f"workspace slot snapshot removed: {slot_id}")
+        AppLogger.info(f"Workspace slot removed from Recent: {slot_id}")
 
 
 @require(tb="WorkspaceToolbarWidget")

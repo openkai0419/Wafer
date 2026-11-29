@@ -275,7 +275,6 @@ class VideoViewerWidget(QWidget, ActionKit.UIMixin):
 
         self._player_area = QWidget(self)
         self._player_area.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
-        self._player_area.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self._player_area.setMouseTracking(True)
         pa_palette = self._player_area.palette()
         pa_palette.setColor(QPalette.ColorRole.Window, QColor(0, 0, 0))

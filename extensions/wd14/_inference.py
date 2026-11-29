@@ -57,7 +57,7 @@ class TaggerInference:
         self.category_indices = {c: np.flatnonzero(np.array(self.tag_categories) == c) for c in CATEGORIES}
 
         active = self.session.get_providers()
-        AppLogger.info(f"Tagger '{spec.name}' loaded: {len(self.tag_names)} tags, input {self.input_name} {'NCHW' if self.channels_first else 'NHWC'} {self.input_size}px, provider {active[0]}")
+        AppLogger.debug(f"Tagger '{spec.name}' loaded: {len(self.tag_names)} tags, input {self.input_name} {'NCHW' if self.channels_first else 'NHWC'} {self.input_size}px, provider {active[0]}")
         if not any(p in active for p in GPU_PROVIDERS):
             AppLogger.warning(f"Tagger running on CPU only ({active}). Inference will be significantly slower")
 

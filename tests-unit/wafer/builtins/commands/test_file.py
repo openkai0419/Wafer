@@ -136,11 +136,51 @@ def test_delete_files_keeps_the_file_when_trash_fails(tmp_path, monkeypatch, qtb
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     warnings: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", staticmethod(warnings.append))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: warnings.append(message))
     file_mod.delete_files(_Ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
     assert p.exists()
     assert warnings == ["Delete failed: a.txt"]
+
+
+def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_path, monkeypatch, qtbot):
+    p = tmp_path / "a.txt"
+    p.write_text("x", encoding="utf-8")
+    window = QtWidgets.QWidget()
+    layout = QtWidgets.QHBoxLayout(window)
+    panels = {}
+    for name in ("Grid View", "Meta Viewer"):
+        panel = QtWidgets.QWidget()
+        panel.setProperty("layout_panel_name", name)
+        QtWidgets.QVBoxLayout(panel).addWidget(QtWidgets.QLineEdit())
+        layout.addWidget(panel)
+        panels[name] = panel
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitExposed(window)
+
+    def focus(panel):
+        editor = panel.findChild(QtWidgets.QLineEdit)
+        window.activateWindow()
+        editor.setFocus()
+        qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is editor, timeout=3000)
+
+    def confirm_while_focus_moves(dialog):
+        focus(panels["Meta Viewer"])
+        dialog.result_text = "Delete"
+
+    focus(panels["Grid View"])
+    monkeypatch.setattr(file_mod.ThumbnailConfirmDialog, "exec", confirm_while_focus_moves)
+    dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
+    monkeypatch.setitem(sys.modules, "send2trash", dummy)
+    reported: list = []
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: reported.append((message, source)))
+
+    file_mod.delete_files(_Ctx(path=str(p)))
+    _wait_file_cmd_pool(qtbot)
+
+    assert reported == [("Delete failed: a.txt", panels["Grid View"])]
+    window.close()
 
 
 def test_delete_files_runs_delete_to_trash_off_the_main_thread(tmp_path, monkeypatch, qtbot):
@@ -241,6 +281,37 @@ def test_rename_file_success(tmp_path, monkeypatch):
     file_mod.rename_file(_Ctx(path=str(f)))
     assert not f.exists()
     assert (tmp_path / "new.txt").exists()
+
+
+def test_rename_file_tells_the_user_the_new_name(tmp_path, monkeypatch):
+    f = tmp_path / "old.txt"
+    f.write_text("hi", encoding="utf-8")
+    from wafer.qt.widgets import dialogs as _dlg_mod
+
+    shown = []
+    monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
+    monkeypatch.setattr(_dlg_mod.InputDialog, "get_text", staticmethod(lambda *a, **k: "new.txt"))
+    file_mod.rename_file(_Ctx(path=str(f)))
+    assert shown[-1] == "Renamed: old.txt → new.txt"
+
+
+class _WindowCtx(_Ctx):
+    def __init__(self, window, **kwargs):
+        super().__init__(**kwargs)
+        self.window = window
+
+    def get_instance(self, name):
+        return self.window if name == "MainWindow" else None
+
+
+@pytest.mark.parametrize("command", ["batch_rename", "batch_rename_add", "batch_rename_remove"])
+def test_batch_rename_without_files_tells_the_user(command, monkeypatch):
+    shown = []
+    monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
+    window = MagicMock()
+    getattr(file_mod, command)(_WindowCtx(window))
+    assert shown == ["No files selected"]
+    window._layout_manager.ensure_panel_visible.assert_not_called()
 
 
 def test_rename_file_cancel(tmp_path, monkeypatch):

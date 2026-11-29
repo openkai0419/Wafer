@@ -4,7 +4,9 @@ import os
 import re
 import sqlite3
 import threading
+from collections.abc import Callable
 from functools import lru_cache
+from typing import TypeVar
 
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from .db_utils import escape_like, open_readonly
@@ -23,6 +25,8 @@ STANDARD_KEYS = STANDARD_KEYS_FILES + STANDARD_KEYS_SOURCES
 
 ALL_PATHS_SQL = "SELECT path FROM files"
 
+T = TypeVar("T")
+
 
 @lru_cache(maxsize=64)
 def compiled_regex(pattern: str) -> re.Pattern:
@@ -33,9 +37,12 @@ def regexp(pattern: str, value) -> bool:
     return value is not None and compiled_regex(pattern).search(str(value)) is not None
 
 
+def path_prefix_bounds(prefix: str) -> tuple[str, str]:
+    return prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)
+
+
 def path_prefix_condition(column: str, prefix: str) -> tuple[str, list]:
-    upper = prefix[:-1] + chr(ord(prefix[-1]) + 1)
-    return f"({column} >= ? AND {column} < ?)", [prefix, upper]
+    return f"({column} >= ? AND {column} < ?)", list(path_prefix_bounds(prefix))
 
 
 def standard_key_columns(key: str) -> tuple[str, str, str] | None:
@@ -140,9 +147,26 @@ def _kv_sort_join(meta_key: str, conn: sqlite3.Connection | None = None):
     return join, select, order_expr, [meta_key, meta_key]
 
 
+STOP_CHECK_STEPS = 10_000
+
+
+def run_search(db_path, search: Callable[[FileSearchEngine], T], should_stop: Callable[[], bool] | None = None) -> T | None:
+    engine = FileSearchEngine(db_path, should_stop)
+    try:
+        return search(engine)
+    except sqlite3.OperationalError as e:
+        if should_stop is None or not should_stop():
+            raise
+        AppLogger.debug(f"search stopped: {e}")
+        return None
+    finally:
+        engine.close()
+
+
 class FileSearchEngine:
-    def __init__(self, db_path):
+    def __init__(self, db_path, should_stop: Callable[[], bool] | None = None):
         self.db_path = str(db_path)
+        self.should_stop = should_stop
         self._local = threading.local()
         self._connections = []
         self._lock = threading.Lock()
@@ -176,6 +200,8 @@ class FileSearchEngine:
                     conn.close()
                     return False
             conn.create_function("regexp", 2, regexp, deterministic=True)
+            if self.should_stop is not None:
+                conn.set_progress_handler(self.should_stop, STOP_CHECK_STEPS)
             self.conn = conn
             return True
         except sqlite3.OperationalError as e:

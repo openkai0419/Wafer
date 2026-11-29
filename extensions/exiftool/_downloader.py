@@ -128,12 +128,12 @@ def ensure_exiftool(version: str = ""):
     try:
         remote_version = _fetch_latest_version()
         archive_url = _ARCHIVE_URL_TEMPLATE.format(version=remote_version)
-        AppLogger.info(f"[exiftool] Fetching checksum for v{remote_version}")
+        AppLogger.debug(f"[exiftool] Fetching checksum for v{remote_version}")
         expected = _fetch_expected_sha256(remote_version)
         AppLogger.info(f"[exiftool] Downloading ExifTool v{remote_version}: {archive_url}")
         archive = os.path.join(tmp, "exiftool.zip")
         safe_download(archive_url, archive, allowed_hosts=_ALLOWED_HOSTS, expected_sha256=expected)
-        AppLogger.info("[exiftool] archive checksum verified")
+        AppLogger.debug("[exiftool] archive checksum verified")
         _extract(archive)
         if not os.path.isfile(_EXIFTOOL_PATH):
             raise FileNotFoundError(f"{_EXIFTOOL_EXE} not found after extraction")

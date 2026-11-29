@@ -20,7 +20,8 @@ class TestAppLoggerSignalEmission:
         AppLogger.info("test info")
         assert any("test info" in r for r in received)
 
-    def test_debug_emits_on_debug(self):
+    def test_debug_emits_on_debug_when_enabled(self, monkeypatch):
+        monkeypatch.setattr(AppLogger, "debug_enabled", True)
         received = []
         AppLogger.on_debug.connect(lambda text: received.append(text))
         AppLogger.debug("test debug")

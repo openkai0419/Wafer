@@ -52,22 +52,51 @@ def validate_url(url: str, allowed_hosts: tuple[str, ...]) -> str:
     return url
 
 
-def safe_download(url: str, dest: str, *, allowed_hosts: tuple[str, ...] | None = None, expected_sha256: str | None = None, on_progress=None, timeout: int = 30, user_agent: str | None = None) -> None:
+class HostCheckingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, allowed_hosts: tuple[str, ...]):
+        super().__init__()
+        self.allowed_hosts = allowed_hosts
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        validate_url(newurl, self.allowed_hosts)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def safe_download(
+    url: str,
+    dest: str,
+    *,
+    allowed_hosts: tuple[str, ...] | None = None,
+    expected_sha256: str | None = None,
+    on_progress=None,
+    timeout: int = 30,
+    user_agent: str | None = None,
+    check_redirects: bool = False,
+    max_bytes: int | None = None,
+) -> None:
+    if check_redirects and not allowed_hosts:
+        raise ValueError("check_redirects needs allowed_hosts")
     if allowed_hosts:
         validate_url(url, allowed_hosts)
     tmp_dest = dest + ".tmp"
     try:
         headers = {"User-Agent": user_agent} if user_agent else {}
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=timeout) as resp, open(tmp_dest, "wb") as out:
+        if check_redirects:
+            response = urllib.request.build_opener(HostCheckingRedirectHandler(allowed_hosts)).open(req, timeout=timeout)
+        else:
+            response = urllib.request.urlopen(req, timeout=timeout)
+        with response as resp, open(tmp_dest, "wb") as out:
             total = int(resp.headers.get("Content-Length") or 0)
             done = 0
             while True:
                 chunk = resp.read(1024 * 256)
                 if not chunk:
                     break
-                out.write(chunk)
                 done += len(chunk)
+                if max_bytes is not None and done > max_bytes:
+                    raise RuntimeError(f"Download of {os.path.basename(dest)} exceeds {max_bytes} bytes")
+                out.write(chunk)
                 if on_progress is not None:
                     on_progress(done, total)
         if expected_sha256 is not None:

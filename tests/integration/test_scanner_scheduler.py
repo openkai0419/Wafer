@@ -2,6 +2,7 @@ import os
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from PIL import Image
 
@@ -16,7 +17,12 @@ from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.runtime.task import Task, TaskPriority
+from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
+from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
+from wafer.app.indexer.receivers import collector_receiver
+from wafer.app.indexer.receivers.collector_receiver import CollectorReceiver
+from wafer.core.db.db_utils import open_readonly
 from test_support.scan_harness import scheduler_drained, track_full_scans
 
 
@@ -295,3 +301,81 @@ class TestScannerSchedulerPipeline:
         paths, _, _ = SearchComposer().execute(engine, [(TextFilter, {"keys": ["path"], "keywords": "findme"}, "OR")], NoSort, True)
         assert len(paths) == 1
         assert "findme" in paths[0]
+
+
+class _RecordingNode:
+    def __init__(self):
+        self.progress = []
+        self.batches = []
+
+    def send(self, *a, **kw):
+        pass
+
+    def send_coalesced(self, topic, value, **kw):
+        if topic == "progress":
+            self.progress.append(dict(value))
+
+    def send_reliable(self, topic, batch, dst=None, db=None):
+        self.batches.append((dst.removeprefix("collector-"), batch))
+
+    def nudge_undelivered(self, *a, **kw):
+        return False
+
+
+def test_progress_runs_from_scan_through_collection_to_the_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.05)
+    monkeypatch.setattr(collector_receiver, "FLUSH_DELAY", 0.05)
+    file_count = 6
+    img_dir = tmp_path / "images"
+    img_dir.mkdir()
+    for i in range(file_count):
+        _create_test_image(img_dir / f"img_{i}.jpg", 100 + i, 80)
+
+    collectors = [(name, exts) for name, exts in collector_resolver.summary() if not exts or ".jpg" in [e if e.startswith(".") else f".{e}" for e in exts]]
+    names = [name for name, _ in collectors]
+    assert names
+
+    db_path = tmp_path / "test.db"
+    node = _RecordingNode()
+    progress = ProgressAggregator("test", node)
+    writer = DatabaseWriter(db_path)
+    writer.start()
+    writer.initialize()
+    writer.watch_pending(progress.add_pending)
+    scheduler = TaskScheduler()
+    scheduler.start()
+    scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
+    dispatcher = CollectorDispatcher("test", db_path, scheduler, writer, progress, plugins=names)
+    dispatcher._node = node
+    dispatcher._read_conn = open_readonly(db_path)
+    receiver = CollectorReceiver(scheduler, writer, progress, on_batch_done=dispatcher.batch_done)
+    scanner.start()
+    try:
+        scanner.request_scan([str(img_dir)])
+        collected = 0
+
+        def step():
+            nonlocal collected
+            dispatcher._dispatch_pending()
+            while node.batches:
+                name, batch = node.batches.pop(0)
+                results = [{"source": p, "status": True, "meta_info": {}} for p in batch["paths"]]
+                collected += len(results)
+                receiver.handle_result(SimpleNamespace(payload={"collector": name, "results": results, "paused": [], "batch": batch["batch"]}))
+            return bool(node.progress) and node.progress[-1]["done"] == node.progress[-1]["total"] and collected >= file_count * len(names) and progress.total == 0
+
+        assert _wait_for_condition(step, timeout=30.0, interval=0.05)
+    finally:
+        scanner.stop()
+        scheduler.stop()
+        dispatcher._read_conn.close()
+        writer.close()
+
+    totals = [m["total"] for m in node.progress]
+    assert totals == sorted(totals)
+    dones = [m["done"] for m in node.progress]
+    assert dones == sorted(dones)
+    assert all(m["done"] < m["total"] for m in node.progress[:-1])
+    assert totals[-1] >= file_count * len(names)
+    assert node.progress[-1]["done"] == node.progress[-1]["total"]
+    assert progress.total == 0

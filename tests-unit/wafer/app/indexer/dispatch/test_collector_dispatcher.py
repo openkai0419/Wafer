@@ -6,6 +6,8 @@ import pytest
 
 from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
+from wafer.app.indexer.runtime import progress_aggregator
+from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.core.db.db_utils import open_readonly
 from wafer.plugin.collector.handler import collector_resolver
 
@@ -29,7 +31,8 @@ class _BusyLane:
 
 
 @pytest.fixture
-def real_db_dispatcher(tmp_path):
+def real_db_dispatcher(tmp_path, monkeypatch):
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 60.0)
     writer = DatabaseWriter(tmp_path / "test.db")
     writer.start()
     writer.initialize()
@@ -37,12 +40,13 @@ def real_db_dispatcher(tmp_path):
     writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
     writer.insert_pending(sources, ["exif"])
     lane = _BusyLane()
-    dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", lane, writer, MagicMock(), plugins=["exif"])
+    dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", lane, writer, ProgressAggregator("testdb", MagicMock()), plugins=["exif"])
     dispatcher._node = MagicMock()
     dispatcher._node.nudge_undelivered.return_value = False
     dispatcher._read_conn = open_readonly(tmp_path / "test.db")
     with patch.object(collector_resolver, "batch_size", return_value=2):
         yield dispatcher, writer, lane
+    dispatcher._progress._cancel_timer()
     dispatcher._read_conn.close()
     writer.close()
 
@@ -53,6 +57,10 @@ def _statuses(writer):
 
 def _sent_paths(dispatcher):
     return [call.args[1]["paths"] for call in dispatcher._node.send_reliable.call_args_list]
+
+
+def _sent_ids(dispatcher):
+    return [call.args[1]["batch"] for call in dispatcher._node.send_reliable.call_args_list]
 
 
 def test_source_set_pending_again_is_not_taken_back_by_a_late_mark(real_db_dispatcher):
@@ -105,7 +113,8 @@ def test_a_batch_that_could_not_be_sent_is_sent_again(real_db_dispatcher):
     with pytest.raises(sqlite3.OperationalError):
         dispatcher._dispatch_pending()
     assert set(_statuses(writer).values()) == {"pending"}
-    dispatcher._progress.increment.assert_not_called()
+    assert dispatcher._progress.total == 0
+    assert dispatcher._batches.get("exif", {}) == {}
 
     dispatcher._dispatch_pending()
     first, second = _sent_paths(dispatcher)
@@ -277,7 +286,7 @@ def test_every_pending_row_is_sent_as_results_come_back(capped_dispatcher):
 
     for _ in range(len(sources) * 2):
         dispatcher._dispatch_pending()
-        dispatcher.batch_done("exif")
+        dispatcher.batch_done("exif", _sent_ids(dispatcher)[-1])
 
     assert sorted(p for batch in _sent_paths(dispatcher) for p in batch) == sorted(sources)
 
@@ -333,7 +342,7 @@ def _send_all_without_results(dispatcher, paused=()):
     for _ in range(3):
         dispatcher._dispatch_pending()
         sent = _sent_paths(dispatcher)[-1]
-        dispatcher.batch_done("exif", [p for p in sent if p in paused])
+        dispatcher.batch_done("exif", _sent_ids(dispatcher)[-1], [p for p in sent if p in paused])
 
 
 def test_paused_rows_are_not_sent_again(one_by_one):
@@ -352,7 +361,7 @@ def test_paused_row_set_pending_again_is_sent_and_retried_like_the_others(one_by
 
     dispatcher._dispatch_pending()
     assert _sent_paths(dispatcher)[-1] == ["src1"]
-    dispatcher.batch_done("exif", [])
+    dispatcher.batch_done("exif", _sent_ids(dispatcher)[-1], [])
     dispatcher.retry_stale()
 
     assert _statuses(writer)["src1"] == "pending"
@@ -372,14 +381,14 @@ def test_sending_retried_rows_again_is_not_activity(one_by_one):
     dispatcher, _writer, lane = one_by_one
     _send_all_without_results(dispatcher)
     lane.note_activity.reset_mock()
-    dispatcher._progress.increment.reset_mock()
+    total = dispatcher._progress.total
 
     dispatcher.retry_stale()
     _send_all_without_results(dispatcher)
 
     assert len(_sent_paths(dispatcher)) == 6
     lane.note_activity.assert_not_called()
-    dispatcher._progress.increment.assert_not_called()
+    assert dispatcher._progress.total == total
 
 
 def test_a_new_row_among_retried_ones_is_activity(one_by_one):
@@ -389,13 +398,14 @@ def test_a_new_row_among_retried_ones_is_activity(one_by_one):
     writer.db.upsert_basic_sources([("src3", "hash-src3", 1, 1.0)], [])
     writer.insert_pending(["src3"], ["exif"])
     lane.note_activity.reset_mock()
+    total = dispatcher._progress.total
 
     with patch.object(collector_resolver, "batch_size", return_value=4):
         dispatcher._dispatch_pending()
 
     assert sorted(_sent_paths(dispatcher)[-1]) == ["src0", "src1", "src2", "src3"]
     lane.note_activity.assert_called_once_with()
-    dispatcher._progress.increment.assert_called_with(0, 4)
+    assert dispatcher._progress.total == total + 4
 
 
 def test_rows_reset_at_startup_are_activity(one_by_one):
@@ -425,11 +435,255 @@ def test_retry_waits_for_batches_that_may_still_be_running(one_by_one, clock, in
     assert set(_statuses(writer).values()) == {"pending"}
 
 
+def test_retry_waits_only_for_the_batches_still_out_after_a_reply(one_by_one, clock):
+    dispatcher, writer, _lane = one_by_one
+    dispatcher._dispatch_pending()
+    clock[0] += 5
+    dispatcher._dispatch_pending()
+    dispatcher.batch_done("exif", _sent_ids(dispatcher)[0])
+    last_sent = clock[0]
+    wait = collector_resolver.batch_timeout("exif") + 60.0
+
+    clock[0] = last_sent + wait - 1
+    dispatcher.retry_stale()
+    assert list(_statuses(writer).values()).count("dispatched") == 2
+
+    clock[0] = last_sent + wait
+    dispatcher.retry_stale()
+    assert set(_statuses(writer).values()) == {"pending"}
+
+
 def test_retry_does_not_wait_once_every_batch_came_back(one_by_one, clock):
     dispatcher, writer, _lane = one_by_one
     dispatcher._dispatch_pending()
-    dispatcher.batch_done("exif", [])
+    dispatcher.batch_done("exif", _sent_ids(dispatcher)[-1], [])
 
     dispatcher.retry_stale()
 
     assert set(_statuses(writer).values()) == {"pending"}
+
+
+def _open_names(progress):
+    return sorted(t.name for t in progress._open)
+
+
+def test_sent_batch_takes_its_count_from_the_pending_queue(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3})
+
+    dispatcher._dispatch_pending()
+
+    assert (progress.done, progress.total) == (0, 3)
+    ticket = dispatcher._batches["exif"][_sent_ids(dispatcher)[0]].ticket
+    assert (ticket.name, ticket.total) == ("batch:exif", 2)
+
+
+def test_batch_gets_a_deadline_behind_the_batches_already_running(real_db_dispatcher, clock):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    timeout = collector_resolver.batch_timeout("exif")
+
+    dispatcher._dispatch_pending()
+    clock[0] += 5
+    dispatcher._dispatch_pending()
+
+    first, second = (dispatcher._batches["exif"][i] for i in _sent_ids(dispatcher))
+    assert (first.sent_at, first.deadline) == (1000.0, 1000.0 + timeout + 60.0)
+    assert (second.sent_at, second.deadline) == (1005.0, 1005.0 + 2 * timeout + 60.0)
+    assert second.ticket.deadline == second.deadline
+
+
+def test_batch_ids_are_unique(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+
+    dispatcher._dispatch_pending()
+    dispatcher._dispatch_pending()
+
+    first, second = _sent_ids(dispatcher)
+    assert first != second and len(first) == 32
+
+
+def test_batch_done_returns_the_sent_batch_and_frees_the_slot(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3})
+    dispatcher._dispatch_pending()
+
+    sent = dispatcher.batch_done("exif", _sent_ids(dispatcher)[0], [])
+
+    assert sent.file_hashes == {p: f"hash-{p}" for p in _sent_paths(dispatcher)[0]}
+    ticket = sent.ticket
+    assert (ticket.total, ticket.closed) == (2, False)
+    assert dispatcher._batches["exif"] == {}
+    ticket.close()
+    assert (progress.done, progress.total) == (2, 3)
+
+
+def test_unknown_or_late_batch_ids_change_nothing(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    dispatcher._dispatch_pending()
+    dispatcher._dispatch_pending()
+    first, second = _sent_ids(dispatcher)
+
+    assert dispatcher.batch_done("exif", "unknown") is None
+    assert dispatcher.batch_done("exif", None) is None
+    assert dispatcher.batch_done("other", first) is None
+    assert set(dispatcher._batches["exif"]) == {first, second}
+
+    assert dispatcher.batch_done("exif", first) is not None
+    assert dispatcher.batch_done("exif", first) is None
+    assert set(dispatcher._batches["exif"]) == {second}
+
+
+def test_paused_paths_of_an_unknown_batch_are_still_kept(one_by_one):
+    dispatcher, writer, _lane = one_by_one
+    dispatcher._dispatch_pending()
+
+    dispatcher.batch_done("exif", "from-the-previous-indexer", ["src0"])
+    dispatcher.batch_done("exif", _sent_ids(dispatcher)[0])
+    dispatcher.retry_stale()
+
+    assert _statuses(writer)["src0"] == "dispatched"
+
+
+def test_expired_batch_closes_its_ticket_but_keeps_the_slot(real_db_dispatcher, clock):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3})
+    dispatcher._dispatch_pending()
+    first = _sent_ids(dispatcher)[0]
+    ticket = dispatcher._batches["exif"][first].ticket
+
+    clock[0] = dispatcher._batches["exif"][first].deadline - 1
+    dispatcher._dispatch_pending()
+    assert not ticket.closed
+
+    clock[0] += 1
+    dispatcher._dispatch_pending()
+    assert ticket.closed
+    assert (progress.done, progress.total) == (2, 3)
+    assert len(dispatcher._batches["exif"]) == 2
+    assert not dispatcher._no_batch_running("exif")
+
+    assert dispatcher.batch_done("exif", first).ticket is ticket
+    assert len(dispatcher._batches["exif"]) == 1
+    assert (progress.done, progress.total) == (2, 3)
+
+
+def test_expired_slots_still_cap_the_batches(capped_dispatcher, clock):
+    dispatcher, _writer, sources, cap = capped_dispatcher
+
+    for _ in sources:
+        dispatcher._dispatch_pending()
+        clock[0] += 10_000
+
+    assert len(_sent_paths(dispatcher)) == cap
+
+
+def test_stale_resend_does_not_grow_the_total(real_db_dispatcher, clock):
+    dispatcher, writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3})
+    dispatcher._dispatch_pending()
+    dispatcher._dispatch_pending()
+    clock[0] += 10_000
+    dispatcher._dispatch_pending()
+    assert (progress.done, progress.total) == (3, 3)
+
+    dispatcher.retry_stale()
+    assert set(_statuses(writer).values()) == {"pending"}
+    for _ in range(3):
+        dispatcher._dispatch_pending()
+
+    assert len(_sent_paths(dispatcher)) == 4
+    assert all(sent.ticket is None for sent in dispatcher._batches["exif"].values())
+    assert (progress.done, progress.total) == (3, 3)
+
+
+def test_reset_closes_the_tickets_of_the_batches_it_drops(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3})
+    dispatcher._dispatch_pending()
+    dispatcher._dispatch_pending()
+
+    dispatcher.reset_stale()
+
+    assert dispatcher._batches.get("exif", {}) == {}
+    assert _open_names(progress) == ["pending:exif"]
+    assert (progress.done, progress.total) == (3, 3)
+
+
+def test_empty_pending_closes_the_queue(real_db_dispatcher):
+    dispatcher, _writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 5})
+    dispatcher._dispatch_pending()
+    dispatcher._dispatch_pending()
+    assert (progress.done, progress.total) == (0, 5)
+
+    dispatcher._dispatch_pending()
+
+    assert (progress.done, progress.total) == (2, 5)
+    assert _open_names(progress) == ["batch:exif", "batch:exif"]
+
+
+def test_rows_queued_right_after_an_empty_read_stay_open(real_db_dispatcher):
+    dispatcher, writer, _lane = real_db_dispatcher
+    progress = dispatcher._progress
+    sources = ["src0", "src1", "src2"]
+    writer.mark_collected(sources, "exif")
+    writer.watch_pending(progress.add_pending)
+
+    def read_then_queue(status_name, limit):
+        writer.insert_pending(sources, ["exif"])
+        return []
+
+    dispatcher._read_pending = read_then_queue
+    dispatcher._dispatch_pending()
+
+    assert (progress.done, progress.total) == (0, 3)
+    assert _open_names(progress) == ["pending:exif"]
+
+
+def test_startup_counts_leftover_pending_rows(real_db_dispatcher, monkeypatch):
+    import threading
+
+    from wafer.app.indexer.dispatch import plugin_dispatcher
+
+    dispatcher, writer, _lane = real_db_dispatcher
+    monkeypatch.setattr(plugin_dispatcher, "_DISPATCH_INTERVAL", 0.01)
+    writer.mark_dispatched(["src0"], "exif")
+    dispatched = threading.Event()
+    dispatcher._dispatch_pending = dispatched.set
+    thread = threading.Thread(target=dispatcher._dispatch_loop, daemon=True)
+    thread.start()
+    assert dispatched.wait(timeout=3.0)
+    dispatcher._stop.set()
+    dispatcher._dispatch_event.set()
+    thread.join(timeout=3.0)
+
+    assert (dispatcher._progress.done, dispatcher._progress.total) == (0, 3)
+    assert _open_names(dispatcher._progress) == ["pending:exif"]
+
+
+def test_untracked_status_rows_do_not_block_finishing(real_db_dispatcher, monkeypatch):
+    import time
+
+    dispatcher, _writer, _lane = real_db_dispatcher
+    monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 0.01)
+    progress = dispatcher._progress
+    progress.add_pending({"exif": 3, "disabled": 4})
+
+    for _ in range(3):
+        dispatcher._dispatch_pending()
+        for batch_id in _sent_ids(dispatcher):
+            sent = dispatcher.batch_done("exif", batch_id)
+            if sent is not None and sent.ticket is not None:
+                sent.ticket.close()
+
+    assert progress._open == []
+    deadline = time.monotonic() + 3.0
+    while progress.total and time.monotonic() < deadline:
+        time.sleep(0.005)
+    assert (progress.done, progress.total) == (0, 0)

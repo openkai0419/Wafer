@@ -10,7 +10,9 @@ def test_commands_exclude_removed_query_option_commands():
 
     assert "qry.search" in paths
     assert "qry.toggle_auto_execute" in paths
-    assert "qry.toggle_auto_execute_on_update" in paths
+    assert "qry.toggle_auto_execute_on_file_update" in paths
+    assert "qry.toggle_auto_execute_on_meta_update" in paths
+    assert "qry.toggle_auto_execute_on_update" not in paths
     assert "qry.toggle_include_subfolders" in paths
     assert "Sort By/qry.sort_none" in paths
     assert "qry.cycle_sort" in paths
@@ -25,6 +27,19 @@ def test_commands_exclude_removed_query_option_commands():
     assert "qry.cycle_mode" not in paths
     assert "qry.cycle_keyword" not in paths
     assert "qry.set_keyword_delimiter" not in paths
+
+
+def test_requery_on_parameter_change_is_separated_from_auto_execute_on_updates():
+    items = QueryCommands.commands()
+    paths = [str(item.path) if hasattr(item, "path") else item for item in items]
+    requery = paths.index("qry.toggle_auto_execute")
+
+    assert items[requery].display == "Re-query on Parameter Change"
+    assert paths[requery + 1 : requery + 4] == [
+        "-",
+        "qry.toggle_auto_execute_on_file_update",
+        "qry.toggle_auto_execute_on_meta_update",
+    ]
 
 
 def test_commands_include_sort_added_by_extension(monkeypatch):

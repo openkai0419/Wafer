@@ -5,7 +5,6 @@ from PySide6 import QtWidgets
 from ...app.webui.instance import restore_webui
 from ...qt.commands.bridge import ActionKit
 from ...core.logs import AppLogger
-from ...constants import DEV_MODE
 from ...core.platform.process import AppProcess
 from ...core.ipc.message import Message
 from ...core.platform.workspace_lock import WorkspaceLock
@@ -49,15 +48,6 @@ def cleanup_optimize(ctx=None):
     _tray_send(ctx, "cleanup")
 
 
-def _debug_test(ctx=None):
-    AppLogger.info("SENDING TEST")
-    _tray_send(ctx, "test", "TEST FUNCTION!")
-
-
-def _debug_test2(ctx=None):
-    AppLogger.info(AppProcess.get_by_args_subset("--indexer"))
-
-
 def quit_app(ctx=None):
     QtWidgets.QApplication.quit()
 
@@ -95,14 +85,6 @@ class TraySystemCommands(ActionKit.MenuBase):
 
     @classmethod
     def commands(cls):
-        items = []
-        if DEV_MODE:
-            items += [
-                ActionKit.Command(path="tray.debug_test", display="Debug Test", func=_debug_test),
-                ActionKit.Command(path="tray.debug_test2", display="Debug Test2", func=_debug_test2),
-                "-",
-            ]
-        items += [
+        return [
             ActionKit.Command(path="tray.quit", display="Quit Tray", func=quit_app),
         ]
-        return items

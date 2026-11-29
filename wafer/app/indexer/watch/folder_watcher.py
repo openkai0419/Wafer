@@ -200,11 +200,11 @@ class FolderWatcher:
         self._watch_roots = folder_list
         self._folders = normalize_prefixes(folder_list)
         self._start_observer()
-        AppLogger.info(f"watch start: {len(folder_list)} folders")
+        AppLogger.debug(f"watch start: {len(folder_list)} folders")
         self.rescan_all()
 
     def rescan_all(self):
-        AppLogger.info(f"rescan: {len(self._folders)} folders")
+        AppLogger.debug(f"rescan: {len(self._folders)} folders")
         self._q.put(("rescan", self._folders))
 
     def refresh_watch(self):
@@ -276,7 +276,7 @@ class FolderWatcher:
                     self._flush(*acc.drain_all())
                     if kind == "refresh":
                         self._start_observer()
-                        AppLogger.info(f"watch refreshed: {len(self._watch_roots)} folders")
+                        AppLogger.debug(f"watch refreshed: {len(self._watch_roots)} folders")
                         kind, data = "rescan", self._folders
                     self._exec(kind, data)
                 elif kind == "__stop__":
@@ -322,7 +322,7 @@ class FolderWatcher:
                 else:
                     deleted.add(src)
             if recreated:
-                AppLogger.info(f"watcher replace: {len(recreated)} files were moved aside and recreated; updating them in place")
+                AppLogger.debug(f"watcher replace: {len(recreated)} files were moved aside and recreated; updating them in place")
             if rename_pairs:
                 self._exec("rename", rename_pairs)
         if deleted:
@@ -380,62 +380,53 @@ class FolderWatcher:
     def _rename_with_fallback(self, pairs):
         missing = self._writer.rename_paths(pairs)
         if missing:
-            AppLogger.info(f"watcher rename fallback scan: {len(missing)} files had no source row")
+            AppLogger.debug(f"watcher rename fallback scan: {len(missing)} files had no source row")
             self._scanner.request_update(missing)
 
     @profiler.profile
     def _exec(self, cmd, data=None):
         if cmd == "rename":
-            AppLogger.info(f"watcher rename: {len(data)} files")
             pairs = [(normalize_path(old), normalize_path(new)) for old, new in data if normalize_path(old) != normalize_path(new)]
             if pairs:
+                AppLogger.info(f"watcher rename: {len(pairs)} files")
                 self._progress.send_files_changed(modified=[new for _, new in pairs], removed=[old for old, _ in pairs])
-                self._progress.increment(0, len(pairs))
                 self._scheduler.submit(
                     Task.create(
                         "rename_paths",
                         priority=TaskPriority.REALTIME,
                         run=lambda p=pairs: self._rename_with_fallback(p),
-                        on_complete=lambda n=len(pairs): (
-                            self._progress.increment(n, 0),
-                            self._progress.send_event("update"),
-                        ),
+                        ticket=self._progress.open("watch:rename", len(pairs)),
+                        on_complete=lambda: self._progress.send_event("files.updated"),
                     )
                 )
         elif cmd == "update":
-            AppLogger.info(f"watcher update: {len(data)} files")
+            AppLogger.debug(f"watcher update: {len(data)} files")
             self._scanner.request_update(data)
         elif cmd == "remove":
-            AppLogger.info(f"watcher remove: {len(data)} files")
             paths = [normalize_path(p) for p in data if not os.path.exists(p)]
             if paths:
+                AppLogger.info(f"watcher remove: {len(paths)} files")
                 self._progress.send_files_changed(removed=paths)
-                self._progress.increment(0, len(paths))
                 self._scheduler.submit(
                     Task.create(
                         "delete_sources",
                         priority=TaskPriority.REALTIME,
                         run=lambda p=paths: self._writer.delete_source_trees(p),
-                        on_complete=lambda n=len(paths): (
-                            self._progress.increment(n, 0),
-                            self._progress.send_event("update"),
-                        ),
+                        ticket=self._progress.open("watch:remove", len(paths)),
+                        on_complete=lambda: self._progress.send_event("files.updated"),
                     )
                 )
         elif cmd == "rescan":
-            AppLogger.info(f"watcher rescan: {len(data)} folders")
+            AppLogger.debug(f"watcher rescan: {len(data)} folders")
             self._scanner.request_scan(data)
         elif cmd == "cleanup":
-            AppLogger.info("watcher cleanup")
-            self._progress.increment(0, 1)
+            AppLogger.debug("watcher cleanup")
             self._scheduler.submit(
                 Task.create(
                     "delete_orphans",
                     priority=TaskPriority.MAINTENANCE,
                     run=lambda: self._writer.delete_orphans(),
-                    on_complete=lambda: (
-                        self._progress.increment(1, 0),
-                        self._progress.send_event("update"),
-                    ),
+                    ticket=self._progress.open("watch:cleanup", 1),
+                    on_complete=lambda: self._progress.send_event("files.updated"),
                 )
             )

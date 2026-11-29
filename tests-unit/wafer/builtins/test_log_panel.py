@@ -2,6 +2,7 @@ import pytest
 from PySide6 import QtWidgets
 
 from wafer.builtins.log_panel import LogPanel, LogPanelPlugin
+from wafer.core.logs import AppLogger
 from wafer.plugin.registry import PluginBase
 
 
@@ -10,6 +11,16 @@ def panel(qtbot):
     p = LogPanel()
     qtbot.addWidget(p)
     yield p
+    LogPanel._instance = None
+
+
+def test_level_choices_hide_debug_when_disabled(qtbot, monkeypatch):
+    monkeypatch.setattr(AppLogger, "debug_enabled", False)
+    panel = LogPanel()
+    qtbot.addWidget(panel)
+    items = [panel._level_combo.itemText(i) for i in range(panel._level_combo.count())]
+    assert items == ["ALL", "INFO", "WARNING", "ERROR"]
+    assert panel._level_combo.currentText() == "INFO"
     LogPanel._instance = None
 
 
@@ -70,6 +81,29 @@ class TestLogPanel:
         panel._clear()
         assert len(panel._entries) == 0
         assert panel._all_tab.toPlainText() == ""
+
+
+def test_line_shows_db(panel):
+    panel.append_log("info", "scan", src="indexer-1", db="nai", process_db="nai")
+    assert "[indexer-1] [nai] scan" in panel._all_tab.toPlainText()
+
+
+def test_line_without_db_omits_db_tag(panel):
+    panel.append_log("info", "scan", src="indexer-1")
+    assert "[indexer-1] scan" in panel._all_tab.toPlainText()
+
+
+def test_tab_label_uses_process_db(panel):
+    panel.append_log("info", "x", src="indexer-1234", db="nai", process_db="nai")
+    panel.append_log("info", "y", src="collector-wd14-55", db="nai", process_db="")
+    labels = [panel._tab_widget.tabText(i) for i in range(panel._tab_widget.count())]
+    assert "indexer:nai" in labels and "collector-wd14:55" in labels
+
+
+def test_db_filter_includes_singleton_rows(panel):
+    panel.append_log("info", "from wd14", src="collector-wd14-55", db="nai", process_db="")
+    panel._db_combo.setCurrentText("nai")
+    assert "from wd14" in panel._all_tab.toPlainText()
 
 
 class TestLogPanelPlugin:

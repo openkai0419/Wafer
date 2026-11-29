@@ -8,8 +8,8 @@ from aiohttp import WSMsgType, web
 from wafer.core.ipc.node import Node
 from wafer.core.logs import AppLogger
 
-RELAY_TOPICS = ("update", "folderchanged", "progress", "maximum", "db.created", "db.deleted", "tags.updated")
-DB_CHANGE_TOPICS = ("update", "db.created", "db.deleted", "tags.updated")
+RELAY_TOPICS = ("files.updated", "meta.updated", "folderchanged", "progress", "db.created", "db.deleted", "tags.updated")
+DB_CHANGE_TOPICS = ("files.updated", "meta.updated", "db.created", "db.deleted", "tags.updated")
 
 routes = web.RouteTableDef()
 
@@ -42,16 +42,16 @@ class EventHub:
         node.start()
         self.node = node
         AppLogger.set_node(node)
-        AppLogger.info("WebUI event hub connected to IPC.")
+        AppLogger.debug("WebUI event hub connected to IPC.")
 
     def _relay_dev_log(self, msg):
         p = msg.payload
         if isinstance(p, dict):
-            self.on_dev_log(p.get("level", "info"), p.get("text", ""), msg.source, msg.db or "")
+            self.on_dev_log(p.get("level", "info"), p.get("text", ""), msg.source, p.get("db") or msg.db or "", msg.db or "")
         return True
 
     def _on_shutdown_message(self, msg):
-        AppLogger.info("WebUI received app.shutdown.")
+        AppLogger.debug("WebUI received app.shutdown.")
         self.on_app_shutdown()
         return True
 

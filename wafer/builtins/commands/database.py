@@ -1,3 +1,5 @@
+import os
+
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.command.require import require
 from ...core.lang.manager import t
@@ -52,8 +54,10 @@ def create_database(name: str) -> None:
 def database_name_problem(name: str) -> str | None:
     if not name:
         return "Enter a database name"
-    if name in list_setting_db_names():
-        return f"Database already exists: {name}"
+    key = name.casefold() if os.name == "nt" else name
+    for existing in list_setting_db_names():
+        if (existing.casefold() if os.name == "nt" else existing) == key:
+            return f"Database already exists: {existing}"
     if issues := validate_filename(name):
         return f"Invalid database name: {', '.join(issues)}"
     return None

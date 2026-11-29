@@ -1,3 +1,4 @@
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -78,3 +79,9 @@ def test_add_database_rejects_a_name_that_is_not_a_valid_filename(monkeypatch):
 def test_database_name_problem(monkeypatch, name, expected):
     monkeypatch.setattr(database_mod, "list_setting_db_names", lambda: ["db"])
     assert database_mod.database_name_problem(name) == expected
+
+
+@pytest.mark.skipif(os.name != "nt", reason="database files are case-insensitive on Windows only")
+def test_database_name_problem_ignores_case_and_names_the_existing_database(monkeypatch):
+    monkeypatch.setattr(database_mod, "list_setting_db_names", lambda: ["DB"])
+    assert database_mod.database_name_problem("db") == "Database already exists: DB"

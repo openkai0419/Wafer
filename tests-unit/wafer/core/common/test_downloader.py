@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import urllib.request
 from unittest import mock
 
 import pytest
@@ -95,6 +96,59 @@ class TestSafeDownload:
         with pytest.raises(ValueError):
             dl.safe_download("https://evil.com/x", str(tmp_path / "x"), allowed_hosts=("example.com",))
         assert called == []
+
+    def test_redirect_handler_rejects_disallowed_host(self):
+        handler = dl.HostCheckingRedirectHandler(("example.com",))
+        req = urllib.request.Request("https://example.com/x")
+        with pytest.raises(ValueError, match="Untrusted host"):
+            handler.redirect_request(req, None, 302, "Found", {}, "https://evil.com/y")
+
+    def test_redirect_handler_rejects_http_downgrade(self):
+        handler = dl.HostCheckingRedirectHandler(("example.com",))
+        req = urllib.request.Request("https://example.com/x")
+        with pytest.raises(ValueError, match="Insecure URL scheme"):
+            handler.redirect_request(req, None, 302, "Found", {}, "http://cdn.example.com/y")
+
+    def test_redirect_handler_allows_subdomain(self):
+        handler = dl.HostCheckingRedirectHandler(("example.com",))
+        req = urllib.request.Request("https://example.com/x")
+        assert handler.redirect_request(req, None, 302, "Found", {}, "https://cdn.example.com/y").full_url == "https://cdn.example.com/y"
+
+    def test_check_redirects_uses_checking_opener(self, tmp_path, monkeypatch):
+        seen = {}
+
+        class FakeOpener:
+            def open(self, req, timeout=None):
+                return _FakeResp(HELLO)
+
+        def fake_build_opener(*handlers):
+            seen["handlers"] = handlers
+            return FakeOpener()
+
+        monkeypatch.setattr(dl.urllib.request, "build_opener", fake_build_opener)
+        dl.safe_download("https://example.com/x", str(tmp_path / "out.bin"), allowed_hosts=("example.com",), check_redirects=True)
+        assert any(isinstance(h, dl.HostCheckingRedirectHandler) for h in seen["handlers"])
+
+    def test_default_does_not_check_redirects(self, tmp_path, monkeypatch):
+        self._patch_urlopen(monkeypatch, HELLO)
+        monkeypatch.setattr(dl.urllib.request, "build_opener", lambda *a: pytest.fail("opener built"))
+        dl.safe_download("https://example.com/x", str(tmp_path / "out.bin"), allowed_hosts=("example.com",))
+
+    def test_check_redirects_requires_allowed_hosts(self, tmp_path):
+        with pytest.raises(ValueError):
+            dl.safe_download("https://example.com/x", str(tmp_path / "out.bin"), check_redirects=True)
+
+    def test_max_bytes_exceeded_aborts_and_cleans(self, tmp_path, monkeypatch):
+        self._patch_urlopen(monkeypatch, b"x" * 1000)
+        dest = str(tmp_path / "out.bin")
+        with pytest.raises(RuntimeError, match="exceeds 999 bytes"):
+            dl.safe_download("https://example.com/x", dest, allowed_hosts=("example.com",), max_bytes=999)
+        assert not os.path.exists(dest)
+        assert not os.path.exists(dest + ".tmp")
+
+    def test_max_bytes_exact_size_passes(self, tmp_path, monkeypatch):
+        self._patch_urlopen(monkeypatch, b"x" * 1000)
+        dl.safe_download("https://example.com/x", str(tmp_path / "out.bin"), allowed_hosts=("example.com",), max_bytes=1000)
 
 
 class _FakeResp:

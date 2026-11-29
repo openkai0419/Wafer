@@ -977,20 +977,36 @@ class TestScrollKeep:
         return (center - gv._primary_bar().value()) / gv._primary_viewport_size()
 
     @staticmethod
-    def anchor_path(gv):
+    def center_index(gv):
         value = gv._primary_bar().value()
         vs = gv._primary_viewport_size()
         on_screen = [i for i in range(len(gv.rects)) if gv.rects[i].bottom() > value and gv.rects[i].top() < value + vs]
-        best = min(on_screen, key=lambda i: abs((gv.rects[i].center().y() - value) / vs - 0.5))
-        return gv.items.path_at(best)
+        return min(on_screen, key=lambda i: (abs((gv.rects[i].center().y() - value) / vs - 0.5), i))
+
+    @classmethod
+    def anchor_path(cls, gv):
+        return gv.items.path_at(cls.center_index(gv))
+
+    @staticmethod
+    def fraction_at(gv, index):
+        rect = gv.rects[index]
+        center = rect.center().y() if gv._hz else rect.center().x()
+        return (center - gv._primary_bar().value()) / gv._primary_viewport_size()
 
     def assert_kept(self, gv, path, before):
         assert self.fraction(gv, path) == pytest.approx(before, abs=1.5 / gv._primary_viewport_size())
+
+    def assert_index_kept(self, gv, index, before):
+        assert self.fraction_at(gv, index) == pytest.approx(before, abs=1.5 / gv._primary_viewport_size())
 
     @staticmethod
     def relayout(gv, cause):
         if cause == "update":
             paths = ["/img/n0.png", "/img/n1.png", "/img/n2.png"] + TestScrollKeep.PATHS
+            gv.set_paths(paths, paths, [1.0] * len(paths))
+            gv._on_layout_ready(_rows(len(paths)))
+        elif cause == "reorder":
+            paths = list(reversed(TestScrollKeep.PATHS))
             gv.set_paths(paths, paths, [1.0] * len(paths))
             gv._on_layout_ready(_rows(len(paths)))
         elif cause == "zoom":
@@ -1005,18 +1021,18 @@ class TestScrollKeep:
             gv._on_layout_ready(_rows(40))
         QtWidgets.QApplication.processEvents()
 
-    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
-    @pytest.mark.parametrize("cause", ["update", "zoom", "orientation", "layout_mode"])
+    @pytest.mark.parametrize("mode", ["center_index", "center_path", "selection"])
+    @pytest.mark.parametrize("cause", ["update", "reorder", "zoom", "orientation", "layout_mode"])
     @pytest.mark.parametrize("selection", ["none", "visible", "offscreen"])
     def test_keep_matrix(self, gv, mode, cause, selection):
         gv.set_keep_mode(mode)
         selected = {"none": None, "visible": "/img/20.png", "offscreen": "/img/35.png"}[selection]
         if selected is not None:
             gv.items.set_selected([gv.items.index_of_path(selected)])
-        anchor = self.anchor_path(gv)
-        anchor_before = self.fraction(gv, anchor)
+        center = self.center_index(gv)
+        center_path = gv.items.path_at(center)
+        center_before = self.fraction_at(gv, center)
         selected_before = self.fraction(gv, selected) if selected else None
-        value_before = gv._primary_bar().value()
 
         self.relayout(gv, cause)
 
@@ -1024,29 +1040,37 @@ class TestScrollKeep:
             self.assert_kept(gv, selected, selected_before)
         elif mode == "selection" and selection == "offscreen":
             self.assert_kept(gv, selected, 0.5)
-        elif mode == "scrollbar" and cause == "update":
-            assert gv._primary_bar().value() == value_before
+        elif mode == "center_path":
+            self.assert_kept(gv, center_path, center_before)
         else:
-            self.assert_kept(gv, anchor, anchor_before)
+            self.assert_index_kept(gv, center, center_before)
 
-    def test_default_mode_is_view(self, gv):
-        assert gv.keep_mode == "view"
+    def test_default_mode_is_center_index(self, gv):
+        assert gv.keep_mode == "center_index"
 
-    def test_set_keep_mode_ignores_unknown(self, gv):
+    @pytest.mark.parametrize("unknown", ["bogus", "view", "scrollbar"])
+    def test_set_keep_mode_ignores_unknown(self, gv, unknown):
         gv.set_keep_mode("selection")
-        gv.set_keep_mode("bogus")
+        gv.set_keep_mode(unknown)
         assert gv.keep_mode == "selection"
 
-    def test_second_relayout_after_update_keeps_view(self, gv):
+    def test_requery_that_moves_the_center_file_stays_at_the_index(self, gv):
+        value = gv._primary_bar().value()
+        paths = self.PATHS[30:] + self.PATHS[:30]
+        gv.set_paths(paths, paths, [1.0] * len(paths))
+        gv._on_layout_ready(_rows(len(paths)))
+        assert gv._primary_bar().value() == value
+
+    def test_second_relayout_after_update_keeps_the_center(self, gv):
         gv.items.set_selected([2])
-        anchor = self.anchor_path(gv)
-        before = self.fraction(gv, anchor)
+        center = self.center_index(gv)
+        before = self.fraction_at(gv, center)
         paths = ["/img/n0.png"] + self.PATHS
         gv.set_paths(paths, paths, [1.0] * len(paths))
         gv._on_layout_ready(_rows(len(paths)))
         gv._recalc_layout()
         gv._on_layout_ready(_rows(len(paths)))
-        self.assert_kept(gv, anchor, before)
+        self.assert_index_kept(gv, center, before)
 
     def test_layout_arriving_without_request_keeps_view(self, gv):
         gv.items.set_selected([2])
@@ -1085,15 +1109,15 @@ class TestScrollKeep:
         gv._on_layout_ready(_rows(40, 160))
         self.assert_kept(gv, anchor, before)
 
-    def test_scrollbar_at_end_follows_new_end(self, gv):
-        gv.set_keep_mode("scrollbar")
+    def test_center_index_does_not_follow_the_end(self, gv):
         bar = gv._primary_bar()
         bar.setValue(bar.maximum())
+        value = bar.value()
         paths = self.PATHS + [f"/img/x{i}.png" for i in range(10)]
         gv.set_paths(paths, paths, [1.0] * len(paths))
         gv._on_layout_ready(_rows(len(paths)))
-        assert bar.maximum() > 3500
-        assert bar.value() == bar.maximum()
+        assert bar.maximum() > value
+        assert bar.value() == value
 
     def test_pending_scroll_index_wins(self, gv):
         gv.set_pending_scroll_index(5)
@@ -1132,7 +1156,6 @@ class TestScrollKeep:
         rect = gv.rects[gv.items.index_of_path(anchor)]
         assert rect.bottom() > bar.value()
         assert rect.top() < bar.value() + gv._primary_viewport_size()
-
 
     OTHER = [f"/other/{i}.png" for i in range(40)]
 
@@ -1176,21 +1199,12 @@ class TestScrollKeep:
         qtbot.waitUntil(lambda: gv._scroll_anim.state() != QtCore.QAbstractAnimation.Running, timeout=2000)
         assert gv._primary_bar().value() == kept
 
-    def test_scrollbar_mode_does_not_follow_the_end_when_everything_fit(self, gv):
-        gv.set_keep_mode("scrollbar")
-        few = self.PATHS[:3]
-        gv.set_paths(few, few, [1.0] * 3)
-        gv._on_layout_ready(_rows(3))
-        assert gv._primary_bar().maximum() == gv._primary_bar().minimum()
-        gv.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
-        gv._on_layout_ready(_rows(40))
-        assert gv._primary_bar().value() - gv._primary_bar().minimum() <= gv.spacing
-
 
 class TestScrollKeepReversed:
     PATHS = [f"/img/{i}.png" for i in range(40)]
 
-    def test_reversed_orientation_keeps_view(self, qtbot):
+    @pytest.mark.parametrize("mode, kept", [("center_path", "/img/22.png"), ("center_index", "/img/21.png")])
+    def test_reversed_orientation_keeps_the_center(self, qtbot, mode, kept):
         from wafer.app.viewer.grid.grid_view import GridView
 
         with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
@@ -1201,6 +1215,7 @@ class TestScrollKeepReversed:
             gv.resize(800, 600)
             gv.show()
             gv.set_orientation(3)
+            gv.set_keep_mode(mode)
             QtWidgets.QApplication.processEvents()
             gv.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
             gv._on_layout_ready(_columns(40))
@@ -1217,7 +1232,7 @@ class TestScrollKeepReversed:
             paths = ["/img/n0.png"] + self.PATHS
             gv.set_paths(paths, paths, [1.0] * len(paths))
             gv._on_layout_ready(_columns(len(paths)))
-            assert fraction("/img/22.png") == pytest.approx(before, abs=1.5 / vs)
+            assert fraction(kept) == pytest.approx(before, abs=1.5 / vs)
             gv.close()
 
 

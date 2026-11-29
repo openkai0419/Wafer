@@ -940,8 +940,8 @@ class TestGridState:
 
     def test_restore_grid_reads_keep_mode(self):
         win = self._make_win()
-        win._restore_grid({"keep_mode": "scrollbar"})
-        win.grid_view.set_keep_mode.assert_called_once_with("scrollbar")
+        win._restore_grid({"keep_mode": "center_path"})
+        win.grid_view.set_keep_mode.assert_called_once_with("center_path")
 
     def test_restore_grid_ignores_the_old_key(self):
         win = self._make_win()

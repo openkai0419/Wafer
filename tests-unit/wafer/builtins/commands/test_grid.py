@@ -97,7 +97,7 @@ class TestRadioCommandsHaveResolvers:
 
         cmds = GridViewCommands.commands()
         keep_cmds = {c.path: c for c in cmds if hasattr(c, "path") and "grid.keep_" in c.path}
-        assert set(keep_cmds) == {"Keep Position/grid.keep_view", "Keep Position/grid.keep_selection", "Keep Position/grid.keep_scrollbar"}
+        assert set(keep_cmds) == {"Keep Position/grid.keep_center_index", "Keep Position/grid.keep_center_path", "Keep Position/grid.keep_selection"}
         for c in keep_cmds.values():
             assert c.checked is not None
             assert c.action_group == "grid_keep_position"
@@ -105,7 +105,7 @@ class TestRadioCommandsHaveResolvers:
 
 
 class TestKeepPositionCommands:
-    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
+    @pytest.mark.parametrize("mode", ["center_index", "center_path", "selection"])
     def test_command_sets_the_mode(self, mode):
         from unittest.mock import MagicMock
         from wafer.builtins.commands.grid import GridViewCommands
@@ -119,7 +119,7 @@ class TestKeepPositionCommands:
 
         view.set_keep_mode.assert_called_once_with(mode)
 
-    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
+    @pytest.mark.parametrize("mode", ["center_index", "center_path", "selection"])
     def test_checked_reads_the_view(self, mode, monkeypatch):
         from unittest.mock import MagicMock
         from wafer.builtins.commands import grid
@@ -127,8 +127,9 @@ class TestKeepPositionCommands:
         view = MagicMock()
         view.keep_mode = mode
         monkeypatch.setattr(grid, "_grid", lambda: view)
-        checked = {c.path.rsplit("_", 1)[1]: c.checked() for c in grid.GridViewCommands.commands() if hasattr(c, "path") and "grid.keep_" in c.path}
-        assert checked == {m: m == mode for m in ("view", "selection", "scrollbar")}
+        prefix = "Keep Position/grid.keep_"
+        checked = {c.path.removeprefix(prefix): c.checked() for c in grid.GridViewCommands.commands() if hasattr(c, "path") and c.path.startswith(prefix)}
+        assert checked == {m: m == mode for m in ("center_index", "center_path", "selection")}
 
 
 class TestWheelScrollCommand:

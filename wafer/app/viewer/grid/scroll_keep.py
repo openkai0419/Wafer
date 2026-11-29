@@ -1,26 +1,14 @@
 from dataclasses import dataclass
-from typing import Callable, Iterable
+from collections.abc import Callable, Iterable
 
-KEEP_MODES = ("view", "selection", "scrollbar")
-MAX_VISIBLE = 64
-
-
-@dataclass(frozen=True, slots=True)
-class LayoutShape:
-    base_height: int
-    secondary: int
-    orientation: int
-    layout_mode: str
-    spacing: float
+KEEP_MODES = ("center_index", "center_path", "selection")
 
 
 @dataclass(frozen=True, slots=True)
 class ViewSnapshot:
-    visible: tuple[tuple[str, float], ...]
+    center: tuple[str, int, float] | None
     selected: tuple[str, float, bool] | None
     value: int
-    at_end: bool
-    shape: LayoutShape | None
 
 
 def primary_center(rect, hz: bool) -> float:
@@ -39,10 +27,7 @@ def capture_view(
     selected_index: int | None,
     value: int,
     viewport_len: int,
-    at_end: bool,
-    shape: LayoutShape | None,
     hz: bool,
-    anchor_fraction: float,
 ) -> ViewSnapshot:
     length = max(viewport_len, 1)
 
@@ -53,21 +38,18 @@ def capture_view(
         start, end = primary_span(rects[i], hz)
         return end > value and start < value + length
 
-    candidates = []
-    for i in visible_indices:
-        path = path_at(i)
-        if path is not None and on_screen(i):
-            f = fraction(i)
-            candidates.append((abs(f - anchor_fraction), f, path))
-    candidates.sort(key=lambda c: (c[0], c[1]))
-    visible = tuple((path, f) for _, f, path in candidates[:MAX_VISIBLE])
+    candidates = [(abs(fraction(i) - 0.5), i) for i in visible_indices if on_screen(i) and path_at(i) is not None]
+    center = None
+    if candidates:
+        _, index = min(candidates)
+        center = (path_at(index), index, fraction(index))
 
     selected = None
     if selected_index is not None and 0 <= selected_index < len(rects):
         path = path_at(selected_index)
         if path is not None:
             selected = (path, fraction(selected_index), on_screen(selected_index))
-    return ViewSnapshot(visible, selected, int(value), bool(at_end), shape)
+    return ViewSnapshot(center, selected, int(value))
 
 
 def resolve_scroll(
@@ -76,27 +58,31 @@ def resolve_scroll(
     rects,
     index_of_path: Callable[[str], int | None],
     viewport_len: int,
-    shape: LayoutShape | None,
     hz: bool,
     index_value: Callable[[int], int],
-    end_value: int,
     clamp: Callable[[float], int],
 ) -> int:
     def place(index, fraction):
         return clamp(round(primary_center(rects[index], hz) - fraction * viewport_len))
 
-    def keep_view():
-        for path, fraction in snapshot.visible:
-            index = index_of_path(path)
-            if index is not None and index < len(rects):
-                return place(index, fraction)
-        return clamp(snapshot.value)
+    def find(path):
+        index = index_of_path(path)
+        return index if index is not None and index < len(rects) else None
+
+    def keep_center_index():
+        if snapshot.center is None or not len(rects):
+            return clamp(snapshot.value)
+        _, index, fraction = snapshot.center
+        return place(min(index, len(rects) - 1), fraction)
 
     if keep_mode == "selection" and snapshot.selected is not None:
         path, fraction, seen = snapshot.selected
-        index = index_of_path(path)
-        if index is not None and index < len(rects):
+        index = find(path)
+        if index is not None:
             return place(index, fraction) if seen else clamp(index_value(index))
-    if keep_mode == "scrollbar" and snapshot.shape == shape:
-        return end_value if snapshot.at_end else clamp(snapshot.value)
-    return keep_view()
+    if keep_mode == "center_path" and snapshot.center is not None:
+        path, _, fraction = snapshot.center
+        index = find(path)
+        if index is not None:
+            return place(index, fraction)
+    return keep_center_index()

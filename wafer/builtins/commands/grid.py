@@ -86,7 +86,7 @@ def _scroll_anchor_checked(anchor: str):
 
 def _keep_mode_checked(mode: str):
     g = _grid()
-    return g is not None and getattr(g, "keep_mode", "view") == mode
+    return g is not None and getattr(g, "keep_mode", None) == mode
 
 
 def _autoscroll_checked():
@@ -475,7 +475,11 @@ class GridViewCommands(ActionKit.MenuBase):
                     action_group="grid_keep_position",
                     checked=lambda m=mode: _keep_mode_checked(m),
                 )
-                for mode, display in (("view", "Visible Items"), ("selection", "Selection"), ("scrollbar", "Scrollbar"))
+                for mode, display in (
+                    ("center_index", "Center Item (Index)"),
+                    ("center_path", "Center Item (Path)"),
+                    ("selection", "Selection"),
+                )
             ],
             "Scroll Anchor/:Scroll Anchor",
             ActionKit.Command(

@@ -14,7 +14,7 @@ from .cachemanager import GraphicsItemPool, AdditionalWidgetPool
 from ....plugin.layout.calc import LayoutData
 from .pipeline import GridPipeline
 from .items import GridItemModel
-from .scroll_keep import KEEP_MODES, LayoutShape, capture_view, resolve_scroll
+from .scroll_keep import KEEP_MODES, capture_view, resolve_scroll
 from ....qt.theme import ThemeManager
 from ....qt.commands.bridge import ActionKit, Command
 from ....qt.commands.command.context import Lazy
@@ -119,8 +119,6 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._snapshot = None
         self._layout_valid = False
         self._layout_viewport_len = 0
-        self._requested_shape = None
-        self._displayed_shape = None
         self._rect_select_mode = "replace"
         self._rect_select_dragging = False
         self._rect_select_start_pos = None
@@ -144,7 +142,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._apply_scrollbar_policy()
         self.layout_mode = "justified"
         self.scroll_anchor = "center"
-        self.keep_mode = "view"
+        self.keep_mode = "center_index"
         self.image_cache = shared_image_cache()
         self.pixmap_item_pool = GraphicsItemPool(self._scene)
         self.additional_pool = AdditionalWidgetPool(grid_resolver)
@@ -295,15 +293,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._layout_valid = False
         if not self.rects:
             return
-        bar = self._primary_bar()
-        value = self._effective_scroll_top(bar)
+        value = self._effective_scroll_top(self._primary_bar())
         length = self._layout_viewport_len
-        lo, hi = bar.minimum(), bar.maximum()
-        at_end = hi > lo and (value <= lo if self._is_primary_reversed() else value >= hi)
-        if self._is_center_anchor():
-            anchor_fraction = 0.5
-        else:
-            anchor_fraction = 1.0 if self._is_primary_reversed() else 0.0
         self._snapshot = capture_view(
             self.rects,
             self.rects.calculate_visible_indices(value, value + length),
@@ -311,10 +302,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self.items.last_selected_index(),
             value,
             length,
-            at_end,
-            self._displayed_shape,
             self._hz,
-            anchor_fraction,
         )
 
     def _is_at_scroll_end(self, bar):
@@ -546,7 +534,6 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         secondary = self._secondary_viewport_size() - margin * 2
         primary_vp = self._primary_viewport_size()
         bh = self.base_height
-        self._requested_shape = LayoutShape(bh, int(secondary), self.orientation, self.layout_mode, self.spacing)
         if self._is_horizontal():
             cw, ch = secondary, primary_vp
         else:
@@ -752,7 +739,6 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         if self._primary_viewport_size() <= 0:
             return
         self._scroll_to(self._kept_scroll_value(), animated=False)
-        self._displayed_shape = self._requested_shape
         self._layout_viewport_len = self._primary_viewport_size()
         self._snapshot = None
         self._layout_valid = True
@@ -781,10 +767,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self.rects,
             self.items.index_of_path,
             self._primary_viewport_size(),
-            self._requested_shape,
             self._hz,
             self.index_scroll_value,
-            lo if self._is_primary_reversed() else hi,
             lambda v: max(lo, min(int(v), hi)),
         )
 

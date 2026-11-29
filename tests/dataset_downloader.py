@@ -41,7 +41,7 @@ import zipfile
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 from urllib.parse import urlparse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -121,7 +121,7 @@ REAL_AUDIO_FILES = (
 LIBRISPEECH = PinnedFile("audio/real/librispeech/dev-clean.tar.gz", "https://www.openslr.org/resources/12/dev-clean.tar.gz", "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3", 337926286, "CC BY 4.0", "LibriSpeech (Panayotov et al.) | openslr.org/12", "audio")
 LIBRISPEECH_DIR = "audio/real/librispeech"
 LIBRISPEECH_SUFFIXES = (".flac", ".txt")
-OWNED_FOLDERS = ("image", "video", "animated", "archive", "audio/generated", LIBRISPEECH_DIR, "audio/real", "audio")
+OWNED_FOLDERS = ("image", "video", "animated", "archive", "audio/generated", "video/generated", LIBRISPEECH_DIR, "audio/real", "audio")
 
 ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES + (LIBRISPEECH,)
 
@@ -587,6 +587,146 @@ def generate_audio(dest: Path, new_files: list[dict]) -> None:
             new_files.append(_entry(dest, out, "generated", "N/A", "audio"))
     finally:
         cover.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# Generated video (ffmpeg lavfi)
+# ---------------------------------------------------------------------------
+
+
+class VideoVariant(NamedTuple):
+    file_name: str
+    video: tuple[str, ...]
+    audio: tuple[str, ...]
+    size: str = "640x360"
+    fps: int = 30
+    seconds: float = 5
+    extra: tuple[str, ...] = ()
+    audio_tracks: int = 1
+    subtitles: bool = False
+    video_filter: str = ""
+    rotation: int = 0
+
+
+H264 = ("-c:v", "libx264", "-pix_fmt", "yuv420p")
+H264_FAST = H264 + ("-preset", "ultrafast")
+H264_10BIT = ("-c:v", "libx264", "-pix_fmt", "yuv420p10le")
+HEVC = ("-c:v", "libx265", "-pix_fmt", "yuv420p", "-tag:v", "hvc1")
+HEVC_10BIT = ("-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1")
+AAC = ("-c:a", "aac")
+FASTSTART = ("-movflags", "+faststart")
+JA_TAGS = ("-metadata", "title=テスト動画", "-metadata", "comment=日本語のコメント")
+
+GENERATED_VIDEO = (
+    VideoVariant("h264_aac.mp4", H264, AAC, extra=FASTSTART),
+    VideoVariant("hevc_aac.mp4", HEVC, AAC, extra=FASTSTART),
+    VideoVariant("av1_aac.mp4", ("-c:v", "libaom-av1", "-cpu-used", "8", "-row-mt", "1", "-pix_fmt", "yuv420p"), AAC, extra=FASTSTART),
+    VideoVariant("vp9_opus.webm", ("-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p"), ("-c:a", "libopus")),
+    VideoVariant("vp8_vorbis.webm", ("-c:v", "libvpx", "-pix_fmt", "yuv420p"), ("-c:a", "libvorbis")),
+    VideoVariant("h264_flac_2audio_srt.mkv", H264, ("-c:a", "flac"), audio_tracks=2, subtitles=True, extra=("-c:s", "srt")),
+    VideoVariant("prores_pcm.mov", ("-c:v", "prores_ks"), ("-c:a", "pcm_s16le"), size="320x240", seconds=2),
+    VideoVariant("xvid_mp3.avi", ("-c:v", "libxvid"), ("-c:a", "libmp3lame")),
+    VideoVariant("wmv8_wma2.wmv", ("-c:v", "wmv2"), ("-c:a", "wmav2")),
+    VideoVariant("flv1_mp3.flv", ("-c:v", "flv"), ("-c:a", "libmp3lame", "-ar", "44100")),
+    VideoVariant("h264_aac.m4v", H264, AAC),
+    VideoVariant("h264_aac.ts", H264, AAC),
+    VideoVariant("mpeg1_mp2.mpg", ("-c:v", "mpeg1video"), ("-c:a", "mp2")),
+    VideoVariant("mpeg2_mp2.mpeg", ("-c:v", "mpeg2video"), ("-c:a", "mp2")),
+    VideoVariant("h264_no_audio.mp4", H264, (), extra=FASTSTART),
+    VideoVariant("aac_only.mp4", (), AAC, extra=FASTSTART),
+    VideoVariant("h264_rotate90.mp4", H264, AAC, rotation=90),
+    VideoVariant("h264_portrait_360x640.mp4", H264, AAC, size="360x640", extra=FASTSTART),
+    VideoVariant("hevc_10bit.mp4", HEVC_10BIT, AAC, extra=FASTSTART),
+    VideoVariant("h264_10bit.mp4", H264_10BIT, AAC, extra=FASTSTART),
+    VideoVariant("vp9_alpha.webm", ("-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0"), (), video_filter="format=yuva420p,colorchannelmixer=aa=0.5"),
+    VideoVariant("h264_vfr.mp4", H264, AAC, video_filter="select='lt(t,0.5)+not(mod(n,3))'", extra=("-fps_mode", "vfr")),
+    VideoVariant("h264_120fps.mp4", H264, AAC, fps=120, seconds=2, extra=FASTSTART),
+    VideoVariant("h264_1frame.mp4", H264, (), extra=("-frames:v", "1") + FASTSTART),
+    VideoVariant("h264_10min_160x90.mp4", H264_FAST, AAC, size="160x90", fps=15, seconds=600, extra=FASTSTART),
+    VideoVariant("h264_4k.mp4", H264_FAST, AAC, size="3840x2160", seconds=3, extra=FASTSTART),
+    VideoVariant("h264_642x362.mp4", H264, AAC, size="642x362", extra=FASTSTART),
+    VideoVariant("h264_tags_ja.mp4", H264, AAC, extra=JA_TAGS + FASTSTART),
+    VideoVariant("日本語 名前 #1 100%.mp4", H264, AAC, extra=FASTSTART),
+    VideoVariant("H264_UPPER.MP4", H264, AAC, extra=FASTSTART),
+    VideoVariant("h264_moov_at_end.mp4", H264, AAC),
+)
+
+BROKEN_VIDEO: dict[str, tuple[str | None, Callable[[bytes], bytes]]] = {
+    "broken_truncated.mp4": ("h264_moov_at_end.mp4", lambda data: data[: len(data) // 2]),
+    "broken_empty.mp4": (None, lambda data: b""),
+    "broken_text.mp4": (None, lambda data: b"not a video\n"),
+    "broken_mkv_as.mp4": ("h264_flac_2audio_srt.mkv", lambda data: data),
+}
+
+
+def ffmpeg_video_args(ffmpeg: str, variant: VideoVariant, subtitle: Path | None, out: Path) -> list[str]:
+    args = [ffmpeg, "-v", "error", "-y"]
+    inputs = 0
+    if variant.video:
+        args += ["-f", "lavfi", "-i", f"testsrc2=size={variant.size}:rate={variant.fps}:duration={variant.seconds:g}"]
+        inputs += 1
+    if variant.audio:
+        for track in range(1, variant.audio_tracks + 1):
+            args += ["-f", "lavfi", "-i", f"sine=frequency={440 * track}:sample_rate=48000:duration={variant.seconds:g}"]
+        inputs += variant.audio_tracks
+    if variant.subtitles and subtitle is not None:
+        args += ["-i", str(subtitle)]
+        inputs += 1
+    for index in range(inputs):
+        args += ["-map", str(index)]
+    if variant.video_filter:
+        args += ["-vf", variant.video_filter]
+    return args + [*variant.video, *variant.audio, *variant.extra, str(out)]
+
+
+def _write_subtitle(path: Path) -> Path:
+    path.write_text("1\n00:00:00,000 --> 00:00:00,500\nHello\n\n2\n00:00:00,500 --> 00:00:01,000\nこんにちは\n", encoding="utf-8")
+    return path
+
+
+def generate_videos(dest: Path, new_files: list[dict]) -> None:
+    print(f"\n=== Generated video ({len(GENERATED_VIDEO) + len(BROKEN_VIDEO)} files) ===")
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        print("  SKIP video generation: ffmpeg not found (install the ffmpeg extension)")
+        return
+    out_dir = dest / "video/generated"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    subtitle = _write_subtitle(out_dir / "_subtitle.srt")
+    try:
+        for variant in GENERATED_VIDEO:
+            out = out_dir / variant.file_name
+            if out.exists():
+                print(f"  EXISTS: {variant.file_name}")
+            else:
+                encoded = out_dir / f"_rotation_source{out.suffix}" if variant.rotation else out
+                try:
+                    run_external(ffmpeg_video_args(ffmpeg, variant, subtitle, encoded), timeout=600, capture_output=True, check=True)
+                    if variant.rotation:
+                        run_external([ffmpeg, "-v", "error", "-y", "-display_rotation:v:0", str(variant.rotation), "-i", str(encoded), "-c", "copy", str(out)], timeout=600, capture_output=True, check=True)
+                except Exception as e:
+                    print(f"  FAIL ({variant.file_name}): {e}")
+                    out.unlink(missing_ok=True)
+                    continue
+                finally:
+                    if encoded != out:
+                        encoded.unlink(missing_ok=True)
+                print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
+            new_files.append(_entry(dest, out, "generated", "N/A", "video"))
+    finally:
+        subtitle.unlink(missing_ok=True)
+    for name, (source_name, make) in BROKEN_VIDEO.items():
+        out = out_dir / name
+        if out.exists():
+            print(f"  EXISTS: {name}")
+        else:
+            source = out_dir / source_name if source_name else None
+            if source is not None and not source.exists():
+                print(f"  SKIP {name}: {source_name} missing")
+                continue
+            out.write_bytes(make(source.read_bytes() if source else b""))
+            print(f"  {name}: {out.stat().st_size / 1024:.0f} KB")
+        new_files.append(_entry(dest, out, "generated", "N/A", "video"))
 
 
 # ---------------------------------------------------------------------------

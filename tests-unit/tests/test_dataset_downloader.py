@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import re
 import sys
 import tarfile
@@ -475,3 +476,152 @@ def test_pinned_tables_are_well_formed():
         url = urlparse(p.url)
         assert url.scheme == "https"
         assert any(url.hostname == h or url.hostname.endswith("." + h) for h in dd.ALLOWED_HOSTS)
+
+
+def _ffprobe(path):
+    from extensions.ffmpeg._downloader import get_ffprobe_path
+
+    result = dd.run_external([get_ffprobe_path(), "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)], capture_output=True, check=True)
+    return json.loads(result.stdout)
+
+
+def _has_ffprobe():
+    from extensions.ffmpeg._downloader import get_ffprobe_path
+
+    return dd.find_ffmpeg() is not None and get_ffprobe_path() is not None
+
+
+def test_generated_video_covers_every_extension_of_the_video_plugin():
+    from extensions.video.grid import VideoGridPlugin
+
+    suffixes = {Path(v.file_name).suffix.lower() for v in dd.GENERATED_VIDEO}
+    assert suffixes == set(VideoGridPlugin.EXTENSIONS)
+
+
+def test_generated_video_table_matches_the_plan():
+    names = [v.file_name for v in dd.GENERATED_VIDEO]
+    assert len(names) == len(set(names)) == 31
+    assert set(dd.BROKEN_VIDEO) == {"broken_truncated.mp4", "broken_empty.mp4", "broken_text.mp4", "broken_mkv_as.mp4"}
+    by = {v.file_name: v for v in dd.GENERATED_VIDEO}
+    assert by["h264_no_audio.mp4"].audio == () and by["aac_only.mp4"].video == ()
+    assert by["h264_flac_2audio_srt.mkv"].audio_tracks == 2 and by["h264_flac_2audio_srt.mkv"].subtitles
+    assert (by["h264_4k.mp4"].size, by["h264_10min_160x90.mp4"].seconds, by["h264_120fps.mp4"].fps) == ("3840x2160", 600, 120)
+    assert "日本語 名前 #1 100%.mp4" in by and "H264_UPPER.MP4" in by
+
+
+def test_ffmpeg_video_args_build_inputs_and_tags(tmp_path):
+    by = {v.file_name: v for v in dd.GENERATED_VIDEO}
+    args = dd.ffmpeg_video_args("ffmpeg", by["h264_tags_ja.mp4"], None, tmp_path / "o.mp4")
+    assert "title=テスト動画" in args and args[-1] == str(tmp_path / "o.mp4")
+    assert any(a.startswith("testsrc2=") for a in args) and any(a.startswith("sine=") for a in args)
+    assert not any(a.startswith("testsrc2=") for a in dd.ffmpeg_video_args("ffmpeg", by["aac_only.mp4"], None, tmp_path / "a.mp4"))
+    assert not any(a.startswith("sine=") for a in dd.ffmpeg_video_args("ffmpeg", by["h264_no_audio.mp4"], None, tmp_path / "n.mp4"))
+    mkv = dd.ffmpeg_video_args("ffmpeg", by["h264_flac_2audio_srt.mkv"], tmp_path / "s.srt", tmp_path / "m.mkv")
+    assert str(tmp_path / "s.srt") in mkv and sum(a.startswith("sine=") for a in mkv) == 2
+
+
+def test_generate_videos_skips_without_ffmpeg(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: None)
+    dd.generate_videos(tmp_path, new := [])
+    assert "ffmpeg not found" in capsys.readouterr().out and new == []
+
+
+def test_failed_variant_leaves_no_file_and_others_continue(tmp_path, monkeypatch, capsys):
+    by = {v.file_name: v for v in dd.GENERATED_VIDEO}
+    monkeypatch.setattr(dd, "GENERATED_VIDEO", (by["h264_aac.mp4"], by["vp9_opus.webm"]))
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+
+    def fake_run(args, **kwargs):
+        out = Path(args[-1])
+        out.write_bytes(b"partial")
+        if out.suffix == ".mp4":
+            raise RuntimeError("encoder missing")
+
+    monkeypatch.setattr(dd, "run_external", fake_run)
+    dd.generate_videos(tmp_path, new := [])
+    gen = tmp_path / "video/generated"
+    assert not (gen / "h264_aac.mp4").exists() and (gen / "vp9_opus.webm").exists()
+    assert "FAIL (h264_aac.mp4)" in capsys.readouterr().out
+    assert "video/generated/vp9_opus.webm" in {e["path"] for e in new}
+
+
+def test_broken_videos_without_their_source_are_skipped(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dd, "GENERATED_VIDEO", ())
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    dd.generate_videos(tmp_path, new := [])
+    gen = tmp_path / "video/generated"
+    assert {p.name for p in gen.iterdir()} == {"broken_empty.mp4", "broken_text.mp4"}
+    assert (gen / "broken_empty.mp4").stat().st_size == 0
+    out = capsys.readouterr().out
+    assert "SKIP broken_truncated.mp4" in out and "SKIP broken_mkv_as.mp4" in out
+
+
+def test_clean_removes_generated_video_folder(tmp_path):
+    f = tmp_path / "video/generated/日本語 名前 #1 100%.mp4"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(b"x")
+    dd._save_manifest(tmp_path, {"files": [dd._entry(tmp_path, f, "generated", "N/A", "video")]})
+    assert dd.load_manifest(tmp_path)["files"][0]["path"] == "video/generated/日本語 名前 #1 100%.mp4"
+    dd.cmd_clean(tmp_path)
+    assert not (tmp_path / "video").exists()
+
+
+@pytest.mark.skipif(not _has_ffprobe(), reason="ffmpeg extension lib not installed")
+def test_generate_short_videos_with_real_ffmpeg(tmp_path, monkeypatch):
+    keep = {"h264_aac.mp4", "h264_no_audio.mp4", "aac_only.mp4", "h264_rotate90.mp4", "h264_vfr.mp4",
+            "vp9_alpha.webm", "h264_moov_at_end.mp4", "h264_flac_2audio_srt.mkv", "日本語 名前 #1 100%.mp4", "h264_1frame.mp4"}
+    short = tuple(v._replace(size="64x36", seconds=1) for v in dd.GENERATED_VIDEO if v.file_name in keep)
+    monkeypatch.setattr(dd, "GENERATED_VIDEO", short)
+    dd.generate_videos(tmp_path, new := [])
+    gen = tmp_path / "video/generated"
+    assert {e["path"] for e in new} == {f"video/generated/{n}" for n in keep | set(dd.BROKEN_VIDEO)}
+    assert all(e["type"] == "video" and e["source"] == "generated" for e in new)
+    probe = lambda n: _ffprobe(gen / n)
+    kinds = lambda n: sorted(s["codec_type"] for s in probe(n)["streams"])
+    assert kinds("h264_aac.mp4") == ["audio", "video"]
+    assert kinds("h264_no_audio.mp4") == ["video"] and kinds("aac_only.mp4") == ["audio"]
+    assert kinds("h264_flac_2audio_srt.mkv") == ["audio", "audio", "subtitle", "video"]
+    assert any("rotation" in sd for sd in probe("h264_rotate90.mp4")["streams"][0].get("side_data_list", []))
+    vfr = next(s for s in probe("h264_vfr.mp4")["streams"] if s["codec_type"] == "video")
+    assert vfr["r_frame_rate"] != vfr["avg_frame_rate"]
+    alpha = probe("vp9_alpha.webm")["streams"][0]
+    assert alpha["tags"].get("alpha_mode", alpha["tags"].get("ALPHA_MODE")) == "1"
+    assert int(next(s for s in probe("h264_1frame.mp4")["streams"] if s["codec_type"] == "video")["nb_frames"]) == 1
+    base, at_end = (gen / "h264_aac.mp4").read_bytes(), (gen / "h264_moov_at_end.mp4").read_bytes()
+    assert base.find(b"moov") < base.find(b"mdat") and at_end.find(b"moov") > at_end.find(b"mdat")
+    assert (gen / "broken_truncated.mp4").read_bytes() == at_end[: len(at_end) // 2]
+    assert (gen / "broken_mkv_as.mp4").read_bytes() == (gen / "h264_flac_2audio_srt.mkv").read_bytes()
+    stamps = {p.name: p.stat().st_mtime_ns for p in gen.iterdir()}
+    dd.generate_videos(tmp_path, [])
+    assert {p.name: p.stat().st_mtime_ns for p in gen.iterdir()} == stamps
+
+
+VIDEO_CODEC_BY_NAME = {
+    "hevc_aac.mp4": "hevc", "hevc_10bit.mp4": "hevc", "av1_aac.mp4": "av1", "vp9_opus.webm": "vp9", "vp9_alpha.webm": "vp9",
+    "vp8_vorbis.webm": "vp8", "prores_pcm.mov": "prores", "xvid_mp3.avi": "mpeg4", "wmv8_wma2.wmv": "wmv2", "flv1_mp3.flv": "flv1",
+    "mpeg1_mp2.mpg": "mpeg1video", "mpeg2_mp2.mpeg": "mpeg2video",
+}
+
+
+def _video_stream(path):
+    return next(s for s in _ffprobe(path)["streams"] if s["codec_type"] == "video")
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(1800)
+@pytest.mark.skipif(not _has_ffprobe(), reason="ffmpeg extension lib not installed")
+def test_generate_every_video_with_real_ffmpeg(tmp_path):
+    dd.generate_videos(tmp_path, new := [])
+    gen = tmp_path / "video/generated"
+    assert len(new) == len(dd.GENERATED_VIDEO) + len(dd.BROKEN_VIDEO)
+    for v in dd.GENERATED_VIDEO:
+        kinds = {s["codec_type"]: s for s in _ffprobe(gen / v.file_name)["streams"]}
+        assert ("video" in kinds) == bool(v.video), v.file_name
+        assert ("audio" in kinds) == bool(v.audio), v.file_name
+        if v.video:
+            assert kinds["video"]["codec_name"] == VIDEO_CODEC_BY_NAME.get(v.file_name, "h264"), v.file_name
+    assert _video_stream(gen / "hevc_10bit.mp4")["pix_fmt"] == "yuv420p10le"
+    assert _video_stream(gen / "h264_10bit.mp4")["pix_fmt"] == "yuv420p10le"
+    big = _video_stream(gen / "h264_4k.mp4")
+    assert (big["width"], big["height"]) == (3840, 2160)
+    assert 599 <= float(_ffprobe(gen / "h264_10min_160x90.mp4")["format"]["duration"]) <= 601

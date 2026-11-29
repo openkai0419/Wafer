@@ -203,6 +203,33 @@ class TestDbTag:
             _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
         assert (tmp_path / "indexer-nai_2024_1234.log").exists()
 
+    @pytest.mark.parametrize("failing_call", ["getmtime", "remove"])
+    def test_cleanup_skips_files_removed_by_another_process(self, tmp_path, monkeypatch, failing_call):
+        from wafer.core.logs import _cleanup_old_logs
+
+        names = [f"viewer_{i}.log" for i in range(1, 5)]
+        for name in names:
+            (tmp_path / name).write_text("x")
+        vanished = str(tmp_path / "viewer_2.log")
+
+        def raising(original):
+            def wrapper(path, *args, **kwargs):
+                if os.fspath(path) == vanished:
+                    os.unlink(vanished)
+                    raise FileNotFoundError(path)
+                return original(path, *args, **kwargs)
+
+            return wrapper
+
+        monkeypatch.setattr(os.path, "getmtime", raising(os.path.getmtime)) if failing_call == "getmtime" else monkeypatch.setattr(os, "remove", raising(os.remove))
+        warnings = []
+        AppLogger.on_warning.connect(warnings.append)
+        AppLogger.on_error.connect(warnings.append)
+        with patch("wafer.core.logs._is_pid_active", return_value=False):
+            _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
+        assert list(tmp_path.iterdir()) == []
+        assert warnings == []
+
 
 class TestLoggerFactory:
     @pytest.fixture(autouse=True)

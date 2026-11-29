@@ -35,11 +35,13 @@ def _is_pid_active(pid):
 
 def _cleanup_old_logs(log_dir=_LOG_PATH, keep_latest=10):
     try:
-        log_files = sorted(
-            glob.glob(os.path.join(log_dir, "*.log*")),
-            key=os.path.getmtime,
-            reverse=True,
-        )
+        mtimes = {}
+        for f in glob.glob(os.path.join(log_dir, "*.log*")):
+            try:
+                mtimes[f] = os.path.getmtime(f)
+            except FileNotFoundError:
+                continue
+        log_files = sorted(mtimes, key=mtimes.get, reverse=True)
         deleted = 0
         primary_files = [f for f in log_files if re.match(r".*\.log$", f)]
         for f in log_files:
@@ -53,6 +55,8 @@ def _cleanup_old_logs(log_dir=_LOG_PATH, keep_latest=10):
                 try:
                     os.remove(f)
                     deleted += 1
+                except FileNotFoundError:
+                    continue
                 except Exception as e:
                     AppLogger.warning(f"Failed to delete {f}: {e}")
         return deleted

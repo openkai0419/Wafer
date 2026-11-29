@@ -15,15 +15,14 @@ from ..runtime.task import Task, TaskPriority
 _UNSET = object()
 
 
-def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
+def _write_batched(writer: DatabaseWriter, data: dict[str, Any]) -> int:
     cs = data["collector_status"]
     img = data["image_entries"]
     meta = data["meta_info_entries"]
     tags = data["tag_entries"]
     total = max(len(cs), len(img), len(meta), len(tags))
     if total <= BATCH_SIZE:
-        writer.upsert_results(img, meta, tags, cs)
-        return
+        return writer.upsert_results(img, meta, tags, cs)
     for i in range(0, total, BATCH_SIZE):
         writer.upsert_results(
             img[i : i + BATCH_SIZE],
@@ -32,7 +31,7 @@ def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
             cs[i : i + BATCH_SIZE],
             cleanup=False,
         )
-    writer.cleanup_source_extensions(img, cs)
+    return writer.cleanup_source_extensions(img, cs)
 
 
 class CollectorReceiver:
@@ -93,7 +92,9 @@ class CollectorReceiver:
             if not count:
                 return
             data = self._buffer.parse(messages)
-            _write_batched(self._writer, data)
+            removed_children = _write_batched(self._writer, data)
+            if removed_children or any(source_extension for *_, source_extension in data["image_entries"]):
+                self._progress.send_event("files.updated")
             self._progress.send_event("meta.updated")
             AppLogger.debug(f"[Receiver] Flushed {count} results")
             if self._parser_writer:

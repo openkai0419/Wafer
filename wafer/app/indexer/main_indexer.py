@@ -303,15 +303,17 @@ class IndexerProcess:
             f"[Indexer] Recollect reset collector={collector or '*'}, sources={len(sources) if sources else 0}, prefixes={len(prefixes) if prefixes else 0}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}"
         )
 
+        removed_children = []
+
         def _run():
-            return self.writer.reset_collection(collector, sources, prefixes, keys, delete=delete, re_collect=re_collect)
+            removed_children.append(self.writer.reset_collection(collector, sources, prefixes, keys, delete=delete, re_collect=re_collect)[2])
 
         self.scheduler.submit(
             Task.create(
                 "recollect_reset",
                 priority=TaskPriority.USER_REQUEST,
                 run=_run,
-                on_complete=self._recollect_dispatch,
+                on_complete=lambda: self._recollect_dispatch(files_changed=any(removed_children)),
             )
         )
 
@@ -354,8 +356,10 @@ class IndexerProcess:
         parser_resolver.refresh_trigger_keys()
         self.scanner.set_parsers([(parser_resolver.status_name(n), parser_resolver.trigger_keys(n)) for n in self.parser_names])
 
-    def _recollect_dispatch(self):
+    def _recollect_dispatch(self, files_changed=False):
         self.refresh_parser_triggers()
+        if files_changed:
+            self._progress.send_event("files.updated")
         self._progress.send_event("meta.updated")
         self._request_backfill()
 

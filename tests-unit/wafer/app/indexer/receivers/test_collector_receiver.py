@@ -29,9 +29,45 @@ def no_flush_delay(monkeypatch):
 def _make_receiver():
     scheduler = MagicMock()
     writer = MagicMock()
+    writer.upsert_results.return_value = 0
+    writer.cleanup_source_extensions.return_value = 0
     progress = MagicMock()
     receiver = CollectorReceiver(scheduler, writer, progress)
     return receiver, scheduler, writer, progress
+
+
+def _flush_one(receiver, scheduler, result):
+    receiver.handle_result(_StubMsg({"collector": "zip", "results": [result]}))
+    scheduler.submit.call_args[0][0].run()
+
+
+def test_archive_children_written_are_a_file_update(no_flush_delay):
+    receiver, scheduler, _, progress = _make_receiver()
+    _flush_one(receiver, scheduler, {"source": "/z.zip", "path": build_virtual_path("/z.zip", "a.png"), "status": True})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
+
+
+def test_archive_children_removed_are_a_file_update(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    writer.upsert_results.return_value = 2
+    _flush_one(receiver, scheduler, {"source": "/z.zip", "status": True})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
+
+
+def test_plain_metadata_is_only_a_metadata_update(no_flush_delay):
+    receiver, scheduler, _, progress = _make_receiver()
+    _flush_one(receiver, scheduler, {"source": "/a.png", "status": True, "meta_info": {"w": 1}})
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
+
+
+def test_write_batched_returns_the_removed_children_of_every_chunk():
+    writer = MagicMock()
+    writer.upsert_results.return_value = 0
+    writer.cleanup_source_extensions.return_value = 3
+    data = {"collector_status": [("/s", "zip", "ok", 1.0)] * (BATCH_SIZE + 1), "image_entries": [], "meta_info_entries": [], "tag_entries": []}
+    assert _write_batched(writer, data) == 3
+    writer.upsert_results.return_value = 4
+    assert _write_batched(writer, {**data, "collector_status": [("/s", "zip", "ok", 1.0)]}) == 4
 
 
 class _Node:

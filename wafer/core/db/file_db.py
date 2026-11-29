@@ -779,7 +779,7 @@ class FileDB:
         self._report_queued_peers(queued)
 
     @profiler.profile
-    def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True):
+    def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -799,24 +799,25 @@ class FileDB:
                 if collector_status_entries:
                     cur.executemany(_SQL_UPSERT_COLLECTION_STATUS, collector_status_entries)
                 if cleanup:
-                    self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
+                    return self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
+                return 0
             finally:
                 cur.close()
 
     @profiler.profile
-    def cleanup_source_extension_children(self, image_entries, collector_status_entries):
+    def cleanup_source_extension_children(self, image_entries, collector_status_entries) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
                 entries = self._normalize_file_entries(image_entries)
-                self._delete_missing_source_extension_children(cur, entries, collector_status_entries)
+                return self._delete_missing_source_extension_children(cur, entries, collector_status_entries)
             finally:
                 cur.close()
 
-    def _delete_missing_source_extension_children(self, cur, image_entries, collector_status_entries):
+    def _delete_missing_source_extension_children(self, cur, image_entries, collector_status_entries) -> int:
         ok_pairs = {(src, collector) for src, collector, status, *_ in (collector_status_entries or []) if src and collector and status == "ok"}
         if not ok_pairs:
-            return
+            return 0
         keep_by_pair: dict[tuple[str, str], set[str]] = {pair: set() for pair in ok_pairs}
         for path, source, _name, _aspect, source_extension in image_entries or []:
             if not source_extension or path == source:
@@ -836,6 +837,7 @@ class FileDB:
                 deleted += len(stale)
         if deleted:
             AppLogger.debug(f"[DB] Deleted stale source extension child rows: {deleted}")
+        return deleted
 
     def _drop_unregistered_results(self, cur, image_entries, meta_info_entries, tag_entries, collector_status_entries):
         sources = {e[1] for e in image_entries} | {e[0] for e in tag_entries} | {e[0] for e in collector_status_entries}

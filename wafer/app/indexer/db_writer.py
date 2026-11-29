@@ -137,8 +137,8 @@ class DatabaseWriter:
         return changed
 
     @profiler.profile
-    def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True):
-        self._db.upsert_collection_results(
+    def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True) -> int:
+        removed_children = self._db.upsert_collection_results(
             image_entries,
             meta_info_entries,
             tag_entries,
@@ -146,11 +146,13 @@ class DatabaseWriter:
             cleanup=cleanup,
         )
         self._db.try_checkpoint("PASSIVE")
+        return removed_children
 
     @profiler.profile
-    def cleanup_source_extensions(self, image_entries, collector_status_entries):
-        self._db.cleanup_source_extension_children(image_entries, collector_status_entries)
+    def cleanup_source_extensions(self, image_entries, collector_status_entries) -> int:
+        removed_children = self._db.cleanup_source_extension_children(image_entries, collector_status_entries)
         self._db.try_checkpoint("PASSIVE")
+        return removed_children
 
     @profiler.profile
     def insert_pending(self, sources, collectors):

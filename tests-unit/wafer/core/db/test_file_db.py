@@ -484,6 +484,27 @@ def test_rename_paths_updates_virtual_children_by_source_prefix(tmp_path):
     db.close()
 
 
+def test_collection_results_return_how_many_archive_children_they_removed(tmp_path):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    source = "c:/data/archive.zip"
+    kept = build_virtual_path(source, "a.png")
+    gone = build_virtual_path(source, "b.png")
+    db.upsert_basic_sources(
+        [(source, "hash_zip", 100, 1.0)],
+        [(source, source, "archive.zip", 1.0, None), (kept, source, "a.png", 1.0, "zip"), (gone, source, "b.png", 1.0, "zip")],
+        [],
+    )
+    status = [(source, "zip", "ok", 1.0)]
+
+    assert db.upsert_collection_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 1
+    assert db.upsert_collection_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 0
+    assert db.upsert_collection_results([], [], [], status, cleanup=False) == 0
+    assert db.cleanup_source_extension_children([], status) == 1
+    db.close()
+
+
 def test_rename_paths_batch(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()

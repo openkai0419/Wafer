@@ -382,6 +382,7 @@ class TestOnRecollect:
     def _proc(self):
         proc = IndexerProcess("test")
         proc.writer = MagicMock()
+        proc.writer.reset_collection.return_value = (0, 0, 0, {})
         proc.scheduler = MagicMock()
         proc.scanner = MagicMock()
         proc._progress = MagicMock()
@@ -418,7 +419,20 @@ class TestOnRecollect:
         task.run()
         proc.writer.reset_collection.assert_called_once_with("exif", ["/a"], None, None, delete=False, re_collect=True)
         task.on_complete()
-        proc._progress.send_event.assert_called_with("meta.updated")
+        assert [c.args[0] for c in proc._progress.send_event.call_args_list] == ["meta.updated"]
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_reset_that_removes_archive_children_is_also_a_file_update(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = self._proc()
+        proc.writer.reset_collection.return_value = (0, 0, 3, {})
+        msg = MagicMock()
+        msg.payload = {"mode": "reset", "collector": "zip", "sources": ["/z.zip"], "delete": True, "re_collect": True}
+        proc._on_recollect(msg)
+        task = proc.scheduler.submit.call_args[0][0]
+        task.run()
+        task.on_complete()
+        assert [c.args[0] for c in proc._progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_all(self, mock_node_cls):

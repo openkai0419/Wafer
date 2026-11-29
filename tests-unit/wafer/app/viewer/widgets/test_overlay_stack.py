@@ -1,21 +1,52 @@
-import pytest
-from PySide6 import QtGui
+from PySide6 import QtWidgets
 
-from wafer.qt.palette import DARK, LIGHT
-from wafer.qt.theme import ThemeManager
-from wafer.app.viewer.widgets.overlay_stack import overlay_colors
+from wafer.app.viewer.widgets.overlay_stack import OverlayStack
 
 
-@pytest.fixture(params=[DARK, LIGHT], ids=["dark", "light"])
-def palette(request, monkeypatch):
-    monkeypatch.setattr(ThemeManager.instance(), "_palette", request.param)
-    return request.param
+def make_stack(qtbot):
+    host = QtWidgets.QWidget()
+    host.resize(300, 200)
+    qtbot.addWidget(host)
+    stack = OverlayStack(host)
+    host.show()
+    qtbot.waitExposed(host)
+    return host, stack
 
 
-def test_notifications_use_the_theme_colors(palette):
-    bg, text = overlay_colors("info")
-    assert bg.rgb() == QtGui.QColor(palette.bg_elevated).rgb()
-    assert text == QtGui.QColor(palette.text_primary)
+def make_item(height):
+    item = QtWidgets.QWidget()
+    item.setFixedSize(80, height)
+    return item
 
-    bg, _text = overlay_colors("error")
-    assert bg.rgb() == QtGui.QColor(palette.error).rgb()
+
+def test_stack_follows_the_host_size(qtbot):
+    host, stack = make_stack(qtbot)
+
+    host.resize(420, 260)
+
+    qtbot.waitUntil(lambda: stack.size() == host.size(), timeout=2000)
+    host.close()
+
+
+def test_persistent_items_stack_and_close_the_gap_when_hidden(qtbot):
+    host, stack = make_stack(qtbot)
+    first = stack.push_persistent(make_item(20), key="first")
+    second = stack.push_persistent(make_item(30), key="second")
+    stack.show_persistent("first")
+    stack.show_persistent("second")
+
+    assert stack.push_persistent(make_item(50), key="first") is first
+    assert first.parent() is stack
+    top = first.pos()
+    qtbot.waitUntil(lambda: second.y() >= top.y() + first.height(), timeout=2000)
+
+    stack.hide_persistent("first")
+    qtbot.waitUntil(lambda: second.pos() == top, timeout=2000)
+    assert not first.isVisible()
+
+    stack.show_persistent("first")
+    qtbot.waitUntil(lambda: first.pos() == top and second.y() > top.y(), timeout=2000)
+
+    stack.remove_persistent("first")
+    qtbot.waitUntil(lambda: second.pos() == top, timeout=2000)
+    host.close()

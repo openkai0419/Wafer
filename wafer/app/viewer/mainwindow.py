@@ -423,9 +423,6 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.overlay_stack = OverlayStack(self.grid_view)
         UI.register_instance("OverlayStack", self.overlay_stack)
-        Notifier.on_info.connect(lambda t: self.overlay_stack.push(t, "info"))
-        Notifier.on_warning.connect(lambda t: self.overlay_stack.push(t, "warning"))
-        Notifier.on_error.connect(lambda t: self.overlay_stack.push(t, "error"))
         self.loading_indicator = OverlayLoadingIndicator()
         self.overlay_stack.push_persistent(self.loading_indicator, key="loading")
         self.grid_view.layout_started.connect(self._on_layout_started)

@@ -43,6 +43,7 @@ _EXPORTS = {
     "MenuGroup": ("..qt.commands.bridge", "ActionKit.MenuBase"),
     "DragMenuGroup": ("..qt.commands.bridge", "ActionKit.DragMenuBase"),
     "MenuPath": ("..qt.commands.bridge", "ActionKit.MenuPath"),
+    "Notifier": ("..qt.common.notifier", None),
 }
 
 

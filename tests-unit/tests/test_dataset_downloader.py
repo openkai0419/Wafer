@@ -603,6 +603,17 @@ VIDEO_CODEC_BY_NAME = {
 }
 
 
+EXPECTED_VIDEO_GEOMETRY = {
+    "prores_pcm.mov": (320, 240, 2),
+    "h264_portrait_360x640.mp4": (360, 640, 5),
+    "h264_642x362.mp4": (642, 362, 5),
+    "h264_4k.mp4": (3840, 2160, 3),
+    "h264_120fps.mp4": (640, 360, 2),
+    "h264_10min_160x90.mp4": (160, 90, 600),
+    "h264_1frame.mp4": (640, 360, 0),
+}
+
+
 def _video_stream(path):
     return next(s for s in _ffprobe(path)["streams"] if s["codec_type"] == "video")
 
@@ -625,3 +636,13 @@ def test_generate_every_video_with_real_ffmpeg(tmp_path):
     big = _video_stream(gen / "h264_4k.mp4")
     assert (big["width"], big["height"]) == (3840, 2160)
     assert 599 <= float(_ffprobe(gen / "h264_10min_160x90.mp4")["format"]["duration"]) <= 601
+    for name in dd.BROKEN_VIDEO.keys() | {v.file_name for v in dd.GENERATED_VIDEO}:
+        assert (gen / name).exists(), name
+    for v in dd.GENERATED_VIDEO:
+        width, height, seconds = EXPECTED_VIDEO_GEOMETRY.get(v.file_name, (640, 360, 5))
+        info = _ffprobe(gen / v.file_name)
+        if v.video:
+            stream = next(s for s in info["streams"] if s["codec_type"] == "video")
+            assert (stream["width"], stream["height"]) == (width, height), v.file_name
+        assert abs(float(info["format"]["duration"]) - seconds) <= 0.2, v.file_name
+    assert sum(p.stat().st_size for p in gen.iterdir()) <= 30 * 1024 * 1024

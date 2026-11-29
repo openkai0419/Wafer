@@ -609,7 +609,7 @@ class VideoVariant(NamedTuple):
 
 
 H264 = ("-c:v", "libx264", "-pix_fmt", "yuv420p")
-H264_FAST = H264 + ("-preset", "ultrafast")
+H264_FAST = H264 + ("-preset", "ultrafast", "-crf", "40")
 H264_10BIT = ("-c:v", "libx264", "-pix_fmt", "yuv420p10le")
 HEVC = ("-c:v", "libx265", "-pix_fmt", "yuv420p", "-tag:v", "hvc1")
 HEVC_10BIT = ("-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1")
@@ -642,7 +642,7 @@ GENERATED_VIDEO = (
     VideoVariant("h264_vfr.mp4", H264, AAC, video_filter="select='lt(t,0.5)+not(mod(n,3))'", extra=("-fps_mode", "vfr")),
     VideoVariant("h264_120fps.mp4", H264, AAC, fps=120, seconds=2, extra=FASTSTART),
     VideoVariant("h264_1frame.mp4", H264, (), extra=("-frames:v", "1") + FASTSTART),
-    VideoVariant("h264_10min_160x90.mp4", H264_FAST, AAC, size="160x90", fps=15, seconds=600, extra=FASTSTART),
+    VideoVariant("h264_10min_160x90.mp4", H264_FAST, ("-c:a", "aac", "-b:a", "32k"), size="160x90", fps=15, seconds=600, extra=FASTSTART),
     VideoVariant("h264_4k.mp4", H264_FAST, AAC, size="3840x2160", seconds=3, extra=FASTSTART),
     VideoVariant("h264_642x362.mp4", H264, AAC, size="642x362", extra=FASTSTART),
     VideoVariant("h264_tags_ja.mp4", H264, AAC, extra=JA_TAGS + FASTSTART),

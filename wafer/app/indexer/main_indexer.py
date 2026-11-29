@@ -98,6 +98,7 @@ class IndexerProcess:
 
         progress = ProgressAggregator(self.db_name, self.zmq)
         self._progress = progress
+        progress.start_stall_watch()
         self.writer.watch_pending(progress.add_pending)
 
         self.scanner = DirectoryScanner(db_path, self.scheduler, self.writer, progress, collectors)
@@ -217,17 +218,6 @@ class IndexerProcess:
                 ),
             )
         )
-        self.scheduler.add_periodic_task(
-            PeriodicTask(
-                name="progress_stall_check",
-                interval=60.0,
-                create_task=lambda: Task.create(
-                    "progress_stall_check",
-                    priority=TaskPriority.MAINTENANCE,
-                    run=self._warn_if_progress_stalled,
-                ),
-            )
-        )
 
     def _child_idle_delay(self, collector_names, parser_names) -> float:
         timeouts = [collector_resolver.batch_timeout(name) for name in collector_names]
@@ -244,10 +234,6 @@ class IndexerProcess:
 
     def _dispatchers(self):
         return [d for d in (self.dispatcher, self.parser_dispatcher) if d]
-
-    def _warn_if_progress_stalled(self):
-        if self._progress is not None:
-            self._progress.warn_if_stalled()
 
     def _on_progress_query(self, msg) -> bool:
         if self._progress is not None:
@@ -561,6 +547,8 @@ class IndexerProcess:
             self.scanner.stop()
         if self.scheduler:
             self.scheduler.stop()
+        if self._progress:
+            self._progress.stop()
         if self.writer:
             self.writer.close()
         if self.setting_watcher:

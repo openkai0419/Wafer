@@ -7,6 +7,7 @@ from ....core.logs import AppLogger
 FILES_CHANGED_ROLES = ("viewer", "tray")
 FINISH_DELAY = 2.0
 STALL_SECONDS = 600.0
+STALL_CHECK_INTERVAL = 60.0
 
 
 class ProgressTicket:
@@ -51,6 +52,22 @@ class ProgressAggregator:
         self._pending_generations = {}
         self._last_change = time.monotonic()
         self._stall_warned = False
+        self._stall_watch_stop = threading.Event()
+        self._stall_watch = None
+
+    def start_stall_watch(self):
+        self._stall_watch = threading.Thread(target=self._watch_stalls, name="progress-stall-watch", daemon=True)
+        self._stall_watch.start()
+
+    def stop(self):
+        self._stall_watch_stop.set()
+        if self._stall_watch is not None:
+            self._stall_watch.join(timeout=5.0)
+            self._stall_watch = None
+
+    def _watch_stalls(self):
+        while not self._stall_watch_stop.wait(STALL_CHECK_INTERVAL):
+            self.warn_if_stalled()
 
     @property
     def done(self):
@@ -123,7 +140,7 @@ class ProgressAggregator:
                 return
             self._stall_warned = True
             names = ", ".join(t.name for t in self._open)
-            AppLogger.warning(f"[progress stalled] no progress for {STALL_SECONDS:.0f}s, open: {names}")
+            AppLogger.warning(f"[progress stalled] Indexing progress has not moved for {STALL_SECONDS / 60:.0f} min (open: {names}). If it stays stuck, use Restart Tray.")
 
     def _add(self, ticket, n):
         with self._lock:

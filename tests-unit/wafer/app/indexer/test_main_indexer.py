@@ -127,19 +127,54 @@ class TestProgressWiring:
         assert proc._on_progress_query(SimpleNamespace(payload=None)) is True
 
     @patch("wafer.app.indexer.main_indexer.Node")
-    def test_stall_check_is_registered_and_idle_reset_is_gone(self, mock_node_cls):
+    def test_progress_checks_are_not_scheduler_tasks(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
         proc.scheduler = MagicMock()
-        proc._progress = MagicMock()
         proc._register_periodic_tasks()
-        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
-        assert "idle_progress_reset" not in tasks
-        assert tasks["progress_stall_check"].interval == 60.0
-        task = tasks["progress_stall_check"].create_task()
-        assert task.priority == TaskPriority.MAINTENANCE
-        task.run()
-        proc._progress.warn_if_stalled.assert_called_once_with()
+        tasks = {call.args[0].name for call in proc.scheduler.add_periodic_task.call_args_list}
+        assert not tasks & {"idle_progress_reset", "progress_stall_check"}
+
+    @patch("wafer.app.indexer.main_indexer.CollectorReceiver")
+    @patch("wafer.app.indexer.main_indexer.CollectorDispatcher")
+    @patch("wafer.app.indexer.main_indexer.FolderWatcher")
+    @patch("wafer.app.indexer.main_indexer.SettingWatcher")
+    @patch("wafer.app.indexer.main_indexer.DirectoryScanner")
+    @patch("wafer.app.indexer.main_indexer.parser_resolver")
+    @patch("wafer.app.indexer.main_indexer.collector_resolver")
+    @patch("wafer.app.indexer.main_indexer.DatabaseWriter")
+    @patch("wafer.app.indexer.main_indexer.SettingDB")
+    @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
+    @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_stall_warning_comes_while_the_background_lane_is_stuck(
+        self, mock_node_cls, _sp, _dp, mock_setting_db, _writer, mock_collectors, mock_parsers, _scanner, _sw, _fw, _dispatcher, _recv, monkeypatch
+    ):
+        from wafer.app.indexer.runtime import progress_aggregator
+        from wafer.app.indexer.runtime.task import Task
+
+        monkeypatch.setattr(progress_aggregator, "STALL_SECONDS", 0.05)
+        monkeypatch.setattr(progress_aggregator, "STALL_CHECK_INTERVAL", 0.01)
+        warned = threading.Event()
+        monkeypatch.setattr(progress_aggregator.AppLogger, "warning", lambda msg, *a, **k: "[progress stalled]" in msg and warned.set())
+        mock_node_cls.return_value = MagicMock()
+        mock_collectors.summary.return_value = []
+        mock_parsers.names.return_value = []
+        mock_setting_db.return_value.get_enabled_collectors.return_value = []
+        mock_setting_db.return_value.get_all_folder_settings.return_value = ([], [], [])
+        proc = IndexerProcess("test")
+        proc.start_watch()
+        stuck, release = threading.Event(), threading.Event()
+        try:
+            proc.scheduler.submit(Task.create("stuck", priority=TaskPriority.MAINTENANCE, run=lambda: stuck.set() or release.wait(10.0)))
+            assert stuck.wait(5.0)
+            proc._progress.open("scan", 1)
+
+            assert warned.wait(5.0)
+        finally:
+            release.set()
+            proc._stop_components()
+        assert proc._progress._stall_watch is None
 
     @patch("wafer.app.indexer.main_indexer.CollectorReceiver")
     @patch("wafer.app.indexer.main_indexer.CollectorDispatcher")
@@ -191,15 +226,6 @@ class TestProgressWiring:
         finally:
             writer.close()
 
-    @patch("wafer.app.indexer.main_indexer.Node")
-    def test_stall_check_before_start_watch_does_nothing(self, mock_node_cls):
-        mock_node_cls.return_value = MagicMock()
-        proc = IndexerProcess("test")
-        proc.scheduler = MagicMock()
-        proc._register_periodic_tasks()
-        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
-        tasks["progress_stall_check"].create_task().run()
-
 
 class TestPeriodicTaskConfig:
     @patch("wafer.app.indexer.main_indexer.Node")
@@ -225,7 +251,6 @@ class TestPeriodicTaskConfig:
         assert tasks["retry_stale_dispatched"].idle_delay == 60.0
         assert tasks["backfill_pending"].idle_delay == 120.0
         assert tasks["idle_rescan"].idle_delay == 300.0
-        assert tasks["progress_stall_check"].idle_delay == 0
         assert tasks["cleanup_optimize"].idle_delay == 1800.0
 
     @patch("wafer.app.indexer.main_indexer.Node")

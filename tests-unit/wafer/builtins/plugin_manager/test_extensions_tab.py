@@ -1,8 +1,9 @@
 import os
+import re
 import pytest
 import shiboken6
 from unittest.mock import MagicMock
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 from wafer.builtins.plugin_manager.extensions_tab import _ExtensionCard
 from wafer.qt.common.dispatcher import Dispatcher
 from wafer.qt.common.thread import SimpleThreadPool
@@ -19,6 +20,14 @@ def _drain(dispatcher, rounds=3):
     for _ in range(rounds):
         assert dispatcher._pool.pool.waitForDone(5000)
         QtCore.QCoreApplication.processEvents()
+
+
+class TestExtensionCardLogView:
+    def test_log_font_names_only_installed_families(self, qtbot, tmp_path, dispatcher):
+        card = _ExtensionCard("ext_log", str(tmp_path), dispatcher, md_files=[])
+        qtbot.addWidget(card)
+        families = re.search(r"font-family:\s*([^;]+);", card._log_view.styleSheet()).group(1).split(",")
+        assert all(QtGui.QFontDatabase.hasFamily(name.strip()) for name in families)
 
 
 class TestExtensionCardMdFiles:

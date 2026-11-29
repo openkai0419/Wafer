@@ -206,7 +206,7 @@ class _ExtensionCard(QtWidgets.QFrame):
         self._log_view = QtWidgets.QPlainTextEdit()
         self._log_view.setReadOnly(True)
         self._log_view.setMaximumHeight(dpix(200))
-        self._log_view.setStyleSheet(f"font-family: Consolas, monospace; font-size: {dpix(11)}px;")
+        self._log_view.setStyleSheet(f"font-family: Consolas; font-size: {dpix(11)}px;")
         self._log_view.hide()
         self._log_expanded = False
 

@@ -854,7 +854,6 @@ class TestOnLayoutReadyWidgetRerender:
         fake.last_selections = []
         fake._pending_scroll_index = None
         fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
-        fake.get_restore_index.return_value = 0
         fake.rects = []
         return fake
 
@@ -935,116 +934,225 @@ class TestRecalcLayoutEmptyGuard:
         assert "started" in signals
 
 
-class TestScrollRestoreOnUpdate:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
+def _rows(n, h=100, width=800):
+    from wafer.plugin.layout.calc import LayoutData
+
+    return LayoutData([QtCore.QRectF(0, i * h, width, h) for i in range(n)], n * h, True)
+
+
+def _columns(n, w=100, height=500):
+    from wafer.plugin.layout.calc import LayoutData
+
+    return LayoutData([QtCore.QRectF(i * w, 0, w, height) for i in range(n)], n * w, False)
+
+
+class TestScrollKeep:
+    PATHS = [f"/img/{i}.png" for i in range(40)]
+
+    @pytest.fixture
+    def gv(self, qtbot):
         from wafer.app.viewer.grid.grid_view import GridView
 
-        self.GridView = GridView
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view._pipeline.schedule_render = MagicMock()
+            view._pipeline.request_layout = MagicMock()
+            view.resize(800, 600)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            view.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
+            view._on_layout_ready(_rows(40))
+            view._primary_bar().setValue(1950)
+            QtWidgets.QApplication.processEvents()
+            yield view
+            view.close()
 
-    def _make_layout(self, n, item_h=100, width=800):
-        from wafer.plugin.layout.calc import LayoutData
+    @staticmethod
+    def fraction(gv, path):
+        index = gv.items.index_of_path(path)
+        rect = gv.rects[index]
+        center = rect.center().y() if gv._hz else rect.center().x()
+        return (center - gv._primary_bar().value()) / gv._primary_viewport_size()
 
-        rects = [QtCore.QRectF(0, i * item_h, width, item_h) for i in range(n)]
-        return LayoutData(rects, n * item_h, True)
+    @staticmethod
+    def anchor_path(gv):
+        value = gv._primary_bar().value()
+        vs = gv._primary_viewport_size()
+        on_screen = [i for i in range(len(gv.rects)) if gv.rects[i].bottom() > value and gv.rects[i].top() < value + vs]
+        best = min(on_screen, key=lambda i: abs((gv.rects[i].center().y() - value) / vs - 0.5))
+        return gv.items.path_at(best)
 
-    def _prepare(self, gv, qtbot, n=20):
-        qtbot.addWidget(gv)
-        gv._pipeline.schedule_render = MagicMock()
-        gv._pipeline.request_layout = MagicMock()
-        gv.resize(800, 600)
-        gv.show()
+    def assert_kept(self, gv, path, before):
+        assert self.fraction(gv, path) == pytest.approx(before, abs=1.5 / gv._primary_viewport_size())
+
+    @staticmethod
+    def relayout(gv, cause):
+        if cause == "update":
+            paths = ["/img/n0.png", "/img/n1.png", "/img/n2.png"] + TestScrollKeep.PATHS
+            gv.set_paths(paths, paths, [1.0] * len(paths))
+            gv._on_layout_ready(_rows(len(paths)))
+        elif cause == "zoom":
+            gv.base_height = 160
+            gv._recalc_layout()
+            gv._on_layout_ready(_rows(40, 160))
+        elif cause == "orientation":
+            gv.set_orientation(1)
+            gv._on_layout_ready(_rows(40))
+        elif cause == "layout_mode":
+            gv.set_layout_mode("masonry")
+            gv._on_layout_ready(_rows(40))
         QtWidgets.QApplication.processEvents()
-        paths = [f"/img/{i}.png" for i in range(n)]
-        gv.items.set_items(paths, ["s"] * n, [1.0] * n)
-        gv._on_layout_ready(self._make_layout(n))
-        QtWidgets.QApplication.processEvents()
-        return paths
 
-    def _do_update(self, gv, paths, layout):
-        gv.set_paths(paths, ["s"] * len(paths), [1.0] * len(paths))
-        gv._on_layout_ready(layout)
-        QtWidgets.QApplication.processEvents()
+    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
+    @pytest.mark.parametrize("cause", ["update", "zoom", "orientation", "layout_mode"])
+    @pytest.mark.parametrize("selection", ["none", "visible", "offscreen"])
+    def test_keep_matrix(self, gv, mode, cause, selection):
+        gv.set_keep_mode(mode)
+        selected = {"none": None, "visible": "/img/20.png", "offscreen": "/img/35.png"}[selection]
+        if selected is not None:
+            gv.items.set_selected([gv.items.index_of_path(selected)])
+        anchor = self.anchor_path(gv)
+        anchor_before = self.fraction(gv, anchor)
+        selected_before = self.fraction(gv, selected) if selected else None
+        value_before = gv._primary_bar().value()
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_off_preserves_scroll_position(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        paths = self._prepare(gv, qtbot, 20)
-        bar = gv._primary_bar()
-        bar.setValue(700)
-        QtWidgets.QApplication.processEvents()
-        self._do_update(gv, paths + ["/img/extra.png"], self._make_layout(21))
-        assert gv._primary_bar().value() == 700
+        self.relayout(gv, cause)
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_off_follows_to_bottom_when_at_end(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        paths = self._prepare(gv, qtbot, 20)
+        if mode == "selection" and selection == "visible":
+            self.assert_kept(gv, selected, selected_before)
+        elif mode == "selection" and selection == "offscreen":
+            self.assert_kept(gv, selected, 0.5)
+        elif mode == "scrollbar" and cause == "update":
+            assert gv._primary_bar().value() == value_before
+        else:
+            self.assert_kept(gv, anchor, anchor_before)
+
+    def test_default_mode_is_view(self, gv):
+        assert gv.keep_mode == "view"
+
+    def test_set_keep_mode_ignores_unknown(self, gv):
+        gv.set_keep_mode("selection")
+        gv.set_keep_mode("bogus")
+        assert gv.keep_mode == "selection"
+
+    def test_second_relayout_after_update_keeps_view(self, gv):
+        gv.items.set_selected([2])
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        paths = ["/img/n0.png"] + self.PATHS
+        gv.set_paths(paths, paths, [1.0] * len(paths))
+        gv._on_layout_ready(_rows(len(paths)))
+        gv._recalc_layout()
+        gv._on_layout_ready(_rows(len(paths)))
+        self.assert_kept(gv, anchor, before)
+
+    def test_layout_arriving_without_request_keeps_view(self, gv):
+        gv.items.set_selected([2])
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv._on_layout_ready(_rows(40))
+        self.assert_kept(gv, anchor, before)
+
+    def test_empty_result_in_between_keeps_view(self, gv):
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.set_paths([], [], [])
+        gv.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
+        gv._on_layout_ready(_rows(40))
+        self.assert_kept(gv, anchor, before)
+
+    def test_identical_set_paths_then_zoom_keeps_view(self, gv):
+        gv.items.set_selected([2])
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.set_paths(list(self.PATHS), list(self.PATHS), [1.0] * 40)
+        gv.base_height = 160
+        gv._recalc_layout()
+        gv._on_layout_ready(_rows(40, 160))
+        self.assert_kept(gv, anchor, before)
+
+    def test_scrollbar_at_end_follows_new_end(self, gv):
+        gv.set_keep_mode("scrollbar")
         bar = gv._primary_bar()
         bar.setValue(bar.maximum())
-        QtWidgets.QApplication.processEvents()
-        new_paths = paths + [f"/img/extra{i}.png" for i in range(10)]
-        self._do_update(gv, new_paths, self._make_layout(30))
-        bar2 = gv._primary_bar()
-        assert bar2.maximum() > 0
-        assert bar2.value() == bar2.maximum()
+        paths = self.PATHS + [f"/img/x{i}.png" for i in range(10)]
+        gv.set_paths(paths, paths, [1.0] * len(paths))
+        gv._on_layout_ready(_rows(len(paths)))
+        assert bar.maximum() > 3500
+        assert bar.value() == bar.maximum()
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_on_follows_selection(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        paths = self._prepare(gv, qtbot, 20)
-        gv.set_follow_selection_on_update(True)
-        gv.items.set_selected([10])
-        gv._primary_bar().setValue(0)
-        QtWidgets.QApplication.processEvents()
-        self._do_update(gv, paths + ["/img/extra.png"], self._make_layout(21))
-        assert gv.get_center_image_index() == 10
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_on_without_selection_preserves_scroll(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        paths = self._prepare(gv, qtbot, 20)
-        gv.set_follow_selection_on_update(True)
-        bar = gv._primary_bar()
-        bar.setValue(700)
-        QtWidgets.QApplication.processEvents()
-        self._do_update(gv, paths + ["/img/extra.png"], self._make_layout(21))
-        assert gv._primary_bar().value() == 700
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_pending_scroll_index_takes_priority(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        paths = self._prepare(gv, qtbot, 20)
-        gv._primary_bar().setValue(700)
-        QtWidgets.QApplication.processEvents()
+    def test_pending_scroll_index_wins(self, gv):
         gv.set_pending_scroll_index(5)
-        self._do_update(gv, paths + ["/img/extra.png"], self._make_layout(21))
+        paths = ["/img/n0.png"] + self.PATHS
+        gv.set_paths(paths, paths, [1.0] * len(paths))
+        gv._on_layout_ready(_rows(len(paths)))
         assert gv.get_center_image_index() == 5
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_zoom_keeps_center_when_off(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        self._prepare(gv, qtbot, 20)
-        gv._primary_bar().setValue(700)
-        QtWidgets.QApplication.processEvents()
-        center_before = gv.get_center_image_index()
-        assert center_before is not None
-        gv._capture_center_path()
-        gv._on_layout_ready(self._make_layout(20, item_h=160))
-        QtWidgets.QApplication.processEvents()
-        assert gv.get_center_image_index() == center_before
+    def test_folder_change_goes_to_selection(self, gv):
+        gv.items.set_selected([30])
+        gv.set_paths(list(reversed(self.PATHS)), list(reversed(self.PATHS)), [1.0] * 40, keep_scroll=False)
+        gv._on_layout_ready(_rows(40))
+        assert gv.items.path_at(gv.get_center_image_index()) == "/img/30.png"
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_debounce_recalc_captures_center(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        self._prepare(gv, qtbot, 20)
-        gv._primary_bar().setValue(700)
+    def test_folder_change_without_selection_goes_to_start(self, gv):
+        gv.set_paths(list(reversed(self.PATHS)), list(reversed(self.PATHS)), [1.0] * 40, keep_scroll=False)
+        gv._on_layout_ready(_rows(40))
+        assert gv._primary_bar().value() == gv._primary_bar().minimum()
+
+    def test_real_resize_keeps_view(self, gv):
+        anchor = self.anchor_path(gv)
+        before = self.fraction(gv, anchor)
+        gv.resize(800, 900)
         QtWidgets.QApplication.processEvents()
-        gv._restore_scroll_path = None
-        gv._recalc_layout = MagicMock()
-        type(gv)._debounce_recalc_layout.__wrapped__(gv)
-        assert gv._restore_scroll_path is not None
-        gv._recalc_layout.assert_called_once()
+        gv._on_layout_ready(_rows(40))
+        self.assert_kept(gv, anchor, before)
+
+    def test_real_resize_near_end_keeps_view_on_screen(self, gv):
+        bar = gv._primary_bar()
+        bar.setValue(bar.maximum() - 50)
+        QtWidgets.QApplication.processEvents()
+        anchor = self.anchor_path(gv)
+        gv.resize(800, 900)
+        QtWidgets.QApplication.processEvents()
+        gv._on_layout_ready(_rows(40))
+        rect = gv.rects[gv.items.index_of_path(anchor)]
+        assert rect.bottom() > bar.value()
+        assert rect.top() < bar.value() + gv._primary_viewport_size()
+
+
+class TestScrollKeepReversed:
+    PATHS = [f"/img/{i}.png" for i in range(40)]
+
+    def test_reversed_orientation_keeps_view(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            gv = GridView(MagicMock())
+            qtbot.addWidget(gv)
+            gv._pipeline.schedule_render = MagicMock()
+            gv._pipeline.request_layout = MagicMock()
+            gv.resize(800, 600)
+            gv.show()
+            gv.set_orientation(3)
+            QtWidgets.QApplication.processEvents()
+            gv.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
+            gv._on_layout_ready(_columns(40))
+            bar = gv._primary_bar()
+            bar.setValue(1950)
+            QtWidgets.QApplication.processEvents()
+            vs = gv._primary_viewport_size()
+
+            def fraction(path):
+                rect = gv.rects[gv.items.index_of_path(path)]
+                return (rect.center().x() - bar.value()) / vs
+
+            before = fraction("/img/22.png")
+            paths = ["/img/n0.png"] + self.PATHS
+            gv.set_paths(paths, paths, [1.0] * len(paths))
+            gv._on_layout_ready(_columns(len(paths)))
+            assert fraction("/img/22.png") == pytest.approx(before, abs=1.5 / vs)
+            gv.close()
 
 
 class TestGridActive:

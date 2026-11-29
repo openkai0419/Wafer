@@ -14,6 +14,7 @@ from .cachemanager import GraphicsItemPool, AdditionalWidgetPool
 from ....plugin.layout.calc import LayoutData
 from .pipeline import GridPipeline
 from .items import GridItemModel
+from .scroll_keep import KEEP_MODES, LayoutShape, capture_view, resolve_scroll
 from ....qt.theme import ThemeManager
 from ....qt.commands.bridge import ActionKit, Command
 from ....qt.commands.command.context import Lazy
@@ -113,9 +114,13 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self.rects = LayoutData.empty()
         self.last_selections = []
         self._last_anchor_path = None
-        self._restore_scroll_path = None
         self._pending_scroll_index = None
-        self._update_scroll = None
+        self._jump_to_selection = False
+        self._snapshot = None
+        self._layout_valid = False
+        self._layout_viewport_len = 0
+        self._requested_shape = None
+        self._displayed_shape = None
         self._rect_select_mode = "replace"
         self._rect_select_dragging = False
         self._rect_select_start_pos = None
@@ -139,7 +144,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._apply_scrollbar_policy()
         self.layout_mode = "justified"
         self.scroll_anchor = "center"
-        self.follow_selection_on_update = False
+        self.keep_mode = "view"
         self.image_cache = shared_image_cache()
         self.pixmap_item_pool = GraphicsItemPool(self._scene)
         self.additional_pool = AdditionalWidgetPool(grid_resolver)
@@ -259,6 +264,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         if self.orientation == orientation:
             self._apply_scrollbar_policy()
             return
+        self.invalidate()
         self.orientation = orientation
         self._hz = orientation <= 1
         self._apply_scrollbar_policy()
@@ -270,6 +276,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     def set_layout_mode(self, mode):
         if self.layout_mode == mode:
             return
+        self.invalidate()
         self.layout_mode = mode
         self._recalc_layout()
 
@@ -278,8 +285,35 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             return
         self.scroll_anchor = anchor
 
-    def set_follow_selection_on_update(self, enabled):
-        self.follow_selection_on_update = bool(enabled)
+    def set_keep_mode(self, mode):
+        if mode in KEEP_MODES:
+            self.keep_mode = mode
+
+    def invalidate(self):
+        if not self._layout_valid:
+            return
+        self._layout_valid = False
+        if not self.rects:
+            return
+        bar = self._primary_bar()
+        value = self._effective_scroll_top(bar)
+        length = self._layout_viewport_len
+        if self._is_center_anchor():
+            anchor_fraction = 0.5
+        else:
+            anchor_fraction = 1.0 if self._is_primary_reversed() else 0.0
+        self._snapshot = capture_view(
+            self.rects,
+            self.rects.calculate_visible_indices(value, value + length),
+            self.items.path_at,
+            self.items.last_selected_index(),
+            value,
+            length,
+            self._is_at_scroll_end(bar),
+            self._displayed_shape,
+            self._hz,
+            anchor_fraction,
+        )
 
     def _is_at_scroll_end(self, bar):
         if self._is_primary_reversed():
@@ -441,6 +475,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     @profiler.profile
     def set_paths(self, path_list, sources, aspect_ratios, keep_scroll=True, path_index=None):
         if not path_list:
+            self.invalidate()
             self.items.clear()
             self._clear_all_widgets()
             self.layout_ready.emit()
@@ -448,14 +483,10 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         if self.items.paths == path_list and self.items.sources == sources and self.items.aspect_ratios == aspect_ratios:
             self.layout_ready.emit()
             return
+        self.invalidate()
         self.last_selections = self.items.selected_paths()
         self._last_anchor_path = self.items.last_selected_path()
-        self._restore_scroll_path = None
-        if keep_scroll:
-            bar = self._primary_bar()
-            self._update_scroll = (bar.value(), self._is_at_scroll_end(bar))
-        else:
-            self._update_scroll = None
+        self._jump_to_selection = not keep_scroll
         self._clear_all_widgets()
         with self.items.selection_noemit():
             self.items.set_items(path_list, sources, aspect_ratios, path_index)
@@ -490,25 +521,21 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self._width_ref = sv
         elif self._width_ref == 0 and sv > 0:
             self._width_ref = sv
-        self._capture_center_path()
         self._recalc_layout()
 
     def resizeEvent(self, event):
+        self.invalidate()
         super().resizeEvent(event)
         self.resized.emit()
         self.on_resize_event()
 
-    def _capture_center_path(self):
-        center_idx = self.get_center_image_index()
-        self._restore_scroll_path = self.items.path_at(center_idx) if center_idx is not None else None
-
     @qt_debounce(100)
     def _debounce_recalc_layout(self):
-        self._capture_center_path()
         self._recalc_layout()
 
     @profiler.profile
     def _recalc_layout(self):
+        self.invalidate()
         if not self.items.aspect_ratios:
             return
         self.layout_started.emit()
@@ -516,6 +543,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         secondary = self._secondary_viewport_size() - margin * 2
         primary_vp = self._primary_viewport_size()
         bh = self.base_height
+        self._requested_shape = LayoutShape(bh, int(secondary), self.orientation, self.layout_mode, self.spacing)
         if self._is_horizontal():
             cw, ch = secondary, primary_vp
         else:
@@ -631,24 +659,21 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         anim.setEndValue(target)
         anim.start()
 
+    def index_scroll_value(self, ind):
+        if ind >= len(self.rects):
+            return self._primary_bar().maximum()
+        vs = self._primary_viewport_size()
+        rect = self.rects[ind]
+        if self._is_center_anchor():
+            return int(self._primary_pos(rect.center()) - vs // 2)
+        if self._is_primary_reversed():
+            primary_size = rect.height() if self._hz else rect.width()
+            return int(self._primary_pos(rect.topLeft()) + primary_size - vs)
+        return int(self._primary_pos(rect.topLeft()))
+
     @profiler.profile
     def scroll_to_index(self, ind, animated: bool = False):
-        bar = self._primary_bar()
-        vs = self._primary_viewport_size()
-        is_center = self._is_center_anchor()
-        rev = self._is_primary_reversed()
-        if ind < len(self.rects):
-            rect = self.rects[ind]
-            if is_center:
-                y = self._primary_pos(rect.center()) - vs // 2
-            elif rev:
-                primary_size = rect.height() if self._hz else rect.width()
-                y = self._primary_pos(rect.topLeft()) + primary_size - vs
-            else:
-                y = self._primary_pos(rect.topLeft())
-        else:
-            y = bar.maximum()
-        self._scroll_to(y, animated)
+        self._scroll_to(self.index_scroll_value(ind), animated)
 
     def _needs_reload(self, item, cell_size):
         if not hasattr(item, "pixmap"):
@@ -677,6 +702,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     @profiler.profile
     def _on_layout_ready(self, layout):
         was_scrolling = self.is_scrolling()
+        self.invalidate()
         self.rects = layout
         n = len(layout)
         for i in list(self.visible_indices):
@@ -718,57 +744,41 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             with self.items.selection_noemit():
                 self.items.set_selected(indexes, last=-1)
             self.last_selections = []
-        if self._restore_raw_scroll_if_needed():
-            if was_scrolling:
-                self._start_auto_scroll_from_current()
-            return
-        index = self.get_restore_index()
-        if index is None or index >= len(self.rects):
-            index = 0
-        self.scroll_to_index(index)
+        self._scroll_to(self._kept_scroll_value(), animated=False)
+        self._displayed_shape = self._requested_shape
+        self._layout_viewport_len = self._primary_viewport_size()
+        self._snapshot = None
+        self._layout_valid = True
         if was_scrolling:
             self._start_auto_scroll_from_current()
 
     def set_pending_scroll_index(self, index):
         self._pending_scroll_index = index
 
-    @profiler.profile
-    def get_restore_index(self):
+    def _kept_scroll_value(self):
         if self._pending_scroll_index is not None:
-            idx = self._pending_scroll_index
-            self._pending_scroll_index = None
-            return idx
-        last_path = self.items.last_selected_path()
-        if last_path is not None:
-            idx = self.items.index_of_path(last_path)
-            if idx is not None:
-                return idx
-        if self._restore_scroll_path is not None:
-            path = self._restore_scroll_path
-            self._restore_scroll_path = None
-            idx = self.items.index_of_path(path)
-            if idx is not None:
-                return idx
-        return None
-
-    def _restore_raw_scroll_if_needed(self):
-        if self._update_scroll is None:
-            return False
-        value, at_end = self._update_scroll
-        self._update_scroll = None
-        if self._pending_scroll_index is not None:
-            return False
-        if self.follow_selection_on_update:
-            last_path = self.items.last_selected_path()
-            if last_path is not None and self.items.index_of_path(last_path) is not None:
-                return False
+            index, self._pending_scroll_index = self._pending_scroll_index, None
+            return self.index_scroll_value(index if index < len(self.rects) else 0)
+        if self._jump_to_selection:
+            self._jump_to_selection = False
+            index = self.items.last_selected_index()
+            return self.index_scroll_value(0 if index is None else index)
+        if self._snapshot is None:
+            return self.index_scroll_value(0)
         bar = self._primary_bar()
-        if at_end:
-            target = bar.minimum() if self._is_primary_reversed() else bar.maximum()
-        else:
-            target = max(bar.minimum(), min(value, bar.maximum()))
-        self._scroll_to(target, animated=False)
-        return True
+        lo, hi = bar.minimum(), bar.maximum()
+        return resolve_scroll(
+            self._snapshot,
+            self.keep_mode,
+            self.rects,
+            self.items.index_of_path,
+            self._primary_viewport_size(),
+            self._requested_shape,
+            self._hz,
+            self.index_scroll_value,
+            lo if self._is_primary_reversed() else hi,
+            lambda v: max(lo, min(int(v), hi)),
+        )
 
     @profiler.profile
     def _update_visible_items(self):

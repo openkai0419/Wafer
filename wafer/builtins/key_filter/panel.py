@@ -567,6 +567,7 @@ class _FilterTab(QtWidgets.QWidget):
                     if not hidden:
                         any_visible = True
                 top.setHidden(not any_visible)
+        self._update_check_all_label()
 
     def _sync_selected_checks(self, clicked: QtWidgets.QTreeWidgetItem):
         pre_selection = self._pre_click_selection

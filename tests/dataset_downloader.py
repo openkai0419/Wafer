@@ -9,19 +9,19 @@ Every real file is pinned by URL, SHA-256 and size; a mismatch is discarded.
 Sources:
   Images    -- Lorem Picsum (Unsplash License, free for any use)
   Animated  -- Programmatically generated GIF / APNG / animated WebP
-  Videos    -- Blender Sintel trailer (CC BY 3.0)
+  Videos    -- Blender Sintel trailer (CC BY 3.0) and ffmpeg-generated variants
   Audio     -- LibriVox (PD), Wikimedia Commons (CC0 / CC BY / CC BY-SA), Sintel soundtrack,
                LibriSpeech dev-clean (CC BY 4.0, large only), and ffmpeg-generated tones
   Archives  -- Generated zip files built from the local samples
   COCO      -- Manual download detection (.sample/coco/)
 
 Presets:
-  minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated, audio, archives)
-  standard  -- Normal development (200 images, 4 videos, 30 animated, audio, archives)
-  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated, audio + LibriSpeech, archives)
+  minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated, generated videos, audio, archives)
+  standard  -- Normal development (200 images, 4 videos, 30 animated, generated videos, audio, archives)
+  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated, generated videos, audio + LibriSpeech, archives)
 
 Usage:
-    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N] [--no-audio] [--no-archive]
+    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N] [--no-generated-video] [--no-audio] [--no-archive]
     python tests/dataset_downloader.py clean   [--dest PATH]
     python tests/dataset_downloader.py status  [--dest PATH]
 """
@@ -67,9 +67,9 @@ RATE_LIMIT_DEFAULT_WAIT = 5
 RATE_LIMIT_MAX_WAIT = 60
 
 PRESETS = {
-    "minimal": {"images": 30, "videos": 2, "animated": 5, "audio": True, "archive": True, "librispeech": False},
-    "standard": {"images": 200, "videos": 4, "animated": 30, "audio": True, "archive": True, "librispeech": False},
-    "large": {"images": 993, "videos": 4, "animated": 100, "audio": True, "archive": True, "librispeech": True},
+    "minimal": {"images": 30, "videos": 2, "animated": 5, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
+    "standard": {"images": 200, "videos": 4, "animated": 30, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
+    "large": {"images": 993, "videos": 4, "animated": 100, "generated_video": True, "audio": True, "archive": True, "librispeech": True},
 }
 
 
@@ -1064,6 +1064,8 @@ def cmd_download(dest: Path, counts: dict[str, int]):
             if handler:
                 handler(dest, c, new_files)
 
+        if counts.get("generated_video"):
+            generate_videos(dest, new_files)
         if counts.get("audio"):
             download_real_audio(dest, new_files)
             if counts.get("librispeech"):
@@ -1188,6 +1190,7 @@ def main():
     dl.add_argument("--images", type=int, default=None, help="Override image count")
     dl.add_argument("--videos", type=int, default=None, help="Override video count")
     dl.add_argument("--animated", type=int, default=None, help="Override animated count")
+    dl.add_argument("--generated-video", action=argparse.BooleanOptionalAction, dest="generated_video", default=None, help="ffmpeg-generated videos (default: preset)")
     dl.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="Real and generated audio (default: preset)")
     dl.add_argument("--archive", action=argparse.BooleanOptionalAction, default=None, help="Generated zip archives (default: preset)")
 
@@ -1199,7 +1202,7 @@ def main():
 
     if args.command == "download":
         counts = dict(PRESETS[args.preset])
-        for key in ("images", "videos", "animated", "audio", "archive"):
+        for key in ("images", "videos", "animated", "generated_video", "audio", "archive"):
             if getattr(args, key) is not None:
                 counts[key] = getattr(args, key)
         cmd_download(dest, counts)

@@ -435,23 +435,23 @@ def test_presets_have_audio_archive_flags():
     assert dd.PRESETS["minimal"]["librispeech"] is False
     assert dd.PRESETS["standard"]["librispeech"] is False
     assert dd.PRESETS["large"]["librispeech"] is True
-    assert all(dd.PRESETS[p]["audio"] and dd.PRESETS[p]["archive"] for p in dd.PRESETS)
+    assert all(dd.PRESETS[p]["audio"] and dd.PRESETS[p]["archive"] and dd.PRESETS[p]["generated_video"] for p in dd.PRESETS)
 
 
-def test_cmd_download_runs_audio_then_archive(tmp_path, monkeypatch):
+def test_cmd_download_runs_videos_audio_then_archive(tmp_path, monkeypatch):
     calls = []
-    for name in ("download_real_audio", "download_librispeech", "generate_audio", "generate_archives"):
+    for name in ("generate_videos", "download_real_audio", "download_librispeech", "generate_audio", "generate_archives"):
         monkeypatch.setattr(dd, name, lambda dest, new, name=name: calls.append(name))
-    dd.cmd_download(tmp_path, {"images": 0, "videos": 0, "animated": 0, "audio": True, "archive": True, "librispeech": False})
-    assert calls == ["download_real_audio", "generate_audio", "generate_archives"]
+    dd.cmd_download(tmp_path, {"images": 0, "videos": 0, "animated": 0, "generated_video": True, "audio": True, "archive": True, "librispeech": False})
+    assert calls == ["generate_videos", "download_real_audio", "generate_audio", "generate_archives"]
 
 
 def test_cli_flags_override_preset(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(dd, "cmd_download", lambda dest, counts: seen.update(counts))
-    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(tmp_path), "download", "--preset", "minimal", "--no-audio", "--images", "0"])
+    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(tmp_path), "download", "--preset", "minimal", "--no-audio", "--no-generated-video", "--images", "0"])
     dd.main()
-    assert seen["audio"] is False and seen["archive"] is True and seen["images"] == 0
+    assert seen["audio"] is False and seen["archive"] is True and seen["images"] == 0 and seen["generated_video"] is False
 
 
 def test_main_prints_non_cp932_names_without_crashing(tmp_path, monkeypatch):

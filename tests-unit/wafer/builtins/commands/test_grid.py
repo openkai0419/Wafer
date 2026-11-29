@@ -1,3 +1,5 @@
+import pytest
+
 from wafer.builtins.commands.grid import (
     ORIENTATION_CHOICES,
     _CMD_IDS,
@@ -90,19 +92,43 @@ class TestRadioCommandsHaveResolvers:
             assert c.action_group == "grid_scroll_anchor"
 
 
-class TestFollowSelectionCommand:
-    def test_toggle_flips_view_flag(self):
+    def test_keep_position_commands_have_resolver(self):
+        from wafer.builtins.commands.grid import GridViewCommands
+
+        cmds = GridViewCommands.commands()
+        keep_cmds = {c.path: c for c in cmds if hasattr(c, "path") and "grid.keep_" in c.path}
+        assert set(keep_cmds) == {"Keep Position/grid.keep_view", "Keep Position/grid.keep_selection", "Keep Position/grid.keep_scrollbar"}
+        for c in keep_cmds.values():
+            assert c.checked is not None
+            assert c.action_group == "grid_keep_position"
+        assert not [c for c in cmds if hasattr(c, "path") and "follow_selection" in c.path]
+
+
+class TestKeepPositionCommands:
+    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
+    def test_command_sets_the_mode(self, mode):
         from unittest.mock import MagicMock
         from wafer.builtins.commands.grid import GridViewCommands
 
         ctx = MagicMock()
         view = MagicMock()
-        view.follow_selection_on_update = False
         ctx.get_instance.return_value = view
+        command = next(c for c in GridViewCommands.commands() if hasattr(c, "path") and c.path == f"Keep Position/grid.keep_{mode}")
 
-        GridViewCommands.toggle_scroll_follow_selection(ctx)
+        command.func(ctx)
 
-        view.set_follow_selection_on_update.assert_called_once_with(True)
+        view.set_keep_mode.assert_called_once_with(mode)
+
+    @pytest.mark.parametrize("mode", ["view", "selection", "scrollbar"])
+    def test_checked_reads_the_view(self, mode, monkeypatch):
+        from unittest.mock import MagicMock
+        from wafer.builtins.commands import grid
+
+        view = MagicMock()
+        view.keep_mode = mode
+        monkeypatch.setattr(grid, "_grid", lambda: view)
+        checked = {c.path.rsplit("_", 1)[1]: c.checked() for c in grid.GridViewCommands.commands() if hasattr(c, "path") and "grid.keep_" in c.path}
+        assert checked == {m: m == mode for m in ("view", "selection", "scrollbar")}
 
 
 class TestWheelScrollCommand:

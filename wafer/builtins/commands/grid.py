@@ -84,9 +84,9 @@ def _scroll_anchor_checked(anchor: str):
     return g is not None and getattr(g, "scroll_anchor", "center") == anchor
 
 
-def _scroll_follow_checked():
+def _keep_mode_checked(mode: str):
     g = _grid()
-    return g is not None and getattr(g, "follow_selection_on_update", False)
+    return g is not None and getattr(g, "keep_mode", "view") == mode
 
 
 def _autoscroll_checked():
@@ -358,9 +358,8 @@ class GridViewCommands(ActionKit.MenuBase):
         GridViewCommands.get_view(ctx).set_scroll_anchor("center")
 
     @staticmethod
-    def toggle_scroll_follow_selection(ctx):
-        view = GridViewCommands.get_view(ctx)
-        view.set_follow_selection_on_update(not getattr(view, "follow_selection_on_update", False))
+    def set_keep_mode(ctx, mode: str):
+        GridViewCommands.get_view(ctx).set_keep_mode(mode)
 
     @staticmethod
     def set_orientation_z(ctx):
@@ -467,12 +466,17 @@ class GridViewCommands(ActionKit.MenuBase):
                 func=cls.toggle_cell_overlay,
                 params=[ActionKit.Param(name="name", value="", required=True)],
             ),
-            ActionKit.Command(
-                path="grid.toggle_scroll_follow_selection",
-                display="Scroll to selection on update",
-                func=cls.toggle_scroll_follow_selection,
-                checked=_scroll_follow_checked,
-            ),
+            "Keep Position/:Keep Position",
+            *[
+                ActionKit.Command(
+                    path=f"Keep Position/grid.keep_{mode}",
+                    display=display,
+                    func=lambda ctx, m=mode: cls.set_keep_mode(ctx, m),
+                    action_group="grid_keep_position",
+                    checked=lambda m=mode: _keep_mode_checked(m),
+                )
+                for mode, display in (("view", "Visible Items"), ("selection", "Selection"), ("scrollbar", "Scrollbar"))
+            ],
             "Scroll Anchor/:Scroll Anchor",
             ActionKit.Command(
                 path="Scroll Anchor/grid.scroll_anchor_top",

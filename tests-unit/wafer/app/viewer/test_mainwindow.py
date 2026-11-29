@@ -921,3 +921,29 @@ class TestPanelPluginRegistration:
 
         shows = {c.args[0]: c.kwargs["shows_notices"] for c in win._layout_manager.register.call_args_list}
         assert shows == {"bar_panel": False, "list_panel": True}
+
+
+class TestGridState:
+    def _make_win(self):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+            win.grid_view = MagicMock()
+            win.grid_view.keep_mode = "selection"
+            return win
+
+    def test_save_grid_writes_keep_mode(self):
+        state = self._make_win()._save_grid()
+        assert state["keep_mode"] == "selection"
+        assert "follow_selection_on_update" not in state
+
+    def test_restore_grid_reads_keep_mode(self):
+        win = self._make_win()
+        win._restore_grid({"keep_mode": "scrollbar"})
+        win.grid_view.set_keep_mode.assert_called_once_with("scrollbar")
+
+    def test_restore_grid_ignores_the_old_key(self):
+        win = self._make_win()
+        win._restore_grid({"follow_selection_on_update": True})
+        win.grid_view.set_keep_mode.assert_not_called()

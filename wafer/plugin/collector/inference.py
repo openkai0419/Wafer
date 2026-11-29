@@ -32,6 +32,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
     ENGINE_IDLE_TIMEOUT: float = 30.0
     ENGINE_RETRY_INTERVAL: float = 300.0
     KEEP_ACTIVE_ENGINE: bool = True
+    RELEASE_AFTER_USE_DELAY: float = 1.0
     MODEL_KEY: str = "model"
     DEFAULT_MODEL: str = ""
 
@@ -42,6 +43,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
         self._last_used: dict[str, float] = {}
         self._in_use: Counter[str] = Counter()
         self._engine_lock = threading.Lock()
+        self._release_timer: threading.Timer | None = None
         self._idle_timer: threading.Timer | None = None
         self._hash_cache: OrderedDict[str, dict] = OrderedDict()
         self._pixel_cache: OrderedDict[str, dict] = OrderedDict()
@@ -96,10 +98,16 @@ class BaseInferenceCollector(BaseSingletonCollector):
             with self._engine_lock:
                 self._in_use[model] -= 1
                 self._last_used[model] = time.monotonic()
-                last_user_of_removed = not self._in_use[model] and self._engines.get(model) is not engine
-            if last_user_of_removed:
-                del engine
-                self.release_unloaded_memory()
+                if not self._in_use[model] and self._engines.get(model) is not engine and self._release_timer is None and not self.stopping.is_set():
+                    self._release_timer = threading.Timer(self.RELEASE_AFTER_USE_DELAY, self.release_after_use)
+                    self._release_timer.daemon = True
+                    self._release_timer.start()
+
+    def release_after_use(self):
+        with self._engine_lock:
+            self._release_timer = None
+        if not self.stopping.is_set():
+            self.release_unloaded_memory()
 
     def load_engine_or_raise(self, model: str):
         if self.stopping.is_set():
@@ -171,6 +179,10 @@ class BaseInferenceCollector(BaseSingletonCollector):
 
     def shutdown(self):
         self.stopping.set()
+        with self._engine_lock:
+            if self._release_timer is not None:
+                self._release_timer.cancel()
+                self._release_timer = None
         self.unload_engines()
         self._hash_cache.clear()
         self._pixel_cache.clear()

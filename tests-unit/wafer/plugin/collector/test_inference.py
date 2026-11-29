@@ -326,21 +326,41 @@ def test_base_hook_does_nothing(collector):
     assert collector.after_engines_unloaded() is None
 
 
-def test_engine_removed_while_in_use_calls_hook_when_last_user_leaves(hooked, gc_calls):
+def test_engine_removed_while_in_use_calls_hook_after_caller_lets_go(hooked, gc_calls, monkeypatch):
     import weakref
 
-    with hooked.engine_in_use("a") as engine:
-        ref = weakref.ref(engine)
-        hooked.unload_engines()
-        assert hooked.hook_calls == 1
-        del engine
+    monkeypatch.setattr(hooked, "RELEASE_AFTER_USE_DELAY", 0.01)
+    alive_at_hook = []
+    refs = []
+    original = hooked.after_engines_unloaded
+
+    def hook():
+        alive_at_hook.append(refs[0]() is not None)
+        original()
+
+    monkeypatch.setattr(hooked, "after_engines_unloaded", hook)
+
+    def caller():
+        with hooked.engine_in_use("a") as engine:
+            refs.append(weakref.ref(engine))
+            hooked.unload_engines()
+            return engine.model
+
+    caller()
+    assert hooked.hook_calls == 1
+    deadline = time.monotonic() + 5
+    while hooked.hook_calls < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
     assert hooked.hook_calls == 2
-    assert len(gc_calls) == 2
-    assert ref() is None
+    assert alive_at_hook[-1] is False
 
 
-def test_model_switch_evicting_in_use_engine_calls_hook_when_user_leaves(hooked, gc_calls):
+def test_model_switch_evicting_in_use_engine_calls_hook_when_user_leaves(hooked, gc_calls, monkeypatch):
+    monkeypatch.setattr(hooked, "RELEASE_AFTER_USE_DELAY", 0.01)
     with hooked.engine_in_use("b"):
         hooked.engine("c")
         assert hooked.hook_calls == 1
+    deadline = time.monotonic() + 5
+    while hooked.hook_calls < 2 and time.monotonic() < deadline:
+        time.sleep(0.005)
     assert hooked.hook_calls == 2

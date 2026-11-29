@@ -5,7 +5,7 @@ from PySide6 import QtWidgets, QtCore
 from wafer.plugin import BasePanelPlugin, CollectorPreviewWidget
 from wafer.plugin.key_filter_dialog import FilterSaveConfirmDialog
 from wafer.qt.common.dpi import dpix
-from wafer.qt.common.notifier import Notifier
+from wafer.plugin import Notifier
 from wafer.core.common.paths import list_setting_db_names
 from wafer.core.lang.manager import t
 from .settings import TAG_MAP, florence_config

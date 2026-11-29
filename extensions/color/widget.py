@@ -10,7 +10,7 @@ from wafer.plugin.key_filter_dialog import FilterSaveConfirmDialog
 from wafer.qt.widgets.popup import PopupBase
 from wafer.qt.widgets.color_picker import ColorPickerDialog
 from wafer.qt.common.dpi import dpix
-from wafer.qt.common.notifier import Notifier
+from wafer.plugin import Notifier
 from wafer.core.common.paths import list_setting_db_names
 
 from ._color import normalize_hex, normalize_tolerance

@@ -1480,20 +1480,17 @@ def test_select_matches_without_matches_tells_the_user(qtbot, tmp_path, monkeypa
     qtbot.waitUntil(lambda: bool(notices), timeout=5000)
     assert expanded == []
     assert notices == ["No matching folders"]
-    assert panel.status_label.isVisible() and panel.status_label.text() == "No matching folders"
 
 
-def test_panel_notices_show_in_the_bar_for_a_while(qtbot, monkeypatch):
-    notices = []
-    monkeypatch.setattr(widget_module.Notifier, "info", lambda text, *args, **kwargs: notices.append(text))
-    monkeypatch.setattr(widget_module, "NOTICE_MS", 10)
+def test_panel_notices_go_to_the_notifier_anchored_on_the_panel(qtbot, monkeypatch):
+    calls = []
+    monkeypatch.setattr(widget_module.Notifier, "info", lambda text, source=None: calls.append((text, source)))
     panel = make_panel(qtbot)
 
     panel.notify("No files")
 
-    assert notices == ["No files"]
-    assert panel.status_label.isVisible() and panel.status_label.text() == "No files"
-    qtbot.waitUntil(lambda: not panel.status_label.isVisible(), timeout=5000)
+    assert calls == [("No files", panel)]
+    assert not panel.status_label.isVisible()
 
 
 def test_the_panel_context_routes_notices_to_the_panel(qtbot, tmp_path, query_calls):

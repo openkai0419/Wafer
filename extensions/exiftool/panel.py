@@ -9,7 +9,7 @@ from wafer.plugin.key_filter_dialog import FilterSaveConfirmDialog
 from wafer.core.db.recollect import Recollect
 from wafer.qt.common.dpi import dpix
 from wafer.core.logs import AppLogger
-from wafer.qt.common.notifier import Notifier
+from wafer.plugin import Notifier
 from wafer.core.lang.manager import t
 from wafer.qt.common.dispatcher import Dispatcher, CancelSlot
 from wafer.qt.common.thread import utility_pool
@@ -204,7 +204,7 @@ class ExifSettingsWidget(QtWidgets.QWidget):
 
                 exe = get_exiftool_path()
                 if exe is None:
-                    self._dispatcher.invoke(lambda: Notifier.warning("ExifTool not found"))
+                    self._dispatcher.invoke(lambda: Notifier.warning("ExifTool not found", source=self))
                     return
                 proc = ExifToolProcess(exe)
                 proc.start()
@@ -213,13 +213,13 @@ class ExifSettingsWidget(QtWidgets.QWidget):
                 finally:
                     proc.stop()
                 if not data:
-                    self._dispatcher.invoke(lambda: Notifier.warning("ExifTool returned no data"))
+                    self._dispatcher.invoke(lambda: Notifier.warning("ExifTool returned no data", source=self))
                     return
                 meta, _ = flatten(data)
             except Exception as e:
                 AppLogger.warning(f"[ExifToolSettings] Preview failed: {e}", exc=e)
                 msg = str(e)
-                self._dispatcher.invoke(lambda: Notifier.warning(f"Preview failed: {msg}"))
+                self._dispatcher.invoke(lambda: Notifier.warning(f"Preview failed: {msg}", source=self))
                 return
             if cancel.is_cancelled():
                 return

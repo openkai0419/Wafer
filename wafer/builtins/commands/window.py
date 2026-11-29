@@ -46,7 +46,7 @@ def _is_always_on_top():
 def restart_tray(ctx):
     if installer_queue.has_pending_queue(get_plugin_dir()):
         AppLogger.debug("restart_tray: pending install detected, promoting to restart_all")
-        Notifier.info("Pending install detected, restarting all windows")
+        AppLogger.info("Pending install detected, restarting all windows")
         restart_all(ctx)
         return
     tray = ctx.get_instance("Tray")
@@ -86,7 +86,7 @@ def restart_all(ctx):
     if installer_queue.has_pending_queue(get_plugin_dir()):
         store = WorkspaceStore.instance()
         store.set_restore_slot_ids(store.get_active_slot_ids())
-        Notifier.info("Restarting to install extensions")
+        AppLogger.info("Restarting to install extensions")
         _shutdown_all(ctx, then_restart=True)
         return
 

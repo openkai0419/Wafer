@@ -49,13 +49,6 @@ class FakeWindow(QtCore.QObject):
 
 
 @pytest.fixture
-def notifications(monkeypatch):
-    shown = []
-    monkeypatch.setattr(path_reveal.Notifier, "info", staticmethod(shown.append))
-    return shown
-
-
-@pytest.fixture
 def info_logs(monkeypatch):
     logged = []
     monkeypatch.setattr(path_reveal.AppLogger, "info", staticmethod(logged.append))
@@ -250,20 +243,19 @@ def test_reveal_cancels_a_deferred_scroll_already_triggered(qtbot):
     window.grid_view.scroll_to_index.assert_not_called()
 
 
-def test_scroll_reports_a_file_missing_from_the_grid(qtbot, notifications):
+def test_scroll_skips_a_file_missing_from_the_grid(qtbot):
     window = FakeWindow(selected=["F:/p/other"], grid_paths=())
     revealer = PathRevealer(window)
 
     revealer.reveal(FILE, select_folder=True, scroll_grid=True, show_viewer=False)
     apply_selection(window)
     window.grid_view.layout_ready.emit()
-    qtbot.waitUntil(lambda: bool(notifications))
+    qtbot.wait(50)
 
     window.grid_view.scroll_to_index.assert_not_called()
-    assert notifications == ["File not found in view"]
 
 
-def test_scroll_grid_to_path_reports_out_of_layout(notifications):
+def test_scroll_grid_to_path_skips_out_of_layout():
     view = FakeGridView()
     view.rects = []
     items = MagicMock()
@@ -272,4 +264,3 @@ def test_scroll_grid_to_path_reports_out_of_layout(notifications):
     scroll_grid_to_path(items, view, FILE)
 
     view.scroll_to_index.assert_not_called()
-    assert notifications == ["File out of visible area"]

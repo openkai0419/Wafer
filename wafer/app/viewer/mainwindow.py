@@ -223,7 +223,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._db_reload_cancel = None
         self._hide_loading()
-        Notifier.error(f'Failed to load database "{name}"')
+        Notifier.error(f'Failed to load database "{name}"', source=self)
         self._run_db_reload_callbacks()
 
     def _check_folder_callout(self, roots):

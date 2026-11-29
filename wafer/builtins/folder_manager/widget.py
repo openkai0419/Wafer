@@ -20,7 +20,7 @@ from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import UI, ActionKit, Command, Menu
 from wafer.qt.common.dispatcher import CancelSlot, Dispatcher
 from wafer.qt.common.dpi import dpix
-from wafer.qt.common.notifier import Notifier
+from wafer.plugin import Notifier
 from wafer.qt.common.rate_limit import qt_throttle
 from wafer.qt.common.thread import utility_pool
 from wafer.qt.widgets.database_box import DatabaseBox
@@ -53,7 +53,6 @@ STATS_REFRESH_MS = 100
 REFRESH_INTERVAL_MS = 3000
 REFRESH_IDLE_MS = 1000
 MATCH_CANCEL_CHECK = 4096
-NOTICE_MS = 4000
 MATCHES_REFRESH_MS = 1000
 MATCHES_ONLY_CHANNEL = "matches_only"
 AUTO_SELECT_DELAY_MS = 200
@@ -186,7 +185,6 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.opened_folders: frozenset[str] = frozenset()
         self.opening_folders: frozenset[str] = frozenset()
         self.collapses = 0
-        self.notice = ""
         self.pending_select = False
         self.auto_select_tree = False
         self.build_ui()
@@ -233,9 +231,6 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.filter_timer = QtCore.QTimer(self)
         self.filter_timer.setSingleShot(True)
         self.filter_timer.timeout.connect(self.refilter)
-        self.notice_timer = QtCore.QTimer(self)
-        self.notice_timer.setSingleShot(True)
-        self.notice_timer.timeout.connect(self.clear_notice)
         self.auto_select_timer = QtCore.QTimer(self)
         self.auto_select_timer.setSingleShot(True)
         self.auto_select_timer.setInterval(AUTO_SELECT_DELAY_MS)
@@ -692,19 +687,12 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.on_matches_changed()
 
     def update_status(self) -> None:
-        text = t("Scanning… {count}", count=f"{self.scanned:,}") if self.scanning or self.pending_select else self.notice
+        text = t("Scanning… {count}", count=f"{self.scanned:,}") if self.scanning or self.pending_select else ""
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
 
     def notify(self, text: str) -> None:
-        Notifier.info(text)
-        self.notice = text
-        self.notice_timer.start(NOTICE_MS)
-        self.update_status()
-
-    def clear_notice(self) -> None:
-        self.notice = ""
-        self.update_status()
+        Notifier.info(text, source=self)
 
     def add_rule(self) -> None:
         rule = new_rule(self.rules)

@@ -328,7 +328,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             self._forget_database(db_name)
             return
         AppLogger.warning(f"[DatabaseManager] Could not delete database {db_name}. Close the apps using it and try again.")
-        Notifier.warning(t("Could not delete database {name}", name=db_name))
+        Notifier.warning(t("Could not delete database {name}", name=db_name), source=self)
         self._refresh_db_list()
 
     def _forget_database(self, db_name: str):

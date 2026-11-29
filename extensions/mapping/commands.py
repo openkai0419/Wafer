@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from wafer.plugin import CommandMeta, CommandParam, MenuGroup, MenuPath, require
-from wafer.qt.common.notifier import Notifier
 
 PANEL_NAME = "Mapping"
 
@@ -24,7 +23,6 @@ def _panel(window):
 def _open(ctx, window, apply):
     paths = ctx_paths(ctx)
     if not paths:
-        Notifier.info("No files selected")
         return
     panel = _panel(window)
     if panel is None:

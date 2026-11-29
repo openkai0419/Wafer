@@ -136,7 +136,7 @@ def test_delete_files_keeps_the_file_when_trash_fails(tmp_path, monkeypatch, qtb
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     warnings: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", staticmethod(warnings.append))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: warnings.append(message))
     file_mod.delete_files(_Ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
     assert p.exists()

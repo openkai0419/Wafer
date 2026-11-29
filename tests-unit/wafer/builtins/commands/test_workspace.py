@@ -354,3 +354,47 @@ class TestPresetIdParam:
     @pytest.mark.parametrize("kind", ["ui", "path", "query"])
     def test_rename_does_not_remember_the_new_name(self, kind):
         assert self.params(f"{kind}_preset.rename")["name"].persist is False
+
+
+PRESET_CLASSES = {"ui": UIPreset, "path": PathPreset, "query": QueryPreset}
+PRESET_LABELS = {"ui": "UI", "path": "Path", "query": "Query"}
+
+
+@pytest.fixture
+def notices():
+    with patch.object(workspace_commands.Notifier, "info") as info:
+        yield info
+
+
+def preset_store(kind):
+    store = MagicMock()
+    getattr(store, f"get_{kind}_preset").return_value = PRESET_CLASSES[kind](preset_id="p1", name="Old")
+    getattr(store, f"rename_{kind}_preset").return_value = True
+    return store
+
+
+@pytest.mark.parametrize("kind", ["ui", "path", "query"])
+def test_applying_a_preset_tells_the_user(kind, notices):
+    with patch.object(workspace_commands.WorkspaceStore, "instance", return_value=preset_store(kind)):
+        getattr(workspace_commands, f"{kind}_preset_apply")(_Ctx(MagicMock()), preset_id="p1")
+
+    notices.assert_called_once_with(f"{PRESET_LABELS[kind]} preset applied: Old")
+
+
+@pytest.mark.parametrize("kind", ["ui", "path", "query"])
+def test_renaming_a_preset_tells_the_user(kind, notices):
+    with patch.object(workspace_commands.WorkspaceStore, "instance", return_value=preset_store(kind)):
+        getattr(workspace_commands, f"{kind}_preset_rename")(_Ctx(MagicMock()), preset_id="p1", name="New")
+
+    notices.assert_called_once_with("Renamed: New")
+
+
+def test_renaming_a_workspace_slot_tells_the_user(notices):
+    store = MagicMock()
+    store.get_slot.return_value = WindowSlot(slot_id="s2", name="Old")
+    store.rename_slot.return_value = True
+
+    with patch.object(workspace_commands.WorkspaceStore, "instance", return_value=store):
+        workspace_commands.rename_slot(_Ctx(MagicMock()), slot_id="s2", name="New")
+
+    notices.assert_called_once_with("Workspace slot renamed: New")

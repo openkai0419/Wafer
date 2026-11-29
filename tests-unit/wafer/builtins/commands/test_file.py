@@ -283,6 +283,37 @@ def test_rename_file_success(tmp_path, monkeypatch):
     assert (tmp_path / "new.txt").exists()
 
 
+def test_rename_file_tells_the_user_the_new_name(tmp_path, monkeypatch):
+    f = tmp_path / "old.txt"
+    f.write_text("hi", encoding="utf-8")
+    from wafer.qt.widgets import dialogs as _dlg_mod
+
+    shown = []
+    monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
+    monkeypatch.setattr(_dlg_mod.InputDialog, "get_text", staticmethod(lambda *a, **k: "new.txt"))
+    file_mod.rename_file(_Ctx(path=str(f)))
+    assert shown[-1] == "Renamed: old.txt → new.txt"
+
+
+class _WindowCtx(_Ctx):
+    def __init__(self, window, **kwargs):
+        super().__init__(**kwargs)
+        self.window = window
+
+    def get_instance(self, name):
+        return self.window if name == "MainWindow" else None
+
+
+@pytest.mark.parametrize("command", ["batch_rename", "batch_rename_add", "batch_rename_remove"])
+def test_batch_rename_without_files_tells_the_user(command, monkeypatch):
+    shown = []
+    monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
+    window = MagicMock()
+    getattr(file_mod, command)(_WindowCtx(window))
+    assert shown == ["No files selected"]
+    window._layout_manager.ensure_panel_visible.assert_not_called()
+
+
 def test_rename_file_cancel(tmp_path, monkeypatch):
     f = tmp_path / "old.txt"
     f.write_text("hi", encoding="utf-8")

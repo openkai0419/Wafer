@@ -101,6 +101,7 @@ def ui_preset_apply(ctx, w, preset_id: str = "", restore_window_state: bool = Tr
         {"window_state": preset.window_state, "component_states": preset.component_states},
         skip_window_state=not bool(restore_window_state),
     )
+    Notifier.info(f"UI preset applied: {preset.name}")
 
 
 @require(w="MainWindow")
@@ -114,6 +115,7 @@ def ui_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
     if not _store().rename_ui_preset(preset_id, name):
         Notifier.warning(f"Name already exists: {name}")
         return
+    Notifier.info(f"Renamed: {name}")
 
 
 def ui_preset_delete(ctx, preset_id: str = ""):
@@ -176,6 +178,7 @@ def path_preset_apply(ctx, w, preset_id: str = ""):
         },
         on_complete=w.on_folder_selected,
     )
+    Notifier.info(f"Path preset applied: {preset.name}")
 
 
 @require(w="MainWindow")
@@ -189,6 +192,7 @@ def path_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
     if not _store().rename_path_preset(preset_id, name):
         Notifier.warning(f"Name already exists: {name}")
         return
+    Notifier.info(f"Renamed: {name}")
 
 
 def path_preset_delete(ctx, preset_id: str = ""):
@@ -248,6 +252,7 @@ def query_preset_apply(ctx, w, preset_id: str = "", mode: str = "replace", resto
     if restore_sort:
         w.search_row_widget.set_sort(preset.sort_by, preset.ascending)
     w.sync_service_from_ui()
+    Notifier.info(f"Query preset applied: {preset.name}")
 
 
 @require(w="MainWindow")
@@ -261,6 +266,7 @@ def query_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
     if not _store().rename_query_preset(preset_id, name):
         Notifier.warning(f"Name already exists: {name}")
         return
+    Notifier.info(f"Renamed: {name}")
 
 
 def query_preset_delete(ctx, preset_id: str = ""):
@@ -309,6 +315,7 @@ def rename_slot(ctx, w, slot_id: str = "", name: str = ""):
             w._update_title()
         else:
             w._bridge.node.send("slot.renamed", {"slot_id": slot_id, "name": new_name}, dst="viewer")
+        Notifier.info(f"Workspace slot renamed: {new_name}")
         AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
 
 

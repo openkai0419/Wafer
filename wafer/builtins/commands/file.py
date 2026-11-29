@@ -291,7 +291,10 @@ def rename_file(ctx):
     results = execute_paste_plans_with_ui(plans=plan, overwrite_mode="ask", parent=parent)
     if not results or results[0].status == "skipped":
         return
-    if results[0].status != "ok":
+    if results[0].status == "ok":
+        final = Path(results[0].dst).name if results[0].dst else new_name
+        Notifier.info(f"Renamed: {old_name} → {final}")
+    else:
         AppLogger.warning(f"Rename failed: {path} ({results[0].error})")
         Notifier.warning(f"Rename failed: {results[0].error}")
 
@@ -316,6 +319,7 @@ def _batch_rename_widget(w):
 def batch_rename(ctx, w):
     source_paths = _ctx_sources(ctx)
     if not source_paths:
+        Notifier.info("No files selected")
         return
     file_paths = [Path(p) for p in source_paths]
     widget = _batch_rename_widget(w)
@@ -329,6 +333,7 @@ def batch_rename(ctx, w):
 def batch_rename_add(ctx, w):
     source_paths = _ctx_sources(ctx)
     if not source_paths:
+        Notifier.info("No files selected")
         return
     file_paths = [Path(p) for p in source_paths]
     widget = _batch_rename_widget(w)
@@ -345,6 +350,7 @@ def batch_rename_add(ctx, w):
 def batch_rename_remove(ctx, w):
     source_paths = _ctx_sources(ctx)
     if not source_paths:
+        Notifier.info("No files selected")
         return
     file_paths = [Path(p) for p in source_paths]
     widget = _batch_rename_widget(w)

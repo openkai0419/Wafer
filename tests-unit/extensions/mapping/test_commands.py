@@ -44,6 +44,14 @@ def test_set_without_paths_does_nothing(monkeypatch):
     widget.map_tab.set_files.assert_not_called()
 
 
+def test_set_without_paths_tells_the_user(monkeypatch):
+    shown = []
+    monkeypatch.setattr(commands.Notifier, "info", shown.append)
+    monkeypatch.setattr(commands, "_panel", lambda w: MagicMock())
+    commands.mapping_set(Ctx(**{"instance:MainWindow": MagicMock()}))
+    assert shown == ["No files selected"]
+
+
 def test_command_ids():
     grid = {c.path.split("/")[-1] for c in MappingGridCommands.commands() if not isinstance(c, str)}
     view = {c.path for c in MappingViewCommands.commands() if not isinstance(c, str)}

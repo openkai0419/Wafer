@@ -83,10 +83,21 @@ def notification_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget |
         return widget.window()
     if accepts_notices(panel):
         return panel
-    return accepting_panel_in(panel.window())
+    return accepting_panel_near(panel.window())
 
 
-def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget:
+def accepting_panel_near(window: QtWidgets.QWidget) -> QtWidgets.QWidget:
+    current = window
+    while current is not None:
+        found = accepting_panel_in(current)
+        if found is not None:
+            return found
+        owner = current.parentWidget()
+        current = None if owner is None else owner.window()
+    return window
+
+
+def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
     def shown_here(panel: QtWidgets.QWidget) -> bool:
         return panel.isVisible() and panel.window() is window
 
@@ -98,7 +109,7 @@ def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget:
         for widget in window.findChildren(QtWidgets.QWidget)
         if widget.property("layout_panel_name") and accepts_notices(widget) and shown_here(widget)
     ]
-    return max(panels, key=lambda panel: panel.width() * panel.height(), default=window)
+    return max(panels, key=lambda panel: panel.width() * panel.height(), default=None)
 
 
 def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:

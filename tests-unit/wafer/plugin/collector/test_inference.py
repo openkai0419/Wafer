@@ -259,3 +259,68 @@ def test_shutdown_stops_the_timer(collector):
     assert collector._engines == {}
     assert collector._idle_timer is None
     assert timer.finished.is_set()
+
+
+class HookCollector(DummyCollector):
+    def __init__(self):
+        super().__init__()
+        self.hook_calls = 0
+        self.lock_free_in_hook = None
+
+    def after_engines_unloaded(self):
+        self.hook_calls += 1
+        self.lock_free_in_hook = self._engine_lock.acquire(blocking=False)
+        if self.lock_free_in_hook:
+            self._engine_lock.release()
+
+
+@pytest.fixture
+def hooked():
+    c = HookCollector()
+    yield c
+    c.shutdown()
+
+
+@pytest.fixture
+def gc_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr("wafer.plugin.collector.inference.gc.collect", lambda *a: calls.append(1) or 0)
+    return calls
+
+
+def test_unload_idle_engines_collects_and_calls_hook(hooked, gc_calls):
+    hooked.unload_idle_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (0, 0)
+    hooked.engine("a")
+    hooked._last_used["a"] -= hooked.ENGINE_IDLE_TIMEOUT + 1
+    hooked.unload_idle_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    assert hooked.lock_free_in_hook is True
+
+
+def test_unload_engines_and_model_switch_call_hook(hooked, gc_calls):
+    hooked.unload_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (0, 0)
+    hooked.engine("a")
+    hooked.unload_engines()
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    assert hooked.lock_free_in_hook is True
+    hooked.engine("a")
+    hooked.engine("b")
+    assert (len(gc_calls), hooked.hook_calls) == (1, 1)
+    hooked.engine("c")
+    assert (len(gc_calls), hooked.hook_calls) == (2, 2)
+
+
+def test_hook_failure_is_logged_and_unload_continues(hooked, monkeypatch):
+    warnings = []
+    monkeypatch.setattr("wafer.plugin.collector.inference.AppLogger.warning", lambda text, **kw: warnings.append(text))
+    monkeypatch.setattr(hooked, "after_engines_unloaded", MagicMock(side_effect=RuntimeError("boom")))
+    hooked.engine("a")
+    hooked.unload_engines()
+    assert hooked._engines == {}
+    assert len(warnings) == 1
+
+
+def test_base_hook_does_nothing(collector):
+    assert collector.after_engines_unloaded() is None

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import hashlib
 import threading
 import time
@@ -60,6 +61,16 @@ class BaseInferenceCollector(BaseSingletonCollector):
     @abstractmethod
     def device_info(self) -> dict: ...
 
+    def after_engines_unloaded(self) -> None:
+        pass
+
+    def release_unloaded_memory(self):
+        gc.collect()
+        try:
+            self.after_engines_unloaded()
+        except Exception as e:
+            AppLogger.warning(f"{self.NAME} after_engines_unloaded failed", exc=e)
+
     @property
     def model(self) -> str:
         return self._settings.get(self.MODEL_KEY) or self.DEFAULT_MODEL
@@ -93,9 +104,12 @@ class BaseInferenceCollector(BaseSingletonCollector):
         if failed_at is not None and time.monotonic() - failed_at < self.ENGINE_RETRY_INTERVAL:
             raise EngineUnavailable(f"{self.NAME} engine '{model}' failed to load recently")
         keep = self.model if self.KEEP_ACTIVE_ENGINE else None
-        for loaded in [m for m in self._engines if m != keep]:
+        replaced = [m for m in self._engines if m != keep]
+        for loaded in replaced:
             del self._engines[loaded]
             AppLogger.debug(f"{self.NAME} engine '{loaded}' unloaded for '{model}'")
+        if replaced:
+            self.release_unloaded_memory()
         try:
             engine = self.load_engine(model)
         except Exception as e:
@@ -122,14 +136,19 @@ class BaseInferenceCollector(BaseSingletonCollector):
                 self._start_idle_timer(oldest + self.ENGINE_IDLE_TIMEOUT - now)
         for model in idle:
             AppLogger.debug(f"{self.NAME} engine '{model}' unloaded (idle timeout)")
+        if idle:
+            self.release_unloaded_memory()
 
     def unload_engines(self, keep: str | None = None):
         with self._engine_lock:
-            for model in [m for m in self._engines if m != keep]:
+            unloaded = [m for m in self._engines if m != keep]
+            for model in unloaded:
                 del self._engines[model]
             if not self._engines and self._idle_timer is not None:
                 self._idle_timer.cancel()
                 self._idle_timer = None
+        if unloaded:
+            self.release_unloaded_memory()
 
     def cache_put(self, cache: OrderedDict, key: str, value: dict):
         cache[key] = value

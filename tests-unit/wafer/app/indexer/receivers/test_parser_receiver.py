@@ -204,6 +204,18 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
     assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
 
 
+def test_flush_notifies_a_metadata_update():
+    from wafer.app.indexer.receivers.parser_receiver import ParserReceiver
+
+    progress = MagicMock()
+    receiver = ParserReceiver(MagicMock(), MagicMock(), progress)
+    receiver._buffer.append([{"source": "/a.png", "status": True, "parser": "_test_det_a"}])
+    with patch("wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending"):
+        receiver._flush()
+
+    progress.send_event.assert_called_once_with("meta.updated")
+
+
 class _FakeHashWriter(BaseParser):
     NAME = "_test_hash_writer"
     TRIGGER_KEYS = ("file_hash",)

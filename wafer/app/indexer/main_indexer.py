@@ -336,7 +336,7 @@ class IndexerProcess:
                 self.scanner.request_scan(list(prefixes), partial=True)
             elif sources and self.scanner:
                 self.scanner.request_update(list(sources))
-            self._progress.send_event("update")
+            self._progress.send_event("files.updated")
 
         self.scheduler.submit(
             Task.create(
@@ -356,7 +356,7 @@ class IndexerProcess:
 
     def _recollect_dispatch(self):
         self.refresh_parser_triggers()
-        self._progress.send_event("update")
+        self._progress.send_event("meta.updated")
         self._request_backfill()
 
     def _on_keyfilter_reload(self, msg):
@@ -450,7 +450,7 @@ class IndexerProcess:
                 },
                 dst="ALL",
             )
-            self._progress.send_event("update")
+            self._progress.send_event("meta.updated")
 
         self.scheduler.submit(
             Task.create(
@@ -502,7 +502,7 @@ class IndexerProcess:
                 dst="ALL",
             )
             if self._progress is not None:
-                self._progress.send_event("update")
+                self._progress.send_event("meta.updated")
 
         self.scheduler.submit(
             Task.create(

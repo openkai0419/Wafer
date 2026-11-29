@@ -192,7 +192,7 @@ class DirectoryScanner:
                         priority=TaskPriority.SCAN,
                         run=lambda: self._writer.checkpoint("PASSIVE"),
                         cancel_token=token,
-                        on_complete=lambda: self._progress.send_event("update"),
+                        on_complete=lambda: self._progress.send_event("files.updated"),
                     )
                 )
 
@@ -257,7 +257,7 @@ class DirectoryScanner:
                     run=lambda se=source_entries, ie=file_entries: self._writer.upsert_sources(se, ie, ()),
                     cancel_token=token,
                     ticket=ticket.split(len(chunk)),
-                    on_complete=lambda: self._progress.send_event("update"),
+                    on_complete=lambda: self._progress.send_event("files.updated"),
                 )
             )
         self._submit_pending_by_extension(paths)
@@ -321,7 +321,7 @@ class DirectoryScanner:
                         run=lambda c=chunk: self._writer.delete_sources(c),
                         cancel_token=token,
                         ticket=ticket.split(len(chunk)),
-                        on_complete=lambda last=idx == last_idx: self._progress.send_event("update") if last else None,
+                        on_complete=lambda last=idx == last_idx: self._progress.send_event("files.updated") if last else None,
                     )
                 )
         AppLogger.info(f"[Scanner] Submitted removal of {len(to_remove)} excluded entries")

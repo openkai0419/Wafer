@@ -418,7 +418,7 @@ class TestOnRecollect:
         task.run()
         proc.writer.reset_collection.assert_called_once_with("exif", ["/a"], None, None, delete=False, re_collect=True)
         task.on_complete()
-        proc._progress.send_event.assert_called_with("update")
+        proc._progress.send_event.assert_called_with("meta.updated")
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_all(self, mock_node_cls):
@@ -444,6 +444,7 @@ class TestOnRecollect:
         proc.writer.delete_sources.assert_called_once_with(["/a", "/b"])
         task.on_complete()
         proc.scanner.request_update.assert_called_once_with(["/a", "/b"])
+        proc._progress.send_event.assert_called_with("files.updated")
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_forget_prefixes(self, mock_node_cls):
@@ -457,6 +458,7 @@ class TestOnRecollect:
         proc.writer.delete_source_trees.assert_called_once_with(["/dir"])
         task.on_complete()
         proc.scanner.request_scan.assert_called_once_with(["/dir"], partial=True)
+        proc._progress.send_event.assert_called_with("files.updated")
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_forget_all(self, mock_node_cls):
@@ -471,6 +473,7 @@ class TestOnRecollect:
         proc.writer.delete_all_sources.assert_called_once_with()
         task.on_complete()
         proc.rescan.assert_called_once_with()
+        proc._progress.send_event.assert_called_with("files.updated")
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_delete_collector(self, mock_node_cls):
@@ -537,7 +540,7 @@ class TestRecollectDispatch:
         assert [c[0] for c in order.mock_calls] == ["writer_set_parsers", "refresh", "set_parsers", "backfill"]
         proc.writer.set_parsers.assert_called_once_with(["p1", "p2"])
         proc.scanner.set_parsers.assert_called_once_with([("status_p1", ("p1.k",)), ("status_p2", ("p2.k",))])
-        proc._progress.send_event.assert_called_with("update")
+        proc._progress.send_event.assert_called_with("meta.updated")
 
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
     @patch("wafer.app.indexer.main_indexer.Node")

@@ -94,7 +94,7 @@ class CollectorReceiver:
                 return
             data = self._buffer.parse(messages)
             _write_batched(self._writer, data)
-            self._progress.send_event("update")
+            self._progress.send_event("meta.updated")
             AppLogger.debug(f"[Receiver] Flushed {count} results")
             if self._parser_writer:
                 from .parser_receiver import trigger_parser_pending

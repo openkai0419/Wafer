@@ -122,7 +122,7 @@ class ParserReceiver:
             data = self._buffer.parse(messages)
             changed_sources = self._writer.update_source_hashes(data["hash_updates"])
             _write_batched(self._writer, data)
-            self._progress.send_event("update")
+            self._progress.send_event("meta.updated")
             AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
 
             source_keys = data["source_keys"]

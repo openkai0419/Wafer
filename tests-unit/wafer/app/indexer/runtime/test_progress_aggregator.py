@@ -263,11 +263,11 @@ def test_thread_safety():
 def test_send_event_uses_coalesced():
     node = _StubNode()
     p = ProgressAggregator("testdb", node)
-    p.send_event("update")
+    p.send_event("meta.updated")
     assert len(node.sent) == 1
     method, args, kwargs = node.sent[0]
     assert method == "send_coalesced"
-    assert args == ("update", "")
+    assert args == ("meta.updated", "")
     assert kwargs["dst"] == "ALL"
     assert kwargs["db"] == "testdb"
 

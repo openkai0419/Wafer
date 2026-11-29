@@ -115,7 +115,7 @@ def test_coalescing_multiple_batches(no_flush_delay):
     assert writer.upsert_results.called
     cs_args = writer.upsert_results.call_args[0][3]
     assert len(cs_args) == 50
-    progress.send_event.assert_called_once_with("update")
+    progress.send_event.assert_called_once_with("meta.updated")
 
 
 def test_flush_reschedules_on_pending(no_flush_delay):

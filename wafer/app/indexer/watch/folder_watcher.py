@@ -396,7 +396,7 @@ class FolderWatcher:
                         priority=TaskPriority.REALTIME,
                         run=lambda p=pairs: self._rename_with_fallback(p),
                         ticket=self._progress.open("watch:rename", len(pairs)),
-                        on_complete=lambda: self._progress.send_event("update"),
+                        on_complete=lambda: self._progress.send_event("files.updated"),
                     )
                 )
         elif cmd == "update":
@@ -413,7 +413,7 @@ class FolderWatcher:
                         priority=TaskPriority.REALTIME,
                         run=lambda p=paths: self._writer.delete_source_trees(p),
                         ticket=self._progress.open("watch:remove", len(paths)),
-                        on_complete=lambda: self._progress.send_event("update"),
+                        on_complete=lambda: self._progress.send_event("files.updated"),
                     )
                 )
         elif cmd == "rescan":
@@ -427,6 +427,6 @@ class FolderWatcher:
                     priority=TaskPriority.MAINTENANCE,
                     run=lambda: self._writer.delete_orphans(),
                     ticket=self._progress.open("watch:cleanup", 1),
-                    on_complete=lambda: self._progress.send_event("update"),
+                    on_complete=lambda: self._progress.send_event("files.updated"),
                 )
             )

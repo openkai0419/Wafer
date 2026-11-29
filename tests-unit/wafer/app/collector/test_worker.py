@@ -23,6 +23,142 @@ def make_worker():
         worker._stop.set()
         worker._batch_queue.put(None)
         worker._executor.shutdown(wait=True, cancel_futures=True)
+        worker._request_executor.shutdown(wait=True, cancel_futures=True)
+
+
+def service_request(action="preview", rid="r1"):
+    from wafer.core.ipc.message import Message
+
+    return Message.build("service.request", {"action": action, "path": "/a.png"}, src="viewer-1", dst="collector-x", rid=rid)
+
+
+def wait_for(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
+
+
+def enqueued_replies(node):
+    return [c.args[0] for c in node.enqueue.call_args_list]
+
+
+def test_service_request_runs_off_the_io_thread(make_worker):
+    import threading
+    from unittest.mock import MagicMock
+
+    worker = make_worker()
+    worker._node = MagicMock()
+    started = threading.Event()
+    release = threading.Event()
+    ran_on = []
+
+    def on_request(action, payload, msg):
+        ran_on.append(threading.current_thread())
+        started.set()
+        release.wait(5)
+        return {"action": action}
+
+    worker._plugin.on_request = on_request
+    try:
+        assert worker._on_service_request(service_request()) is True
+        assert started.wait(5)
+        assert not worker._node.enqueue.called
+    finally:
+        release.set()
+
+    assert wait_for(lambda: worker._node.enqueue.called)
+    assert ran_on[0] is not threading.current_thread()
+    assert ran_on[0].name.startswith("collector-request")
+    reply = enqueued_replies(worker._node)[0]
+    assert reply.request_id == "r1"
+    assert reply.payload == {"action": "preview"}
+
+
+def test_service_request_error_is_replied(make_worker):
+    from unittest.mock import MagicMock
+
+    worker = make_worker()
+    worker._node = MagicMock()
+
+    def on_request(action, payload, msg):
+        raise RuntimeError("model missing")
+
+    worker._plugin.on_request = on_request
+    worker._on_service_request(service_request())
+
+    assert wait_for(lambda: worker._node.enqueue.called)
+    assert enqueued_replies(worker._node)[0].payload == {"error": "model missing"}
+
+
+def test_service_requests_run_one_at_a_time(make_worker):
+    import threading
+    from unittest.mock import MagicMock
+
+    worker = make_worker()
+    worker._node = MagicMock()
+    lock = threading.Lock()
+    running = []
+    overlapped = []
+    first_started = threading.Event()
+    release = threading.Event()
+
+    def on_request(action, payload, msg):
+        with lock:
+            running.append(msg.request_id)
+            overlapped.append(len(running) > 1)
+        if msg.request_id == "r1":
+            first_started.set()
+            release.wait(5)
+        with lock:
+            running.remove(msg.request_id)
+        return {"rid": msg.request_id}
+
+    worker._plugin.on_request = on_request
+    try:
+        worker._on_service_request(service_request(rid="r1"))
+        assert first_started.wait(5)
+        worker._on_service_request(service_request(rid="r2"))
+    finally:
+        release.set()
+
+    assert wait_for(lambda: worker._node.enqueue.call_count == 2)
+    assert overlapped == [False, False]
+    assert [r.request_id for r in enqueued_replies(worker._node)] == ["r1", "r2"]
+
+
+def test_stop_waits_for_inflight_request(make_worker):
+    import threading
+    from unittest.mock import MagicMock
+
+    worker = make_worker()
+    worker._node = MagicMock()
+    started = threading.Event()
+    release = threading.Event()
+    order = []
+
+    def on_request(action, payload, msg):
+        started.set()
+        release.wait(5)
+        order.append("request done")
+        return {"ok": True}
+
+    worker._plugin.on_request = on_request
+    worker._plugin.shutdown = lambda: order.append("plugin shutdown")
+    worker._on_service_request(service_request())
+    assert started.wait(5)
+
+    stopper = threading.Thread(target=worker.stop)
+    stopper.start()
+    release.set()
+    stopper.join(5)
+
+    assert not stopper.is_alive()
+    assert order == ["request done", "plugin shutdown"]
+    calls = [c[0] for c in worker._node.mock_calls]
+    assert calls.index("enqueue") < calls.index("stop")
 
 
 def test_unknown_plugin_raises():

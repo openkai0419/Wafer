@@ -916,3 +916,66 @@ class TestExtensionCardChunks:
         qtbot.waitUntil(lambda: len(tab._cards) == 11, timeout=3000)
         in_layout = [tab._cards_layout.itemAt(i).widget() for i in range(tab._cards_layout.count())]
         assert len([w for w in in_layout if isinstance(w, extensions_tab._ExtensionCard)]) == 11
+
+
+class TestSaveBeforeCardsAreBuilt:
+    def test_enter_on_extension_checkbox_saves_instead_of_restarting(self, qtbot, tmp_path, monkeypatch):
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+
+        ext_dir = _make_extensions(tmp_path, monkeypatch, 1)
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
+
+        class FP(BasePlugin):
+            NAME = "fp"
+            EXTENSIONS = (".fp",)
+            PRIORITY = 1
+
+        monkeypatch.setattr(
+            "wafer.builtins.plugin_manager.extensions_tab.PluginLoader.discover_extension",
+            staticmethod(lambda folder: [("grid", FP)]),
+        )
+        run = MagicMock()
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.Command.run", run)
+        saved = []
+        monkeypatch.setattr(PluginManagerWidget, "_on_save", lambda self: saved.append(True))
+        dlg = QtWidgets.QDialog()
+        layout = QtWidgets.QVBoxLayout(dlg)
+        content = PluginManagerWidget()
+        layout.addWidget(content)
+        qtbot.addWidget(dlg)
+        dlg.show()
+        qtbot.waitExposed(dlg)
+        qtbot.waitUntil(lambda: content._ext_tab.is_ready() and bool(content._ext_tab._cards["ext_00"]._rows), timeout=3000)
+        checkbox = content._ext_tab._cards["ext_00"]._rows[0][0].checkbox
+        checkbox.setFocus()
+        qtbot.keyClick(checkbox, QtCore.Qt.Key_Return)
+        assert saved == [True]
+        run.assert_not_called()
+
+    def test_save_before_cards_are_built_keeps_existing_overrides(self, qtbot, tmp_path, monkeypatch):
+        from wafer.builtins.plugin_manager import extensions_tab
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+
+        _make_extensions(tmp_path, monkeypatch, 11)
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: str(tmp_path / "extensions"))
+        held = TestExtensionCardChunks._hold_timers(monkeypatch)
+        widget = PluginManagerWidget()
+        qtbot.addWidget(widget)
+        widget._settings.set_enabled_overrides({"grid:Later": False})
+        widget._ext_tab._enabled_overrides = {"grid:Later": False}
+        widget._initial_enabled_overrides = {"grid:Later": False}
+        widget._settings.set_active_folders(["ext_10"])
+        qtbot.waitUntil(lambda: len(widget._ext_tab._cards) > 0 and bool(held), timeout=3000)
+        assert len(widget._ext_tab._cards) < 11
+        assert not widget._ext_tab.is_ready()
+
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.ask_restart_all", lambda *a, **k: None)
+        notes = []
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.Notifier.info", staticmethod(lambda msg: notes.append(msg)))
+        widget._on_save()
+
+        assert widget._settings.enabled_overrides() == {"grid:Later": False}
+        assert widget._settings.active_folders() == ["ext_10"]
+        assert widget._ext_tab.collect_enabled_overrides() == {"grid:Later": False}
+        assert widget._ext_tab.active_folder_names(["ext_10"]) == ["ext_10"]
+        held.release = True

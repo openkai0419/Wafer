@@ -111,6 +111,7 @@ class _PluginRow(QtWidgets.QWidget):
             display = getattr(plugin_cls, "DISPLAY_NAME", "") or plugin_cls.NAME
             btn = QtWidgets.QPushButton(t("Open"))
             btn.setObjectName("open_panel_btn")
+            btn.setAutoDefault(False)
             btn.setToolTip(f"Open {display}")
             btn.setFixedHeight(dpix(22))
             btn.setCursor(QtCore.Qt.PointingHandCursor)
@@ -171,6 +172,7 @@ class _ExtensionCard(QtWidgets.QFrame):
 
         self._status_btn = QtWidgets.QPushButton()
         self._status_btn.setObjectName("status_btn")
+        self._status_btn.setAutoDefault(False)
         self._status_btn.setFixedHeight(dpix(24))
         self._status_btn.setMinimumWidth(dpix(120))
         self._status_btn.setCursor(QtCore.Qt.PointingHandCursor)
@@ -178,6 +180,7 @@ class _ExtensionCard(QtWidgets.QFrame):
 
         self._install_cancel_btn = QtWidgets.QPushButton(t("Cancel"))
         self._install_cancel_btn.setObjectName("install_cancel_btn")
+        self._install_cancel_btn.setAutoDefault(False)
         self._install_cancel_btn.setFixedHeight(dpix(24))
         self._install_cancel_btn.setCursor(QtCore.Qt.PointingHandCursor)
         self._install_cancel_btn.clicked.connect(self._on_cancel_clicked)
@@ -453,6 +456,8 @@ class ExtensionsTab(QtWidgets.QWidget):
         self._cards: dict[str, _ExtensionCard] = {}
         self._separators: list[QtWidgets.QFrame] = []
         self._build_generation = 0
+        self._building = True
+        self._discovering: set[_ExtensionCard] = set()
 
         self._scroll = QtWidgets.QScrollArea()
         self._scroll.setWidgetResizable(True)
@@ -496,6 +501,7 @@ class ExtensionsTab(QtWidgets.QWidget):
             failed = failed_installs.failed_names(plugin_dir)
             results.sort(key=lambda r: (badge_sort_key(r[0]), r[0]))
             self._build_generation += 1
+            self._building = True
             self._clear_cards()
             self._build_cards(results, 0, self._build_generation, queued, failed)
 
@@ -508,9 +514,12 @@ class ExtensionsTab(QtWidgets.QWidget):
     def _clear_cards(self):
         for widget in [*self._cards.values(), *self._separators]:
             self._cards_layout.removeWidget(widget)
+            widget.hide()
+            widget.setParent(None)
             widget.deleteLater()
         self._cards.clear()
         self._separators.clear()
+        self._discovering.clear()
 
     def _build_cards(self, results, start, generation, queued, failed):
         if generation != self._build_generation or not isValid(self):
@@ -549,23 +558,27 @@ class ExtensionsTab(QtWidgets.QWidget):
                 card.set_status(state_to_card[state])
             if state not in (InstallState.NOT_INSTALLED,):
                 self._discover_async(card)
-        if end < len(results):
+        self._building = end < len(results)
+        if self._building:
             QtCore.QTimer.singleShot(0, lambda: self._build_cards(results, end, generation, queued, failed))
 
     def _discover_async(self, card: _ExtensionCard):
         folder = card.folder_path
+        self._discovering.add(card)
 
         def task():
             try:
                 plugins = PluginLoader.discover_extension(folder)
             except Exception as e:
                 AppLogger.warning(f"[PluginManager] discover failed: {card.folder_name}", exc=e)
+                self._dispatcher.invoke(lambda: self._discovering.discard(card))
                 return
             self._dispatcher.invoke(lambda: self._on_discover_complete(card, plugins))
 
         self._dispatcher.post(task, priority=5)
 
     def _on_discover_complete(self, card: _ExtensionCard, plugins: list[tuple[str, type]]):
+        self._discovering.discard(card)
         if not isValid(card) or self._cards.get(card.folder_name) is not card:
             return
         card.set_plugins(plugins, self._enabled_overrides)
@@ -608,14 +621,25 @@ class ExtensionsTab(QtWidgets.QWidget):
             result |= card.get_enabled_names()
         return result
 
+    def is_ready(self) -> bool:
+        return not self._building and not self._discovering
+
     def collect_enabled_overrides(self) -> dict[str, bool]:
-        result = {}
+        result = {} if self.is_ready() else dict(self._enabled_overrides)
         for card in self._cards.values():
+            for _row, qualified, _cls in card._rows:
+                result.pop(qualified, None)
             result.update(card.get_enabled_overrides())
         return result
 
-    def active_folder_names(self) -> list[str]:
-        return sorted(card.folder_name for card in self._cards.values() if card.get_enabled_names())
+    def active_folder_names(self, initial: list[str] = ()) -> list[str]:
+        result = set() if self.is_ready() else set(initial)
+        for card in self._cards.values():
+            if card._rows:
+                result.discard(card.folder_name)
+            if card.get_enabled_names():
+                result.add(card.folder_name)
+        return sorted(result)
 
     def iter_plugin_states(self):
         for card in self._cards.values():

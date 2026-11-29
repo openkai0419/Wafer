@@ -129,10 +129,10 @@ class TestActiveFolderNames:
         from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
 
         cards = {
-            "on_ext": SimpleNamespace(folder_name="on_ext", get_enabled_names=lambda: {"viewer:A"}),
-            "off_ext": SimpleNamespace(folder_name="off_ext", get_enabled_names=lambda: set()),
+            "on_ext": SimpleNamespace(folder_name="on_ext", get_enabled_names=lambda: {"viewer:A"}, _rows=[1]),
+            "off_ext": SimpleNamespace(folder_name="off_ext", get_enabled_names=lambda: set(), _rows=[1]),
         }
-        fake = SimpleNamespace(_cards=cards)
+        fake = SimpleNamespace(_cards=cards, is_ready=lambda: True)
         assert ExtensionsTab.active_folder_names(fake) == ["on_ext"]
 
     def test_sorted(self):
@@ -140,8 +140,8 @@ class TestActiveFolderNames:
         from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
 
         cards = {
-            "zeta": SimpleNamespace(folder_name="zeta", get_enabled_names=lambda: {"viewer:Z"}),
-            "alpha": SimpleNamespace(folder_name="alpha", get_enabled_names=lambda: {"viewer:A"}),
+            "zeta": SimpleNamespace(folder_name="zeta", get_enabled_names=lambda: {"viewer:Z"}, _rows=[1]),
+            "alpha": SimpleNamespace(folder_name="alpha", get_enabled_names=lambda: {"viewer:A"}, _rows=[1]),
         }
-        fake = SimpleNamespace(_cards=cards)
+        fake = SimpleNamespace(_cards=cards, is_ready=lambda: True)
         assert ExtensionsTab.active_folder_names(fake) == ["alpha", "zeta"]

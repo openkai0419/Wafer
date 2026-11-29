@@ -288,7 +288,8 @@ class ExtSource(BaseRenameSourcePlugin):
             return f".{segment.ext}" if segment.ext else ""
         if self.mode == "remove":
             return ""
-        return f".{self.custom}" if self.custom else ""
+        ext = self.custom.lstrip(".")
+        return f".{ext}" if ext else ""
 
     def serialise(self):
         return {"type": self.NAME, "mode": self.mode, "custom": self.custom}

@@ -25,12 +25,14 @@ Usage:
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import random
 import struct
 import sys
 import tarfile
+import zipfile
 import zlib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -281,7 +283,6 @@ def get_sample_files(dest: Path | None = None, file_type: str | None = None) -> 
 
 def _download_images(dest: Path, count: int, new_files: list):
     from PIL import Image
-    import io
 
     print(f"\n=== Images ({count} files) ===")
     img_dir = dest / "image"
@@ -551,6 +552,116 @@ def generate_audio(dest: Path, new_files: list[dict]) -> None:
             new_files.append(_entry(dest, out, "generated", "N/A", "audio"))
     finally:
         cover.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------------------
+# Generated zip archives
+# ---------------------------------------------------------------------------
+
+ARCHIVE_NAMES = (
+    "stored.zip",
+    "deflated.zip",
+    "folders_mixed.zip",
+    "names_utf8.zip",
+    "names_cp932.zip",
+    "nested.zip",
+    "encrypted_flag.zip",
+    "empty.zip",
+    "truncated.zip",
+    "many_1000.zip",
+)
+_ZIP_DATE = (2024, 1, 1, 0, 0, 0)
+_ARCHIVE_SOURCE_LIMIT = 2 * 1024 * 1024
+_JAPANESE_NAMES = ("画像/サンプル_01.png", "画像/サンプル_02.png", "音声/テスト音声{suffix}")
+
+
+class Cp932ZipInfo(zipfile.ZipInfo):
+    def _encodeFilenameFlags(self):
+        return self.filename.encode("cp932"), self.flag_bits & ~0x800
+
+
+def _png_bytes(seed: int, size: int = 64) -> bytes:
+    from PIL import Image
+
+    img = Image.new("RGB", (size, size), (seed * 37 % 256, seed * 11 % 256, seed % 256))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _archive_payloads(dest: Path) -> list[tuple[str, str, bytes]]:
+    payloads = [("images", f"generated_{i}.png", _png_bytes(i + 1)) for i in range(2)]
+    picked: set[str] = set()
+    for entry in load_manifest(dest)["files"]:
+        kind = entry.get("type")
+        if kind not in ("image", "animated", "audio") or kind in picked:
+            continue
+        if kind == "audio" and entry.get("source") != "generated":
+            continue
+        path = dest / entry["path"]
+        if path.exists() and path.stat().st_size <= _ARCHIVE_SOURCE_LIMIT:
+            payloads.append((kind, path.name, path.read_bytes()))
+            picked.add(kind)
+    return payloads
+
+
+def _zip_bytes(members: list[tuple[str, bytes]], compression: int = zipfile.ZIP_DEFLATED, info_class=zipfile.ZipInfo) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, data in members:
+            zf.writestr(info_class(name, date_time=_ZIP_DATE), data, compress_type=compression)
+    return buf.getvalue()
+
+
+def _set_encrypted_flag(data: bytes) -> bytes:
+    out = bytearray(data)
+    eocd = out.rfind(b"PK\x05\x06")
+    count, _, cd_offset = struct.unpack_from("<HII", out, eocd + 10)
+    pos = cd_offset
+    for _ in range(count):
+        flags, = struct.unpack_from("<H", out, pos + 8)
+        struct.pack_into("<H", out, pos + 8, flags | 0x1)
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", out, pos + 28)
+        local, = struct.unpack_from("<I", out, pos + 42)
+        local_flags, = struct.unpack_from("<H", out, local + 6)
+        struct.pack_into("<H", out, local + 6, local_flags | 0x1)
+        pos += 46 + name_len + extra_len + comment_len
+    return bytes(out)
+
+
+def _build_archives(payloads: list[tuple[str, str, bytes]]) -> dict[str, bytes]:
+    flat = [(name, data) for _, name, data in payloads]
+    deflated = _zip_bytes(flat)
+    japanese = [(name.format(suffix=Path(payloads[-1][1]).suffix), data) for name, (_, _, data) in zip(_JAPANESE_NAMES, payloads)]
+    return {
+        "stored.zip": _zip_bytes(flat, zipfile.ZIP_STORED),
+        "deflated.zip": deflated,
+        "folders_mixed.zip": _zip_bytes([(f"{kind}/{name}", data) for kind, name, data in payloads]),
+        "names_utf8.zip": _zip_bytes(japanese),
+        "names_cp932.zip": _zip_bytes(japanese, info_class=Cp932ZipInfo),
+        "nested.zip": _zip_bytes([("inner/deflated.zip", deflated), flat[0]]),
+        "encrypted_flag.zip": _set_encrypted_flag(deflated),
+        "empty.zip": _zip_bytes([]),
+        "truncated.zip": deflated[: len(deflated) // 2],
+        "many_1000.zip": _zip_bytes([(f"many/{i:04d}.png", _png_bytes(i, 8)) for i in range(1000)], zipfile.ZIP_STORED),
+    }
+
+
+def generate_archives(dest: Path, new_files: list[dict]) -> None:
+    print(f"\n=== Archives ({len(ARCHIVE_NAMES)} files, generated) ===")
+    out_dir = dest / "archive"
+    missing = [name for name in ARCHIVE_NAMES if not (out_dir / name).exists()]
+    for name in set(ARCHIVE_NAMES) - set(missing):
+        print(f"  EXISTS: {name}")
+    if not missing:
+        return
+    out_dir.mkdir(parents=True, exist_ok=True)
+    archives = _build_archives(_archive_payloads(dest))
+    for name in missing:
+        path = out_dir / name
+        path.write_bytes(archives[name])
+        print(f"  {name}: {path.stat().st_size / 1024:.0f} KB")
+        new_files.append(_entry(dest, path, "generated", "N/A", "archive"))
 
 
 # ---------------------------------------------------------------------------

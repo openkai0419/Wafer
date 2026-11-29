@@ -2,6 +2,7 @@ import hashlib
 import io
 import re
 import tarfile
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -223,6 +224,63 @@ def test_generate_short_variants_with_real_ffmpeg(tmp_path, monkeypatch):
     assert all(e["type"] == "audio" and e["source"] == "generated" for e in new)
     dd.generate_audio(tmp_path, again := [])
     assert again == []
+
+
+def test_generated_archives(tmp_path):
+    new = []
+    dd.generate_archives(tmp_path, new)
+    a = tmp_path / "archive"
+    with zipfile.ZipFile(a / "stored.zip") as z:
+        assert {i.compress_type for i in z.infolist()} == {zipfile.ZIP_STORED}
+    with zipfile.ZipFile(a / "deflated.zip") as z:
+        assert {i.compress_type for i in z.infolist()} == {zipfile.ZIP_DEFLATED}
+        assert z.testzip() is None
+    with zipfile.ZipFile(a / "folders_mixed.zip") as z:
+        assert any("/" in n for n in z.namelist())
+    with zipfile.ZipFile(a / "names_utf8.zip") as z:
+        assert all(i.flag_bits & 0x800 for i in z.infolist())
+        assert any(not n.isascii() for n in z.namelist())
+    with zipfile.ZipFile(a / "names_cp932.zip", metadata_encoding="cp932") as z:
+        assert not any(i.flag_bits & 0x800 for i in z.infolist())
+        assert "画像/サンプル_01.png" in z.namelist()
+    with zipfile.ZipFile(a / "nested.zip") as z:
+        assert any(n.endswith(".zip") for n in z.namelist())
+    with zipfile.ZipFile(a / "encrypted_flag.zip") as z:
+        assert z.infolist() and all(i.flag_bits & 0x1 for i in z.infolist())
+    with zipfile.ZipFile(a / "empty.zip") as z:
+        assert z.namelist() == []
+    with pytest.raises(zipfile.BadZipFile):
+        zipfile.ZipFile(a / "truncated.zip")
+    with zipfile.ZipFile(a / "many_1000.zip") as z:
+        assert len(z.namelist()) == 1000
+        assert len({z.read(n) for n in z.namelist()[:50]}) == 50
+    assert sorted(e["path"] for e in new) == sorted(f"archive/{n}" for n in dd.ARCHIVE_NAMES)
+    assert all(e["type"] == "archive" and e["source"] == "generated" for e in new)
+
+
+def test_generated_archives_use_local_samples(tmp_path):
+    anim = tmp_path / "animated/anim_0000.gif"
+    anim.parent.mkdir(parents=True)
+    anim.write_bytes(b"GIF89a-local")
+    dd._save_manifest(tmp_path, {"files": [dd._entry(tmp_path, anim, "generated", "N/A", "animated")]})
+    dd.generate_archives(tmp_path, [])
+    with zipfile.ZipFile(tmp_path / "archive/folders_mixed.zip") as z:
+        assert b"GIF89a-local" in {z.read(n) for n in z.namelist()}
+
+
+def test_generated_archives_are_not_rebuilt(tmp_path):
+    dd.generate_archives(tmp_path, [])
+    again = []
+    dd.generate_archives(tmp_path, again)
+    assert again == []
+
+
+def test_generated_archives_read_by_zip_extension(tmp_path):
+    from extensions.zip.archive import list_entries
+
+    dd.generate_archives(tmp_path, [])
+    members = [e.member for e in list_entries(str(tmp_path / "archive" / "names_cp932.zip"))]
+    assert "画像/サンプル_01.png" in members
 
 
 def test_pinned_tables_are_well_formed():

@@ -6,7 +6,7 @@ from PySide6 import QtCore, QtWidgets
 from wafer.core.logs import AppLogger
 from wafer.qt.common import notifier
 from wafer.qt.common.notifier import Notifier, install_notifier, notification_target
-from wafer.qt.widgets.toast import Toast
+from wafer.qt.widgets.toast import MAX_TOASTS, Toast
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +40,19 @@ def logs():
     yield logged
     for name, lines in logged.items():
         getattr(AppLogger, f"on_{name}").disconnect(lines.append)
+
+
+@pytest.fixture
+def shown(monkeypatch):
+    calls = []
+    show_toast = notifier.show_toast
+
+    def record(target, text, level):
+        calls.append((target, text, level))
+        return show_toast(target, text, level)
+
+    monkeypatch.setattr(notifier, "show_toast", record)
+    return calls
 
 
 def make_window(qtbot, *panel_names):
@@ -438,4 +451,62 @@ def test_call_from_worker_thread_shows_on_main_thread(qtbot, focus_memory):
 
     wait_for_toasts(qtbot, left, ["finished in the background"])
     assert errors == []
+    window.close()
+
+
+def test_a_burst_shows_only_the_last_toasts_per_panel_and_logs_the_rest(qtbot, focus_memory, logs, shown):
+    window, (left, right) = make_window(qtbot, "Left", "Right")
+    levels = ("info", "warning", "error")
+    notices = [(right if i % 50 == 0 else left, f"notice {i}", levels[i % 3]) for i in range(200)]
+
+    for target, text, level in notices:
+        getattr(Notifier, level)(text, source=editor_of(target))
+
+    on_left = [(left, text, level) for target, text, level in notices if target is left]
+    on_right = [(right, text, level) for target, text, level in notices if target is right]
+    hidden = on_left[:-MAX_TOASTS]
+    qtbot.waitUntil(lambda: len(shown) >= MAX_TOASTS + len(on_right), timeout=3000)
+    qtbot.wait(50)
+    assert [call for call in shown if call[0] is left] == on_left[-MAX_TOASTS:]
+    assert [call for call in shown if call[0] is right] == on_right
+    assert logs == {name: [text for _target, text, level in hidden if level == name] for name in levels}
+    assert [toast.level for toast in toasts_on(left)] == [level for _target, _text, level in on_left[-MAX_TOASTS:]]
+    window.close()
+
+
+@pytest.mark.parametrize("level", ["info", "warning", "error"])
+def test_minimized_window_logs_instead(qtbot, focus_memory, logs, shown, level):
+    window, (left,) = make_window(qtbot, "Left")
+    window.showMinimized()
+    qtbot.waitUntil(window.isMinimized, timeout=3000)
+
+    getattr(Notifier, level)("finished while minimized", source=editor_of(left))
+
+    wait_for_log(qtbot, logs, level, "finished while minimized")
+    assert shown == []
+    window.close()
+
+
+def test_notice_queued_before_minimizing_logs_instead(qtbot, focus_memory, logs, shown):
+    window, (left,) = make_window(qtbot, "Left")
+
+    Notifier.info("queued", source=editor_of(left))
+    window.showMinimized()
+
+    wait_for_log(qtbot, logs, "info", "queued")
+    assert shown == []
+    window.close()
+
+
+def test_window_owned_by_a_minimized_window_logs_instead(qtbot, focus_memory, logs, shown):
+    window, (grid,) = make_sized_window(qtbot, ("Grid", True, 300, False))
+    floating, (folders,) = make_sized_window(qtbot, ("Folders", True, 200, True), owner=window)
+    window.showMinimized()
+    qtbot.waitUntil(window.isMinimized, timeout=3000)
+
+    Notifier.warning("Folder Manager finished", source=editor_of(folders))
+
+    wait_for_log(qtbot, logs, "warning", "Folder Manager finished")
+    assert shown == []
+    floating.close()
     window.close()

@@ -1,14 +1,18 @@
+import threading
+
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import isValid
 
 from ...core.common.signal import Signal
 from ...core.logs import AppLogger
-from ..widgets.toast import show_toast
+from ..widgets.toast import MAX_TOASTS, show_toast
 
 RECENT_PANELS = 8
 
 last_focused: QtWidgets.QWidget | None = None
 recent_panels: list[QtWidgets.QWidget] = []
+pending: list[tuple[str, str, QtWidgets.QWidget | None]] = []
+pending_lock = threading.Lock()
 
 
 class Notifier:
@@ -114,18 +118,49 @@ def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
 
 def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
     app = QtWidgets.QApplication.instance()
-    if isinstance(app, QtWidgets.QApplication):
-        QtCore.QTimer.singleShot(0, app, lambda: show_notice(text, level, source))
-    else:
-        log_notice(text, level)
-
-
-def show_notice(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
-    target = notification_target(source)
-    if target is None or not target.isVisible():
+    if not isinstance(app, QtWidgets.QApplication):
         log_notice(text, level)
         return
-    show_toast(target, text, level)
+    with pending_lock:
+        pending.append((text, level, source))
+        first = len(pending) == 1
+    if first:
+        QtCore.QTimer.singleShot(0, app, show_pending)
+
+
+def show_pending() -> None:
+    with pending_lock:
+        notices = pending[:]
+        pending.clear()
+    by_target: dict[QtWidgets.QWidget, list[tuple[str, str]]] = {}
+    for text, level, source in notices:
+        target = shown_target(source)
+        if target is None:
+            log_notice(text, level)
+        else:
+            by_target.setdefault(target, []).append((text, level))
+    for target, target_notices in by_target.items():
+        for text, level in target_notices[:-MAX_TOASTS]:
+            log_notice(text, level)
+        for text, level in target_notices[-MAX_TOASTS:]:
+            show_toast(target, text, level)
+
+
+def shown_target(source: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
+    target = notification_target(source)
+    if target is None or not target.isVisible() or minimized(target):
+        return None
+    return target
+
+
+def minimized(widget: QtWidgets.QWidget) -> bool:
+    window = widget.window()
+    while not window.isMinimized():
+        owner = window.parentWidget()
+        if owner is None:
+            return False
+        window = owner.window()
+    return True
 
 
 def log_notice(text: str, level: str) -> None:

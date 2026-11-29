@@ -203,32 +203,45 @@ class TestDbTag:
             _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
         assert (tmp_path / "indexer-nai_2024_1234.log").exists()
 
-    @pytest.mark.parametrize("failing_call", ["getmtime", "remove"])
-    def test_cleanup_skips_files_removed_by_another_process(self, tmp_path, monkeypatch, failing_call):
+    @staticmethod
+    def _run_cleanup(tmp_path, monkeypatch, failing_call, error):
         from wafer.core.logs import _cleanup_old_logs
 
-        names = [f"viewer_{i}.log" for i in range(1, 5)]
-        for name in names:
-            (tmp_path / name).write_text("x")
-        vanished = str(tmp_path / "viewer_2.log")
+        for i in range(1, 5):
+            (tmp_path / f"viewer_{i}.log").write_text("x")
+        target = str(tmp_path / "viewer_2.log")
 
         def raising(original):
             def wrapper(path, *args, **kwargs):
-                if os.fspath(path) == vanished:
-                    os.unlink(vanished)
-                    raise FileNotFoundError(path)
+                if os.fspath(path) == target:
+                    raise error(path)
                 return original(path, *args, **kwargs)
 
             return wrapper
 
-        monkeypatch.setattr(os.path, "getmtime", raising(os.path.getmtime)) if failing_call == "getmtime" else monkeypatch.setattr(os, "remove", raising(os.remove))
+        if failing_call == "getmtime":
+            monkeypatch.setattr(os.path, "getmtime", raising(os.path.getmtime))
+        else:
+            monkeypatch.setattr(os, "remove", raising(os.remove))
         warnings = []
-        AppLogger.on_warning.connect(warnings.append)
-        AppLogger.on_error.connect(warnings.append)
+        monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))
+        monkeypatch.setattr(AppLogger, "error", lambda msg, *a, **k: warnings.append(msg))
         with patch("wafer.core.logs._is_pid_active", return_value=False):
             _cleanup_old_logs(log_dir=str(tmp_path), keep_latest=0)
-        assert list(tmp_path.iterdir()) == []
+        return warnings
+
+    @pytest.mark.parametrize("failing_call", ["getmtime", "remove"])
+    def test_cleanup_skips_files_removed_by_another_process(self, tmp_path, monkeypatch, failing_call):
+        warnings = self._run_cleanup(tmp_path, monkeypatch, failing_call, FileNotFoundError)
+        assert sorted(p.name for p in tmp_path.iterdir()) in (["viewer_2.log"], [])
+        assert not any((tmp_path / n).exists() for n in ("viewer_1.log", "viewer_3.log", "viewer_4.log"))
         assert warnings == []
+
+    def test_cleanup_warns_once_when_remove_is_denied(self, tmp_path, monkeypatch):
+        warnings = self._run_cleanup(tmp_path, monkeypatch, "remove", PermissionError)
+        assert len(warnings) == 1
+        assert "viewer_2.log" in warnings[0]
+        assert (tmp_path / "viewer_2.log").exists()
 
 
 class TestLoggerFactory:

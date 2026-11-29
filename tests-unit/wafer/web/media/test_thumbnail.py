@@ -61,6 +61,7 @@ def test_thumb_cache_dir_is_resolved_once(monkeypatch, tmp_path):
 def test_set_thumb_cache_limit_resets_the_dir(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(media, "_resolved_thumb_dir", None)
+    monkeypatch.setattr(media, "_thumb_cache", None)
     monkeypatch.setattr(media, "_thumb_cache_limit_mb", media.THUMB_CACHE_DEFAULT_MB)
     monkeypatch.setattr(media, "resolve_cache_path", lambda rel: calls.append(rel) or tmp_path / rel)
     media.thumb_cache_dir()

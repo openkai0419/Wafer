@@ -1,7 +1,9 @@
 import hashlib
+import http.server
 import io
 import json
 import os
+import threading
 import urllib.request
 from unittest import mock
 
@@ -149,6 +151,63 @@ class TestSafeDownload:
     def test_max_bytes_exact_size_passes(self, tmp_path, monkeypatch):
         self._patch_urlopen(monkeypatch, b"x" * 1000)
         dl.safe_download("https://example.com/x", str(tmp_path / "out.bin"), allowed_hosts=("example.com",), max_bytes=1000)
+
+
+class _RedirectingHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        port = self.server.server_address[1]
+        targets = {"/to-other-host": f"http://localhost:{port}/data", "/to-same-host": f"http://127.0.0.1:{port}/data"}
+        if self.path in targets:
+            self.send_response(302)
+            self.send_header("Location", targets[self.path])
+            self.end_headers()
+            return
+        body = b"x" * 1000
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def local_server(monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _RedirectingHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    strict = dl.validate_url
+    monkeypatch.setattr(dl, "validate_url", lambda url, hosts: strict(url.replace("http://", "https://", 1), hosts) and url)
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+class TestSafeDownloadOverHttp:
+    def test_redirect_to_other_host_is_refused(self, tmp_path, local_server):
+        dest = tmp_path / "out.bin"
+        with pytest.raises(ValueError, match="Untrusted host: localhost"):
+            dl.safe_download(f"{local_server}/to-other-host", str(dest), allowed_hosts=("127.0.0.1",), check_redirects=True)
+        assert not dest.exists()
+        assert not (tmp_path / "out.bin.tmp").exists()
+
+    def test_redirect_to_other_host_is_followed_by_default(self, tmp_path, local_server):
+        dest = tmp_path / "out.bin"
+        dl.safe_download(f"{local_server}/to-other-host", str(dest), allowed_hosts=("127.0.0.1",))
+        assert dest.stat().st_size == 1000
+
+    def test_redirect_within_allowed_hosts_is_followed(self, tmp_path, local_server):
+        dest = tmp_path / "out.bin"
+        dl.safe_download(f"{local_server}/to-same-host", str(dest), allowed_hosts=("127.0.0.1",), check_redirects=True)
+        assert dest.stat().st_size == 1000
+
+    def test_body_over_max_bytes_is_refused(self, tmp_path, local_server):
+        dest = tmp_path / "out.bin"
+        with pytest.raises(RuntimeError, match="exceeds 999 bytes"):
+            dl.safe_download(f"{local_server}/data", str(dest), allowed_hosts=("127.0.0.1",), check_redirects=True, max_bytes=999)
+        assert not dest.exists()
+        assert not (tmp_path / "out.bin.tmp").exists()
 
 
 class _FakeResp:

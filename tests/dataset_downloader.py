@@ -121,6 +121,7 @@ REAL_AUDIO_FILES = (
 LIBRISPEECH = PinnedFile("audio/real/librispeech/dev-clean.tar.gz", "https://www.openslr.org/resources/12/dev-clean.tar.gz", "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3", 337926286, "CC BY 4.0", "LibriSpeech (Panayotov et al.) | openslr.org/12", "audio")
 LIBRISPEECH_DIR = "audio/real/librispeech"
 LIBRISPEECH_SUFFIXES = (".flac", ".txt")
+OWNED_FOLDERS = ("image", "video", "animated", "archive", "audio/generated", LIBRISPEECH_DIR, "audio/real", "audio")
 
 ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES + (LIBRISPEECH,)
 
@@ -248,6 +249,7 @@ def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path 
     if path.exists():
         if file_sha256(path) == pinned.sha256:
             print(f"  EXISTS: {pinned.name}")
+            new_files.append(_pinned_entry(dest, path, pinned))
             return path
         print(f"  REPLACE (hash mismatch): {pinned.name}")
         path.unlink()
@@ -275,8 +277,12 @@ def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path 
             print(f"  FAIL ({pinned.name}): {e}")
             return None
     print(f"  {pinned.name}: {pinned.size / (1024 * 1024):.1f} MB")
-    new_files.append(_entry(dest, path, pinned.url, pinned.license, pinned.type, sha256=pinned.sha256, credit=pinned.credit))
+    new_files.append(_pinned_entry(dest, path, pinned))
     return path
+
+
+def _pinned_entry(dest: Path, path: Path, pinned: PinnedFile) -> dict:
+    return _entry(dest, path, pinned.url, pinned.license, pinned.type, sha256=pinned.sha256, credit=pinned.credit)
 
 
 # ---------------------------------------------------------------------------
@@ -346,6 +352,7 @@ def _download_images(dest: Path, count: int, new_files: list):
         file_path = img_dir / f"{stem}.{fmt}"
         if file_path.exists():
             print(f"  EXISTS: {file_path.name}")
+            new_files.append(_entry(dest, file_path, "picsum.photos", "Unsplash License", "image"))
             downloaded += 1
             continue
         try:
@@ -397,6 +404,7 @@ def extract_blender_audio(dest: Path, ffmpeg: str, new_files: list[dict]) -> Non
     out = dest / "audio/real/sintel_trailer.m4a"
     if out.exists():
         print(f"  EXISTS: {out.relative_to(dest).as_posix()}")
+        new_files.append(_entry(dest, out, sintel.url, sintel.license, "audio", credit=sintel.credit))
         return
     source = fetch_pinned(dest, sintel, new_files)
     if source is None:
@@ -428,10 +436,10 @@ def _is_plain_relative(name: str) -> bool:
     return not path.is_absolute() and ".." not in path.parts and ":" not in name
 
 
-def extract_audio_members(archive: Path, target: Path) -> list[Path]:
+def extract_audio_members(archive: Path, target: Path, extracted: list[Path] | None = None) -> list[Path]:
     if not hasattr(tarfile, "data_filter"):
         raise RuntimeError("Safe tar extraction needs Python 3.11.4 or later")
-    extracted = []
+    extracted = [] if extracted is None else extracted
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
             if not member.isfile() or not member.name.lower().endswith(LIBRISPEECH_SUFFIXES):
@@ -452,16 +460,21 @@ def extract_audio_members(archive: Path, target: Path) -> list[Path]:
 def download_librispeech(dest: Path, new_files: list[dict]) -> None:
     print("\n=== LibriSpeech dev-clean ===")
     prefix = LIBRISPEECH_DIR + "/"
-    if any(e["path"].startswith(prefix) and (dest / e["path"]).exists() for e in load_manifest(dest)["files"]):
+    done = [e for e in load_manifest(dest)["files"] if e["path"].startswith(prefix) and e["path"] != LIBRISPEECH.name and (dest / e["path"]).exists()]
+    if done and not (dest / LIBRISPEECH.name).exists():
         print(f"  EXISTS: {LIBRISPEECH_DIR}")
+        new_files.extend(done)
         return
     archive = fetch_pinned(dest, LIBRISPEECH, new_files)
     if archive is None:
         return
-    new_files[:] = [e for e in new_files if e["path"] != LIBRISPEECH.name]
-    extracted = extract_audio_members(archive, dest / LIBRISPEECH_DIR)
+    extracted: list[Path] = []
+    try:
+        extract_audio_members(archive, dest / LIBRISPEECH_DIR, extracted)
+    finally:
+        new_files.extend(_entry(dest, path, LIBRISPEECH.url, LIBRISPEECH.license, "audio", credit=LIBRISPEECH.credit) for path in extracted)
     archive.unlink()
-    new_files.extend(_entry(dest, path, LIBRISPEECH.url, LIBRISPEECH.license, "audio", credit=LIBRISPEECH.credit) for path in extracted)
+    new_files[:] = [e for e in new_files if e["path"] != LIBRISPEECH.name]
     print(f"  LibriSpeech extracted: {len(extracted)} files")
 
 
@@ -563,14 +576,14 @@ def generate_audio(dest: Path, new_files: list[dict]) -> None:
             out = out_dir / variant.file_name
             if out.exists():
                 print(f"  EXISTS: {variant.file_name}")
-                continue
-            try:
-                run_external(ffmpeg_audio_args(ffmpeg, variant, cover, out), timeout=300, capture_output=True, check=True)
-            except Exception as e:
-                print(f"  FAIL ({variant.file_name}): {e}")
-                out.unlink(missing_ok=True)
-                continue
-            print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
+            else:
+                try:
+                    run_external(ffmpeg_audio_args(ffmpeg, variant, cover, out), timeout=300, capture_output=True, check=True)
+                except Exception as e:
+                    print(f"  FAIL ({variant.file_name}): {e}")
+                    out.unlink(missing_ok=True)
+                    continue
+                print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
             new_files.append(_entry(dest, out, "generated", "N/A", "audio"))
     finally:
         cover.unlink(missing_ok=True)
@@ -594,7 +607,6 @@ ARCHIVE_NAMES = (
 )
 _ZIP_DATE = (2024, 1, 1, 0, 0, 0)
 _ARCHIVE_SOURCE_LIMIT = 2 * 1024 * 1024
-_JAPANESE_NAMES = ("画像/サンプル_01.png", "画像/サンプル_02.png", "音声/テスト音声{suffix}")
 
 
 class Cp932ZipInfo(zipfile.ZipInfo):
@@ -654,7 +666,9 @@ def _set_encrypted_flag(data: bytes) -> bytes:
 def _build_archives(payloads: list[tuple[str, str, bytes]]) -> dict[str, bytes]:
     flat = [(name, data) for _, name, data in payloads]
     deflated = _zip_bytes(flat)
-    japanese = [(name.format(suffix=Path(payloads[-1][1]).suffix), data) for name, (_, _, data) in zip(_JAPANESE_NAMES, payloads)]
+    pngs = [data for kind, _, data in payloads if kind == "images"]
+    japanese = [(f"画像/サンプル_{i:02d}.png", data) for i, data in enumerate(pngs, 1)]
+    japanese += [(f"音声/テスト音声{Path(name).suffix}", data) for kind, name, data in payloads if kind == "audio"]
     return {
         "stored.zip": _zip_bytes(flat, zipfile.ZIP_STORED),
         "deflated.zip": deflated,
@@ -673,16 +687,15 @@ def generate_archives(dest: Path, new_files: list[dict]) -> None:
     print(f"\n=== Archives ({len(ARCHIVE_NAMES)} files, generated) ===")
     out_dir = dest / "archive"
     missing = [name for name in ARCHIVE_NAMES if not (out_dir / name).exists()]
-    for name in set(ARCHIVE_NAMES) - set(missing):
-        print(f"  EXISTS: {name}")
-    if not missing:
-        return
+    archives = _build_archives(_archive_payloads(dest)) if missing else {}
     out_dir.mkdir(parents=True, exist_ok=True)
-    archives = _build_archives(_archive_payloads(dest))
-    for name in missing:
+    for name in ARCHIVE_NAMES:
         path = out_dir / name
-        path.write_bytes(archives[name])
-        print(f"  {name}: {path.stat().st_size / 1024:.0f} KB")
+        if name in missing:
+            path.write_bytes(archives[name])
+            print(f"  {name}: {path.stat().st_size / 1024:.0f} KB")
+        else:
+            print(f"  EXISTS: {name}")
         new_files.append(_entry(dest, path, "generated", "N/A", "archive"))
 
 
@@ -844,6 +857,7 @@ def _generate_animated(dest: Path, count: int, new_files: list):
 
         if file_path.exists():
             print(f"  EXISTS: {name}")
+            new_files.append(_entry(dest, file_path, "generated", "N/A", "animated"))
             generated += 1
             continue
 
@@ -899,36 +913,38 @@ def cmd_download(dest: Path, counts: dict[str, int]):
     for t, c in counts.items():
         print(f"  {t:10s}: {c}")
 
+    known = {e["path"] for e in load_manifest(dest)["files"]}
     new_files: list[dict] = []
+    try:
+        for t in ("images", "videos", "animated"):
+            c = counts.get(t, 0)
+            if c <= 0:
+                continue
+            handler = _TYPE_HANDLERS.get(t)
+            if handler:
+                handler(dest, c, new_files)
 
-    for t in ("images", "videos", "animated"):
-        c = counts.get(t, 0)
-        if c <= 0:
-            continue
-        handler = _TYPE_HANDLERS.get(t)
-        if handler:
-            handler(dest, c, new_files)
+        if counts.get("audio"):
+            download_real_audio(dest, new_files)
+            if counts.get("librispeech"):
+                download_librispeech(dest, new_files)
+            generate_audio(dest, new_files)
+        _record(dest, new_files)
 
-    if counts.get("audio"):
-        download_real_audio(dest, new_files)
-        if counts.get("librispeech"):
-            download_librispeech(dest, new_files)
-        generate_audio(dest, new_files)
-    _record(dest, new_files)
+        if counts.get("archive"):
+            generate_archives(dest, new_files)
+    finally:
+        manifest = _record(dest, new_files)
 
-    archive_files: list[dict] = []
-    if counts.get("archive"):
-        generate_archives(dest, archive_files)
-    manifest = _record(dest, archive_files)
-
-    print(f"\nDone. {len(new_files) + len(archive_files)} new, {len(manifest['files'])} total in manifest.")
+    added = {e["path"] for e in manifest["files"]} - known
+    print(f"\nDone. {len(added)} new, {len(manifest['files'])} total in manifest.")
 
 
 def _record(dest: Path, new_files: list[dict]) -> dict:
     manifest = load_manifest(dest)
     by_path = {e["path"]: e for e in manifest["files"]}
     by_path.update((f["path"], f) for f in new_files)
-    manifest["files"] = list(by_path.values())
+    manifest["files"] = [e for e in by_path.values() if (dest / e["path"]).exists()]
     manifest["downloaded_at"] = datetime.now(timezone.utc).isoformat()
     manifest["dest"] = str(dest)
     _save_manifest(dest, manifest)
@@ -938,7 +954,7 @@ def _record(dest: Path, new_files: list[dict]) -> dict:
 def cmd_clean(dest: Path):
     manifest = load_manifest(dest)
     removed = 0
-    folders: set[Path] = set()
+    folders = {dest / folder for folder in OWNED_FOLDERS}
     for entry in manifest["files"]:
         p = dest / entry["path"]
         if p.exists():

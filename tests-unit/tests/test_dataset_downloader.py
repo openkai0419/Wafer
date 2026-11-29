@@ -41,7 +41,7 @@ def test_fetch_pinned_skips_existing_matching_file(tmp_path, monkeypatch):
     monkeypatch.setattr(dd, "safe_download", lambda *a, **k: pytest.fail("downloaded again"))
     new = []
     assert dd.fetch_pinned(tmp_path, PINNED, new) == tmp_path / "audio/real/a.mp3"
-    assert new == []
+    assert [e["path"] for e in new] == ["audio/real/a.mp3"]
 
 
 def test_fetch_pinned_replaces_existing_mismatching_file(tmp_path, monkeypatch):
@@ -100,6 +100,93 @@ def test_download_twice_keeps_one_manifest_entry(tmp_path, monkeypatch):
     for _ in range(2):
         dd.cmd_download(tmp_path, {"images": 0, "videos": 1, "animated": 0})
     assert [e["path"] for e in dd.load_manifest(tmp_path)["files"]].count("video/x.mp4") == 1
+
+
+def interrupt(*args):
+    raise KeyboardInterrupt
+
+
+def test_interrupted_download_keeps_fetched_files_in_manifest(tmp_path, monkeypatch):
+    monkeypatch.setattr(dd, "VIDEO_FILES", (PINNED._replace(name="video/x.mp4", type="video"),))
+    monkeypatch.setattr(dd, "safe_download", write_data)
+    monkeypatch.setitem(dd._TYPE_HANDLERS, "animated", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        dd.cmd_download(tmp_path, {"videos": 1, "animated": 1})
+    assert [e["path"] for e in dd.load_manifest(tmp_path)["files"]] == ["video/x.mp4"]
+
+
+def test_rerun_lists_files_missing_from_manifest_and_clean_removes_them(tmp_path, monkeypatch):
+    monkeypatch.setattr(dd, "VIDEO_FILES", (PINNED._replace(name="video/x.mp4", type="video"),))
+    monkeypatch.setattr(dd, "safe_download", write_data)
+    dd.cmd_download(tmp_path, {"videos": 1})
+    (tmp_path / dd.MANIFEST_NAME).unlink()
+    monkeypatch.setattr(dd, "safe_download", lambda *a, **k: pytest.fail("downloaded again"))
+    dd.cmd_download(tmp_path, {"videos": 1})
+    assert [e["path"] for e in dd.load_manifest(tmp_path)["files"]] == ["video/x.mp4"]
+    dd.cmd_clean(tmp_path)
+    assert not tmp_path.exists()
+
+
+def test_rerun_counts_only_new_paths(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(dd, "VIDEO_FILES", (PINNED._replace(name="video/x.mp4", type="video"),))
+    monkeypatch.setattr(dd, "safe_download", write_data)
+    dd.cmd_download(tmp_path, {"videos": 1})
+    assert "Done. 1 new" in capsys.readouterr().out
+    dd.cmd_download(tmp_path, {"videos": 1})
+    assert "Done. 0 new" in capsys.readouterr().out
+
+
+def test_clean_after_failed_fetch_removes_empty_folders(tmp_path, monkeypatch):
+    def boom(url, dest, **kwargs):
+        raise OSError("network down")
+
+    monkeypatch.setattr(dd, "safe_download", boom)
+    dd.cmd_download(tmp_path, {"audio": False, "librispeech": True})
+    dd.download_librispeech(tmp_path, [])
+    assert (tmp_path / "audio/real/librispeech").is_dir()
+    dd.cmd_clean(tmp_path)
+    assert not tmp_path.exists()
+
+
+def test_clean_keeps_folders_the_downloader_does_not_own(tmp_path):
+    (tmp_path / "my_photos").mkdir(parents=True)
+    dd.cmd_clean(tmp_path)
+    assert (tmp_path / "my_photos").is_dir()
+
+
+def test_interrupted_librispeech_extraction_resumes(tmp_path, monkeypatch):
+    def fake_fetch(dest, pinned, new_files):
+        path = dest / pinned.name
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tarfile.open(path, "w:gz") as tar:
+                add_member(tar, "LibriSpeech/a.flac", b"a")
+                add_member(tar, "LibriSpeech/b.flac", b"b")
+        new_files.append(dd._entry(dest, path, pinned.url, pinned.license, "audio"))
+        return path
+
+    real_extract = tarfile.TarFile.extract
+    calls = []
+
+    def flaky_extract(self, member, *args, **kwargs):
+        calls.append(member.name)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real_extract(self, member, *args, **kwargs)
+
+    monkeypatch.setattr(dd, "fetch_pinned", fake_fetch)
+    monkeypatch.setattr(tarfile.TarFile, "extract", flaky_extract)
+    new = []
+    with pytest.raises(KeyboardInterrupt):
+        dd.download_librispeech(tmp_path, new)
+    assert sorted(e["path"] for e in new) == ["audio/real/librispeech/LibriSpeech/a.flac", dd.LIBRISPEECH.name]
+    dd._save_manifest(tmp_path, {"files": new})
+    monkeypatch.setattr(tarfile.TarFile, "extract", real_extract)
+    resumed = []
+    dd.download_librispeech(tmp_path, resumed)
+    assert sorted(e["path"] for e in resumed) == ["audio/real/librispeech/LibriSpeech/a.flac", "audio/real/librispeech/LibriSpeech/b.flac"]
+    assert not (tmp_path / dd.LIBRISPEECH.name).exists()
+    assert dd.LIBRISPEECH.name not in {e["path"] for e in dd._record(tmp_path, resumed)["files"]}
 
 
 def test_clean_removes_nested_empty_folders(tmp_path):
@@ -255,8 +342,9 @@ def test_generate_short_variants_with_real_ffmpeg(tmp_path, monkeypatch):
     assert sorted(e["path"] for e in new) == sorted(f"audio/generated/{x.file_name}" for x in dd.GENERATED_AUDIO)
     assert all((tmp_path / e["path"]).stat().st_size > 0 for e in new)
     assert all(e["type"] == "audio" and e["source"] == "generated" for e in new)
+    stamps = {e["path"]: (tmp_path / e["path"]).stat().st_mtime_ns for e in new}
     dd.generate_audio(tmp_path, again := [])
-    assert again == []
+    assert {e["path"]: (tmp_path / e["path"]).stat().st_mtime_ns for e in again} == stamps
 
 
 def test_generated_archives(tmp_path):
@@ -303,9 +391,35 @@ def test_generated_archives_use_local_samples(tmp_path):
 
 def test_generated_archives_are_not_rebuilt(tmp_path):
     dd.generate_archives(tmp_path, [])
+    stamps = {p.name: p.stat().st_mtime_ns for p in (tmp_path / "archive").iterdir()}
     again = []
     dd.generate_archives(tmp_path, again)
-    assert again == []
+    assert {p.name: p.stat().st_mtime_ns for p in (tmp_path / "archive").iterdir()} == stamps
+    assert sorted(e["path"] for e in again) == sorted(f"archive/{n}" for n in dd.ARCHIVE_NAMES)
+
+
+def test_japanese_named_members_match_their_content(tmp_path):
+    files = {"image": "image/p.jpg", "animated": "animated/a.gif", "audio": "audio/generated/g.ogg"}
+    contents = {"image": b"\xff\xd8\xff JPEG", "animated": b"GIF89a", "audio": b"OggS audio"}
+    entries = []
+    for kind, rel in files.items():
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents[kind])
+        entries.append(dd._entry(tmp_path, path, "generated", "N/A", kind))
+    dd._save_manifest(tmp_path, {"files": entries})
+    dd.generate_archives(tmp_path, [])
+    for name in ("names_utf8.zip", "names_cp932.zip"):
+        with zipfile.ZipFile(tmp_path / "archive" / name, metadata_encoding=None if name == "names_utf8.zip" else "cp932") as z:
+            members = {n: z.read(n) for n in z.namelist()}
+        assert members["音声/テスト音声.ogg"] == b"OggS audio"
+        assert all(data.startswith(b"\x89PNG") for n, data in members.items() if n.startswith("画像/"))
+
+
+def test_japanese_named_zip_without_audio_has_no_audio_member(tmp_path):
+    dd.generate_archives(tmp_path, [])
+    with zipfile.ZipFile(tmp_path / "archive/names_utf8.zip") as z:
+        assert sorted(z.namelist()) == ["画像/サンプル_01.png", "画像/サンプル_02.png"]
 
 
 def test_generated_archives_read_by_zip_extension(tmp_path):

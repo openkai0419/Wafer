@@ -324,3 +324,23 @@ def test_hook_failure_is_logged_and_unload_continues(hooked, monkeypatch):
 
 def test_base_hook_does_nothing(collector):
     assert collector.after_engines_unloaded() is None
+
+
+def test_engine_removed_while_in_use_calls_hook_when_last_user_leaves(hooked, gc_calls):
+    import weakref
+
+    with hooked.engine_in_use("a") as engine:
+        ref = weakref.ref(engine)
+        hooked.unload_engines()
+        assert hooked.hook_calls == 1
+        del engine
+    assert hooked.hook_calls == 2
+    assert len(gc_calls) == 2
+    assert ref() is None
+
+
+def test_model_switch_evicting_in_use_engine_calls_hook_when_user_leaves(hooked, gc_calls):
+    with hooked.engine_in_use("b"):
+        hooked.engine("c")
+        assert hooked.hook_calls == 1
+    assert hooked.hook_calls == 2

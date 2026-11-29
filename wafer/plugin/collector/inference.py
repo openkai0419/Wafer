@@ -96,6 +96,10 @@ class BaseInferenceCollector(BaseSingletonCollector):
             with self._engine_lock:
                 self._in_use[model] -= 1
                 self._last_used[model] = time.monotonic()
+                last_user_of_removed = not self._in_use[model] and self._engines.get(model) is not engine
+            if last_user_of_removed:
+                del engine
+                self.release_unloaded_memory()
 
     def load_engine_or_raise(self, model: str):
         if self.stopping.is_set():

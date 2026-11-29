@@ -2,8 +2,10 @@ import hashlib
 import io
 import json
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import zipfile
 from pathlib import Path
@@ -646,3 +648,68 @@ def test_generate_every_video_with_real_ffmpeg(tmp_path):
             assert (stream["width"], stream["height"]) == (width, height), v.file_name
         assert abs(float(info["format"]["duration"]) - seconds) <= 0.2, v.file_name
     assert sum(p.stat().st_size for p in gen.iterdir()) <= 30 * 1024 * 1024
+
+
+@pytest.fixture
+def work_root(tmp_path, monkeypatch):
+    root = tmp_path / "work"
+    root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    return root
+
+
+def _only_variant(monkeypatch, table_name, file_name):
+    table = dd.GENERATED_VIDEO if table_name == "GENERATED_VIDEO" else dd.GENERATED_AUDIO
+    monkeypatch.setattr(dd, table_name, tuple(v for v in table if v.file_name == file_name))
+    if table_name == "GENERATED_VIDEO":
+        monkeypatch.setattr(dd, "BROKEN_VIDEO", {})
+
+
+@pytest.mark.parametrize("generate, table_name, folder, file_name", [
+    (dd.generate_videos, "GENERATED_VIDEO", "video/generated", "h264_aac.mp4"),
+    (dd.generate_audio, "GENERATED_AUDIO", "audio/generated", "gen_mp3_stereo_44k_3s_tag-ja_cover.mp3"),
+])
+def test_interrupted_generation_leaves_no_final_file(tmp_path, monkeypatch, work_root, generate, table_name, folder, file_name):
+    _only_variant(monkeypatch, table_name, file_name)
+
+    def interrupted(args, **kwargs):
+        Path(args[-1]).write_bytes(b"partial")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dd, "run_external", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        generate(tmp_path, [])
+    assert list((tmp_path / folder).iterdir()) == [] and list(work_root.iterdir()) == []
+
+    monkeypatch.setattr(dd, "run_external", lambda args, **kwargs: Path(args[-1]).write_bytes(b"done"))
+    generate(tmp_path, new := [])
+    assert (tmp_path / folder / file_name).read_bytes() == b"done" and len(new) == 1
+    assert list(work_root.iterdir()) == []
+
+
+def test_failure_reason_is_the_last_stderr_line(tmp_path, monkeypatch, capsys, work_root):
+    _only_variant(monkeypatch, "GENERATED_VIDEO", "h264_aac.mp4")
+
+    def failing(args, **kwargs):
+        raise subprocess.CalledProcessError(1, ["ffmpeg"], stderr=b"first\n\nUnknown encoder 'x'\n\n")
+
+    monkeypatch.setattr(dd, "run_external", failing)
+    dd.generate_videos(tmp_path, new := [])
+    assert "FAIL (h264_aac.mp4): Unknown encoder 'x'" in capsys.readouterr().out and new == []
+
+
+def test_failed_rotation_remux_leaves_nothing(tmp_path, monkeypatch, capsys, work_root):
+    _only_variant(monkeypatch, "GENERATED_VIDEO", "h264_rotate90.mp4")
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        if "-display_rotation:v:0" in args:
+            raise RuntimeError("remux failed")
+        Path(args[-1]).write_bytes(b"encoded")
+
+    monkeypatch.setattr(dd, "run_external", run)
+    dd.generate_videos(tmp_path, new := [])
+    assert len(calls) == 2 and "FAIL (h264_rotate90.mp4): remux failed" in capsys.readouterr().out
+    assert new == [] and list((tmp_path / "video/generated").iterdir()) == [] and list(work_root.iterdir()) == []

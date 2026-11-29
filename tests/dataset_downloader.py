@@ -32,9 +32,12 @@ import io
 import json
 import math
 import random
+import shutil
 import struct
+import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.error
 import zipfile
@@ -562,6 +565,31 @@ def _write_cover(path: Path) -> Path:
     return path
 
 
+def _failure_reason(error: Exception) -> str:
+    if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+        stderr = error.stderr.decode("utf-8", errors="replace") if isinstance(error.stderr, bytes) else error.stderr
+        lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+        if lines:
+            return lines[-1]
+    return str(error)
+
+
+def _generate_with_ffmpeg(dest: Path, out: Path, ftype: str, commands: Callable[[Path], list[list[str]]], timeout: int, new_files: list[dict]) -> None:
+    if out.exists():
+        print(f"  EXISTS: {out.name}")
+    else:
+        with tempfile.TemporaryDirectory(prefix="wafer-sample-") as work:
+            try:
+                for command in commands(Path(work)):
+                    run_external(command, timeout=timeout, capture_output=True, check=True)
+            except Exception as e:
+                print(f"  FAIL ({out.name}): {_failure_reason(e)}")
+                return
+            shutil.move(Path(work) / out.name, out)
+        print(f"  {out.name}: {out.stat().st_size / 1024:.0f} KB")
+    new_files.append(_entry(dest, out, "generated", "N/A", ftype))
+
+
 def generate_audio(dest: Path, new_files: list[dict]) -> None:
     print(f"\n=== Generated audio ({len(GENERATED_AUDIO)} files) ===")
     ffmpeg = find_ffmpeg()
@@ -570,23 +598,12 @@ def generate_audio(dest: Path, new_files: list[dict]) -> None:
         return
     out_dir = dest / "audio/generated"
     out_dir.mkdir(parents=True, exist_ok=True)
-    cover = _write_cover(out_dir / "_cover.png")
-    try:
-        for variant in GENERATED_AUDIO:
-            out = out_dir / variant.file_name
-            if out.exists():
-                print(f"  EXISTS: {variant.file_name}")
-            else:
-                try:
-                    run_external(ffmpeg_audio_args(ffmpeg, variant, cover, out), timeout=300, capture_output=True, check=True)
-                except Exception as e:
-                    print(f"  FAIL ({variant.file_name}): {e}")
-                    out.unlink(missing_ok=True)
-                    continue
-                print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
-            new_files.append(_entry(dest, out, "generated", "N/A", "audio"))
-    finally:
-        cover.unlink(missing_ok=True)
+    for variant in GENERATED_AUDIO:
+
+        def commands(work: Path, variant=variant) -> list[list[str]]:
+            return [ffmpeg_audio_args(ffmpeg, variant, _write_cover(work / "_cover.png") if variant.cover else None, work / variant.file_name)]
+
+        _generate_with_ffmpeg(dest, out_dir / variant.file_name, "audio", commands, 300, new_files)
 
 
 # ---------------------------------------------------------------------------
@@ -692,29 +709,17 @@ def generate_videos(dest: Path, new_files: list[dict]) -> None:
         return
     out_dir = dest / "video/generated"
     out_dir.mkdir(parents=True, exist_ok=True)
-    subtitle = _write_subtitle(out_dir / "_subtitle.srt")
-    try:
-        for variant in GENERATED_VIDEO:
-            out = out_dir / variant.file_name
-            if out.exists():
-                print(f"  EXISTS: {variant.file_name}")
-            else:
-                encoded = out_dir / f"_rotation_source{out.suffix}" if variant.rotation else out
-                try:
-                    run_external(ffmpeg_video_args(ffmpeg, variant, subtitle, encoded), timeout=600, capture_output=True, check=True)
-                    if variant.rotation:
-                        run_external([ffmpeg, "-v", "error", "-y", "-display_rotation:v:0", str(variant.rotation), "-i", str(encoded), "-c", "copy", str(out)], timeout=600, capture_output=True, check=True)
-                except Exception as e:
-                    print(f"  FAIL ({variant.file_name}): {e}")
-                    out.unlink(missing_ok=True)
-                    continue
-                finally:
-                    if encoded != out:
-                        encoded.unlink(missing_ok=True)
-                print(f"  {variant.file_name}: {out.stat().st_size / 1024:.0f} KB")
-            new_files.append(_entry(dest, out, "generated", "N/A", "video"))
-    finally:
-        subtitle.unlink(missing_ok=True)
+    for variant in GENERATED_VIDEO:
+
+        def commands(work: Path, variant=variant) -> list[list[str]]:
+            subtitle = _write_subtitle(work / "_subtitle.srt") if variant.subtitles else None
+            if not variant.rotation:
+                return [ffmpeg_video_args(ffmpeg, variant, subtitle, work / variant.file_name)]
+            encoded = work / f"_rotation_source{Path(variant.file_name).suffix}"
+            remux = [ffmpeg, "-v", "error", "-y", "-display_rotation:v:0", str(variant.rotation), "-i", str(encoded), "-c", "copy", str(work / variant.file_name)]
+            return [ffmpeg_video_args(ffmpeg, variant, subtitle, encoded), remux]
+
+        _generate_with_ffmpeg(dest, out_dir / variant.file_name, "video", commands, 600, new_files)
     for name, (source_name, make) in BROKEN_VIDEO.items():
         out = out_dir / name
         if out.exists():

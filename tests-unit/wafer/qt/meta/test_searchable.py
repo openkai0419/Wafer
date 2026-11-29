@@ -4,7 +4,8 @@ from unittest.mock import MagicMock
 from PySide6 import QtCore, QtGui, QtWidgets
 from wafer.qt.meta import searchable as searchable_mod
 from wafer.qt.meta.searchable import (
-    DOC_CACHE_MAX,
+    DOC_CACHE_MIN,
+    HEIGHT_CACHE_MAX,
     SearchKvDetailDialog,
     SearchableMetaWidget,
     build_value_html,
@@ -13,6 +14,13 @@ from wafer.qt.meta.searchable import (
     SNIPPET_BUDGET,
 )
 from wafer.qt.meta.tag_edit_service import TagEditService
+
+
+@pytest.fixture(autouse=True)
+def clear_row_heights():
+    searchable_mod._ROW_HEIGHTS.clear()
+    yield
+    searchable_mod._ROW_HEIGHTS.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -461,16 +469,54 @@ def test_doc_cache_is_reused_across_set_data(qtbot, monkeypatch):
     assert len(calls) == 2
 
 
-def test_doc_cache_is_bounded(qtbot, monkeypatch):
-    monkeypatch.setattr(searchable_mod, "DOC_CACHE_MAX", 8)
+def _paint_all(w):
+    option = _measure_all(w)
+    option.rect = QtCore.QRect(0, 0, 300, 40)
+    image = QtGui.QImage(400, 100, QtGui.QImage.Format_ARGB32)
+    painter = QtGui.QPainter(image)
+    for row in range(w._model.rowCount()):
+        w._delegate.paint(painter, option, w._model.index(row))
+    painter.end()
+
+
+def test_caches_are_bounded(qtbot, monkeypatch):
+    monkeypatch.setattr(searchable_mod, "HEIGHT_CACHE_MAX", 8)
+    monkeypatch.setattr(searchable_mod, "DOC_CACHE_MIN", 4)
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
     w.resize(400, 300)
     w.show()
-    w.set_data({f"k{i}": str(i) for i in range(20)})
+    for image in range(3):
+        w.set_data({f"k{image}_{i}": str(i) for i in range(3)})
+        _paint_all(w)
+    assert len(searchable_mod._ROW_HEIGHTS) == 8
+    assert len(w._delegate._doc_cache) <= max(4, 2 * 3)
+    assert HEIGHT_CACHE_MAX == 4096 and DOC_CACHE_MIN == 64
+
+
+def test_card_larger_than_minimum_does_not_rebuild_on_second_pass(qtbot, monkeypatch):
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    w.show()
+    w.set_data({f"k{i}": str(i) for i in range(DOC_CACHE_MIN + 36)})
+    _paint_all(w)
+    calls = _count_set_html(monkeypatch)
+    _paint_all(w)
+    assert calls == []
+
+
+def test_height_cache_skips_documents_on_size_hint(qtbot, monkeypatch):
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    w.show()
+    w.set_data({"a": "1"})
     _measure_all(w)
-    assert len(w._delegate._doc_cache) == 8
-    assert DOC_CACHE_MAX == 1024
+    w._delegate._doc_cache.clear()
+    calls = _count_set_html(monkeypatch)
+    _measure_all(w)
+    assert calls == []
 
 
 def test_doc_cache_follows_width_and_style_changes(qtbot, monkeypatch):

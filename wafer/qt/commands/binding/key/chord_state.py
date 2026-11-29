@@ -31,6 +31,9 @@ class KeyChordStateManager:
         self._deduper.clear()
         self._sc_mapper.clear(0)
 
+    def has_pressed(self) -> bool:
+        return bool(self._logical.pressed or self._physical.pressed)
+
     def dedupe(self, stamp: KeyEventStamp) -> bool:
         return self._deduper.add_and_check((stamp.event_type, stamp.scan_code, stamp.key, stamp.timestamp, stamp.widget_id))
 

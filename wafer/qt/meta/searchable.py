@@ -103,8 +103,10 @@ def build_value_html(text: str, query: str, ctx=None) -> str:
     return result
 
 
-DOC_CACHE_MAX = 1024
-_KEY_HTML_ROLE =QtCore.Qt.ItemDataRole.UserRole + 1
+HEIGHT_CACHE_MAX = 4096
+DOC_CACHE_MIN = 64
+_ROW_HEIGHTS: OrderedDict[tuple, int] = OrderedDict()
+_KEY_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 1
 _VAL_HTML_ROLE = QtCore.Qt.ItemDataRole.UserRole + 2
 _LOCKED_ROLE = QtCore.Qt.ItemDataRole.UserRole + 3
 _STATE_ROLE = QtCore.Qt.ItemDataRole.UserRole + 4
@@ -151,17 +153,26 @@ class _MetaListModel(QtCore.QAbstractListModel):
         return None
 
 
+def _store_height(cache_key: tuple, height: int):
+    _ROW_HEIGHTS[cache_key] = height
+    _ROW_HEIGHTS.move_to_end(cache_key)
+    while len(_ROW_HEIGHTS) > HEIGHT_CACHE_MAX:
+        _ROW_HEIGHTS.popitem(last=False)
+
+
 class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.key_width = dpix(120)
         self._doc_cache: OrderedDict[tuple, tuple[QtGui.QTextDocument, QtGui.QTextDocument, int, int]] = OrderedDict()
 
-    def _get_docs(self, index, font, total_w):
+    def _cache_key(self, index, font, total_w):
         key_w = min(self.key_width, int(total_w * 0.4))
-        key_html = index.data(_KEY_HTML_ROLE) or ""
-        val_html = index.data(_VAL_HTML_ROLE) or ""
-        cache_key = (key_html, val_html, total_w, key_w, font.key())
+        return (index.data(_KEY_HTML_ROLE) or "", index.data(_VAL_HTML_ROLE) or "", total_w, key_w, font.key())
+
+    def _get_docs(self, index, font, total_w):
+        cache_key = self._cache_key(index, font, total_w)
+        key_html, val_html, _, key_w, _ = cache_key
         cached = self._doc_cache.get(cache_key)
         if cached is not None:
             self._doc_cache.move_to_end(cache_key)
@@ -188,8 +199,10 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
 
         entry = (doc_key, doc_val, h, side_w)
         self._doc_cache[cache_key] = entry
-        while len(self._doc_cache) > DOC_CACHE_MAX:
+        limit = max(DOC_CACHE_MIN, 2 * index.model().rowCount())
+        while len(self._doc_cache) > limit:
             self._doc_cache.popitem(last=False)
+        _store_height(cache_key, h)
         return entry
 
     def paint(self, painter: QtGui.QPainter, option, index):
@@ -228,7 +241,12 @@ class _MetaItemDelegate(QtWidgets.QStyledItemDelegate):
         pad = dpix(_PAD)
         view = option.widget
         total_w = (view.viewport().width() - 2 * pad) if view else dpix(400)
-        _, _, h, _ = self._get_docs(index, option.font, total_w)
+        cache_key = self._cache_key(index, option.font, total_w)
+        h = _ROW_HEIGHTS.get(cache_key)
+        if h is None:
+            h = self._get_docs(index, option.font, total_w)[2]
+        else:
+            _ROW_HEIGHTS.move_to_end(cache_key)
         return QtCore.QSize(total_w + 2 * pad, h)
 
 

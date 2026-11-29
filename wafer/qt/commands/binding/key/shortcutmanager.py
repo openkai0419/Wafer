@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, cast
 from collections.abc import Callable
 from weakref import WeakValueDictionary
+import shiboken6
 from PySide6 import QtCore, QtGui, QtWidgets
 from .....core.profiling import profiler
 from .....core.logs import AppLogger
@@ -47,6 +48,7 @@ class ShortcutManager(QtCore.QObject):
         self._app_hooked = False
         self._sc_keymap: dict[int, dict[KeyCombo, CommandPayload]] = {}
         self._state = KeyChordStateManager(max_recent_events=self.MAX_RECENT_EVENTS)
+        self._active_wid: int | None = None
         self._resolver = KeyNameResolver()
         self._parser = ComboParser(self._resolver)
         self._widget_refs: WeakValueDictionary[int, QtWidgets.QWidget] = WeakValueDictionary()
@@ -131,7 +133,7 @@ class ShortcutManager(QtCore.QObject):
         if not isinstance(obj, QtWidgets.QWidget):
             return False
         if et in (QtCore.QEvent.FocusOut, QtCore.QEvent.Hide):
-            if self._covers_bound_widget(obj):
+            if self._hides_active_target(obj):
                 self._reset_states()
             return False
         if ShortcutManager._scope_mode == "cursor":
@@ -152,6 +154,7 @@ class ShortcutManager(QtCore.QObject):
             sc = self._get_scan_code(e)
             if not self._state.dedupe(KeyEventStamp(int(et), int(sc), int(k), int(ts), int(wid))):
                 return False
+            self._active_wid = wid
             self._key_listeners.emit_press(wid, k)
             if wid in self._consume_key_listener_ids:
                 return True
@@ -196,12 +199,13 @@ class ShortcutManager(QtCore.QObject):
             return False
         return False
 
-    def _covers_bound_widget(self, obj: QtWidgets.QWidget) -> bool:
-        for wid in self._get_targets():
-            target = self._widget_refs.get(wid)
-            if target is None or obj is target or obj.isAncestorOf(target):
-                return True
-        return False
+    def _hides_active_target(self, obj: QtWidgets.QWidget) -> bool:
+        if self._active_wid is None or not self._state.has_pressed():
+            return False
+        target = self._widget_refs.get(self._active_wid)
+        if target is None or not shiboken6.isValid(target):
+            return False
+        return obj is target or obj.isAncestorOf(target)
 
     def _exec(self, wid: int, payload: CommandPayload, event: QtGui.QKeyEvent | None = None):
         widget = self._widget_refs.get(wid)
@@ -326,4 +330,5 @@ class ShortcutManager(QtCore.QObject):
         return cls._scope_mode
 
     def _reset_states(self):
+        self._active_wid = None
         self._state.reset()

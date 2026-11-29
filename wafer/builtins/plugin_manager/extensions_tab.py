@@ -2,6 +2,7 @@ import os
 from enum import Enum
 from pathlib import Path
 from PySide6 import QtWidgets, QtCore, QtGui
+from shiboken6 import isValid
 from ...qt.common.dpi import dpix
 from ...core.logs import AppLogger
 from ...qt.widgets.markdown_browser import MarkdownBrowser, render_to_html
@@ -27,6 +28,7 @@ from .badge_texts import badge_tooltip_text, heavy_install_confirm_text, heavy_i
 from .readme_summary import extract_readme_summary
 
 _MAX_MD_FILES = 10
+EXTENSION_CARDS_PER_TICK = 4
 _PLUGIN_KIND_BADGE_WIDTH = 76
 
 
@@ -449,6 +451,8 @@ class ExtensionsTab(QtWidgets.QWidget):
         self._enabled_overrides = dict(enabled_overrides) if enabled_overrides else {}
         self._dispatcher = dispatcher
         self._cards: dict[str, _ExtensionCard] = {}
+        self._separators: list[QtWidgets.QFrame] = []
+        self._build_generation = 0
 
         self._scroll = QtWidgets.QScrollArea()
         self._scroll.setWidgetResizable(True)
@@ -488,48 +492,65 @@ class ExtensionsTab(QtWidgets.QWidget):
             return results
 
         def on_scan_complete(results):
-            state_to_card = {
-                InstallState.NO_DEPS: CardStatus.NO_DEPS,
-                InstallState.NOT_INSTALLED: CardStatus.NOT_INSTALLED,
-                InstallState.NEEDS_POST_INSTALL: CardStatus.NEEDS_SETUP,
-                InstallState.INSTALLED: CardStatus.INSTALLED,
-            }
             queued = installer_queue.queued_names(plugin_dir)
             failed = failed_installs.failed_names(plugin_dir)
             results.sort(key=lambda r: (badge_sort_key(r[0]), r[0]))
-            separator_inserted = False
-            for name, folder, md_files, summary, state in results:
-                badge = resolve_badge(name)
-                if badge == ExtensionBadge.EXTERNAL and not separator_inserted:
-                    separator_inserted = True
-                    sep = QtWidgets.QFrame()
-                    sep.setFrameShape(QtWidgets.QFrame.HLine)
-                    sep.setFrameShadow(QtWidgets.QFrame.Sunken)
-                    self._cards_layout.insertWidget(self._cards_layout.count() - 1, sep)
-                card = _ExtensionCard(name, folder, self._dispatcher, md_files, summary)
-                card.set_install_callback(self._install_extension)
-                card.set_cancel_callback(self._cancel_extension)
-                card.set_checkbox_changed_callback(self._on_plugin_toggled)
-                self._cards[name] = card
-                self._cards_layout.insertWidget(self._cards_layout.count() - 1, card)
-                if name in queued:
-                    card.set_status(CardStatus.RESTART_REQUIRED, RestartScope.ALL)
-                elif name in failed:
-                    info = failed_installs.failure_info(plugin_dir, name) or {}
-                    card.set_status(CardStatus.FAILED)
-                    reason = info.get("reason", "")
-                    if reason:
-                        card._status_btn.setToolTip(reason)
-                else:
-                    card.set_status(state_to_card[state])
-                if state not in (InstallState.NOT_INSTALLED,):
-                    self._discover_async(card)
+            self._build_generation += 1
+            self._clear_cards()
+            self._build_cards(results, 0, self._build_generation, queued, failed)
 
         def task():
             results = scan_task()
             self._dispatcher.invoke(lambda: on_scan_complete(results))
 
         self._dispatcher.post(task, priority=5)
+
+    def _clear_cards(self):
+        for widget in [*self._cards.values(), *self._separators]:
+            self._cards_layout.removeWidget(widget)
+            widget.deleteLater()
+        self._cards.clear()
+        self._separators.clear()
+
+    def _build_cards(self, results, start, generation, queued, failed):
+        if generation != self._build_generation or not isValid(self):
+            return
+        plugin_dir = get_plugin_dir()
+        state_to_card = {
+            InstallState.NO_DEPS: CardStatus.NO_DEPS,
+            InstallState.NOT_INSTALLED: CardStatus.NOT_INSTALLED,
+            InstallState.NEEDS_POST_INSTALL: CardStatus.NEEDS_SETUP,
+            InstallState.INSTALLED: CardStatus.INSTALLED,
+        }
+        end = min(start + EXTENSION_CARDS_PER_TICK, len(results))
+        for name, folder, md_files, summary, state in results[start:end]:
+            badge = resolve_badge(name)
+            if badge == ExtensionBadge.EXTERNAL and not self._separators:
+                sep = QtWidgets.QFrame()
+                sep.setFrameShape(QtWidgets.QFrame.HLine)
+                sep.setFrameShadow(QtWidgets.QFrame.Sunken)
+                self._separators.append(sep)
+                self._cards_layout.insertWidget(self._cards_layout.count() - 1, sep)
+            card = _ExtensionCard(name, folder, self._dispatcher, md_files, summary)
+            card.set_install_callback(self._install_extension)
+            card.set_cancel_callback(self._cancel_extension)
+            card.set_checkbox_changed_callback(self._on_plugin_toggled)
+            self._cards[name] = card
+            self._cards_layout.insertWidget(self._cards_layout.count() - 1, card)
+            if name in queued:
+                card.set_status(CardStatus.RESTART_REQUIRED, RestartScope.ALL)
+            elif name in failed:
+                info = failed_installs.failure_info(plugin_dir, name) or {}
+                card.set_status(CardStatus.FAILED)
+                reason = info.get("reason", "")
+                if reason:
+                    card._status_btn.setToolTip(reason)
+            else:
+                card.set_status(state_to_card[state])
+            if state not in (InstallState.NOT_INSTALLED,):
+                self._discover_async(card)
+        if end < len(results):
+            QtCore.QTimer.singleShot(0, lambda: self._build_cards(results, end, generation, queued, failed))
 
     def _discover_async(self, card: _ExtensionCard):
         folder = card.folder_path
@@ -545,6 +566,8 @@ class ExtensionsTab(QtWidgets.QWidget):
         self._dispatcher.post(task, priority=5)
 
     def _on_discover_complete(self, card: _ExtensionCard, plugins: list[tuple[str, type]]):
+        if not isValid(card) or self._cards.get(card.folder_name) is not card:
+            return
         card.set_plugins(plugins, self._enabled_overrides)
         self.enabled_changed.emit()
 

@@ -802,3 +802,117 @@ class TestToolCommands:
         assert len(cmds) >= 1
         paths = [c.path for c in cmds if hasattr(c, "path")]
         assert "setting.plugin_manager" in paths
+
+
+def _make_extensions(tmp_path, monkeypatch, count):
+    ext_dir = tmp_path / "extensions"
+    for i in range(count):
+        folder = ext_dir / f"ext_{i:02d}"
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text("")
+    monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+    monkeypatch.setattr(
+        "wafer.builtins.plugin_manager.extensions_tab.resolve_install_state",
+        lambda folder: InstallState.NOT_INSTALLED,
+    )
+    return ext_dir
+
+
+class TestEnterKeyInStandaloneDialog:
+    def test_enter_in_standalone_dialog_saves_instead_of_restarting(self, qtbot, monkeypatch):
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: "/nonexistent")
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+
+        run = MagicMock()
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.Command.run", run)
+        saved = []
+        monkeypatch.setattr(PluginManagerWidget, "_on_save", lambda self: saved.append(True))
+
+        dlg = QtWidgets.QDialog()
+        layout = QtWidgets.QVBoxLayout(dlg)
+        content = PluginManagerWidget()
+        layout.addWidget(content)
+        qtbot.addWidget(dlg)
+        dlg.show()
+        qtbot.waitExposed(dlg)
+
+        focus = dlg.focusWidget()
+        qtbot.keyClick(focus or dlg, QtCore.Qt.Key_Return)
+
+        assert saved == [True]
+        run.assert_not_called()
+
+
+class TestExtensionCardChunks:
+    @staticmethod
+    def _hold_timers(monkeypatch):
+        class Held(list):
+            release = False
+
+        pending = Held()
+        real = QtCore.QTimer.singleShot
+
+        def single_shot(ms, fn):
+            if pending.release:
+                real(ms, fn)
+            else:
+                pending.append(fn)
+
+        monkeypatch.setattr(QtCore.QTimer, "singleShot", staticmethod(single_shot))
+        return pending
+
+    @staticmethod
+    def _first_batch(qtbot, tab, pending):
+        qtbot.waitUntil(lambda: len(tab._cards) > 0 and bool(pending), timeout=3000)
+
+    def test_extension_cards_are_built_in_chunks(self, qtbot, tmp_path, monkeypatch):
+        from wafer.builtins.plugin_manager import extensions_tab
+        from wafer.qt.common.dispatcher import Dispatcher
+
+        _make_extensions(tmp_path, monkeypatch, 11)
+        pending = self._hold_timers(monkeypatch)
+        tab = extensions_tab.ExtensionsTab({}, Dispatcher())
+        qtbot.addWidget(tab)
+        self._first_batch(qtbot, tab, pending)
+        assert len(tab._cards) == extensions_tab.EXTENSION_CARDS_PER_TICK
+        pending.release = True
+        while pending:
+            pending.pop(0)()
+        qtbot.waitUntil(lambda: len(tab._cards) == 11, timeout=3000)
+
+    def test_closing_while_cards_are_being_built_does_not_crash(self, qtbot, tmp_path, monkeypatch):
+        from wafer.builtins.plugin_manager import extensions_tab
+        from wafer.qt.common.dispatcher import Dispatcher
+
+        _make_extensions(tmp_path, monkeypatch, 11)
+        pending = self._hold_timers(monkeypatch)
+        tab = extensions_tab.ExtensionsTab({}, Dispatcher())
+        self._first_batch(qtbot, tab, pending)
+        tab.close()
+        tab.deleteLater()
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+        pending.release = True
+        while pending:
+            pending.pop(0)()
+
+    def test_rebuilding_while_cards_are_being_built_does_not_duplicate(self, qtbot, tmp_path, monkeypatch):
+        from wafer.builtins.plugin_manager import extensions_tab
+        from wafer.qt.common.dispatcher import Dispatcher
+
+        _make_extensions(tmp_path, monkeypatch, 11)
+        pending = self._hold_timers(monkeypatch)
+        tab = extensions_tab.ExtensionsTab({}, Dispatcher())
+        qtbot.addWidget(tab)
+        self._first_batch(qtbot, tab, pending)
+        stale = list(pending)
+        pending.clear()
+        tab._scan_extensions()
+        qtbot.waitUntil(lambda: bool(pending), timeout=3000)
+        pending.release = True
+        current = list(pending)
+        pending.clear()
+        for fn in stale + current:
+            fn()
+        qtbot.waitUntil(lambda: len(tab._cards) == 11, timeout=3000)
+        in_layout = [tab._cards_layout.itemAt(i).widget() for i in range(tab._cards_layout.count())]
+        assert len([w for w in in_layout if isinstance(w, extensions_tab._ExtensionCard)]) == 11

@@ -60,6 +60,69 @@ def test_inline_rename_moves_the_folder_and_its_item(qtbot, tmp_path):
     assert item_of(tree, tmp_path / "A") is None
 
 
+def refresh_and_wait(qtbot, tree, paths):
+    done = []
+    tree.refresh_children_async(paths, on_complete=lambda: done.append(True))
+    qtbot.waitUntil(lambda: bool(done), timeout=3000)
+
+
+def child_paths(tree, path):
+    item = item_of(tree, path)
+    return [item.child(row).data(foldertree_module.USER_ROLE_PATH) for row in range(item.rowCount())]
+
+
+def test_refresh_children_follows_the_disk_and_keeps_open_folders(qtbot, tmp_path):
+    create_fs_tree(str(tmp_path))
+    tree = LazyFolderTreeView(roots=[str(tmp_path)], excluded=[])
+    qtbot.addWidget(tree)
+    tree.set_folders([str(tmp_path)])
+    a_index = expand_to(qtbot, tree, tmp_path / "A")
+    tree.expand(a_index)
+    a_item, a1_item = item_of(tree, tmp_path / "A"), item_of(tree, tmp_path / "A" / "A1")
+    (tmp_path / "0new").mkdir()
+    (tmp_path / "C").mkdir()
+    shutil.rmtree(tmp_path / "B")
+
+    refresh_and_wait(qtbot, tree, [str(tmp_path)])
+
+    root = normalize_path(str(tmp_path))
+    assert child_paths(tree, tmp_path) == [f"{root}/0new", f"{root}/A", f"{root}/C"]
+    assert item_of(tree, tmp_path / "A") is a_item and item_of(tree, tmp_path / "A" / "A1") is a1_item
+    assert tree.isExpanded(index_of(tree, tmp_path / "A"))
+    assert item_of(tree, tmp_path / "B") is None
+
+
+def test_refresh_children_updates_the_expand_arrows(qtbot, tmp_path):
+    create_fs_tree(str(tmp_path))
+    tree = LazyFolderTreeView(roots=[str(tmp_path)], excluded=[])
+    qtbot.addWidget(tree)
+    tree.set_folders([str(tmp_path)])
+    expand_to(qtbot, tree, tmp_path / "A" / "A1")
+    (tmp_path / "B" / "sub").mkdir()
+    shutil.rmtree(tmp_path / "A" / "A1")
+
+    refresh_and_wait(qtbot, tree, [str(tmp_path), str(tmp_path / "A")])
+
+    assert item_of(tree, tmp_path / "B").hasChildren()
+    assert not item_of(tree, tmp_path / "A").hasChildren()
+    assert item_of(tree, tmp_path / "A" / "A1") is None
+
+
+def test_refresh_children_skips_folders_that_are_gone_or_not_shown(qtbot, tmp_path, monkeypatch):
+    create_fs_tree(str(tmp_path))
+    tree = LazyFolderTreeView(roots=[str(tmp_path)], excluded=[])
+    qtbot.addWidget(tree)
+    tree.set_folders([str(tmp_path)])
+    scanned = []
+    real_scan = foldertree_module.scan_children
+    monkeypatch.setattr(foldertree_module, "scan_children", lambda path, *args: scanned.append(path) or real_scan(path, *args))
+    shutil.rmtree(tmp_path / "B")
+
+    refresh_and_wait(qtbot, tree, [str(tmp_path / "B"), str(tmp_path / "elsewhere")])
+
+    assert scanned == []
+
+
 def test_inline_rename_rejects_names_that_leave_the_parent(qtbot, tmp_path, monkeypatch):
     create_fs_tree(str(tmp_path))
     tree = LazyFolderTreeView(roots=[str(tmp_path)], excluded=[])

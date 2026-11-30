@@ -173,6 +173,7 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.stale_disk = False
         self.stale_rules = False
         self.stale_parents: set[str] = set()
+        self.stale_rows: set[str] = set()
         self.relisting: set[str] = set()
         self.select_slot = CancelSlot()
         self.matches_only = False
@@ -436,6 +437,7 @@ class FolderManagerWidget(QtWidgets.QWidget):
         self.relisting = set()
         self.stale_disk = False
         self.stale_parents.clear()
+        self.stale_rows.clear()
         self.filtering = False
         self.pending_select = False
         self.view.stop_expanding()
@@ -469,7 +471,9 @@ class FolderManagerWidget(QtWidgets.QWidget):
         if not paths:
             self.set_database(self.database_name)
             return
-        self.stale_parents.update(parent_folder(normalize_path(path)) for path in paths)
+        parents = {parent_folder(normalize_path(path)) for path in paths}
+        self.stale_parents.update(parents)
+        self.stale_rows.update(parents)
         self.flush_later_if_visible()
 
     def on_db_content_updated(self, db: str) -> None:
@@ -522,6 +526,9 @@ class FolderManagerWidget(QtWidgets.QWidget):
     def flush(self) -> None:
         if not self.database_name:
             return
+        if self.stale_rows:
+            rows, self.stale_rows = self.stale_rows, set()
+            self.view.refresh_children_async(rows)
         if self.stale_disk:
             self.stale_disk = False
             self.stale_parents.clear()

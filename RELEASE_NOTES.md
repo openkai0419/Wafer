@@ -2,6 +2,21 @@
 
 User-facing highlights for each Wafer release. These notes are shown in the Update panel and used as the GitHub Release body.
 
+## [v0.9.0]
+
+### Highlights
+- Notices pop up on the panel you are working in, in any window.
+- Grid View → Keep Position keeps the center item (by index or path) or the selection in place when the grid relayouts.
+
+### Improvements
+- An idle Viewer uses far less CPU, and searches return quickly while indexing.
+- The progress bar counts files as done/total from the scan to the end of collection.
+- Auto search after file updates and after metadata updates can be turned off separately.
+- Duplicate also marks files that share both content and file name.
+
+### Fixes
+- Fixes for Full Hash, database names, the video viewer, Batch Renamer, Plugin Manager and Key Filter.
+
 ## [v0.8.5]
 
 ### Highlights

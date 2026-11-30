@@ -33,7 +33,7 @@ MARKERS = (LIB_MARKER, PACKAGES_MARKER, USER_EXTENSION_MARKER)
 # AppData is isolated by env, the registry is not: when the real entry points at a missing file,
 # explorer_menu.sync() rewrites it to the Wafer.exe it runs from, which here is deleted afterwards.
 E2E_MENU_KEY = r"Software\Wafer-update-e2e\explorer-menu"
-WEBUI_SHUTDOWN_LOG = "WebUI received app.shutdown."
+WEBUI_SHUTDOWN_LOG = "WebUI shutting down."
 
 _FALLBACK_RE = re.compile(r'(FALLBACK_VERSION\s*=\s*["\'])(.+?)(["\'])')
 _FORCE_RE = re.compile(r"^FORCE_UPDATE_ENABLED = False$", re.MULTILINE)
@@ -318,7 +318,7 @@ def require_webui_closed(work: Path, old_webui: subprocess.Popen) -> None:
     if old_webui.poll() is None:
         raise E2EFailure("the old WebUI is still running after restart_into_launcher")
     if not logs_contain(old_version_logs(work), WEBUI_SHUTDOWN_LOG):
-        raise E2EFailure(f"the old WebUI exited without receiving app.shutdown (logs: {old_version_logs(work)})")
+        raise E2EFailure(f"the old WebUI exited without shutting down (logs: {old_version_logs(work)})")
 
 
 def verify_update(work: Path, app_root: Path, new_version: str, slot_id: str) -> None:

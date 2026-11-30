@@ -118,16 +118,16 @@ def test_webui_still_running_after_the_restart_is_a_failure(tmp_path):
         update_e2e.require_webui_closed(tmp_path, SimpleNamespace(poll=lambda: None))
 
 
-def test_webui_that_exited_without_the_shutdown_message_is_a_failure(tmp_path):
+def test_webui_that_exited_without_shutting_down_is_a_failure(tmp_path):
     update_e2e.old_version_logs(tmp_path).mkdir()
-    with pytest.raises(update_e2e.E2EFailure, match="app.shutdown"):
+    with pytest.raises(update_e2e.E2EFailure, match="without shutting down"):
         update_e2e.require_webui_closed(tmp_path, SimpleNamespace(poll=lambda: 1))
 
 
-def test_webui_that_closed_on_the_shutdown_message_passes(tmp_path):
+def test_webui_that_shut_down_passes_on_the_info_line_a_release_build_records(tmp_path):
     logs = update_e2e.old_version_logs(tmp_path)
     logs.mkdir()
-    (logs / "app.log").write_text(f"INFO {update_e2e.WEBUI_SHUTDOWN_LOG}\n", encoding="utf-8")
+    (logs / "webui_1.log").write_text("2026-11-30 09:13:54,938 INFO WebUI shutting down.\n", encoding="utf-8")
     update_e2e.require_webui_closed(tmp_path, SimpleNamespace(poll=lambda: 0))
 
 

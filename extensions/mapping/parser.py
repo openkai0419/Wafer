@@ -120,9 +120,7 @@ class MappingParser(BaseParserPlugin):
             write_status(directory, SpaceStatus("failed", preset.version, error=str(e)))
             return None
         write_status(directory, SpaceStatus("ready", preset.version, trained=model.trained, built_at=model.built_at, sources_at_training=len(paths)))
-        AppLogger.info(
-            f"[Mapping] Trained space v{preset.version}: learned from {model.trained} files, placed {len(model.paths) - model.trained} more in {time.perf_counter() - started:.1f}s"
-        )
+        AppLogger.info(f"[Mapping] Trained space v{preset.version}: learned from {model.trained} files, placed {len(model.paths) - model.trained} more in {time.perf_counter() - started:.1f}s")
         return model
 
     def positions(self, model: SpaceModel, paths: list[str]):

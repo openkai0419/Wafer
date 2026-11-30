@@ -88,6 +88,7 @@ class PinnedFile(NamedTuple):
     credit: str
     type: str
 
+
 _IMAGE_SIZES = [
     (640, 480),
     (800, 600),
@@ -104,9 +105,19 @@ _SINTEL_CREDIT = "Blender Foundation | durian.blender.org"
 
 VIDEO_FILES = (
     PinnedFile("video/sintel_trailer-480p.mp4", _SINTEL + "sintel_trailer-480p.mp4", "b670602fa00934ca27c4351bb0efe7ea7a07fae57284e44226025eeed7c51254", 4372373, "CC BY 3.0", _SINTEL_CREDIT, "video"),
-    PinnedFile("video/Sintel_Trailer.480p.DivX_Plus_HD.mkv", _SINTEL + "Sintel_Trailer.480p.DivX_Plus_HD.mkv", "8331fbd17c0b552a6b2c590275e0ec0b0c7dcaac0e35ce8dfbd29094564a6c85", 7420639, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+    PinnedFile(
+        "video/Sintel_Trailer.480p.DivX_Plus_HD.mkv",
+        _SINTEL + "Sintel_Trailer.480p.DivX_Plus_HD.mkv",
+        "8331fbd17c0b552a6b2c590275e0ec0b0c7dcaac0e35ce8dfbd29094564a6c85",
+        7420639,
+        "CC BY 3.0",
+        _SINTEL_CREDIT,
+        "video",
+    ),
     PinnedFile("video/sintel_trailer-720p.mp4", _SINTEL + "sintel_trailer-720p.mp4", "cb0fe73fc0a7d543459996c0cdab730997e6eac1013d3ede18796f777cb7f273", 7608204, "CC BY 3.0", _SINTEL_CREDIT, "video"),
-    PinnedFile("video/sintel_trailer-1080p.mp4", _SINTEL + "sintel_trailer-1080p.mp4", "34bbd52a4b89fdf63c8ace50b268da26653a59508288100cd3c23de276db7931", 14621544, "CC BY 3.0", _SINTEL_CREDIT, "video"),
+    PinnedFile(
+        "video/sintel_trailer-1080p.mp4", _SINTEL + "sintel_trailer-1080p.mp4", "34bbd52a4b89fdf63c8ace50b268da26653a59508288100cd3c23de276db7931", 14621544, "CC BY 3.0", _SINTEL_CREDIT, "video"
+    ),
 )
 
 _LIBRIVOX = "https://archive.org/download/ss076_1812_librivox/"
@@ -114,17 +125,89 @@ _LIBRIVOX_CREDIT = "LibriVox | Short Story Collection Vol 076 | archive.org/deta
 _COMMONS = "https://upload.wikimedia.org/wikipedia/commons/"
 
 REAL_AUDIO_FILES = (
-    PinnedFile("audio/real/librivox_four_reformers_64kb.mp3", _LIBRIVOX + "ss076_07__64kb.mp3", "5c009f55cdb083488e4fbe4066d8dab86eb7226997f476e3214e1ca162a3e2d2", 757498, "Public Domain Mark 1.0", "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT, "audio"),
-    PinnedFile("audio/real/librivox_four_reformers.ogg", _LIBRIVOX + "ss076_07_.ogg", "dfda94b7481105a91646b674863722a8f848578d03524ccd5226208a8d75c26c", 768385, "Public Domain Mark 1.0", "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT, "audio"),
-    PinnedFile("audio/real/librivox_two_prisoners_vbr.mp3", _LIBRIVOX + "ss076_19_.mp3", "dd59644dbdcf566e6b77c188ce32ab8cfb1cea8f0a44a23f5b36fe7e85ad1190", 1017374, "Public Domain Mark 1.0", "Carolyn Wells, The Two Prisoners | " + _LIBRIVOX_CREDIT, "audio"),
-    PinnedFile("audio/real/commons_rm_la_madrazza.flac", _COMMONS + "7/77/Rm-sursilv-la_madrazza.flac", "11e443bdf965ccf317c528272f312907f0812784f3015dd80829af4656d5489c", 40177, "CC0 1.0", "Erwin Ardüser | commons.wikimedia.org/wiki/File:Rm-sursilv-la_madrazza.flac", "audio"),
-    PinnedFile("audio/real/commons_klokroti.wav", _COMMONS + "5/59/Klokroti.wav", "dc698732e7d249c257f1dd13865ef7e371d8883f9dd38d0888cd0ee0e169d43f", 64044, "CC BY-SA 4.0", "Luce VERGNEAUX | commons.wikimedia.org/wiki/File:Klokroti.wav", "audio"),
-    PinnedFile("audio/real/commons_de_hukas.ogg", _COMMONS + "4/45/De-Hukas.ogg", "f8d96b48af16366716633f44949eb52b5cb5727f2c305601ff47a6da45714839", 17483, "CC BY-SA 4.0", "Jeuwre | commons.wikimedia.org/wiki/File:De-Hukas.ogg", "audio"),
-    PinnedFile("audio/real/commons_schumann_quartet_var3.opus", _COMMONS + "1/11/Schumann_-_Piano_Quartet_-_III._Var3.opus", "6a16ed52c1d01e256e1a72f7b50d3a1bfdd283fcbd1bb44150ef78b075df9938", 654449, "CC BY 3.0", "TOWMOO | commons.wikimedia.org/wiki/File:Schumann_-_Piano_Quartet_-_III._Var3.opus", "audio"),
-    PinnedFile("audio/real/commons_lb_job.mp3", _COMMONS + "f/fc/Lb-job1.mp3", "6366e6a670ef7ec44de7ade2ea9331ae551036068dfa21da1ff18504cbe1e055", 49380, "CC0 1.0", "Lëtzebuerger Online Dictionnaire | commons.wikimedia.org/wiki/File:Lb-job1.mp3", "audio"),
+    PinnedFile(
+        "audio/real/librivox_four_reformers_64kb.mp3",
+        _LIBRIVOX + "ss076_07__64kb.mp3",
+        "5c009f55cdb083488e4fbe4066d8dab86eb7226997f476e3214e1ca162a3e2d2",
+        757498,
+        "Public Domain Mark 1.0",
+        "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT,
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/librivox_four_reformers.ogg",
+        _LIBRIVOX + "ss076_07_.ogg",
+        "dfda94b7481105a91646b674863722a8f848578d03524ccd5226208a8d75c26c",
+        768385,
+        "Public Domain Mark 1.0",
+        "Robert Louis Stevenson, The Four Reformers | " + _LIBRIVOX_CREDIT,
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/librivox_two_prisoners_vbr.mp3",
+        _LIBRIVOX + "ss076_19_.mp3",
+        "dd59644dbdcf566e6b77c188ce32ab8cfb1cea8f0a44a23f5b36fe7e85ad1190",
+        1017374,
+        "Public Domain Mark 1.0",
+        "Carolyn Wells, The Two Prisoners | " + _LIBRIVOX_CREDIT,
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/commons_rm_la_madrazza.flac",
+        _COMMONS + "7/77/Rm-sursilv-la_madrazza.flac",
+        "11e443bdf965ccf317c528272f312907f0812784f3015dd80829af4656d5489c",
+        40177,
+        "CC0 1.0",
+        "Erwin Ardüser | commons.wikimedia.org/wiki/File:Rm-sursilv-la_madrazza.flac",
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/commons_klokroti.wav",
+        _COMMONS + "5/59/Klokroti.wav",
+        "dc698732e7d249c257f1dd13865ef7e371d8883f9dd38d0888cd0ee0e169d43f",
+        64044,
+        "CC BY-SA 4.0",
+        "Luce VERGNEAUX | commons.wikimedia.org/wiki/File:Klokroti.wav",
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/commons_de_hukas.ogg",
+        _COMMONS + "4/45/De-Hukas.ogg",
+        "f8d96b48af16366716633f44949eb52b5cb5727f2c305601ff47a6da45714839",
+        17483,
+        "CC BY-SA 4.0",
+        "Jeuwre | commons.wikimedia.org/wiki/File:De-Hukas.ogg",
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/commons_schumann_quartet_var3.opus",
+        _COMMONS + "1/11/Schumann_-_Piano_Quartet_-_III._Var3.opus",
+        "6a16ed52c1d01e256e1a72f7b50d3a1bfdd283fcbd1bb44150ef78b075df9938",
+        654449,
+        "CC BY 3.0",
+        "TOWMOO | commons.wikimedia.org/wiki/File:Schumann_-_Piano_Quartet_-_III._Var3.opus",
+        "audio",
+    ),
+    PinnedFile(
+        "audio/real/commons_lb_job.mp3",
+        _COMMONS + "f/fc/Lb-job1.mp3",
+        "6366e6a670ef7ec44de7ade2ea9331ae551036068dfa21da1ff18504cbe1e055",
+        49380,
+        "CC0 1.0",
+        "Lëtzebuerger Online Dictionnaire | commons.wikimedia.org/wiki/File:Lb-job1.mp3",
+        "audio",
+    ),
 )
 
-LIBRISPEECH = PinnedFile("audio/real/librispeech/dev-clean.tar.gz", "https://www.openslr.org/resources/12/dev-clean.tar.gz", "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3", 337926286, "CC BY 4.0", "LibriSpeech (Panayotov et al.) | openslr.org/12", "audio")
+LIBRISPEECH = PinnedFile(
+    "audio/real/librispeech/dev-clean.tar.gz",
+    "https://www.openslr.org/resources/12/dev-clean.tar.gz",
+    "76f87d090650617fca0cac8f88b9416e0ebf80350acb97b343a85fa903728ab3",
+    337926286,
+    "CC BY 4.0",
+    "LibriSpeech (Panayotov et al.) | openslr.org/12",
+    "audio",
+)
 LIBRISPEECH_DIR = "audio/real/librispeech"
 LIBRISPEECH_SUFFIXES = (".flac", ".txt")
 OWNED_FOLDERS = ("image", "video", "animated", "archive", "audio/generated", "video/generated", LIBRISPEECH_DIR, "audio/real", "audio")
@@ -802,11 +885,11 @@ def _set_encrypted_flag(data: bytes) -> bytes:
     count, _, cd_offset = struct.unpack_from("<HII", out, eocd + 10)
     pos = cd_offset
     for _ in range(count):
-        flags, = struct.unpack_from("<H", out, pos + 8)
+        (flags,) = struct.unpack_from("<H", out, pos + 8)
         struct.pack_into("<H", out, pos + 8, flags | 0x1)
         name_len, extra_len, comment_len = struct.unpack_from("<HHH", out, pos + 28)
-        local, = struct.unpack_from("<I", out, pos + 42)
-        local_flags, = struct.unpack_from("<H", out, local + 6)
+        (local,) = struct.unpack_from("<I", out, pos + 42)
+        (local_flags,) = struct.unpack_from("<H", out, local + 6)
         struct.pack_into("<H", out, local + 6, local_flags | 0x1)
         pos += 46 + name_len + extra_len + comment_len
     return bytes(out)

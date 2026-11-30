@@ -116,7 +116,9 @@ class ResultBuffer:
             self._parse(results)
         except Exception as e:
             plugin = results[0].get(self._plugin_field) if results else ""
-            AppLogger.warning(f"[ResultBuffer] Dropped {len(results)} results from {self._plugin_field} '{plugin}': the plugin returned a malformed result ({e}). Those files are collected again later.", exc=e)
+            AppLogger.warning(
+                f"[ResultBuffer] Dropped {len(results)} results from {self._plugin_field} '{plugin}': the plugin returned a malformed result ({e}). Those files are collected again later.", exc=e
+            )
             return []
         return results
 

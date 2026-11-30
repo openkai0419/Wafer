@@ -108,11 +108,7 @@ def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
     recent = next((panel for panel in recent_panels if isValid(panel) and shown_here(panel)), None)
     if recent is not None:
         return recent
-    panels = [
-        widget
-        for widget in window.findChildren(QtWidgets.QWidget)
-        if widget.property("layout_panel_name") and accepts_notices(widget) and shown_here(widget)
-    ]
+    panels = [widget for widget in window.findChildren(QtWidgets.QWidget) if widget.property("layout_panel_name") and accepts_notices(widget) and shown_here(widget)]
     return max(panels, key=lambda panel: panel.width() * panel.height(), default=None)
 
 

@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [v0.9.0]
+### Added
+- Grid View → Keep Position: Center Item (Index) (default), Center Item (Path) or Selection stays in place on relayout, replacing Scroll to selection on update.
+- Query menu: Auto Execute on File Update and Auto Execute on Metadata Update replace Auto Execute on Database Update.
+- Duplicate marks `duplicate.has_same_name` on a file that shares its hash and file name (case-insensitive) with another.
+- The Log panel shows each line's database and names process tabs by database; log file names include the database.
+- Parsers can declare `peers` (sources whose results depend on a source) to have them collected again around file changes, and results with `status=None` write data without changing collection status.
+- `safe_download` can check redirect hosts and cap the download size.
+
+### Changed
+- Notices show as toasts on the panel the user worked in, in any window; in a burst only the last few show, and the rest, and notices for minimized windows, go to the log.
+- Auto Execute on Parameter Change is renamed Re-query on Parameter Change.
+- Debug logs are recorded only in dev mode and debug profiles, and routine internal steps log at debug.
+- The progress bar counts files done/total from scan to the end of collection, and a new Viewer shows the current progress at once.
+- A superseded search stops its SQLite query; database updates while indexing no longer cancel the running search but rerun it once afterwards.
+- Inference collectors free memory after unloading engines, and Florence empties the CUDA cache.
+- IPC loops wake on send and wait long while idle.
+- Plugin Manager opens faster (extension cards built in chunks, log font without a font scan) and Save is the default button.
+
+### Fixed
+- An idle Viewer no longer burns CPU in a grid repaint loop, holds the GIL while painting (slowing background searches), or keeps a stale progress bar glowing.
+- The Grid keeps the view on zoom, resize and requery instead of jumping to the selection, and no longer briefly lists another database's files after a switch.
+- Indexing: a stale Full Hash no longer overwrites a newer hash, a malformed plugin result drops only its own message, a `peers` that is not a classmethod no longer stops the indexer, and the progress bar no longer finishes and then counts again.
+- The stalled-indexing warning still appears when a background task hangs, and says to use Restart Tray.
+- New database names are checked case-insensitively on Windows with the reason shown, and pasted folders are normalized.
+- Collector settings apply while a preview runs, and collector requests no longer block IPC.
+- Plugin Manager keeps saved overrides when saving before the extension cards are built.
+- The video viewer paints black when mpv draws nothing.
+- Scroll to GridView says when the file is not in the Grid, and preset, rename and empty-selection results are reported again.
+- Key Filter's check-all label follows the search, WebUI infotext keeps unquoted JSON values whole, ffmpeg skips cover-art frame rates, and Batch Renamer ignores leading dots in a custom extension.
+- Log cleanup skips files another process removed, and each DLL directory is added once per process.
+
 ## [v0.8.5]
 ### Added
 - Folder Manager: Auto Select FolderTree (toolbar button and Viewer command) selects the panel's selected folders in the window's FolderTree; the setting is shared by all windows.

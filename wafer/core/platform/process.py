@@ -313,7 +313,7 @@ class AppProcess:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
         if alive:
-            AppLogger.debug(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
+            AppLogger.warning(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
             psutil.wait_procs(alive, timeout=kill_timeout)
 
     @classmethod

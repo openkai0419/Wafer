@@ -185,6 +185,34 @@ class TestFloatingTracking:
         assert entry.dock_widget is not None
         assert entry.dock_widget.isFloating()
 
+    def test_floating_panel_keeps_painting_after_lock_to_edit(self, layout_env):
+        mgr, win, panels = layout_env
+        w = _make_panel("dyn")
+        _register_floating(mgr, "dyn", w)
+        _process()
+
+        mgr.set_mode(MODE_EDIT)
+        _process()
+
+        dock = mgr._panels["dyn"].dock_widget
+        assert dock.isFloating()
+        assert dock.updatesEnabled()
+        assert w.updatesEnabled()
+
+    def test_floating_panel_keeps_painting_when_restored_in_edit(self, layout_env):
+        mgr, win, panels = layout_env
+        w = _make_panel("dyn")
+        mgr.register("dyn", lambda: w)
+        state = {**_DEFAULT_STATE, "mode": MODE_EDIT, "tree": {**_DEFAULT_STATE["tree"], "floating": {"dyn": {"x": 100, "y": 100, "width": 300, "height": 200}}}}
+
+        mgr.restore_state(state)
+        _process()
+
+        dock = mgr._panels["dyn"].dock_widget
+        assert dock.isFloating()
+        assert dock.updatesEnabled()
+        assert w.updatesEnabled()
+
     def test_floating_survives_lock_edit_lock(self, layout_env):
         mgr, win, panels = layout_env
         w = _make_panel("dyn")

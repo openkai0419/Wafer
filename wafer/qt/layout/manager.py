@@ -328,6 +328,8 @@ class LayoutManager(QtCore.QObject):
                         self._show_as_independent_window(entry, fs)
         finally:
             self._window.setUpdatesEnabled(True)
+        if target_mode == MODE_EDIT:
+            self._show_floating_docks()
 
         for win in old_floating:
             win.force_close()
@@ -378,7 +380,7 @@ class LayoutManager(QtCore.QObject):
 
         self._window.setUpdatesEnabled(False)
         try:
-            self._build_edit_layout(self._tree.floating)
+            self._build_edit_layout()
 
             for entry in self._panels.values():
                 if entry.floating_window:
@@ -393,6 +395,7 @@ class LayoutManager(QtCore.QObject):
                 old_splitter.deleteLater()
         finally:
             self._window.setUpdatesEnabled(True)
+        self._show_floating_docks()
 
     def _to_locked_mode(self):
         self._sync_tree_from_current()
@@ -422,23 +425,28 @@ class LayoutManager(QtCore.QObject):
         finally:
             self._window.setUpdatesEnabled(True)
 
-    def _build_edit_layout(self, floating_overrides: dict[str, FloatingState] | None = None):
+    def _build_edit_layout(self):
         self._ensure_central_placeholder()
-        floating_names = set(self._tree.floating.keys())
 
         for name in list(self._tree.all_names()):
             entry = self._panels.get(name)
             if not entry:
                 continue
             dock = self._create_managed_dock(entry)
-            if name in floating_names:
-                fs = (floating_overrides or {}).get(name) or self._tree.floating.get(name)
-                dock.setFloating(True)
-                if fs:
-                    rect = constrain_to_screens(QtCore.QRect(fs.x, fs.y, fs.width, fs.height))
-                    dock.setGeometry(rect)
+            if name in self._tree.floating:
+                dock.hide()
 
         self._arrange_docks_from_tree()
+
+    def _show_floating_docks(self):
+        for name, fs in self._tree.floating.items():
+            entry = self._panels.get(name)
+            if not entry or not entry.dock_widget or entry.dock_widget.isFloating():
+                continue
+            dock = entry.dock_widget
+            dock.setFloating(True)
+            dock.setGeometry(constrain_to_screens(QtCore.QRect(fs.x, fs.y, fs.width, fs.height)))
+            dock.show()
 
     def _build_locked_layout(self):
         if self._tree.root is None:

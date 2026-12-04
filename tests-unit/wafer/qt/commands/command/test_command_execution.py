@@ -33,10 +33,9 @@ class _FakeDialog:
     opened = []
     values = None
 
-    def __init__(self, cmd_class, parent, execute_callback=None, **kw):
-        self.cmd_class = cmd_class
-        self.execute_callback = execute_callback
-        _FakeDialog.opened.append(cmd_class.meta.id)
+    def __init__(self, *args, **kwargs):
+        self.execute_callback = kwargs["execute_callback"]
+        _FakeDialog.opened.append(next(arg.meta.id for arg in args if hasattr(arg, "meta")))
 
     def exec(self):
         if _FakeDialog.values is None:
@@ -153,6 +152,41 @@ def test_func_gets_ctx_and_only_the_declared_params_it_names():
         CommandRegistry.instance().execute(cid, ctx=ctx, a=5, zzz=9)
 
     assert got == {"named": (ctx, 5), "no_ctx": 2, "everything": (ctx, {"a": 5, "b": 2})}
+
+
+def test_execute_and_invoke_return_what_the_func_returns():
+    _register("t1.exec.result", lambda ctx, n: n * 2, CommandParam(name="n", value=1))
+
+    assert CommandRegistry.instance().execute("t1.exec.result", ctx=Context.create_context(None, "*"), n=4) == 8
+    assert Command.invoke("t1.exec.result", n=5) == 10
+
+
+def test_undeclared_kwargs_are_dropped_and_the_func_keeps_its_own_defaults():
+    got = []
+    _register("t1.exec.defaults", lambda ctx, a, extra="own": got.append((a, extra)), CommandParam(name="a", value=1))
+
+    CommandRegistry.instance().execute("t1.exec.defaults", ctx=Context.create_context(None, "*"), a=2, extra="given")
+
+    assert got == [(2, "own")]
+
+
+def test_an_error_in_the_func_reaches_the_caller():
+    def boom(ctx):
+        raise KeyError("boom")
+
+    _register("t1.exec.boom", boom)
+
+    with pytest.raises(KeyError):
+        CommandRegistry.instance().execute("t1.exec.boom", ctx=Context.create_context(None, "*"))
+    with pytest.raises(KeyError):
+        Command.invoke("t1.exec.boom")
+
+
+def test_a_command_without_a_func_raises_when_run():
+    register_command_defs([CommandMeta(id="t1.exec.nofunc", display="No func")])
+
+    with pytest.raises(NotImplementedError):
+        CommandRegistry.instance().execute("t1.exec.nofunc", ctx=Context.create_context(None, "*"))
 
 
 class _Thing:

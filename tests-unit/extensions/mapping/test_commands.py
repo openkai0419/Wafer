@@ -1,7 +1,12 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from extensions.mapping import commands
 from extensions.mapping.commands import MappingGridCommands, MappingViewCommands, ctx_paths
+from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+from wafer.qt.commands.bridge import UI
+from wafer.qt.commands.command.context import CommandContext, Lazy
 
 
 class Ctx(dict):
@@ -15,40 +20,75 @@ def test_ctx_paths_prefers_paths_and_dedups():
     assert ctx_paths(Ctx()) == []
 
 
-def test_set_opens_panel_with_selected_paths(monkeypatch):
+@pytest.fixture(autouse=True)
+def _no_registered_instances(monkeypatch):
+    monkeypatch.setattr(InstanceRegistry, "_instance", InstanceRegistry())
+
+
+def _main_window():
+    return UI.register_instance("MainWindow", MagicMock(database_path="db"))
+
+
+@pytest.fixture
+def window():
+    return _main_window()
+
+
+def _ctx(**extras):
+    return CommandContext.create(None, "*", extras=extras)
+
+
+@pytest.mark.parametrize(
+    ("extras", "expected"),
+    [
+        ({"paths": ["a", "b", "a"], "path": "z"}, ["a", "b"]),
+        ({"paths": ["a", None, ""]}, ["a"]),
+        ({"paths": [], "path": "z"}, ["z"]),
+        ({"paths": ("a",), "path": "z"}, ["z"]),
+        ({"paths": Lazy(lambda: ["a", "b"])}, ["a", "b"]),
+        ({"path": "z"}, ["z"]),
+    ],
+)
+def test_mapping_commands_take_the_paths_from_the_context(monkeypatch, window, extras, expected):
     widget = MagicMock()
-    window = MagicMock(database_path="db")
     monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    commands.mapping_set(Ctx(**{"paths": ["a", "b"], "instance:MainWindow": window}))
+    commands.mapping_remove(_ctx(**extras))
+    commands.mapping_add(_ctx(**extras))
+    widget.map_tab.remove_files.assert_called_once_with(expected)
+    widget.map_tab.add_files.assert_called_once_with(expected, "db")
+
+
+def test_set_opens_panel_with_selected_paths(monkeypatch, window):
+    widget = MagicMock()
+    monkeypatch.setattr(commands, "_panel", lambda w: widget)
+    commands.mapping_set(_ctx(paths=["a", "b"]))
     widget.map_tab.set_files.assert_called_once_with(["a", "b"], "db")
     widget.show_map.assert_called_once_with()
     window._layout_manager.ensure_panel_visible.assert_called_once_with("Mapping")
 
 
-def test_add_and_remove_use_selected_paths(monkeypatch):
+def test_add_and_remove_use_selected_paths(monkeypatch, window):
     widget = MagicMock()
-    window = MagicMock(database_path="db")
     monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    ctx = Ctx(**{"paths": ["a"], "instance:MainWindow": window})
+    ctx = _ctx(paths=["a"])
     commands.mapping_add(ctx)
     widget.map_tab.add_files.assert_called_once_with(["a"], "db")
     commands.mapping_remove(ctx)
     widget.map_tab.remove_files.assert_called_once_with(["a"])
 
 
-def test_set_without_paths_does_nothing(monkeypatch):
+def test_set_without_paths_does_nothing(monkeypatch, window):
     widget = MagicMock()
-    window = MagicMock(database_path="db")
     monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    commands.mapping_set(Ctx(**{"instance:MainWindow": window}))
+    commands.mapping_set(_ctx())
     widget.map_tab.set_files.assert_not_called()
 
 
-def test_set_without_paths_tells_the_user(monkeypatch):
+def test_set_without_paths_tells_the_user(monkeypatch, window):
     shown = []
     monkeypatch.setattr(commands.Notifier, "info", shown.append)
     monkeypatch.setattr(commands, "_panel", lambda w: MagicMock())
-    commands.mapping_set(Ctx(**{"instance:MainWindow": MagicMock()}))
+    commands.mapping_set(_ctx())
     assert shown == ["No files selected"]
 
 
@@ -146,9 +186,9 @@ def test_set_shows_the_files_on_the_map_tab(qtbot, monkeypatch):
     panel.show_settings()
     received = []
     monkeypatch.setattr(panel.map_tab, "set_files", lambda paths, db: received.append((paths, db)))
-    window = MagicMock(database_path="db")
+    window = _main_window()
     window._layout_manager.panel_widget.return_value = panel
-    commands.mapping_set(Ctx(**{"paths": ["c:/a.png"], "instance:MainWindow": window}))
+    commands.mapping_set(_ctx(paths=["c:/a.png"]))
     assert received == [(["c:/a.png"], "db")] and panel.current_map() is panel.map_tab
 
 

@@ -99,6 +99,19 @@ class TestDropAcceptRegistry:
         with pytest.raises(ValueError, match="acceptor must be callable"):
             DropAcceptRegistry.instance().register("GridView", "not callable")
 
+    def test_resolve_puts_the_scope_first_then_the_global_ones_without_repeats(self):
+        a, b, c = (lambda event: True), (lambda event: True), (lambda event: True)
+        dar = DropAcceptRegistry.instance()
+        dar.register("GridView", a)
+        dar.register("GridView", b)
+        dar.register("*", c)
+        dar.register("*", a)
+        assert dar.resolve("GridView") == (a, b, c)
+        assert dar.resolve("Other") == (c, a)
+        assert dar.resolve("*") == (c, a)
+        assert dar.resolve("") == (c, a)
+        assert dar.resolve(None) == (c, a)
+
     def test_no_duplicates_in_merged_result(self):
         a = lambda event: True
         dar = DropAcceptRegistry.instance()
@@ -604,6 +617,28 @@ class TestCommandBaseDispatch:
         result = cmd.dispatch(val=42)
         assert result == 42
         assert cmd._last_kwargs == {"val": 42}
+
+
+class TestRegisteredCommandLookup:
+    def test_lookup_gives_the_registered_meta(self):
+        meta = CommandMeta(id="test.lookup", display="L", category="edit", func=lambda ctx: None)
+        register_command_defs([meta])
+        reg = CommandRegistry.instance()
+        assert reg.has_command("test.lookup")
+        assert not reg.has_command("test.lookup.missing")
+        assert reg.get_command("test.lookup").meta is meta
+        assert reg.get_all_commands()["test.lookup"].meta is meta
+        assert reg.get_commands_by_category("edit")["test.lookup"].meta is meta
+        assert reg.get_command("test.lookup.missing") is None
+
+    def test_a_later_registration_replaces_the_meta_and_the_func(self):
+        first = CommandMeta(id="test.replace", display="V1", func=lambda ctx: "v1")
+        second = CommandMeta(id="test.replace", display="V2", func=lambda ctx: "v2")
+        register_command_defs([first])
+        register_command_defs([second])
+        reg = CommandRegistry.instance()
+        assert reg.get_command("test.replace").meta is second
+        assert reg.execute("test.replace", ctx=CommandContext.build()) == "v2"
 
 
 class TestCommandRegistryRegister:

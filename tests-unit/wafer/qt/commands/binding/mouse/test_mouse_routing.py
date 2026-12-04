@@ -42,6 +42,10 @@ class _Bound(QtWidgets.QWidget, CommandBindingMixin):
         self.own_events.append("wheel")
         super().wheelEvent(event)
 
+    def contextMenuEvent(self, event):
+        self.own_events.append("context")
+        super().contextMenuEvent(event)
+
 
 class _Mouse:
     def __init__(self, qtbot, monkeypatch):
@@ -59,7 +63,9 @@ class _Mouse:
         return None
 
     def widget(self, scope=SCOPE, **kw):
-        widget = _Bound(scope, **kw)
+        return self.adopt(_Bound(scope, **kw))
+
+    def adopt(self, widget):
         self.qtbot.addWidget(widget)
         self.windows.append(widget)
         widget.show()
@@ -85,6 +91,14 @@ class _Mouse:
     @staticmethod
     def bind(mapping):
         MouseBindingStore.instance().set_all({key: {SCOPE: CommandPayload(cid)} for key, cid in mapping.items()})
+        BindingManager.instance().apply_registered()
+
+    @staticmethod
+    def bind_scoped(mapping):
+        data = {}
+        for (scope, key), cid in mapping.items():
+            data.setdefault(key, {})[scope] = CommandPayload(cid)
+        MouseBindingStore.instance().set_all(data)
         BindingManager.instance().apply_registered()
 
     @staticmethod
@@ -331,3 +345,273 @@ def test_a_drop_the_acceptor_refuses_is_ignored(mouse):
 
     assert enter_accepted is False
     assert calls == []
+
+
+ALL_CLICKS = {
+    _key(MouseButton.LEFT, ClickType.SINGLE): "L",
+    _key(MouseButton.RIGHT, ClickType.SINGLE): "R",
+    _key(MouseButton.MIDDLE, ClickType.SINGLE): "M",
+    _key(MouseButton.LEFT, ClickType.SINGLE, (MouseButton.RIGHT,)): "L+R",
+    _key(MouseButton.RIGHT, ClickType.SINGLE, (MouseButton.LEFT,)): "R+L",
+    _key(MouseButton.LEFT, ClickType.DOUBLE): "LL",
+    _key(MouseButton.RIGHT, ClickType.DOUBLE): "RR",
+}
+
+
+def _press(button, buttons=None):
+    return (Press, button, button if buttons is None else buttons)
+
+
+def _release(button, buttons=NO_BTN):
+    return (Release, button, buttons)
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        pytest.param([_press(LMB), _release(LMB)], ["L"], id="left_click"),
+        pytest.param([_press(RMB), _release(RMB)], ["R"], id="right_click"),
+        pytest.param([_press(MMB), _release(MMB)], ["M"], id="middle_click"),
+        pytest.param([_press(RMB), _press(LMB, LMB | RMB), _release(LMB, RMB), _release(RMB)], ["L+R"], id="right_hold_left_click"),
+        pytest.param([_press(LMB), _press(RMB, LMB | RMB), _release(RMB, LMB), _release(LMB)], ["R+L"], id="left_hold_right_click"),
+        pytest.param([_press(RMB), _press(LMB, LMB | RMB), _release(RMB, LMB), _release(LMB)], ["R+L"], id="right_hold_left_press_right_released_first"),
+        pytest.param([_press(LMB), _press(RMB, LMB | RMB), _release(LMB, RMB), _release(RMB)], ["L+R"], id="left_hold_right_press_left_released_first"),
+        pytest.param([_press(RMB), _release(RMB), _press(LMB), _release(LMB)], ["R", "L"], id="right_then_left"),
+        pytest.param([_press(LMB), _release(LMB), _press(RMB), _release(RMB)], ["L", "R"], id="left_then_right"),
+        pytest.param([_press(LMB), _release(LMB)] * 3, ["L", "L", "L"], id="three_left_clicks"),
+    ],
+)
+def test_button_sequences_run_the_matching_click_and_leave_nothing_behind(mouse, steps, expected):
+    mouse.commands(*ALL_CLICKS.values())
+    mouse.bind(ALL_CLICKS)
+    w = mouse.widget()
+
+    for kind, button, buttons in steps:
+        mouse.mouse(w, kind, button, buttons)
+    assert mouse.ids() == expected
+
+    mouse.runs.clear()
+    mouse.click(w, LMB)
+    mouse.click(w, RMB)
+    assert mouse.ids() == ["L", "R"]
+
+
+def test_unbound_button_combinations_change_nothing(mouse):
+    mouse.commands("L")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.SINGLE): "L"})
+    w = mouse.widget()
+
+    mouse.click(w, RMB)
+    mouse.mouse(w, Press, RMB, RMB)
+    mouse.mouse(w, Press, LMB, LMB | RMB)
+    mouse.mouse(w, Release, LMB, RMB)
+    mouse.mouse(w, Release, RMB, NO_BTN)
+    assert mouse.ids() == []
+
+    mouse.click(w, LMB)
+    assert mouse.ids() == ["L"]
+
+
+def test_a_click_with_a_modifier_runs_the_modifier_binding(mouse):
+    mouse.commands("L", "ctrl+L")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.SINGLE): "L", _key(MouseButton.LEFT, ClickType.SINGLE, (), (ModifierKey.CTRL,)): "ctrl+L"})
+    w = mouse.widget()
+
+    mouse.click(w, LMB, mods=CTRL)
+    mouse.click(w, LMB)
+
+    assert mouse.ids() == ["ctrl+L", "L"]
+
+
+def test_a_double_click_falling_back_to_the_single_binding_is_a_fallback_run(mouse):
+    mouse.commands("t1.mouse.click")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.SINGLE): "t1.mouse.click"})
+    w = mouse.widget()
+
+    mouse.double_click(w, LMB)
+
+    assert [ctx._source for _, ctx in mouse.runs] == ["mouse", "mouseFallback"]
+    assert all(ctx._widget is w for _, ctx in mouse.runs)
+
+
+def test_a_release_outside_any_bound_widget_runs_nothing_and_uses_up_a_suppressed_click(mouse):
+    mouse.commands("R", "held_wheel")
+    mouse.bind({_key(MouseButton.RIGHT, ClickType.SINGLE): "R", _key(MouseButton.NONE, ClickType.WHEEL_DOWN, (MouseButton.RIGHT,)): "held_wheel"})
+    w = mouse.widget()
+
+    mouse.mouse(w, Press, RMB, RMB)
+    mouse.wheel(w, -120, buttons=RMB)
+    mouse.mouse(w, Release, RMB, NO_BTN, (-5000, -5000))
+    assert mouse.ids() == ["held_wheel"]
+
+    mouse.click(w, RMB)
+    assert mouse.ids() == ["held_wheel", "R"]
+
+
+def test_held_wheels_run_each_time_and_suppress_the_held_click_once(mouse):
+    mouse.commands("R", "held_wheel", "up")
+    mouse.bind(
+        {
+            _key(MouseButton.RIGHT, ClickType.SINGLE): "R",
+            _key(MouseButton.NONE, ClickType.WHEEL_UP, (MouseButton.RIGHT,)): "held_wheel",
+            _key(MouseButton.NONE, ClickType.WHEEL_UP): "up",
+        }
+    )
+    w = mouse.widget()
+
+    mouse.wheel(w, 120)
+    mouse.click(w, RMB)
+    assert mouse.ids() == ["up", "R"]
+
+    mouse.runs.clear()
+    mouse.mouse(w, Press, RMB, RMB)
+    for _ in range(3):
+        mouse.wheel(w, 120, buttons=RMB)
+    mouse.mouse(w, Release, RMB, NO_BTN)
+    assert mouse.ids() == ["held_wheel"] * 3
+
+    mouse.click(w, RMB)
+    assert mouse.ids() == ["held_wheel"] * 3 + ["R"]
+
+
+def test_a_release_over_another_bound_widget_runs_that_widgets_binding(mouse):
+    mouse.commands("a", "b")
+    left_click = _key(MouseButton.LEFT, ClickType.SINGLE)
+    mouse.bind_scoped({("T1A", left_click): "a", ("T1B", left_click): "b"})
+    a = mouse.widget("T1A")
+    b = mouse.widget("T1B")
+    b.move(a.geometry().right() + 100, a.geometry().top())
+    mouse.qtbot.waitUntil(lambda: not b.frameGeometry().intersects(a.frameGeometry()))
+
+    over_b = a.mapFromGlobal(b.mapToGlobal(QtCore.QPoint(30, 40)))
+    mouse.mouse(a, Press, LMB, LMB)
+    mouse.mouse(a, Release, LMB, NO_BTN, (over_b.x(), over_b.y()))
+
+    assert mouse.ids() == ["b"]
+    ctx = mouse.runs[0][1]
+    assert ctx._widget is b
+    assert ctx.pos == QtCore.QPoint(30, 40)
+
+
+def _drag_command(cid, phases, on_start=None):
+    def callback(phase):
+        def run(ctx):
+            phases.append(phase)
+            if phase == "start" and on_start is not None:
+                on_start(ctx)
+
+        return run
+
+    register_command_defs([CommandMeta(id=cid, display=cid, category="drag", drag_callbacks={p: callback(p) for p in ("start", "move", "end")})])
+
+
+def test_a_drag_with_another_button_held_at_the_end_suppresses_that_buttons_click(mouse):
+    phases = []
+    _drag_command("t1.mouse.drag", phases)
+    mouse.commands("R")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.DRAG_START): "t1.mouse.drag", _key(MouseButton.RIGHT, ClickType.SINGLE): "R"})
+    w = mouse.widget()
+
+    mouse.mouse(w, Press, LMB, LMB, (10, 10))
+    mouse.mouse(w, Move, NO_BTN, LMB, (100, 100))
+    mouse.mouse(w, Press, RMB, LMB | RMB, (100, 100))
+    mouse.mouse(w, Release, LMB, RMB, (100, 100))
+    mouse.mouse(w, Release, RMB, NO_BTN, (100, 100))
+    assert phases == ["start", "move", "end"]
+    assert mouse.ids() == []
+
+    mouse.click(w, RMB)
+    assert mouse.ids() == ["R"]
+
+
+def _end_drag_later(widget):
+    from wafer.qt.commands.binding.mouse.manager import MouseStateManager
+
+    QtCore.QTimer.singleShot(0, lambda: MouseStateManager.instance().end_internal_drag(widget))
+
+
+def test_a_drag_the_command_ends_gets_no_more_moves_and_no_end(mouse):
+    phases = []
+    _drag_command("t1.mouse.drag", phases, on_start=lambda ctx: _end_drag_later(ctx._widget))
+    mouse.commands("L")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.DRAG_START): "t1.mouse.drag", _key(MouseButton.LEFT, ClickType.SINGLE): "L"})
+    w = mouse.widget()
+
+    mouse.mouse(w, Press, LMB, LMB, (10, 10))
+    mouse.mouse(w, Move, NO_BTN, LMB, (100, 100))
+    assert phases == ["start", "move"]
+    QtCore.QCoreApplication.processEvents()
+    mouse.mouse(w, Move, NO_BTN, LMB, (120, 120))
+    mouse.mouse(w, Release, LMB, NO_BTN, (120, 120))
+
+    assert phases == ["start", "move"]
+    assert mouse.ids() == []
+    mouse.click(w, LMB)
+    assert mouse.ids() == ["L"]
+
+
+def test_a_grid_view_takes_clicks_wheels_and_drags_through_its_viewport(mouse):
+    from unittest.mock import MagicMock, patch
+
+    from wafer.app.viewer.grid.grid_view import GridView
+
+    phases = []
+    _drag_command("t1.grid.drag", phases)
+    mouse.commands("t1.grid.click", "t1.grid.up")
+    mouse.bind_scoped(
+        {
+            ("GridView", _key(MouseButton.LEFT, ClickType.SINGLE)): "t1.grid.click",
+            ("GridView", _key(MouseButton.NONE, ClickType.WHEEL_UP)): "t1.grid.up",
+            ("GridView", _key(MouseButton.RIGHT, ClickType.DRAG_START)): "t1.grid.drag",
+        }
+    )
+    with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+        grid = mouse.adopt(GridView(MagicMock()))
+        grid.resize(300, 300)
+        viewport = grid.viewport()
+
+        mouse.click(viewport, LMB)
+        mouse.wheel(viewport, 120)
+        mouse.mouse(viewport, Press, RMB, RMB, (10, 10))
+        mouse.mouse(viewport, Move, NO_BTN, RMB, (80, 80))
+        mouse.mouse(viewport, Move, NO_BTN, RMB, (90, 90))
+        mouse.mouse(viewport, Release, RMB, NO_BTN, (90, 90))
+
+    assert mouse.ids() == ["t1.grid.click", "t1.grid.up"]
+    assert all(ctx._widget is grid for _, ctx in mouse.runs)
+    assert phases == ["start", "move", "move", "end"]
+
+
+def test_events_other_than_mouse_and_drops_reach_a_widget_that_takes_mouse_events(mouse):
+    w = mouse.widget()
+    w.own_events.clear()
+
+    QtWidgets.QApplication.sendEvent(w, QtGui.QContextMenuEvent(QtGui.QContextMenuEvent.Reason.Mouse, QtCore.QPoint(5, 5), w.mapToGlobal(QtCore.QPoint(5, 5))))
+
+    assert w.own_events == ["context"]
+
+
+def test_a_drop_without_an_enter_runs_the_drop_phase(mouse):
+    calls = _drop_commands(mouse, accept=True)
+    w = mouse.widget(enable_drops=True)
+
+    drop = QtGui.QDropEvent(QtCore.QPointF(40, 40), QtCore.Qt.DropAction.CopyAction, _mime(), LMB, NO_MOD)
+    w._mouse_dispatcher.eventFilter(w, drop)
+
+    assert calls == [("copy", "drop")]
+    assert (drop.isAccepted(), drop.dropAction()) == (True, QtCore.Qt.DropAction.CopyAction)
+
+
+def test_a_drop_bound_to_a_command_without_drop_phases_runs_it_and_refuses_the_drop(mouse):
+    calls = _drop_commands(mouse, accept=True)
+    mouse.commands("t1.mouse.plain")
+    mouse.bind({_key(MouseButton.NONE, ClickType.DROP): "t1.mouse.plain"})
+    w = mouse.widget(enable_drops=True)
+
+    drop = QtGui.QDropEvent(QtCore.QPointF(40, 40), QtCore.Qt.DropAction.CopyAction, _mime(), LMB, NO_MOD)
+    w._mouse_dispatcher.eventFilter(w, drop)
+
+    assert calls == []
+    assert mouse.ids() == ["t1.mouse.plain"]
+    assert mouse.runs[0][1]._source == "mouse"
+    assert drop.isAccepted() is False

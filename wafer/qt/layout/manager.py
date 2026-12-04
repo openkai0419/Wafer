@@ -16,7 +16,7 @@ from .dock import (
     create_dock,
 )
 from .inference import infer_tree
-from .splitter import build_splitter, collect_splitters, snapshot_sizes
+from .splitter import build_splitter, snapshot_sizes
 from .tree import (
     FloatingState,
     LayoutTree,
@@ -480,20 +480,15 @@ class LayoutManager(QtCore.QObject):
 
     def _sync_tree_from_current(self):
         if self._mode == MODE_LOCKED and self._root_splitter:
-            splitters = collect_splitters(self._root_splitter)
-            if self._tree.root and isinstance(self._tree.root, SplitNode):
-                snapshot_sizes(self._tree.root, splitters, [0])
+            if isinstance(self._tree.root, SplitNode):
+                snapshot_sizes(self._tree.root, self._root_splitter)
         elif self._mode == MODE_EDIT:
-            docked_docks: dict[str, PanelDockWidget] = {}
-            for name, entry in self._panels.items():
-                if entry.dock_widget and not entry.dock_widget.isFloating():
-                    docked_docks[name] = entry.dock_widget
-            if docked_docks:
-                inferred_root, _ = infer_tree(docked_docks, self._window)
-                if inferred_root is not None:
-                    self._tree.root = flatten(inferred_root)
-                    if isinstance(self._tree.root, SplitNode):
-                        self._snapshot_dock_sizes(self._tree.root, docked_docks)
+            docks = {name: entry.dock_widget for name, entry in self._panels.items() if entry.dock_widget}
+            inferred_root = infer_tree(docks)
+            if inferred_root is not None:
+                self._tree.root = flatten(inferred_root)
+                if isinstance(self._tree.root, SplitNode):
+                    self._snapshot_dock_sizes(self._tree.root, docks)
 
         for name, entry in self._panels.items():
             if entry.floating_window:

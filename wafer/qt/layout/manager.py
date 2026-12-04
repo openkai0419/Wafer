@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
@@ -63,6 +64,7 @@ class LayoutManager(QtCore.QObject):
         self._pending_state: dict | None = None
         self._pending_tree: LayoutTree | None = None
         self._margin = 0
+        self._rebuilding = False
         self._window.setDockOptions(QtWidgets.QMainWindow.AnimatedDocks | QtWidgets.QMainWindow.AllowNestedDocks)
 
     @property
@@ -107,14 +109,23 @@ class LayoutManager(QtCore.QObject):
         self._tree.collapsed.discard(name)
         self._rebuild()
 
+    @contextmanager
+    def _rebuilding_layout(self) -> Iterator[None]:
+        self._rebuilding = True
+        try:
+            yield
+        finally:
+            self._rebuilding = False
+
     def set_mode(self, mode: str):
-        if mode == self._mode:
+        if mode == self._mode or self._rebuilding:
             return
-        if mode == MODE_EDIT:
-            self._to_edit_mode()
-        elif mode == MODE_LOCKED:
-            self._to_locked_mode()
-        self._mode = mode
+        with self._rebuilding_layout():
+            if mode == MODE_EDIT:
+                self._to_edit_mode()
+            elif mode == MODE_LOCKED:
+                self._to_locked_mode()
+            self._mode = mode
         self.mode_changed.emit(mode)
 
     def toggle_mode(self):
@@ -122,7 +133,7 @@ class LayoutManager(QtCore.QObject):
 
     def toggle_panel(self, name: str):
         entry = self._panels.get(name)
-        if entry is None:
+        if entry is None or self._rebuilding:
             return
 
         if name not in self._tree.all_names():
@@ -163,6 +174,8 @@ class LayoutManager(QtCore.QObject):
         self._apply_collapse_state()
 
     def solo_panel(self, name: str) -> bool:
+        if self._rebuilding:
+            return False
         entry = self._panels.get(name)
         if entry is None:
             AppLogger.warning(f"Panel solo failed: unknown panel '{name}'")
@@ -268,9 +281,18 @@ class LayoutManager(QtCore.QObject):
         return result
 
     def restore_state(self, state: dict):
+        if self._rebuilding:
+            QtCore.QTimer.singleShot(0, self, lambda: self.restore_state(state))
+            return
+        old_mode = self._mode
+        with self._rebuilding_layout():
+            self._restore(state)
+        if old_mode != self._mode:
+            self.mode_changed.emit(self._mode)
+
+    def _restore(self, state: dict):
         self._pending_state = state
         self._pending_tree = None
-        old_mode = self._mode
 
         tree_data = state.get("tree")
         if tree_data:
@@ -345,9 +367,6 @@ class LayoutManager(QtCore.QObject):
         elif old_splitter:
             old_splitter.setParent(None)
             old_splitter.deleteLater()
-
-        if old_mode != target_mode:
-            self.mode_changed.emit(target_mode)
 
     def reset_to_default(self, default_state: dict):
         for entry in self._panels.values():

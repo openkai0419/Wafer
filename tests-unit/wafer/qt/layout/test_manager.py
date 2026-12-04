@@ -97,6 +97,28 @@ class TestModeSwitch:
         _process()
         assert received == []
 
+    def test_toggle_during_switch_is_ignored(self, layout_env):
+        mgr, win, panels = layout_env
+        received = []
+        mgr.mode_changed.connect(received.append)
+        QtCore.QTimer.singleShot(0, mgr.toggle_mode)
+        mgr.toggle_mode()
+        _process()
+        docks = [d for d in win.findChildren(QtWidgets.QDockWidget) if d.parent() is win]
+        assert mgr.mode == MODE_EDIT
+        assert received == [MODE_EDIT]
+        assert sorted(d.objectName() for d in docks) == sorted(e.dock_widget.objectName() for e in mgr._panels.values())
+
+    def test_restore_during_switch_runs_after_it(self, layout_env):
+        mgr, win, panels = layout_env
+        QtCore.QTimer.singleShot(0, lambda: mgr.restore_state(_DEFAULT_STATE))
+        mgr.toggle_mode()
+        _process()
+        docks = [d for d in win.findChildren(QtWidgets.QDockWidget) if d.parent() is win]
+        assert mgr.mode == MODE_LOCKED
+        assert docks == []
+        assert all(w.isVisible() for w in panels.values())
+
 
 class TestPanelPreservation:
     def test_all_panels_survive_lock_edit_lock(self, layout_env):

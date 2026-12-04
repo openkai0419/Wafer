@@ -29,10 +29,3 @@ def get_mouse_preset_path() -> str:
 
 def get_key_preset_path() -> str:
     return str(get_resource_path() / "key_bindings" / f"{_key_preset}.json")
-
-
-def list_presets(kind: str) -> list[str]:
-    folder = get_resource_path() / f"{kind}_bindings"
-    if not folder.is_dir():
-        return []
-    return sorted(f.stem for f in folder.glob("*.json"))

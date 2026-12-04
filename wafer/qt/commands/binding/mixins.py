@@ -1,14 +1,12 @@
 from __future__ import annotations
 from typing import Any
 from ....core.profiling import profiler
-from ..command.core import CommandRegistry
 from ..command.context import CommandContext
 from ..command.payload import CommandPayload
 from ....core.logs import AppLogger
-from .mouse.types import MouseActionKey, ClickType
-from .mouse.manager import MouseEventManager, MouseEventDispatcher
+from .mouse.types import MouseActionKey
+from .mouse.manager import MouseEventDispatcher
 from .key.shortcutmanager import KeyBindingTarget, ShortcutManager
-from .mouse.store import MouseBindingStore
 from .manager import BindingManager
 
 
@@ -17,38 +15,17 @@ class CommandBindingMixin(KeyBindingTarget):
         if not name:
             raise ValueError("name is required")
         self.name = name
-        self._registry = CommandRegistry.instance()
-        self._mouse_manager = MouseEventManager()
-        self._mouse_manager.set_registry(self._registry)
-        self._mouse_dispatcher = MouseEventDispatcher(self, self._mouse_manager, enable_drag=enable_drops, use_existing_events=use_existing_events)
-        self._mouse_bindings: dict[MouseActionKey, CommandPayload] = {}
-        self._store = MouseBindingStore.instance()
-        self._mouse_manager.set_resolver(self._resolve_fallback)
+        self.mouse_bindings: dict[MouseActionKey, CommandPayload] = {}
+        self._mouse_dispatcher = MouseEventDispatcher(self, enable_drops=enable_drops, use_existing_events=use_existing_events)
         BindingManager.instance().register(self)
-
-    def set_binding_scope(self, name: str):
-        if not name:
-            raise ValueError("name is required")
-        self.name = name
 
     def binding_scope(self) -> str:
         return self.name
 
     def set_mouse_bindings(self, bindings: dict[MouseActionKey, CommandPayload]):
-        self._mouse_bindings = {}
-        self._mouse_manager.clear()
-
-        expanded_bindings = dict(bindings)
-
-        for k, cmd in expanded_bindings.items():
-            if not isinstance(cmd, CommandPayload):
-                raise TypeError("Mouse binding payload must be CommandPayload")
-            self._mouse_bindings[k] = cmd
-            self._mouse_manager.bind(k, lambda e=None, c=cmd, kk=k: self._execute_payload(c, event=e, key=kk, source="mouse"))
-        self._mouse_manager.set_resolver(self._resolve_fallback)
-
-    def get_mouse_bindings(self) -> dict[MouseActionKey, CommandPayload]:
-        return dict(self._mouse_bindings)
+        if not all(isinstance(cmd, CommandPayload) for cmd in bindings.values()):
+            raise TypeError("Mouse binding payload must be CommandPayload")
+        self.mouse_bindings = dict(bindings)
 
     def drop_accept(self, event) -> bool:
         from ..command.core import resolve_drop_accept, call_with_matching_args
@@ -66,20 +43,6 @@ class CommandBindingMixin(KeyBindingTarget):
                     return True
             except Exception as e:
                 AppLogger.warning(f"drop acceptor failed: {getattr(acceptor, '__name__', str(acceptor))}", exc=e)
-        return False
-
-    def _resolve_fallback(self, key: MouseActionKey, event=None):
-        cmd = self._store.resolve(self.binding_scope(), key)
-        if not cmd and key.click_type == ClickType.DOUBLE:
-            skey = MouseActionKey(key.button, ClickType.SINGLE, key.held_buttons, getattr(key, "modifiers", ()))
-            cmd = self._store.resolve(self.binding_scope(), skey)
-            if isinstance(cmd, CommandPayload):
-                self._execute_payload(cmd, event=event, key=skey, source="mouseFallback")
-                return True
-            return False
-        if isinstance(cmd, CommandPayload):
-            self._execute_payload(cmd, event=event, key=key, source="mouseFallback")
-            return True
         return False
 
     def set_shortcut_bindings(self, bindings: dict[Any, CommandPayload]):

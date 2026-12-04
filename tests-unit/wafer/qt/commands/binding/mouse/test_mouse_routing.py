@@ -1,4 +1,6 @@
+import gc
 import itertools
+import weakref
 
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -45,6 +47,10 @@ class _Bound(QtWidgets.QWidget, CommandBindingMixin):
     def contextMenuEvent(self, event):
         self.own_events.append("context")
         super().contextMenuEvent(event)
+
+
+class _Unbound(QtWidgets.QWidget, CommandBindingMixin):
+    pass
 
 
 class _Mouse:
@@ -525,9 +531,7 @@ def test_a_drag_with_another_button_held_at_the_end_suppresses_that_buttons_clic
 
 
 def _end_drag_later(widget):
-    from wafer.qt.commands.binding.mouse.manager import MouseStateManager
-
-    QtCore.QTimer.singleShot(0, lambda: MouseStateManager.instance().end_internal_drag(widget))
+    QtCore.QTimer.singleShot(0, widget._mouse_dispatcher.end_drag)
 
 
 def test_a_drag_the_command_ends_gets_no_more_moves_and_no_end(mouse):
@@ -615,3 +619,77 @@ def test_a_drop_bound_to_a_command_without_drop_phases_runs_it_and_refuses_the_d
     assert mouse.ids() == ["t1.mouse.plain"]
     assert mouse.runs[0][1]._source == "mouse"
     assert drop.isAccepted() is False
+
+
+CELL = QtCore.QRect(10, 10, 80, 60)
+
+
+def _bound_child(window):
+    child = _Unbound(window)
+    child.setGeometry(CELL)
+    child.init_command_binding(SCOPE)
+    child.show()
+    return child
+
+
+def _bound_child_reusing_the_id_of_a_destroyed_one(window, use_and_destroy):
+    for _ in range(300):
+        doomed = _bound_child(window)
+        use_and_destroy(doomed)
+        dead_id = id(doomed)
+        dead = weakref.ref(doomed)
+        doomed.setParent(None)
+        doomed.deleteLater()
+        del doomed
+        QtWidgets.QApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        gc.collect()
+        assert dead() is None, "the mouse state keeps the destroyed widget alive"
+        candidates = [_Unbound(window) for _ in range(50)]
+        reused = next((c for c in candidates if id(c) == dead_id), None)
+        for candidate in candidates:
+            if candidate is not reused:
+                candidate.setParent(None)
+        if reused is not None:
+            reused.setGeometry(CELL)
+            reused.init_command_binding(SCOPE)
+            reused.show()
+            return reused
+    pytest.fail("no widget reused the id of the destroyed one")
+
+
+def test_a_widget_destroyed_mid_drag_is_freed_and_its_drag_does_not_move_with_a_widget_reusing_its_id(mouse):
+    phases = []
+    _drag_command("t1.mouse.drag", phases)
+    mouse.bind({_key(MouseButton.LEFT, ClickType.DRAG_START): "t1.mouse.drag"})
+    window = mouse.adopt(QtWidgets.QWidget())
+    window.resize(200, 200)
+
+    def drag_then_destroy(widget):
+        mouse.mouse(widget, Press, LMB, LMB, (5, 5))
+        mouse.mouse(widget, Move, NO_BTN, LMB, (60, 50))
+        assert phases[-2:] == ["start", "move"]
+
+    reused = _bound_child_reusing_the_id_of_a_destroyed_one(window, drag_then_destroy)
+    phases.clear()
+    mouse.mouse(reused, Move, NO_BTN, LMB, (30, 30))
+    mouse.mouse(reused, Release, LMB, NO_BTN, (30, 30))
+
+    assert phases == []
+
+
+def test_a_double_click_on_a_destroyed_widget_does_not_make_a_click_on_a_widget_reusing_its_id_double(mouse):
+    mouse.commands("L", "LL")
+    mouse.bind({_key(MouseButton.LEFT, ClickType.SINGLE): "L", _key(MouseButton.LEFT, ClickType.DOUBLE): "LL"})
+    window = mouse.adopt(QtWidgets.QWidget())
+    window.resize(200, 200)
+
+    def double_press_then_destroy(widget):
+        mouse.click(widget, LMB, (20, 20))
+        mouse.mouse(widget, DblClick, LMB, LMB, (20, 20))
+        assert mouse.ids() == ["L"]
+        mouse.runs.clear()
+
+    reused = _bound_child_reusing_the_id_of_a_destroyed_one(window, double_press_then_destroy)
+    mouse.click(reused, LMB, (20, 20))
+
+    assert mouse.ids() == ["L"]

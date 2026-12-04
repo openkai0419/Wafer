@@ -31,21 +31,17 @@ class ExternalDropDynamicContext(DragContext):
         self._active_key = None
 
     def _exec(self, payload, suffix: str, event):
-        if not payload:
+        if not payload or not payload.id:
             return False
-        base_id = getattr(payload, "id", None)
-        if not base_id:
-            return False
-        cmd_class = self.registry.get_command(base_id)
+        cmd_class = self.registry.get_command(payload.id)
         if not cmd_class:
             return False
         meta = cmd_class.meta
         callbacks = meta.drop_callbacks or {} if meta else {}
         if "drop" not in callbacks:
             return False
-        args = dict(getattr(payload, "args", None) or {})
         ctx = CommandContext.create(self.widget, None, source="drop", event=event, extras={"context": self, "phase": str(suffix)})
-        self.registry.execute(base_id, ctx=ctx, **args)
+        self.registry.execute(payload.id, ctx=ctx, **(payload.args or {}))
         return True
 
     def _switch_if_needed(self, payload, key, event, allow_enter: bool):

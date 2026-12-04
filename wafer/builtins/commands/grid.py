@@ -603,12 +603,10 @@ class GridViewDragCommands(ActionKit.DragMenuBase):
             drag.setHotSpot(pixmap.rect().topLeft())
 
         def _run_drag():
-            from ...qt.commands.binding.mouse.manager import MouseStateManager
-
             try:
                 drag.exec(QtCore.Qt.CopyAction | QtCore.Qt.MoveAction)
             finally:
-                MouseStateManager.instance().end_internal_drag(view)
+                view._mouse_dispatcher.end_drag()
 
         QtCore.QTimer.singleShot(0, _run_drag)
 

@@ -60,6 +60,18 @@ class MouseButton(Enum):
                 raise ValueError(f"invalid MouseButton: {v}") from e
         raise TypeError("MouseButton must be MouseButton or str")
 
+    @staticmethod
+    def from_qt(qt_button):
+        return MOUSE_BUTTONS_BY_QT.get(qt_button, MouseButton.NONE)
+
+    @staticmethod
+    def held(qt_buttons, exclude=None):
+        return tuple(b for b in PRESSABLE_BUTTONS if qt_buttons & b.value and b is not exclude)
+
+
+MOUSE_BUTTONS_BY_QT = {b.value: b for b in MouseButton}
+PRESSABLE_BUTTONS = (MouseButton.LEFT, MouseButton.RIGHT, MouseButton.MIDDLE, MouseButton.X1, MouseButton.X2)
+
 
 class ModifierKey(Enum):
     CTRL = auto()
@@ -88,6 +100,18 @@ class ModifierKey(Enum):
             except KeyError as e:
                 raise ValueError(f"invalid ModifierKey: {v}") from e
         raise TypeError("ModifierKey must be ModifierKey or str")
+
+    @staticmethod
+    def from_qt(qt_modifiers):
+        return tuple(key for qt_modifier, key in MODIFIER_KEYS_BY_QT if qt_modifiers & qt_modifier)
+
+
+MODIFIER_KEYS_BY_QT = (
+    (QtCore.Qt.ControlModifier, ModifierKey.CTRL),
+    (QtCore.Qt.ShiftModifier, ModifierKey.SHIFT),
+    (QtCore.Qt.AltModifier, ModifierKey.ALT),
+    (QtCore.Qt.MetaModifier, ModifierKey.META),
+)
 
 
 class MouseActionKey:

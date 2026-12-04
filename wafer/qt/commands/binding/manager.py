@@ -102,23 +102,16 @@ class BindingManager:
     def key_bindings_path(self) -> str:
         return str(self._key_file)
 
-    def _find_registered_in_hierarchy(self, widget: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
+    def find_registered_ancestor(self, widget: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
         cur = widget
         while cur is not None:
-            try:
-                if cur in self._widgets:
-                    return cur
-            except Exception as e:
-                AppLogger.warning("BindingManager hierarchy lookup failed", exc=e)
+            if cur in self._widgets:
+                return cur
             cur = cur.parentWidget()
         return None
 
     def find_binding_widget_at(self, global_pos: QtCore.QPoint) -> QtWidgets.QWidget | None:
-        w = QtWidgets.QApplication.widgetAt(global_pos)
-        return self._find_registered_in_hierarchy(w)
-
-    def find_registered_ancestor(self, widget: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
-        return self._find_registered_in_hierarchy(widget)
+        return self.find_registered_ancestor(QtWidgets.QApplication.widgetAt(global_pos))
 
     def _is_physical_seq(self, seq: KeySequence) -> bool:
         parts = seq.to_tuple()

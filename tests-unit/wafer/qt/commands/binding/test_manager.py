@@ -210,3 +210,30 @@ def test_removing_the_last_physical_binding_clears_it_on_the_widget(qtbot):
         assert w.logical_bindings == {}
     finally:
         store.set_all(old)
+
+
+def test_a_malformed_user_key_file_still_applies_its_valid_bindings(tmp_path, fresh_bindings, scoped_host):
+    from wafer.qt.commands.bridge import Settings
+
+    key_path = tmp_path / "key_bindings.json"
+    key_path.write_text(
+        '{"items": ['
+        '{"key": {"modifier": "Control", "key": "NoSuchKey"}, "scopes": {"*": {"id": "fv.next_file", "args": {}}}},'
+        '{"key": "not a key", "scopes": {"*": {"id": "fv.next_file", "args": {}}}},'
+        '{"key": {"key": ""}, "scopes": {"*": {"id": "fv.next_file", "args": {}}}},'
+        '{"key": {"key": "Q"}, "scopes": {"*": 5, "PinView": {"id": "fv.prev_file", "args": {}}}},'
+        '"junk",'
+        '{"key": {"modifier": "Control", "key": "Q"}, "scopes": {"*": {"id": "fv.next_file", "args": {}}}}'
+        "]}",
+        encoding="utf-8",
+    )
+    Settings.configure(mouse_bindings=tmp_path / "mouse_bindings.json", key_bindings=key_path, command_options=tmp_path / "opts.json")
+    early = scoped_host.add("PinView")
+    Settings.activate()
+    late = scoped_host.add("PinView")
+    BindingManager.instance().apply_registered()
+
+    for widget in (early, late):
+        ids = sorted(p.id for p in widget.key_bindings.values())
+        assert ids.count("fv.next_file") == 2
+        assert "fv.prev_file" in ids

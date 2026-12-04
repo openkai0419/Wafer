@@ -6,6 +6,13 @@ from ..common.dpi import dpix
 from ..common.geometry import constrain_to_screens
 from .tree import FloatingState
 
+FLOATING_SIZE = (400, 300)
+
+
+def floating_size() -> tuple[int, int]:
+    width, height = FLOATING_SIZE
+    return dpix(width), dpix(height)
+
 
 class PanelDockWidget(QtWidgets.QDockWidget):
     closed = QtCore.Signal(str)
@@ -86,7 +93,7 @@ def apply_floating(
         rect = constrain_to_screens(QtCore.QRect(state.x, state.y, state.width, state.height))
         win.setGeometry(rect)
     else:
-        win.resize(400, 300)
+        win.resize(*floating_size())
     win.show()
     return win
 

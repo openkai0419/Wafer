@@ -1754,6 +1754,19 @@ class TestRegister:
         assert "late" in mgr.dormant_panels()
         assert mgr._panels["late"].widget is None
 
+    def test_first_shown_floating_panel_is_centered_at_the_default_size(self, layout_env):
+        from wafer.qt.layout.dock import floating_size
+
+        mgr, win, panels = layout_env
+        _register_floating(mgr, "late", _make_panel("late"))
+        _process()
+
+        fs = mgr._tree.floating["late"]
+        center = win.geometry().center()
+        assert (fs.width, fs.height) == floating_size()
+        assert abs(fs.x + fs.width // 2 - center.x()) <= 1
+        assert abs(fs.y + fs.height // 2 - center.y()) <= 1
+
 
 class TestShowsNotices:
     def test_panels_accept_notices_unless_registered_otherwise(self, layout_env):

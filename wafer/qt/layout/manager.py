@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from PySide6 import QtCore, QtWidgets
 
 from ...core.logs import AppLogger
+from ..common.dpi import dpix
 from ..common.geometry import constrain_to_screens
 from .dock import (
     FloatingWindow,
@@ -14,6 +15,7 @@ from .dock import (
     apply_floating,
     capture_floating_state,
     create_dock,
+    floating_size,
 )
 from .inference import infer_tree
 from .splitter import build_splitter, snapshot_sizes
@@ -619,14 +621,12 @@ class LayoutManager(QtCore.QObject):
 
     def _cascade_origin(self, step_index: int) -> tuple[int, int]:
         geo = self._window.geometry()
-        step = step_index % self._CASCADE_MAX_STEPS
-        cx = geo.x() + geo.width() // 2 - 200 + step * self._CASCADE_OFFSET
-        cy = geo.y() + geo.height() // 2 - 150 + step * self._CASCADE_OFFSET
-        return cx, cy
+        width, height = floating_size()
+        offset = step_index % self._CASCADE_MAX_STEPS * dpix(self._CASCADE_OFFSET)
+        return geo.x() + geo.width() // 2 - width // 2 + offset, geo.y() + geo.height() // 2 - height // 2 + offset
 
     def _next_floating_position(self) -> FloatingState:
-        cx, cy = self._cascade_origin(len(self._tree.floating))
-        return FloatingState(cx, cy, 400, 300)
+        return FloatingState(*self._cascade_origin(len(self._tree.floating)), *floating_size())
 
     def _make_floating(self, entry: PanelEntry, state: FloatingState | None = None):
         if self._is_floating(entry):

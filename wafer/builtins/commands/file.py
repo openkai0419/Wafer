@@ -25,39 +25,23 @@ _file_cmd_pool = SimpleThreadPool("file_cmd")
 _file_cmd_dispatcher = Dispatcher(_file_cmd_pool)
 
 
-def _ctx_paths(ctx) -> list[str]:
-    paths = ctx.get("paths")
-    if isinstance(paths, list) and paths:
-        return [str(p) for p in paths if p]
-    p = ctx.get("path")
-    return [str(p)] if p else []
-
-
 def _ctx_path(ctx) -> str | None:
     p = ctx.get("path")
     if p:
         return str(p)
-    ps = _ctx_paths(ctx)
+    ps = ctx.paths()
     return ps[0] if ps else None
 
 
 def _ctx_sources(ctx) -> list[str]:
-    sources = ctx.get("sources")
-    if isinstance(sources, list) and sources:
-        raw = list(dict.fromkeys(str(p) for p in sources if p))
-        physical = [p for p in raw if not is_virtual_path(p)]
-        if len(physical) != len(raw):
-            AppLogger.warning(f"[file_cmd] virtual sources rejected: {len(raw) - len(physical)} entries (file ops must target source files)")
-        return physical
-    source = ctx.get("source")
-    if source:
-        source = str(source)
-        if is_virtual_path(source):
-            AppLogger.warning(f"[file_cmd] virtual source rejected: {source} (file ops must target source files)")
-            return []
-        return [source]
-    AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
-    return []
+    raw = ctx.sources()
+    if not raw:
+        AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
+        return []
+    physical = [p for p in raw if not is_virtual_path(p)]
+    if len(physical) != len(raw):
+        AppLogger.warning(f"[file_cmd] virtual sources rejected: {len(raw) - len(physical)} entries (file ops must target source files)")
+    return physical
 
 
 def _ctx_source(ctx) -> str | None:

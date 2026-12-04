@@ -33,10 +33,10 @@ class ExternalDropDynamicContext(DragContext):
     def _exec(self, payload, suffix: str, event):
         if not payload or not payload.id:
             return False
-        cmd_class = self.registry.get_command(payload.id)
-        if not cmd_class:
+        command = self.registry.get_command(payload.id)
+        if not command:
             return False
-        meta = cmd_class.meta
+        meta = command.meta
         callbacks = meta.drop_callbacks or {} if meta else {}
         if "drop" not in callbacks:
             return False
@@ -95,8 +95,8 @@ class CommandDragContext(DragContext):
         self.args = args or {}
 
     def _dispatch(self, phase: str, source: str, callback_attr: str, event):
-        cmd_class = self.registry.get_command(self.base_id)
-        meta = cmd_class.meta if cmd_class else None
+        command = self.registry.get_command(self.base_id)
+        meta = command.meta if command else None
         if meta and phase in (getattr(meta, callback_attr, None) or {}):
             ctx = CommandContext.create(self.widget, None, source=source, event=event, extras={"context": self, "phase": phase})
             self.registry.execute(self.base_id, ctx=ctx, **self.args)

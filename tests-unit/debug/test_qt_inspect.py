@@ -5,7 +5,7 @@ import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from debug import qt_inspect
-from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, create_command_from_meta
+from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, RegisteredCommand
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -527,7 +527,7 @@ def echo_command(monkeypatch):
 
     meta = CommandMeta(path="debugtest.echo", display="Echo", func=echo, params=[CommandParam(name="value", value="", required=True)])
     meta.id = "debugtest.echo"
-    monkeypatch.setitem(CommandRegistry.instance()._commands, meta.id, create_command_from_meta(meta))
+    monkeypatch.setitem(CommandRegistry.instance()._commands, meta.id, RegisteredCommand.from_meta(meta))
     return calls
 
 

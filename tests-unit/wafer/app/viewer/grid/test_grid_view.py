@@ -9,13 +9,12 @@ from wafer.qt.common.dpi import dpix
 def _configure_command_store(tmp_path_factory):
     from wafer.qt.commands.command.state import CommandOptionStore
 
-    prev = CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path
+    prev = CommandOptionStore._instance, CommandOptionStore._default_path
     CommandOptionStore._instance = None
-    CommandOptionStore._initialized = False
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path_factory.mktemp("grid") / "cmd.json")
     yield
-    CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path = prev
+    CommandOptionStore._instance, CommandOptionStore._default_path = prev
 
 
 class TestSelectionOverlay:

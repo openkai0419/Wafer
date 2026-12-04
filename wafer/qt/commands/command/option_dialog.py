@@ -8,18 +8,19 @@ from ....core.lang.manager import t
 from ....core.logs import AppLogger
 from ...common.dpi import dpix
 from ...common.icon_engine import themed_icon
+from .core import RegisteredCommand
 from .state import CommandOptionStore
 
 QT_INT_MAX = 2147483647
 
 
 class CommandOptionsDialog(QtWidgets.QDialog):
-    def __init__(self, command_class: type, parent=None, execute_callback: Callable[[dict[str, Any]], None] | None = None, binding_mode: bool = False, auto_required: bool = False):
+    def __init__(self, command: RegisteredCommand, parent=None, execute_callback: Callable[[dict[str, Any]], None] | None = None, binding_mode: bool = False, auto_required: bool = False):
         super().__init__(parent)
-        self.command_class = command_class
+        self.command = command
         self.widgets: dict[str, QtWidgets.QWidget] = {}
         store = CommandOptionStore.instance()
-        payload = store.get(self.command_class.meta.id)
+        payload = store.get(self.command.meta.id)
         self._initial = dict(payload.args or {})
         self._execute_callback = execute_callback
         self._did_save = False
@@ -28,10 +29,10 @@ class CommandOptionsDialog(QtWidgets.QDialog):
         self._setup_ui()
 
     def _setup_ui(self):
-        self.setWindowTitle(t(self.command_class.meta.display) + " " + t("Options"))
+        self.setWindowTitle(t(self.command.meta.display) + " " + t("Options"))
         layout = QtWidgets.QVBoxLayout(self)
         form = QtWidgets.QFormLayout()
-        for param in self.command_class.meta.params:
+        for param in self.command.meta.params:
             label = QtWidgets.QLabel(t(param.description or param.name))
             widget = self._create_widget(param)
             self.widgets[param.name] = widget
@@ -196,7 +197,7 @@ class CommandOptionsDialog(QtWidgets.QDialog):
 
     def get_values(self) -> dict[str, Any]:
         values = {}
-        for param in self.command_class.meta.params:
+        for param in self.command.meta.params:
             widget = self.widgets[param.name]
             if isinstance(widget, QtWidgets.QComboBox):
                 values[param.name] = widget.currentData()
@@ -226,7 +227,7 @@ class CommandOptionsDialog(QtWidgets.QDialog):
             AppLogger.warning("Failed to execute command from dialog", exc=e)
 
     def _on_reset_defaults(self):
-        for param in self.command_class.meta.params:
+        for param in self.command.meta.params:
             widget = self.widgets.get(param.name)
             if widget is None:
                 continue

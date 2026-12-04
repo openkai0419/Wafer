@@ -1,7 +1,6 @@
 import pytest
 
 from wafer.qt.commands.command.core import (
-    CommandBase,
     CommandMeta,
     CommandParam,
     CommandRegistry,
@@ -20,28 +19,19 @@ class TestCommandRegistryFlow:
         CommandRegistry._instance = self._orig
 
     def _make_command(self, cmd_id, func=None, params=None, **kwargs):
-        class Cmd(CommandBase):
-            meta = CommandMeta(
-                path=f"test.{cmd_id}",
-                id=cmd_id,
-                display=cmd_id,
-                params=params or [],
-                **kwargs,
-            )
-
-            def execute(self, **kw):
-                if func:
-                    return func(**kw)
-                return kw
-
-        Cmd.__name__ = f"Cmd_{cmd_id}"
-        return Cmd
+        return CommandMeta(
+            path=f"test.{cmd_id}",
+            id=cmd_id,
+            display=cmd_id,
+            params=params or [],
+            func=func or (lambda ctx: None),
+            **kwargs,
+        )
 
     def test_register_and_execute(self):
         reg = CommandRegistry.instance()
         results = []
-        cmd_cls = self._make_command("test.hello", func=lambda ctx: results.append("executed"))
-        reg.register(cmd_cls)
+        reg.register(self._make_command("test.hello", func=lambda ctx: results.append("executed")))
 
         assert reg.has_command("test.hello")
         ctx = CommandContext.build(source="test")
@@ -55,9 +45,9 @@ class TestCommandRegistryFlow:
 
     def test_get_command(self):
         reg = CommandRegistry.instance()
-        cmd_cls = self._make_command("test.get")
-        reg.register(cmd_cls)
-        assert reg.get_command("test.get") is cmd_cls
+        meta = self._make_command("test.get")
+        reg.register(meta)
+        assert reg.get_command("test.get").meta is meta
         assert reg.get_command("nope") is None
 
     def test_overwrite_command(self):
@@ -83,12 +73,13 @@ class TestCommandRegistryFlow:
         reg = CommandRegistry.instance()
         results = []
         params = [CommandParam(name="count", value=1, default=1)]
-        cmd_cls = self._make_command(
-            "test.param",
-            func=lambda ctx, count=1: results.append(count),
-            params=params,
+        reg.register(
+            self._make_command(
+                "test.param",
+                func=lambda ctx, count=1: results.append(count),
+                params=params,
+            )
         )
-        reg.register(cmd_cls)
         ctx = CommandContext.build(source="test")
         reg.execute("test.param", ctx=ctx, count=42)
         assert results == [42]
@@ -140,7 +131,6 @@ class TestCommandOptionStoreFlow:
         self._orig_instance = CommandOptionStore._instance
         self._orig_path = CommandOptionStore._default_path
         CommandOptionStore._instance = None
-        CommandOptionStore._initialized = False
 
     def teardown_method(self):
         CommandOptionStore._instance = self._orig_instance
@@ -155,7 +145,6 @@ class TestCommandOptionStoreFlow:
         store.commit()
 
         CommandOptionStore._instance = None
-        CommandOptionStore._initialized = False
         CommandOptionStore.configure(store_path)
         store2 = CommandOptionStore.instance()
         payload = store2.get("cmd.test")

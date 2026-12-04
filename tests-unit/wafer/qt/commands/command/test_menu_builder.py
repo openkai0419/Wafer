@@ -23,7 +23,7 @@ def _isolate(tmp_path):
     CommandOptionStore._instance, CommandOptionStore._default_path = prev_store
     reg._commands = prev_commands
     hub._all_paths, hub._by_menu, hub._menu_items = prev_paths, prev_by_menu, prev_items
-    hub._rebuild_folder_caches()
+    hub._index_dirty = True
 
 
 def _register(folder, *cmd_ids, items=None):

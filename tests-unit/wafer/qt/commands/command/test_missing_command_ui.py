@@ -5,8 +5,6 @@ from PySide6 import QtWidgets
 from wafer.qt.commands.command.core import (
     CommandRegistry,
     CommandMeta,
-    create_command_from_meta,
-    CommandBase,
 )
 from wafer.qt.commands.command.context import CommandContext
 from wafer.qt.commands.command.payload import CommandPayload
@@ -28,7 +26,7 @@ class TestMenuBuilderSkipsMissing:
         from wafer.qt.commands.command.menu_builder import MenuBuilder
 
         meta = CommandMeta(id="known_cmd", display="Known", func=lambda ctx: None)
-        clean_registry.register(create_command_from_meta(meta))
+        clean_registry.register(meta)
 
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)

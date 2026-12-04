@@ -10,7 +10,6 @@ def test_activate_does_not_write_binding_files(tmp_path):
     prev_settings_configured = getattr(Settings, "_configured", False)
     prev_binding_manager_instance = getattr(BindingManager, "_instance", None)
     prev_cmdopt_instance = getattr(CommandOptionStore, "_instance", None)
-    prev_cmdopt_initialized = getattr(CommandOptionStore, "_initialized", False)
     prev_cmdopt_default_path = getattr(CommandOptionStore, "_default_path", None)
 
     try:
@@ -22,7 +21,6 @@ def test_activate_does_not_write_binding_files(tmp_path):
         Settings._configured = False
         BindingManager._instance = None
         CommandOptionStore._instance = None
-        CommandOptionStore._initialized = False
         CommandOptionStore._default_path = None
 
         Settings.configure(
@@ -40,7 +38,6 @@ def test_activate_does_not_write_binding_files(tmp_path):
         Settings._configured = prev_settings_configured
         BindingManager._instance = prev_binding_manager_instance
         CommandOptionStore._instance = prev_cmdopt_instance
-        CommandOptionStore._initialized = prev_cmdopt_initialized
         CommandOptionStore._default_path = prev_cmdopt_default_path
 
 

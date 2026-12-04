@@ -146,15 +146,15 @@ class MouseEventDispatcher(QtCore.QObject):
         if payload is None:
             return None
         registry = CommandRegistry.instance()
-        cmd_class = registry.get_command(payload.id)
-        if cmd_class is None:
+        command = registry.get_command(payload.id)
+        if command is None:
             from ....common.notifier import Notifier
 
             AppLogger.warning(f"Command not found: {payload.id}")
             Notifier.warning(f"Command not found: {payload.id}")
             return None
         args = payload.args or {}
-        meta = cmd_class.meta
+        meta = command.meta
         if meta and "start" in (meta.drag_callbacks or {}):
             cctx = CommandContext.create(self._target, None, source="drag", event=event)
             cctx.put("phase", "start")
@@ -228,15 +228,15 @@ class MouseEventDispatcher(QtCore.QObject):
         payload, key = self._resolve_drop_payload(event)
         if payload:
             registry = CommandRegistry.instance()
-            cmd_class = registry.get_command(payload.id)
-            if cmd_class is None:
+            command = registry.get_command(payload.id)
+            if command is None:
                 from ....common.notifier import Notifier
 
                 AppLogger.warning(f"Command not found: {payload.id}")
                 Notifier.warning(f"Command not found: {payload.id}")
                 event.ignore()
                 return
-            meta = cmd_class.meta
+            meta = command.meta
             if meta and "drop" in (meta.drop_callbacks or {}):
                 ctx = CommandContext.create(self._target, None, source="drop", event=event)
                 ctx.put("phase", "drop")
@@ -260,8 +260,8 @@ class MouseEventDispatcher(QtCore.QObject):
         if payload is None:
             event.ignore()
             return
-        cmd_class = CommandRegistry.instance().get_command(payload.id) if payload.id else None
-        meta = cmd_class.meta if cmd_class else None
+        command = CommandRegistry.instance().get_command(payload.id) if payload.id else None
+        meta = command.meta if command else None
         callbacks = (meta.drop_callbacks or {}) if meta else {}
         if "drop" not in callbacks:
             event.ignore()

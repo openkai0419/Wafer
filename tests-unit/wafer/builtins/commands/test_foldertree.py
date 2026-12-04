@@ -205,7 +205,7 @@ def test_ctx_normalized_paths_fallback_to_single(tmp_path):
 @pytest.mark.parametrize(
     ("extras", "expected"),
     [
-        ({"paths": ["C:/d/a", "C:/d/b", "C:/d/a"], "path": "C:/d/z"}, ["C:/d/a", "C:/d/b", "C:/d/a"]),
+        ({"paths": ["C:/d/a", "C:/d/b", "C:/d/a"], "path": "C:/d/z"}, ["C:/d/a", "C:/d/b"]),
         ({"paths": ["C:/d/a", None, ""]}, ["C:/d/a"]),
         ({"paths": [], "path": "C:/d/z"}, ["C:/d/z"]),
         ({"paths": [None], "path": "C:/d/z"}, []),

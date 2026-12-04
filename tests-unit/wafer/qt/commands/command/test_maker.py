@@ -115,8 +115,10 @@ class TestAllRootsPriority:
         hub._folder_set.clear()
         hub._folder_prefix_map.clear()
         hub._menu_order = []
+        hub._index_dirty = True
         yield
         hub._all_paths, hub._by_menu, hub._menu_items, hub._folder_blocks, hub._folder_set, hub._folder_prefix_map, hub._menu_order = saved
+        hub._index_dirty = True
 
     @staticmethod
     def _make_group(name, priority, items, cmd_paths):

@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from extensions.mapping import commands
-from extensions.mapping.commands import MappingGridCommands, MappingViewCommands, ctx_paths
+from extensions.mapping.commands import MappingGridCommands, MappingViewCommands
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import UI
 from wafer.qt.commands.command.context import CommandContext, Lazy
@@ -12,12 +12,6 @@ from wafer.qt.commands.command.context import CommandContext, Lazy
 class Ctx(dict):
     def get_instance(self, name, default=None):
         return self.get(f"instance:{name}", default)
-
-
-def test_ctx_paths_prefers_paths_and_dedups():
-    assert ctx_paths(Ctx(paths=["a", "b", "a"], path="z")) == ["a", "b"]
-    assert ctx_paths(Ctx(path="z")) == ["z"]
-    assert ctx_paths(Ctx()) == []
 
 
 @pytest.fixture(autouse=True)

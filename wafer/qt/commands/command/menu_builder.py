@@ -128,17 +128,17 @@ class CommandMenuBuilder:
 
     @profiler.profile
     def _show_options(self, command_name: str, parent: QtWidgets.QWidget, selection_callback: Callable[[Any], None] | None = None, *, seed_ctx: CommandContext | None = None):
-        command_class = self.registry.get_command(command_name)
-        if not command_class:
+        command = self.registry.get_command(command_name)
+        if not command:
             return
 
         def _exec_from_dialog(opts: dict[str, Any]):
             ctx = self.menu_context(parent, command_name, seed_ctx, opts)
-            if command_class.meta.checkable:
-                ctx.put("checked", self._get_checked(command_class.meta))
+            if command.meta.checkable:
+                ctx.put("checked", self._get_checked(command.meta))
             self.registry.execute(command_name, ctx=ctx, **dict(opts))
 
-        dialog = CommandOptionsDialog(command_class, parent, execute_callback=_exec_from_dialog, binding_mode=bool(selection_callback))
+        dialog = CommandOptionsDialog(command, parent, execute_callback=_exec_from_dialog, binding_mode=bool(selection_callback))
         if dialog.exec() != QtWidgets.QDialog.Accepted or not dialog.did_save():
             return
         options = dialog.get_values()
@@ -149,7 +149,7 @@ class CommandMenuBuilder:
                 AppLogger.warning(f"Failed to call selection callback for '{command_name}'", exc=e)
             return
         store = CommandOptionStore.instance()
-        store.set(command_name, persistent_args(command_class.meta, options))
+        store.set(command_name, persistent_args(command.meta, options))
         if not store.commit():
             AppLogger.warning(f"Failed to save command options: {command_name}")
 
@@ -325,11 +325,11 @@ class MenuTree:
             self.add_command_row(menu, path, item.command_id)
 
     def add_command_row(self, menu: QtWidgets.QMenu, path: tuple[str, ...], name: str) -> None:
-        command_class = self.builder.registry.get_command(name)
-        if not command_class:
+        command = self.builder.registry.get_command(name)
+        if not command:
             AppLogger.warning(f"Skipping unknown command id in menu: {name}")
             return
-        meta = command_class.meta
+        meta = command.meta
         picking = self.selection_callback is not None
         with_options = meta.has_options and (self.allow_options_with_selection or not picking)
         on_options = (lambda: self.show_options(menu, name)) if with_options else None

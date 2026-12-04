@@ -81,9 +81,7 @@ class CommandMeta:
     display: str = ""
     hidden: bool = False
     params: list[CommandParam] = field(default_factory=list)
-    hotkey: str = ""
     icon: str = ""
-    has_options: bool = False
     checked: Callable[[], bool] | None = None
     action_group: str = ""
     category: str = ""
@@ -95,12 +93,13 @@ class CommandMeta:
     checkable: bool = field(init=False, default=False)
 
     def __post_init__(self):
-        if self.hotkey:
-            raise ValueError("hotkey must not be set on CommandMeta; it is resolved from bindings")
-        self.has_options = bool(self.has_options or self.params)
         if self.checked is not None and not callable(self.checked):
             raise ValueError("checked must be a callable returning bool")
         self.checkable = self.checked is not None
+
+    @property
+    def has_options(self) -> bool:
+        return bool(self.params)
 
 
 @dataclass
@@ -119,25 +118,54 @@ class MenuAction:
         self.checkable = self.checked is not None
 
 
-class CommandBase:
-    meta: CommandMeta = None
+def matching_call(fn: Callable[..., Any]) -> Callable[[Mapping[str, Any]], Any]:
+    params = inspect.signature(fn).parameters.values()
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
+        return lambda values: fn(**values)
+    names = frozenset(p.name for p in params if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY))
+    return lambda values: fn(**{k: v for k, v in values.items() if k in names})
 
-    def __init__(self):
-        self._last_kwargs: dict[str, Any] | None = None
 
-    def execute(self, **kwargs) -> Any:
-        raise NotImplementedError
+def call_with_matching_args(fn: Callable[..., Any], values: Mapping[str, Any] | None = None) -> Any:
+    return matching_call(fn)(values or {})
 
-    def undo(self) -> None:
-        pass
 
-    def dispatch(self, **kwargs) -> Any:
-        if self.meta:
-            args = _build_args(self.meta, kwargs)
-        else:
-            args = dict(kwargs)
-        self._last_kwargs = dict(args)
-        return self.execute(**args)
+def phase_call(callbacks: Mapping[str, Callable[..., Any]]) -> Callable[[Mapping[str, Any]], Any]:
+    calls = {phase: matching_call(cb) for phase, cb in callbacks.items() if callable(cb)}
+
+    def call(values: Mapping[str, Any]) -> Any:
+        phase = values["ctx"].get("phase")
+        run = calls.get(str(phase)) if phase else None
+        return run(values) if run else None
+
+    return call
+
+
+def missing_call(command_id: str) -> Callable[[Mapping[str, Any]], Any]:
+    def call(values: Mapping[str, Any]) -> Any:
+        raise NotImplementedError(f"Command '{command_id}' has no func or callbacks")
+
+    return call
+
+
+@dataclass(frozen=True, slots=True)
+class RegisteredCommand:
+    meta: CommandMeta
+    call: Callable[[Mapping[str, Any]], Any]
+
+    @classmethod
+    def from_meta(cls, meta: CommandMeta) -> RegisteredCommand:
+        if callable(meta.func):
+            return cls(meta, matching_call(meta.func))
+        callbacks = meta.drag_callbacks or meta.drop_callbacks
+        if callbacks:
+            return cls(meta, phase_call(callbacks))
+        return cls(meta, missing_call(meta.id))
+
+    def run(self, ctx, kwargs: Mapping[str, Any]) -> Any:
+        values = {p.name: kwargs.get(p.name, p.default) for p in self.meta.params}
+        values["ctx"] = ctx
+        return self.call(values)
 
 
 class CommandRegistry:
@@ -150,51 +178,42 @@ class CommandRegistry:
             cls._instance._commands = {}
         return cls._instance
 
-    def register(self, command_class: type[CommandBase]) -> None:
-        meta = command_class.meta
-        if meta is None or not meta.id:
+    def register(self, meta: CommandMeta) -> None:
+        if not meta.id:
             raise ValueError("Command id is required")
-        cid = meta.id
-        existing = self._commands.get(cid)
-        if existing is not None:
-            AppLogger.debug(f"Command '{cid}' overridden by {command_class.__name__}")
-        self._commands[cid] = command_class
+        if meta.id in self._commands:
+            AppLogger.debug(f"Command '{meta.id}' overridden")
+        self._commands[meta.id] = RegisteredCommand.from_meta(meta)
 
     @profiler.profile
     def execute(self, command_name: str, ctx=None, **kwargs) -> Any:
-        if command_name not in self._commands:
+        command = self._commands.get(command_name)
+        if command is None:
             AppLogger.warning(f"Command not found: {command_name}")
             return None
         if ctx is None:
-            ctx = kwargs.pop("ctx", None)
-        if ctx is None:
             raise ValueError("ctx is required")
-        kwargs["ctx"] = ctx
-        command_class = self._commands[command_name]
-        meta = command_class.meta
-        if meta and meta.category in ("drag", "drop"):
-            if ctx.event is None:
-                raise ValueError(f"Command '{command_name}' (category={meta.category}) requires event")
-        command = command_class()
-        result = command.dispatch(**kwargs) if hasattr(command, "dispatch") else command.execute(**kwargs)
-        return result
+        category = command.meta.category
+        if category in ("drag", "drop") and ctx.event is None:
+            raise ValueError(f"Command '{command_name}' (category={category}) requires event")
+        return command.run(ctx, kwargs)
 
     def has_command(self, name: str) -> bool:
         return name in self._commands
 
-    def get_command(self, name: str) -> type[CommandBase] | None:
+    def get_command(self, name: str) -> RegisteredCommand | None:
         return self._commands.get(name)
 
-    def get_all_commands(self) -> dict[str, type[CommandBase]]:
+    def get_all_commands(self) -> dict[str, RegisteredCommand]:
         return self._commands.copy()
 
-    def get_commands_by_category(self, category: str, widget_scope: str | None = None) -> dict[str, type[CommandBase]]:
+    def get_commands_by_category(self, category: str, widget_scope: str | None = None) -> dict[str, RegisteredCommand]:
         result = {}
-        for cid, cmd_class in self._commands.items():
-            meta = cmd_class.meta
-            if meta and meta.category == category:
+        for cid, command in self._commands.items():
+            meta = command.meta
+            if meta.category == category:
                 if not meta.target_widgets or (widget_scope and widget_scope in meta.target_widgets):
-                    result[cid] = cmd_class
+                    result[cid] = command
         return result
 
 
@@ -222,17 +241,9 @@ class DropAcceptRegistry:
         items.append(acceptor)
 
     def resolve(self, widget_scope: str | None) -> Sequence[Callable[..., bool]]:
-        if not widget_scope:
-            widget_scope = "*"
-        if widget_scope == "*":
-            return tuple(self._acceptors.get("*") or ())
-
         out: list[Callable[..., bool]] = []
-        for a in self._acceptors.get(widget_scope) or ():
-            if callable(a) and not any(x is a for x in out):
-                out.append(a)
-        for a in self._acceptors.get("*") or ():
-            if callable(a) and not any(x is a for x in out):
+        for a in (*self._acceptors.get(widget_scope or "*", ()), *self._acceptors.get("*", ())):
+            if not any(x is a for x in out):
                 out.append(a)
         return tuple(out)
 
@@ -273,90 +284,6 @@ def persistent_args(meta: CommandMeta, args: Mapping[str, Any]) -> dict[str, Any
     return {k: v for k, v in args.items() if k in persisted}
 
 
-def _build_args(meta: CommandMeta, kwargs: dict[str, Any]) -> dict[str, Any]:
-    if "ctx" not in kwargs:
-        raise ValueError("ctx is required")
-    params = {p.name: kwargs.get(p.name, p.default) for p in meta.params}
-    params["ctx"] = kwargs["ctx"]
-    return params
-
-
-def _call_with_matching_args(fn: Callable[..., Any], values: dict[str, Any]) -> Any:
-    sig = inspect.signature(fn)
-    params = list(sig.parameters.values())
-
-    used: set[str] = set()
-    args: list[Any] = []
-    kwargs: dict[str, Any] = {}
-    has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
-
-    for p in params:
-        if p.kind == inspect.Parameter.POSITIONAL_ONLY:
-            if p.name in values:
-                args.append(values[p.name])
-                used.add(p.name)
-                continue
-            if p.default is not inspect._empty:
-                args.append(p.default)
-                continue
-            raise TypeError(f"Missing required positional-only argument: {p.name}")
-
-    for p in params:
-        if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD):
-            continue
-        if p.name in values:
-            kwargs[p.name] = values[p.name]
-            used.add(p.name)
-
-    if has_varkw:
-        for k, v in values.items():
-            if k not in used:
-                kwargs[k] = v
-
-    return fn(*args, **kwargs)
-
-
-def call_with_matching_args(fn: Callable[..., Any], values: Mapping[str, Any] | None = None) -> Any:
-    if values is None:
-        values = {}
-    return _call_with_matching_args(fn, dict(values))
-
-
-def create_command_from_meta(meta: CommandMeta) -> type[CommandBase]:
-    class _Cmd(CommandBase):
-        pass
-
-    _Cmd.meta = meta
-    fn = getattr(meta, "func", None)
-    if callable(fn):
-        sig = inspect.signature(fn)
-        accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
-        param_names = set(sig.parameters.keys())
-
-        def _wrapped_execute(self, **kwargs):
-            filtered_kwargs = dict(kwargs) if accepts_kwargs else {k: v for k, v in kwargs.items() if k in param_names}
-            return call_with_matching_args(fn, filtered_kwargs)
-
-        setattr(_Cmd, "execute", _wrapped_execute)
-    elif meta.drag_callbacks or meta.drop_callbacks:
-        callbacks = dict(getattr(meta, "drag_callbacks", None) or {}) or dict(getattr(meta, "drop_callbacks", None) or {})
-
-        def _dispatch_execute(self, **kwargs):
-            ctx = kwargs.get("ctx")
-            phase = None
-            if ctx is not None:
-                phase = ctx.get("phase")
-            if not phase:
-                return None
-            cb = callbacks.get(str(phase))
-            if not callable(cb):
-                return None
-            return call_with_matching_args(cb, kwargs)
-
-        setattr(_Cmd, "execute", _dispatch_execute)
-    return _Cmd
-
-
 def register_command_defs(defs: list[CommandMeta]):
     r = CommandRegistry.instance()
     for meta in defs:
@@ -375,4 +302,4 @@ def register_command_defs(defs: list[CommandMeta]):
         if meta.category == "drop" and meta.func:
             raise ValueError(f"Command '{meta.id}' has category='drop' but uses func. Use drop_callbacks instead.")
 
-        r.register(create_command_from_meta(meta))
+        r.register(meta)

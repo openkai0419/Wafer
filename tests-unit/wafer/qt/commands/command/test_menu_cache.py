@@ -2,7 +2,6 @@ import pytest
 from PySide6 import QtWidgets, QtGui
 
 from wafer.qt.commands.command.core import (
-    CommandBase,
     CommandMeta,
     CommandRegistry,
     MenuAction,

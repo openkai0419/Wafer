@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import pytest
 from PySide6 import QtCore
 
 from wafer.qt.commands.command.context import (
@@ -174,17 +175,41 @@ class TestCommandContextPut:
         assert ctx.get("key") == "value"
 
 
-class TestCommandContextPutDefault:
-    def test_put_default_sets_when_missing(self):
-        ctx = CommandContext()
-        ctx.put_default("key", "default_val")
-        assert ctx.get("key") == "default_val"
+LISTED_CASES = [
+    ({"many": ["a", "b", "a"], "one": "z"}, ["a", "b"]),
+    ({"many": ["a", None, ""]}, ["a"]),
+    ({"many": [1, "1"]}, ["1"]),
+    ({"many": [], "one": "z"}, ["z"]),
+    ({"many": ("a",), "one": "z"}, ["z"]),
+    ({"many": [None], "one": "z"}, []),
+    ({"many": Lazy(lambda: ["a", "b", "a"])}, ["a", "b"]),
+    ({"one": "z"}, ["z"]),
+    ({"one": ""}, []),
+    ({}, []),
+]
 
-    def test_put_default_does_not_overwrite(self):
-        ctx = CommandContext()
-        ctx.put("key", "original")
-        ctx.put_default("key", "default_val")
-        assert ctx.get("key") == "original"
+
+def _listed_ctx(values, many, one):
+    names = {"many": many, "one": one}
+    return CommandContext.create(None, "*", extras={names[k]: v for k, v in values.items()})
+
+
+class TestCommandContextPathsAndSources:
+    @pytest.mark.parametrize(("values", "expected"), LISTED_CASES)
+    def test_paths(self, values, expected):
+        ctx = _listed_ctx(values, "paths", "path")
+        assert ctx.paths() == expected
+        assert ctx.sources() == []
+
+    @pytest.mark.parametrize(("values", "expected"), LISTED_CASES)
+    def test_sources(self, values, expected):
+        ctx = _listed_ctx(values, "sources", "source")
+        assert ctx.sources() == expected
+        assert ctx.paths() == []
+
+    def test_paths_and_sources_are_read_apart(self):
+        ctx = CommandContext.create(None, "*", extras={"path": "p", "paths": ["p", "q"], "source": "s", "sources": ["s", "t"]})
+        assert (ctx.paths(), ctx.sources()) == (["p", "q"], ["s", "t"])
 
 
 class TestCommandContextMerge:

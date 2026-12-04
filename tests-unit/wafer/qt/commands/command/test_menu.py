@@ -159,7 +159,7 @@ class TestMenuHub:
         hub._all_paths = prev_paths
         hub._by_menu = prev_by_menu
         hub._menu_items = prev_items
-        hub._rebuild_folder_caches()
+        hub._index_dirty = True
 
     def test_register_and_get_path(self):
         hub = MenuHub.instance()

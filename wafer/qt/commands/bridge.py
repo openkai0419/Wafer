@@ -175,10 +175,10 @@ class Command:
 
     @staticmethod
     def get_checked(command_id: str) -> bool:
-        cmd_class = Command._registry().get_command(str(command_id))
-        if cmd_class is None:
+        command = Command._registry().get_command(str(command_id))
+        if command is None:
             return False
-        return ActionKit.CommandMenuBuilder.instance()._get_checked(cmd_class.meta)
+        return ActionKit.CommandMenuBuilder.instance()._get_checked(command.meta)
 
     @staticmethod
     def register_commands(defs) -> None:
@@ -192,13 +192,13 @@ class Command:
         from ..common.notifier import Notifier
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         validated = dict(args or {})
-        validate_command_args(cmd_class.meta, validated, require_all=True)
+        validate_command_args(command.meta, validated, require_all=True)
         ctx = Context.create_context(None, "*", source="run", extras=extras)
         return reg.execute(str(command_id), ctx=ctx, **validated)
 
@@ -207,26 +207,26 @@ class Command:
         from ..common.notifier import Notifier
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         store = CommandOptionStore.instance()
         stored = store.get(str(command_id))
         saved = stored.args if isinstance(stored.args, dict) else {}
-        args = {p.name: saved.get(p.name, p.default) for p in (cmd_class.meta.params or [])}
+        args = {p.name: saved.get(p.name, p.default) for p in (command.meta.params or [])}
         args.update(kwargs)
-        missing_required = [p for p in (cmd_class.meta.params or []) if p.required and not p.is_value_satisfied(args.get(p.name))]
+        missing_required = [p for p in (command.meta.params or []) if p.required and not p.is_value_satisfied(args.get(p.name))]
         if missing_required:
-            Command._show_options_for_required(str(command_id), cmd_class, extras, ctx=ctx, parent=parent)
+            Command._show_options_for_required(str(command_id), command, extras, ctx=ctx, parent=parent)
             return None
         if ctx is None:
             ctx = Context.create_context(None, "*", source="invoke", extras=extras)
         return reg.execute(str(command_id), ctx=ctx, **args)
 
     @staticmethod
-    def _show_options_for_required(command_id: str, cmd_class, extras: dict | None, *, ctx=None, parent=None):
+    def _show_options_for_required(command_id: str, command, extras: dict | None, *, ctx=None, parent=None):
         from PySide6 import QtWidgets
         from .command.option_dialog import CommandOptionsDialog
 
@@ -234,8 +234,8 @@ class Command:
             parent = QtWidgets.QApplication.activeWindow()
         reg = Command._registry()
         store = CommandOptionStore.instance()
-        saved = (store.get(str(command_id)).args or {}) if cmd_class.meta.params else {}
-        stale = [p.name for p in (cmd_class.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
+        saved = (store.get(str(command_id)).args or {}) if command.meta.params else {}
+        stale = [p.name for p in (command.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
         if stale:
             AppLogger.debug(f"[{command_id}] stale stored values cleared: {stale}")
             store.set(str(command_id), {k: v for k, v in saved.items() if k not in stale})
@@ -246,31 +246,31 @@ class Command:
             exec_ctx = ctx if ctx is not None else Context.create_context(None, "*", source="invoke", extras=extras)
             reg.execute(command_id, ctx=exec_ctx, **opts)
 
-        dialog = CommandOptionsDialog(cmd_class, parent, execute_callback=_exec, auto_required=True)
+        dialog = CommandOptionsDialog(command, parent, execute_callback=_exec, auto_required=True)
         dialog.exec()
 
     @staticmethod
     def get_args(command_id: str) -> dict:
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             raise ValueError(f"Command not found: {command_id}")
         stored = CommandOptionStore.instance().get(str(command_id))
         saved = stored.args if isinstance(stored.args, dict) else {}
-        return {p.name: saved.get(p.name, p.default) for p in (cmd_class.meta.params or [])}
+        return {p.name: saved.get(p.name, p.default) for p in (command.meta.params or [])}
 
     @staticmethod
     def set_args(command_id: str, args: dict, *, commit: bool = True) -> None:
         from .command.core import persistent_args, validate_command_args
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             raise ValueError(f"Command not found: {command_id}")
-        validate_command_args(cmd_class.meta, args)
+        validate_command_args(command.meta, args)
         store = CommandOptionStore.instance()
         current = store.get(str(command_id))
-        merged = persistent_args(cmd_class.meta, {**(current.args or {}), **args})
+        merged = persistent_args(command.meta, {**(current.args or {}), **args})
         store.set(str(command_id), merged)
         if commit:
             store.commit()

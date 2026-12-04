@@ -83,7 +83,6 @@ class PersistentStore:
 
 class CommandOptionStore(PersistentStore):
     _instance: CommandOptionStore | None = None
-    _initialized = False
     _default_path: Path | None = None
 
     @classmethod
@@ -91,7 +90,6 @@ class CommandOptionStore(PersistentStore):
         if cls._instance is None:
             inst = object.__new__(cls)
             PersistentStore.__init__(inst, cls._default_path)
-            cls._initialized = True
             cls._instance = inst
         return cls._instance
 
@@ -113,15 +111,8 @@ class CommandOptionStore(PersistentStore):
     @profiler.profile
     def get(self, command_id: str) -> CommandPayload:
         v = self._get_raw(command_id)
-        if isinstance(v, dict) and "id" in v:
-            cid = v.get("id", command_id)
-            args = v.get("args")
-            if not isinstance(args, dict):
-                args = {}
-            return CommandPayload(str(cid), args)
-        if not isinstance(v, dict):
-            return CommandPayload(command_id, {})
-        return CommandPayload(command_id, v)
+        args = v.get("args")
+        return CommandPayload(str(v.get("id", command_id)), args if isinstance(args, dict) else {})
 
     def set(self, command_id: str, options: dict[str, Any] | CommandPayload) -> bool:
         if isinstance(options, CommandPayload):

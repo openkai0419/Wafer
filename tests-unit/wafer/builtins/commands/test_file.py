@@ -81,7 +81,7 @@ VIRTUAL = build_virtual_path("C:/data/archive.zip", "folder/image.png")
 @pytest.mark.parametrize(
     ("extras", "paths", "path"),
     [
-        ({"paths": ["F:/a", "F:/b", "F:/a"], "path": "F:/z"}, ["F:/a", "F:/b", "F:/a"], "F:/z"),
+        ({"paths": ["F:/a", "F:/b", "F:/a"], "path": "F:/z"}, ["F:/a", "F:/b"], "F:/z"),
         ({"paths": ["F:/a", None, ""]}, ["F:/a"], "F:/a"),
         ({"paths": [], "path": "F:/z"}, ["F:/z"], "F:/z"),
         ({"paths": ("F:/a",), "path": "F:/z"}, ["F:/z"], "F:/z"),
@@ -93,7 +93,7 @@ VIRTUAL = build_virtual_path("C:/data/archive.zip", "folder/image.png")
 )
 def test_file_commands_read_paths_from_the_context(extras, paths, path):
     ctx = _context(**extras)
-    assert file_mod._ctx_paths(ctx) == paths
+    assert ctx.paths() == paths
     assert file_mod._ctx_path(ctx) == path
 
 

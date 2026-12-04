@@ -5,7 +5,6 @@ from wafer.qt.commands.command.core import (
     CommandMeta,
     CommandParam,
     CommandRegistry,
-    create_command_from_meta,
     register_command_defs,
 )
 from wafer.qt.commands.command.menu import normalize_command_meta

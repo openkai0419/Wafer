@@ -207,6 +207,19 @@ class CommandContext:
             return getattr(self, k)
         return default
 
+    def paths(self) -> list[str]:
+        return self._listed("paths", "path")
+
+    def sources(self) -> list[str]:
+        return self._listed("sources", "source")
+
+    def _listed(self, many: str, one: str) -> list[str]:
+        values = self.get(many)
+        if isinstance(values, list) and values:
+            return list(dict.fromkeys(str(v) for v in values if v))
+        value = self.get(one)
+        return [str(value)] if value else []
+
     def get_instance(self, name: str, default: Any = None) -> Any:
         xs = self.get_instances(name)
         return xs[0] if xs else default
@@ -244,12 +257,6 @@ class CommandContext:
 
     def put(self, key: str, value: Any) -> CommandContext:
         self.extras[str(key)] = value
-        return self
-
-    def put_default(self, key: str, value: Any) -> CommandContext:
-        k = str(key)
-        if k not in self.extras:
-            self.extras[k] = value
         return self
 
     def merge(self, extras: Mapping[str, Any] | None) -> CommandContext:

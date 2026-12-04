@@ -15,7 +15,7 @@ def sent(monkeypatch):
 @pytest.mark.parametrize(
     ("extras", "expected"),
     [
-        ({"paths": ["a", "b", "a"], "path": "z"}, ["a", "b", "a"]),
+        ({"paths": ["a", "b", "a"], "path": "z"}, ["a", "b"]),
         ({"paths": ["a", None, ""]}, ["a"]),
         ({"paths": [], "path": "z"}, ["z"]),
         ({"paths": ("a",), "path": "z"}, ["z"]),

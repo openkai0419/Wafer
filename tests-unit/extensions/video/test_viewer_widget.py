@@ -38,6 +38,24 @@ class TestVideoViewerWidgetInit:
         assert w._player_area.testAttribute(QtCore.Qt.WidgetAttribute.WA_NativeWindow)
         w.cleanup()
 
+    def test_native_player_does_not_make_neighbour_panels_native(self, qtbot):
+        from extensions.video.viewer_widget import VideoViewerWidget
+
+        splitter = QtWidgets.QSplitter()
+        neighbour = QtWidgets.QWidget()
+        video = VideoViewerWidget()
+        splitter.addWidget(neighbour)
+        splitter.addWidget(video)
+        splitter.show()
+        video._control_bar.show()
+        assert video._player_area.internalWinId()
+        assert video._control_bar.internalWinId()
+        assert not video.internalWinId()
+        assert not neighbour.internalWinId()
+        video.cleanup()
+        video.setParent(None)
+        splitter.close()
+
     def test_player_area_paints_black_over_what_was_there(self, qtbot):
         from PySide6 import QtGui
         from extensions.video.viewer_widget import VideoViewerWidget

@@ -180,9 +180,7 @@ class ShortcutManager(QtCore.QObject):
         target.exec_command(payload, event=event, source="key")
 
     def _is_key_target(self, widget: QtWidgets.QWidget) -> bool:
-        if isinstance(widget, KeyBindingTarget) and (widget.key_bindings is not None or widget.physical_key_bindings is not None):
-            return True
-        return self._key_listeners.has(id(widget))
+        return key_bindings_of(widget) is not None or physical_key_bindings_of(widget) is not None or self._key_listeners.has(id(widget))
 
     def _key_target_from(self, start: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
         w = start

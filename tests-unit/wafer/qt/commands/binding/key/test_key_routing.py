@@ -381,16 +381,18 @@ def test_application_deactivate_drops_a_held_key(keys):
     assert keys.ids() == ["t1.key.k"]
 
 
-def test_hiding_the_target_drops_a_held_key(keys):
+@pytest.mark.parametrize("mode", ["cursor", "focus"])
+def test_hiding_the_target_drops_a_held_key(keys, mode):
     keys.commands("t1.key.k")
     window, widget = _bound_in_window(keys)
     widget.set_shortcut_bindings({KeySequence(["K"]): CommandPayload("t1.key.k")})
     keys.show(window)
-    keys.point_at(widget)
+    keys.aim(widget, mode)
 
     keys.send(widget, KeyPress, QtCore.Qt.Key.Key_K)
     window.hide()
     keys.show(window)
+    keys.aim(widget, mode)
     keys.send(widget, KeyRelease, QtCore.Qt.Key.Key_K)
     assert keys.ids() == []
 

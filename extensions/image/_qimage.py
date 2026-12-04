@@ -51,8 +51,8 @@ def load_image(path: str, size: int | QtCore.QSize | None = None) -> QtGui.QImag
             if img is not None:
                 return img
         except Exception as qe:
-            AppLogger.warning(f"[image/loader] Qt fallback failed: {path} ({qe})")
-        AppLogger.warning(f"[image/loader] Failed to load image: {path} ({e})")
+            AppLogger.debug(f"[image/loader] Qt fallback failed: {path} ({qe})")
+        AppLogger.debug(f"[image/loader] Failed to load image: {path} ({e})")
         return None
 
 

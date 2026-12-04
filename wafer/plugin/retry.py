@@ -82,6 +82,8 @@ class RetryLater:
         except PermissionError as e:
             AppLogger.warning(f"[{self.NAME}] File is in use; collected again later: {path}", exc=e)
             return self.retry_later(path, pause_after=pause_after)
+        except FileNotFoundError:
+            AppLogger.info(f"[{self.NAME}] File not found: {path}")
         except OSError as e:
             AppLogger.warning(f"[{self.NAME}] Cannot open the file: {path}", exc=e)
         return self.RESULT_TYPE(source=path, status=False)

@@ -76,6 +76,14 @@ def test_full_hash_nonexistent():
     assert h == "f"
 
 
+@pytest.mark.parametrize("hash_file", [fast_signature_hash, full_hash])
+def test_missing_file_is_one_info_line(tmp_path, app_logs, hash_file):
+    path = str(tmp_path / "gone.bin")
+
+    assert hash_file(path) == "f"
+    assert [level for level, text in app_logs if path in text] == ["info"]
+
+
 _HELLO_SHA256 = "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9"
 
 

@@ -439,3 +439,28 @@ def test_a_broken_decoder_does_not_stop_the_resolver_preload():
             "resolver.preload()",
         ]
     )
+
+
+def _levels(app_logs, path):
+    return [level for level, text in app_logs if path in text]
+
+
+@pytest.mark.parametrize("load", ["load_qimage", "load_pil"])
+def test_missing_file_is_one_info_line(tmp_path, app_logs, load):
+    from wafer.plugin.imageloader.handler import image_loader_resolver
+
+    path = str(tmp_path / "moved" / "gone.png")
+
+    assert getattr(image_loader_resolver, load)(path, 64) is None
+    assert _levels(app_logs, path) == ["info"]
+
+
+@pytest.mark.parametrize("load", ["load_qimage", "load_pil"])
+def test_unreadable_file_is_one_warning(tmp_path, app_logs, load):
+    from wafer.plugin.imageloader.handler import image_loader_resolver
+
+    path = tmp_path / "broken.png"
+    path.write_bytes(b"not an image")
+
+    getattr(image_loader_resolver, load)(str(path), 64)
+    assert _levels(app_logs, str(path)) == ["warning"]

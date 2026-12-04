@@ -154,3 +154,15 @@ def test_fail_unless_in_use_collects_a_held_file_again_and_pauses_on_the_limit(t
         assert not plugin.retries.is_paused(str(path))
         assert plugin.fail_unless_in_use(str(path), pause_after=2) is None
     assert plugin.retries.is_paused(str(path))
+
+
+def test_fail_unless_in_use_logs_a_missing_file_as_info_and_a_broken_one_as_warning(tmp_path, app_logs):
+    broken = tmp_path / "a.jpg"
+    broken.write_bytes(b"broken")
+    missing = str(tmp_path / "missing.jpg")
+
+    _Collector().fail_unless_in_use(missing, pause_after=2)
+    _Collector().fail_unless_in_use(str(broken), pause_after=2)
+
+    assert [level for level, text in app_logs if missing in text] == ["info"]
+    assert [level for level, text in app_logs if str(broken) in text] == []

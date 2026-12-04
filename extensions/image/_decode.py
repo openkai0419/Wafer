@@ -35,6 +35,9 @@ def decode_numpy(path: str, size: int | None = None) -> np.ndarray | None:
 
     try:
         return _pil_read_numpy(path, size)
+    except FileNotFoundError:
+        AppLogger.info(f"[image/loader] File not found: {path}")
+        return None
     except Exception as pe:
         AppLogger.warning(f"[image/loader] PIL fallback failed: {path} (cv2: {cv2_error or 'not decodable'}, PIL: {pe})", exc=pe)
         return None

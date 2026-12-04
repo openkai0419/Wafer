@@ -83,6 +83,12 @@ class CommandMenuBuilder:
         if shiboken6.isValid(menu) and not any(tree.root is menu for tree in cls._menu_cache.values()):
             menu.deleteLater()
 
+    @classmethod
+    def exec_and_release(cls, menu: QtWidgets.QMenu, pos: QtCore.QPoint) -> QtGui.QAction | None:
+        result = menu.exec(pos)
+        cls.release_after_exec(menu)
+        return result
+
     def menu_context(self, parent: QtWidgets.QWidget | None, command_id: str, seed_ctx: CommandContext | None, args: dict[str, Any] | None = None) -> CommandContext:
         if parent is None:
             return CommandContext.create(None, "*", source="menu", event=None, seed=seed_ctx)
@@ -457,9 +463,8 @@ class MenuBuilder:
                 prepare(menu)
             except Exception as e:
                 AppLogger.warning("prepare(menu) failed", exc=e)
-        menu.exec(anchor.mapToGlobal(QtCore.QPoint(0, anchor.height())))
+        CommandMenuBuilder.exec_and_release(menu, anchor.mapToGlobal(QtCore.QPoint(0, anchor.height())))
         self._seed_ctx = prev_seed
-        CommandMenuBuilder.release_after_exec(menu)
 
     def popup_names(
         self,

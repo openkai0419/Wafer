@@ -24,6 +24,33 @@ def _reset_popup():
     _KeySelectorPopup._instance = None
 
 
+def close_next_popup():
+    def close_popup():
+        popup = QtWidgets.QApplication.activePopupWidget()
+        if popup is None:
+            QtCore.QTimer.singleShot(0, close_popup)
+            return
+        popup.close()
+
+    QtCore.QTimer.singleShot(0, close_popup)
+
+
+def open_menu(show):
+    close_next_popup()
+    show()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+
+def menu_objects(widget):
+    return {kind.__name__: len(widget.findChildren(kind)) for kind in (QtWidgets.QMenu, QtWidgets.QWidgetAction, QtWidgets.QWidget)}
+
+
+def objects_after_opening(widget, show, times):
+    for _ in range(times):
+        open_menu(show)
+    return menu_objects(widget)
+
+
 def _menu_action_label(action):
     widget = action.defaultWidget() if isinstance(action, QtWidgets.QWidgetAction) else None
     if widget is not None:
@@ -827,3 +854,22 @@ class TestKeyLoadCompletion:
             second()
 
         assert done == ["restore"]
+
+
+def test_opening_the_sort_menu_again_adds_nothing(qtbot):
+    container = SearchContainer()
+    qtbot.addWidget(container)
+    first = objects_after_opening(container, container._show_sort_menu, 1)
+    assert objects_after_opening(container, container._show_sort_menu, 10) == first
+
+
+def test_opening_the_row_menu_again_adds_nothing(qtbot):
+    container = SearchContainer()
+    qtbot.addWidget(container)
+    row = container._rows[0]
+
+    def show():
+        container._show_row_menu(row, QtCore.QPoint(0, 0))
+
+    first = objects_after_opening(container, show, 1)
+    assert objects_after_opening(container, show, 10) == first

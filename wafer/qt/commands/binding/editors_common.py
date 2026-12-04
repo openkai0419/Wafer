@@ -233,7 +233,7 @@ class ScopedPayloadSectionBase(QtWidgets.QGroupBox):
     def _show_overrides_menu(self) -> None:
         menu = self._build_overrides_menu()
         if menu is not None:
-            menu.exec(self.btn_overrides.mapToGlobal(QtCore.QPoint(0, self.btn_overrides.height())))
+            Menu.exec_built(menu, self.btn_overrides.mapToGlobal(QtCore.QPoint(0, self.btn_overrides.height())))
 
     def _build_overrides_menu(self) -> QtWidgets.QMenu | None:
         remaining = [w.name for w in self.widgets if w.name not in self.override_edits]

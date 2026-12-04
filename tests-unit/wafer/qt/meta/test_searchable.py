@@ -16,6 +16,33 @@ from wafer.qt.meta.searchable import (
 from wafer.qt.meta.tag_edit_service import TagEditService
 
 
+def close_next_popup():
+    def close_popup():
+        popup = QtWidgets.QApplication.activePopupWidget()
+        if popup is None:
+            QtCore.QTimer.singleShot(0, close_popup)
+            return
+        popup.close()
+
+    QtCore.QTimer.singleShot(0, close_popup)
+
+
+def open_menu(show):
+    close_next_popup()
+    show()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+
+def menu_objects(widget):
+    return {kind.__name__: len(widget.findChildren(kind)) for kind in (QtWidgets.QMenu, QtWidgets.QWidgetAction, QtWidgets.QWidget)}
+
+
+def objects_after_opening(widget, show, times):
+    for _ in range(times):
+        open_menu(show)
+    return menu_objects(widget)
+
+
 @pytest.fixture(autouse=True)
 def clear_row_heights():
     searchable_mod._ROW_HEIGHTS.clear()
@@ -535,3 +562,20 @@ def test_doc_cache_follows_width_and_style_changes(qtbot, monkeypatch):
     option.font = big
     w._delegate.sizeHint(option, w._model.index(0))
     assert len(calls) == 4
+
+
+def test_opening_the_context_menu_again_adds_nothing(qtbot):
+    w = SearchableMetaWidget()
+    qtbot.addWidget(w)
+    w.set_data({"key": "value"})
+    w.show()
+    qtbot.waitExposed(w)
+    pos = w._list_view.visualRect(w._list_view.model().index(0, 0)).center()
+    assert w._list_view.indexAt(pos).isValid()
+
+    def show():
+        w._on_context_menu(pos)
+
+    first = objects_after_opening(w, show, 1)
+    assert objects_after_opening(w, show, 10) == first
+    w.close()

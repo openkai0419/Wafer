@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import MagicMock
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.commands.command.core import (
     CommandMeta,
@@ -24,6 +24,33 @@ PREFIX = "_test_picker_"
 
 def _make_id(name):
     return f"{PREFIX}{name}"
+
+
+def close_next_popup():
+    def close_popup():
+        popup = QtWidgets.QApplication.activePopupWidget()
+        if popup is None:
+            QtCore.QTimer.singleShot(0, close_popup)
+            return
+        popup.close()
+
+    QtCore.QTimer.singleShot(0, close_popup)
+
+
+def open_menu(show):
+    close_next_popup()
+    show()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+
+def menu_objects(widget):
+    return {kind.__name__: len(widget.findChildren(kind)) for kind in (QtWidgets.QMenu, QtWidgets.QWidgetAction, QtWidgets.QWidget)}
+
+
+def objects_after_opening(widget, show, times):
+    for _ in range(times):
+        open_menu(show)
+    return menu_objects(widget)
 
 
 def _cleanup_registry():
@@ -277,3 +304,11 @@ class TestMultipleScopedSectionsIndependence:
 
         assert s1._payloads["*"].id == "cmd_a"
         assert s2._payloads["*"].id == "cmd_b"
+
+
+def test_opening_the_override_menu_again_adds_nothing(qtbot):
+    wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
+    section = ScopedPayloadSectionBase(None, [wref], header_button_text="Command")
+    qtbot.addWidget(section)
+    first = objects_after_opening(section, section._show_overrides_menu, 1)
+    assert objects_after_opening(section, section._show_overrides_menu, 10) == first

@@ -118,6 +118,4 @@ class MenuSpec:
         from .menu_builder import CommandMenuBuilder
 
         p = pos if pos is not None else (self._session.pos if self._session.pos is not None else QtGui.QCursor.pos())
-        result = m.exec(p)
-        CommandMenuBuilder.release_after_exec(m)
-        return result
+        return CommandMenuBuilder.exec_and_release(m, p)

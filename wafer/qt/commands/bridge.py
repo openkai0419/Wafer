@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from .binding.common import WidgetRef
 from .binding.manager import BindingManager
@@ -299,6 +299,12 @@ class Menu:
             return None
         seed = ctx if ctx is not None and hasattr(ctx, "get") else None
         return Menu.session(target, seed_ctx=seed, pos=pos)
+
+    @staticmethod
+    def exec_built(menu: QtWidgets.QMenu, pos: QtCore.QPoint) -> QtGui.QAction | None:
+        from .command.menu_builder import CommandMenuBuilder
+
+        return CommandMenuBuilder.exec_and_release(menu, pos)
 
     @staticmethod
     def exec_menu(folder: str | list[str], ctx) -> None:

@@ -200,7 +200,7 @@ class SearchContainer(QtWidgets.QWidget):
         return btn
 
     def _show_sort_menu(self):
-        self._build_sort_menu().exec(self._sort_button.mapToGlobal(QtCore.QPoint(0, self._sort_button.height())))
+        Menu.exec_built(self._build_sort_menu(), self._sort_button.mapToGlobal(QtCore.QPoint(0, self._sort_button.height())))
 
     def _build_sort_menu(self) -> QtWidgets.QMenu:
         spec = Menu.session(self).menu(self._sort_menu_items())
@@ -339,7 +339,7 @@ class SearchContainer(QtWidgets.QWidget):
         return widgets
 
     def _show_row_menu(self, row: FilterRow, global_pos: QtCore.QPoint):
-        self._build_row_menu(row).exec(global_pos)
+        Menu.exec_built(self._build_row_menu(row), global_pos)
 
     def _build_row_menu(self, row: FilterRow) -> QtWidgets.QMenu:
         index = self._rows.index(row) if row in self._rows else -1

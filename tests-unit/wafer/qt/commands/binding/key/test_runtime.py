@@ -1,11 +1,11 @@
 from PySide6 import QtCore
 
-from wafer.qt.commands.binding.key.runtime import KeyNameResolver
+from wafer.qt.commands.binding.key.runtime import BINDABLE_KEYS, KeyNameResolver
 
 
 def test_every_bindable_key_round_trips_through_its_saved_name(qapp):
     r = KeyNameResolver()
-    keys = [k for k in r._allowed_keys if k != QtCore.Qt.Key.Key_Enter]
+    keys = [k for k in BINDABLE_KEYS if k != QtCore.Qt.Key.Key_Enter]
     lost = [QtCore.Qt.Key(k).name for k in keys if r.to_key_code(r.key_name(k)) != k]
     assert lost == []
 

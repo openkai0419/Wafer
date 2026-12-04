@@ -7,12 +7,12 @@ from ..command.payload import CommandPayload
 from ....core.logs import AppLogger
 from .mouse.types import MouseActionKey, ClickType
 from .mouse.manager import MouseEventManager, MouseEventDispatcher
-from .key.shortcutmanager import ShortcutManager
+from .key.shortcutmanager import KeyBindingTarget, ShortcutManager
 from .mouse.store import MouseBindingStore
 from .manager import BindingManager
 
 
-class CommandBindingMixin:
+class CommandBindingMixin(KeyBindingTarget):
     def init_command_binding(self, name: str, enable_drops: bool = False, use_existing_events: bool = False):
         if not name:
             raise ValueError("name is required")
@@ -23,7 +23,6 @@ class CommandBindingMixin:
         self._mouse_dispatcher = MouseEventDispatcher(self, self._mouse_manager, enable_drag=enable_drops, use_existing_events=use_existing_events)
         self._mouse_bindings: dict[MouseActionKey, CommandPayload] = {}
         self._store = MouseBindingStore.instance()
-        self._shortcut_manager = ShortcutManager()
         self._mouse_manager.set_resolver(self._resolve_fallback)
         BindingManager.instance().register(self)
 
@@ -84,13 +83,10 @@ class CommandBindingMixin:
         return False
 
     def set_shortcut_bindings(self, bindings: dict[Any, CommandPayload]):
-        self._shortcut_manager.set_bindings(self, bindings)
-
-    def get_shortcut_bindings(self) -> dict[str, CommandPayload]:
-        return self._shortcut_manager.get_bindings(self)
+        self.key_bindings = ShortcutManager.instance().normalize_bindings(bindings)
 
     def set_physical_shortcut_bindings(self, bindings: dict[Any, CommandPayload]):
-        self._shortcut_manager.set_physical_bindings(self, bindings)
+        self.physical_key_bindings = ShortcutManager.instance().normalize_physical_bindings(bindings)
 
     def exec_command(self, cmd: Any, event=None, key: MouseActionKey | None = None, source: str | None = None, extra: dict[str, Any] | None = None):
         self._execute_payload(cmd, event=event, key=None, source=source, extra=extra)

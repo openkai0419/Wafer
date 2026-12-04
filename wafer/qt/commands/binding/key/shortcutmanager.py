@@ -1,71 +1,69 @@
 from __future__ import annotations
 
+import weakref
 from typing import Any, cast
 from collections.abc import Callable
-from weakref import WeakValueDictionary
 import shiboken6
 from PySide6 import QtCore, QtGui, QtWidgets
 from .....core.profiling import profiler
-from .....core.logs import AppLogger
-from ...command.core import CommandRegistry
-from ...command.context import CommandContext
 from ...command.payload import CommandPayload
-from .....core.common.helpers import invoke_int, widget_prop_bool
+from .....core.common.helpers import widget_prop_bool
 from ..common import is_text_entry_focused
 from .sequence import KeySequence
 from .runtime import KeyNameResolver
 from .runtime import KeyListenerRegistry
-from .combo import ComboParser, KeyChordSpec, KeyCombo
-from .chord_state import KeyChordStateManager, KeyEventStamp
+from .combo import ComboParser, KeyChordSpec
+from .chord_state import KeyBindings, KeyChordState
+
+_E = QtCore.QEvent.Type
+WATCHED_EVENTS = frozenset({_E.KeyPress, _E.KeyRelease, _E.FocusOut, _E.Hide, _E.ApplicationDeactivate, _E.WindowDeactivate})
+DEACTIVATE_EVENTS = frozenset({_E.ApplicationDeactivate, _E.WindowDeactivate})
+TARGET_LOSS_EVENTS = frozenset({_E.FocusOut, _E.Hide})
 
 
-def _delegate_to_global(fn):
-    name = fn.__name__
+class KeyBindingTarget:
+    key_bindings: KeyBindings | None = None
+    physical_key_bindings: KeyBindings | None = None
 
-    def wrapper(self, *args, **kwargs):
-        if not self._is_global and ShortcutManager._global is not None:
-            return getattr(ShortcutManager._global, name)(*args, **kwargs)
-        return fn(self, *args, **kwargs)
 
-    wrapper.__name__ = name
-    return wrapper
+def key_bindings_of(widget: QtWidgets.QWidget) -> KeyBindings | None:
+    return widget.key_bindings if isinstance(widget, KeyBindingTarget) else None
+
+
+def physical_key_bindings_of(widget: QtWidgets.QWidget) -> KeyBindings | None:
+    return widget.physical_key_bindings if isinstance(widget, KeyBindingTarget) else None
 
 
 class ShortcutManager(QtCore.QObject):
-    _global: ShortcutManager | None = None
-    _app_hooked_class: bool = False
+    _instance: ShortcutManager | None = None
     _scope_mode: str = "cursor"
     BLOCK_PARENT_SHORTCUTS_PROP: str = "block_parent_shortcuts"
-    MAX_COMBO_LEN = 2
     MAX_RECENT_EVENTS = 128
 
     def __init__(self):
         super().__init__()
-        self._keymap: dict[int, dict[KeyCombo, CommandPayload]] = {}
         self._key_listeners = KeyListenerRegistry()
         self._consume_key_listener_ids: set[int] = set()
-        self._registry = CommandRegistry.instance()
-        self._app_hooked = False
-        self._sc_keymap: dict[int, dict[KeyCombo, CommandPayload]] = {}
-        self._state = KeyChordStateManager(max_recent_events=self.MAX_RECENT_EVENTS)
-        self._active_wid: int | None = None
+        self._state = KeyChordState(self.MAX_RECENT_EVENTS)
+        self._active_target: weakref.ref[QtWidgets.QWidget] | None = None
         self._resolver = KeyNameResolver()
         self._parser = ComboParser(self._resolver)
-        self._widget_refs: WeakValueDictionary[int, QtWidgets.QWidget] = WeakValueDictionary()
-        self._targets_cache: set[int] | None = None
-        if ShortcutManager._global is None:
-            ShortcutManager._global = self
-            self._is_global = True
-        else:
-            self._is_global = False
+        self._app_hooked = False
 
-    @_delegate_to_global
+    @classmethod
+    def instance(cls) -> ShortcutManager:
+        if cls._instance is None:
+            cls._instance = cls()
+        if not cls._instance._app_hooked:
+            app = QtWidgets.QApplication.instance()
+            if app is not None:
+                app.installEventFilter(cls._instance)
+                cls._instance._app_hooked = True
+        return cls._instance
+
     @profiler.profile
-    def set_bindings(self, widget: QtWidgets.QWidget, bindings: dict[KeySequence, Any]):
-        self._ensure_app_filter()
-        wid = id(widget)
-        self._widget_refs[wid] = widget
-        norm: dict[KeyCombo, CommandPayload] = {}
+    def normalize_bindings(self, bindings: dict[KeySequence, Any]) -> KeyBindings:
+        norm: KeyBindings = {}
         for seq, cmd in bindings.items():
             if not seq or not cmd:
                 continue
@@ -75,27 +73,13 @@ class ShortcutManager(QtCore.QObject):
                 payload = CommandPayload.from_any(cmd)
             except Exception as e:
                 raise TypeError("Shortcut payload must be CommandPayload") from e
-            combo = self._parse_key_sequence(seq)
-            if not combo:
-                continue
-            norm[combo] = payload
-        self._keymap[wid] = norm
-        self._invalidate_targets_cache()
+            combo = self._parser.from_sequence(seq)
+            if combo:
+                norm[combo] = payload
+        return norm
 
-    @_delegate_to_global
-    def get_bindings(self, widget: QtWidgets.QWidget) -> dict[str, CommandPayload]:
-        wid = id(widget)
-        r: dict[str, CommandPayload] = {}
-        for combo, payload in self._keymap.get(wid, {}).items():
-            r[self._format_pretty(combo)] = payload
-        return r
-
-    @_delegate_to_global
-    def set_physical_bindings(self, widget: QtWidgets.QWidget, bindings: dict[KeyChordSpec, Any]):
-        self._ensure_app_filter()
-        wid = id(widget)
-        self._widget_refs[wid] = widget
-        norm: dict[KeyCombo, CommandPayload] = {}
+    def normalize_physical_bindings(self, bindings: dict[KeyChordSpec, Any]) -> KeyBindings:
+        norm: KeyBindings = {}
         for spec, cmd in bindings.items():
             if not cmd:
                 continue
@@ -103,156 +87,23 @@ class ShortcutManager(QtCore.QObject):
                 payload = CommandPayload.from_any(cmd)
             except Exception as e:
                 raise TypeError("payload must be CommandPayload") from e
-            combo = self._normalize_sc(spec)
-            if not combo or len(combo) > 2:
-                continue
-            norm[combo] = payload
-        self._sc_keymap[wid] = norm
-        self._invalidate_targets_cache()
+            if not isinstance(spec, (tuple, list)):
+                raise TypeError("scan code spec must be tuple or list")
+            combo = self._parser.from_sc_spec(spec)
+            if combo:
+                norm[combo] = payload
+        return norm
 
-    def _get_scan_code(self, e: QtGui.QKeyEvent) -> int:
-        return invoke_int(e, "nativeScanCode", 0)
-
-    def _get_timestamp(self, e: QtGui.QKeyEvent) -> int:
-        return invoke_int(e, "timestamp", 0)
-
-    def eventFilter(self, obj: QtCore.QObject, event: QtCore.QEvent) -> bool:
-        if not isinstance(event, QtCore.QEvent):
-            return False
-        et = event.type()
-        if et in (QtCore.QEvent.ApplicationDeactivate, QtCore.QEvent.WindowDeactivate):
-            self._reset_states()
-            return False
-        if et not in (
-            QtCore.QEvent.KeyPress,
-            QtCore.QEvent.KeyRelease,
-            QtCore.QEvent.FocusOut,
-            QtCore.QEvent.Hide,
-        ):
-            return False
-        if not isinstance(obj, QtWidgets.QWidget):
-            return False
-        if et in (QtCore.QEvent.FocusOut, QtCore.QEvent.Hide):
-            if self._hides_active_target(obj):
-                self._reset_states()
-            return False
-        if ShortcutManager._scope_mode == "cursor":
-            wid = self._resolve_target_widget_id_cursor()
-        else:
-            wid = self._resolve_target_widget_id_focus()
-        if wid is None:
-            return False
-        suppress_commands = wid not in self._consume_key_listener_ids and is_text_entry_focused()
-        if et == QtCore.QEvent.KeyPress:
-            e = cast(QtGui.QKeyEvent, event)
-            if e.isAutoRepeat():
-                return False
-            k = int(e.key())
-            if k == QtCore.Qt.Key_unknown:
-                return False
-            ts = self._get_timestamp(e)
-            sc = self._get_scan_code(e)
-            if not self._state.dedupe(KeyEventStamp(int(et), int(sc), int(k), int(ts), int(wid))):
-                return False
-            self._active_wid = wid
-            self._key_listeners.emit_press(wid, k)
-            if wid in self._consume_key_listener_ids:
-                return True
-            if suppress_commands:
-                return False
-            payload = self._state.payload_for_press(
-                sc=int(sc),
-                key=int(k),
-                event=e,
-                logical_map=self._keymap.get(wid),
-                physical_map=self._sc_keymap.get(wid),
-                require_len=2,
-            )
-            if payload is not None:
-                self._exec(wid, payload, e)
-                return True
-            return False
-        if et == QtCore.QEvent.KeyRelease:
-            e = cast(QtGui.QKeyEvent, event)
-            if e.isAutoRepeat():
-                return False
-            k = int(e.key())
-            if k == QtCore.Qt.Key_unknown:
-                return False
-            ts = self._get_timestamp(e)
-            sc = self._get_scan_code(e)
-            if not self._state.dedupe(KeyEventStamp(int(et), int(sc), int(k), int(ts), int(wid))):
-                return False
-            if sc:
-                payload_sc = self._state.payload_for_physical_release(sc=int(sc), physical_map=self._sc_keymap.get(wid))
-                if payload_sc is not None and not suppress_commands:
-                    self._exec(wid, payload_sc, e)
-            rk = k
-            if sc:
-                rk = self._state.pop_mapped_key(sc, rk)
-            self._key_listeners.emit_release(wid, rk)
-            if wid in self._consume_key_listener_ids:
-                return True
-            payload = self._state.payload_for_logical_release(key=int(rk), logical_map=self._keymap.get(wid))
-            if payload is not None and not suppress_commands:
-                self._exec(wid, payload, e)
-            return False
-        return False
-
-    def _hides_active_target(self, obj: QtWidgets.QWidget) -> bool:
-        if self._active_wid is None or not self._state.has_pressed():
-            return False
-        target = self._widget_refs.get(self._active_wid)
-        if target is None or not shiboken6.isValid(target):
-            return False
-        return obj is target or obj.isAncestorOf(target)
-
-    def _exec(self, wid: int, payload: CommandPayload, event: QtGui.QKeyEvent | None = None):
-        widget = self._widget_refs.get(wid)
-        kdisp = None
-        if event is not None:
-            kdisp = self._display_from_event(event)
-        if widget and hasattr(widget, "exec_command") and callable(widget.exec_command):
-            widget.exec_command(payload, event=event, key=kdisp, source="key")
-        else:
-            args = dict(payload.args or {})
-            scope = ""
-            if widget is not None and hasattr(widget, "binding_scope") and callable(widget.binding_scope):
-                try:
-                    scope = widget.binding_scope() or ""
-                except Exception as e:
-                    AppLogger.warning("binding_scope failed", exc=e)
-            ctx = CommandContext.create(widget, scope, source="key", event=event)
-            from ...bridge import Command
-
-            try:
-                Command.invoke(str(payload.id), ctx=ctx, **args)
-            except ValueError as e:
-                AppLogger.warning(f"Command invoke failed: {payload.id}", exc=e)
-
-    def _normalize_sc(self, spec: KeyChordSpec) -> KeyCombo:
-        if not isinstance(spec, (tuple, list)):
-            raise TypeError("scan code spec must be tuple or list")
-        return self._parser.from_sc_spec(spec)
-
-    def _format_pretty(self, combo: KeyCombo) -> str:
-        return self._resolver.format_combo(combo, pretty=True)
-
-    def _display_from_event(self, e: QtGui.QKeyEvent) -> str:
-        from .combo import modifier_keys_from_qt
-
-        keys = modifier_keys_from_qt(e.modifiers()) + [int(e.key())]
-        return self._resolver.format_keys(keys, "+", True)
+    def get_bindings(self, widget: QtWidgets.QWidget) -> dict[str, CommandPayload]:
+        return {self._resolver.format_combo(combo, pretty=True): payload for combo, payload in (key_bindings_of(widget) or {}).items()}
 
     def key_name(self, key: int, pretty: bool = True) -> str:
         return self._resolver.key_name(key, pretty)
 
-    def _parse_key_sequence(self, seq: KeySequence) -> KeyCombo:
-        return self._parser.from_sequence(seq)
+    def is_key_bindable(self, key: int) -> bool:
+        return self._resolver.is_key_bindable(key)
 
-    @_delegate_to_global
     def add_key_listener(self, widget: QtWidgets.QWidget, on_press: Callable[[int], None] | None = None, on_release: Callable[[int], None] | None = None, consume: bool = False):
-        self._ensure_app_filter()
         wid = id(widget)
         if consume:
             self._consume_key_listener_ids.add(wid)
@@ -260,64 +111,98 @@ class ShortcutManager(QtCore.QObject):
             self._key_listeners.add_press(wid, on_press)
         if on_release:
             self._key_listeners.add_release(wid, on_release)
-        self._invalidate_targets_cache()
 
-    @_delegate_to_global
     def remove_key_listeners(self, widget: QtWidgets.QWidget):
         wid = id(widget)
         self._key_listeners.remove_all(wid)
         self._consume_key_listener_ids.discard(wid)
-        self._invalidate_targets_cache()
 
-    def _ensure_app_filter(self):
-        if ShortcutManager._app_hooked_class:
-            return
-        app = QtWidgets.QApplication.instance()
-        if app and ShortcutManager._global is not None:
-            app.installEventFilter(ShortcutManager._global)
-            ShortcutManager._app_hooked_class = True
+    def eventFilter(self, obj: QtCore.QObject, event: QtCore.QEvent) -> bool:
+        et = event.type()
+        if et not in WATCHED_EVENTS:
+            return False
+        if et in DEACTIVATE_EVENTS:
+            self._reset_states()
+            return False
+        if et in TARGET_LOSS_EVENTS:
+            if self._active_target is not None and self._state.has_pressed() and self._hides_active_target(obj):
+                self._reset_states()
+            return False
+        if not isinstance(obj, QtWidgets.QWidget):
+            return False
+        e = cast(QtGui.QKeyEvent, event)
+        if e.isAutoRepeat():
+            return False
+        k = int(e.key())
+        if k == QtCore.Qt.Key_unknown:
+            return False
+        target = self._target_widget()
+        if target is None:
+            return False
+        wid = id(target)
+        consumes = wid in self._consume_key_listener_ids
+        suppress_commands = not consumes and is_text_entry_focused()
+        sc = int(e.nativeScanCode())
+        if not self._state.is_new((int(et), sc, k, int(e.timestamp()), wid)):
+            return False
+        if et == _E.KeyPress:
+            self._active_target = weakref.ref(target)
+            self._key_listeners.emit_press(wid, k)
+            if consumes:
+                return True
+            if suppress_commands:
+                return False
+            payload = self._state.press(sc, k, e, key_bindings_of(target), physical_key_bindings_of(target))
+            if payload is not None:
+                self._exec(target, payload, e)
+                return True
+            return False
+        if sc:
+            payload = self._state.physical.release(sc, physical_key_bindings_of(target))
+            if payload is not None and not suppress_commands:
+                self._exec(target, payload, e)
+            k = self._state.key_of_scan_code(sc, k)
+        self._key_listeners.emit_release(wid, k)
+        if consumes:
+            return True
+        payload = self._state.logical.release(k, key_bindings_of(target))
+        if payload is not None and not suppress_commands:
+            self._exec(target, payload, e)
+        return False
 
-    def _invalidate_targets_cache(self):
-        self._targets_cache = None
+    def _hides_active_target(self, obj: QtCore.QObject) -> bool:
+        target = self._active_target() if self._active_target is not None else None
+        if target is None or not shiboken6.isValid(target) or not isinstance(obj, QtWidgets.QWidget):
+            return False
+        return obj is target or obj.isAncestorOf(target)
 
-    def _get_targets(self) -> set[int]:
-        if self._targets_cache is None:
-            self._targets_cache = set(self._keymap.keys()) | self._key_listeners.ids()
-        return self._targets_cache
+    def _exec(self, target: QtWidgets.QWidget, payload: CommandPayload, event: QtGui.QKeyEvent):
+        target.exec_command(payload, event=event, source="key")
 
-    def _resolve_target_widget_id_from(self, start: QtWidgets.QWidget | None, targets: set[int]) -> int | None:
+    def _is_key_target(self, widget: QtWidgets.QWidget) -> bool:
+        if isinstance(widget, KeyBindingTarget) and (widget.key_bindings is not None or widget.physical_key_bindings is not None):
+            return True
+        return self._key_listeners.has(id(widget))
+
+    def _key_target_from(self, start: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
         w = start
         while w is not None:
-            wid = id(w)
-            if wid in targets:
-                return wid
+            if self._is_key_target(w):
+                return w
             if widget_prop_bool(w, self.BLOCK_PARENT_SHORTCUTS_PROP):
                 return None
             w = w.parentWidget()
         return None
 
-    def _resolve_target_widget_id_focus(self) -> int | None:
-        targets = self._get_targets()
-        if not targets:
-            return None
-        w = QtWidgets.QApplication.focusWidget()
-        return self._resolve_target_widget_id_from(w, targets)
-
-    def _resolve_target_widget_id_cursor(self) -> int | None:
-        targets = self._get_targets()
-        if not targets:
-            return None
-        mw = QtWidgets.QApplication.activeModalWidget()
-        if mw is not None:
-            w = QtWidgets.QApplication.focusWidget() or mw
-            wid = self._resolve_target_widget_id_from(w, targets)
-            if wid is not None:
-                return wid
-        if QtWidgets.QApplication.instance() is None:
-            return None
-        gpt = QtGui.QCursor.pos()
-        w = QtWidgets.QApplication.widgetAt(gpt)
-        return self._resolve_target_widget_id_from(w, targets)
+    def _target_widget(self) -> QtWidgets.QWidget | None:
+        if ShortcutManager._scope_mode != "cursor":
+            return self._key_target_from(QtWidgets.QApplication.focusWidget())
+        modal = QtWidgets.QApplication.activeModalWidget()
+        if modal is not None:
+            target = self._key_target_from(QtWidgets.QApplication.focusWidget() or modal)
+            if target is not None:
+                return target
+        return self._key_target_from(QtWidgets.QApplication.widgetAt(QtGui.QCursor.pos()))
 
     @classmethod
     def set_scope_mode(cls, mode: str):
@@ -330,5 +215,5 @@ class ShortcutManager(QtCore.QObject):
         return cls._scope_mode
 
     def _reset_states(self):
-        self._active_wid = None
+        self._active_target = None
         self._state.reset()

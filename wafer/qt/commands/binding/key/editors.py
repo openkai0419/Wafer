@@ -303,7 +303,7 @@ class _TwoKeyCaptureDialog(QtWidgets.QDialog):
         super().__init__(parent)
 
         self.setWindowTitle(t("Key Input"))
-        self._mgr = ShortcutManager()
+        self._mgr = ShortcutManager.instance()
         self._pressed_keys: list[tuple[int, str]] = []
         self._final_keys: list[str] = []
         self._press_snapshot: list[tuple[int, str]] = []
@@ -333,7 +333,7 @@ class _TwoKeyCaptureDialog(QtWidgets.QDialog):
             self._clear_display()
         if len(self._pressed_keys) >= 2:
             return
-        if not self._mgr._resolver.is_key_bindable(k):
+        if not self._mgr.is_key_bindable(k):
             return
         name = self._mgr.key_name(k, pretty=True)
         if any(key == k for key, _ in self._pressed_keys):

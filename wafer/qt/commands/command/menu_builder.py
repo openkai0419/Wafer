@@ -349,9 +349,8 @@ class CommandMenuBuilder:
         if bw is None:
             return {}
         try:
-            sm = ShortcutManager()
             result: dict[str, str] = {}
-            for k, payload in (sm.get_bindings(bw) or {}).items():
+            for k, payload in ShortcutManager.instance().get_bindings(bw).items():
                 if isinstance(payload, CommandPayload) and payload.id and k:
                     key_str = str(k).strip()
                     if key_str and payload.id not in result:

@@ -131,6 +131,7 @@ class TestFilterRow:
         assert not row.remove_button.isVisibleTo(row)
         row.set_removable(True)
         assert row.remove_button.isVisibleTo(row)
+        row.close()
 
     def test_set_enabled_false_skips_entry(self, qapp):
         row = FilterRow(TextFilter, show_op=False)

@@ -30,7 +30,7 @@ def fast_signature_hash(path: str, size=None, part_bytes=256) -> str:
                     remaining -= len(chunk)
         return h.hexdigest(16)
     except FileNotFoundError:
-        AppLogger.info(f"File not found while hashing: {path}")
+        AppLogger.warning(f"File not found while hashing: {path}")
         return HASH_FAILED
     except (OSError, ValueError) as e:
         AppLogger.warning(f"fast_signature_hash failed: {path}", exc=e)
@@ -52,7 +52,7 @@ def full_hash(path: str, threads: int | None = None) -> str:
     try:
         return read_full_hash(path, threads)
     except FileNotFoundError:
-        AppLogger.info(f"File not found while hashing: {path}")
+        AppLogger.warning(f"File not found while hashing: {path}")
         return HASH_FAILED
     except (OSError, ValueError) as e:
         AppLogger.warning(f"full_hash failed: {path}", exc=e)

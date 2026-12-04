@@ -446,13 +446,13 @@ def _levels(app_logs, path):
 
 
 @pytest.mark.parametrize("load", ["load_qimage", "load_pil"])
-def test_missing_file_is_one_info_line(tmp_path, app_logs, load):
+def test_missing_file_is_one_warning_line(tmp_path, app_logs, load):
     from wafer.plugin.imageloader.handler import image_loader_resolver
 
     path = str(tmp_path / "moved" / "gone.png")
 
     assert getattr(image_loader_resolver, load)(path, 64) is None
-    assert _levels(app_logs, path) == ["info"]
+    assert [(level, text.count("\n")) for level, text in app_logs if path in text] == [("warning", 0)]
 
 
 @pytest.mark.parametrize("load", ["load_qimage", "load_pil"])

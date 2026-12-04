@@ -483,13 +483,13 @@ def test_zip_collector_retries_an_archive_in_use(monkeypatch):
     assert ZipCollectorPlugin().process("busy.zip", (0.0, 0)) is None
 
 
-def test_zip_collector_fails_a_missing_archive_with_one_info_line(tmp_path, app_logs):
+def test_zip_collector_fails_a_missing_archive_with_one_warning_line(tmp_path, app_logs):
     path = str(tmp_path / "gone.zip")
 
     results = ZipCollectorPlugin().process(path, (0.0, 0))
 
     assert [(result.source, result.status) for result in results] == [(path, False)]
-    assert [level for level, text in app_logs if path in text] == ["info"]
+    assert [(level, text.count("\n")) for level, text in app_logs if path in text] == [("warning", 0)]
 
 
 def test_zip_collector_pauses_an_archive_in_use_after_ten_failures(monkeypatch):

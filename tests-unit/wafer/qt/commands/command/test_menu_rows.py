@@ -96,6 +96,18 @@ def test_all_menu_lists_the_fixed_roots_in_order_then_the_others_and_hide_drops_
     assert describe(hidden) == ["Selection>", "Setting>", "T1Extra>"]
 
 
+def test_hiding_a_nested_folder_also_drops_its_heading_and_separators(runs, widget):
+    _group("T1HideP", 10, [_cmd(runs, "t1.menu.keep", "Keep")])
+    _group("T1HideP/Sub", 20, [":SubHead", _cmd(runs, "t1.menu.b", "B"), "-", _cmd(runs, "t1.menu.c", "C")])
+
+    full = Menu.session(widget).all_roots().build()
+    assert describe(submenu(full, "T1HideP")) == ["Keep", "-", "Sub>"]
+    assert describe(submenu(submenu(full, "T1HideP"), "Sub")) == ["SubHead", "B", "-", "C"]
+
+    hidden = Menu.session(widget).all_roots().hide(["T1HideP/Sub"]).build()
+    assert describe(submenu(hidden, "T1HideP")) == ["Keep", "-"]
+
+
 def test_blocks_of_one_folder_are_split_by_separators_except_between_single_submenu_blocks(runs, widget):
     _group("T1Blocks", 10, [":Head", _cmd(runs, "t1.menu.a", "A")])
     _group("T1Blocks", 20, [_cmd(runs, "t1.menu.b", "B")])

@@ -245,14 +245,14 @@ class _SectionCombo(QtWidgets.QComboBox):
 
     def _add_section_header(self, label: str):
         idx = self.count()
-        self.addItem(f"── {label} ──")
-        self._section_rows.add(idx)
-        item = self.model().item(idx)
+        item = QtGui.QStandardItem(f"── {label} ──")
         item.setEnabled(False)
         item.setData("__section__", QtCore.Qt.UserRole)
         font = item.font()
         font.setItalic(True)
         item.setFont(font)
+        self.model().appendRow(item)
+        self._section_rows.add(idx)
 
 
 class DateRangeWidget(QtWidgets.QWidget):

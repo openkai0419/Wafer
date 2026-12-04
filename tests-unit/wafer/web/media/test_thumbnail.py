@@ -25,6 +25,13 @@ def test_build_thumbnail_returns_false_when_undecodable(monkeypatch, tmp_path):
     assert not out.exists()
 
 
+def test_a_missing_image_is_one_warning_line(tmp_path, app_logs):
+    path = str(tmp_path / "gone.png")
+
+    assert media.build_thumbnail(path, 64, str(tmp_path / "thumb.webp")) is False
+    assert [(level, text.count("\n")) for level, text in app_logs if path in text] == [("warning", 0)]
+
+
 def test_thumb_cache_singleton_rebinds_on_dir_change(monkeypatch, tmp_path):
     monkeypatch.setattr(media, "_thumb_cache", None)
     monkeypatch.setattr(media, "_thumb_cache_dir", None)

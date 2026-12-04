@@ -487,6 +487,8 @@ class FolderManagerTreeView(LazyFolderTreeView):
             index = model.index(row, 0, parent)
             path = index.data(USER_ROLE_PATH)
             if not path:
+                if parent.isValid() and parent.data(USER_ROLE_PATH) not in self.filter_ancestors:
+                    self.setRowHidden(row, parent, True)
                 continue
             if path not in keep:
                 self.setRowHidden(row, parent, True)

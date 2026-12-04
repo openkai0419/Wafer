@@ -393,6 +393,9 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
     def sync_children(self, item, children):
         if not self._is_valid_item(item):
             return
+        if not self.children_loaded(item):
+            self.show_expand_arrow(item, bool(children))
+            return
         wanted = dict(children)
         for row in reversed(range(item.rowCount())):
             child = item.child(row)
@@ -400,9 +403,11 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
                 self.forget_items(child)
                 item.removeRow(row)
         shown = [item.child(row).data(USER_ROLE_PATH) for row in range(item.rowCount())]
+        for row, path in enumerate(shown):
+            self.show_expand_arrow(item.child(row), wanted[path])
+        present = set(shown)
         for path, has_sub in children:
-            if path in shown:
-                self.show_expand_arrow(item.child(shown.index(path)), has_sub)
+            if path in present:
                 continue
             row = self.make_row(path)
             if has_sub:
@@ -416,7 +421,7 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
         if self.children_loaded(item) or has_sub == item.hasChildren():
             return
         if has_sub:
-            item.setChild(0, QtGui.QStandardItem())
+            item.appendRow(QtGui.QStandardItem())
         else:
             item.removeRows(0, item.rowCount())
 
@@ -474,6 +479,7 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
         self._pending_reload_local_callback = None
         self._pending_reload_strong_callback = None
         self._pending_reload_scheduled = False
+        self._pending_refresh_paths = set()
         self._drop_target_index = QtCore.QModelIndex()
         self.expanded.connect(self.on_expanded)
         self.clicked.connect(self._on_item_clicked)
@@ -806,7 +812,7 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
         return True
 
     def has_pending_reload(self):
-        return self._pending_reload_local_callback is not None or self._pending_reload_strong_callback is not None
+        return self._pending_reload_local_callback is not None or self._pending_reload_strong_callback is not None or bool(self._pending_refresh_paths)
 
     def _schedule_pending_reload(self):
         if not self.has_pending_reload() or self._pending_reload_scheduled:
@@ -824,8 +830,11 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
         callback = self._pending_reload_strong_callback or self._pending_reload_local_callback
         self._pending_reload_local_callback = None
         self._pending_reload_strong_callback = None
+        refresh_paths, self._pending_refresh_paths = self._pending_refresh_paths, set()
         if callback is not None:
             callback()
+        elif refresh_paths:
+            self.refresh_children_async(refresh_paths)
 
     def _child_paths_state(self, item):
         if item.rowCount() == 1:
@@ -957,13 +966,22 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
         dispatcher = model._dispatcher
 
         def task():
-            listings = {path: scan_children(path, excluded, ignore_pattern_re, roots) for path in targets if os.path.isdir(path)}
+            listings = {}
+            for path in targets:
+                if not os.path.isdir(path):
+                    continue
+                try:
+                    listings[path] = scan_children(path, excluded, ignore_pattern_re, roots, raise_errors=True)
+                except OSError as e:
+                    AppLogger.warning(f"Cannot list the folders in {path}; its rows are left as they were: {e}")
             dispatcher.invoke(lambda: self._apply_listings(listings, on_complete))
 
         dispatcher.post(task, priority=8)
 
     def _apply_listings(self, listings, on_complete):
-        if not self.defer_reload_if_editing(self.reload_tree):
+        if self.is_editing():
+            self._pending_refresh_paths.update(listings)
+        else:
             for path, children in listings.items():
                 self.model_.sync_children(self.model_.path_item_map.get(path), children)
         if on_complete:

@@ -205,20 +205,14 @@ def test_a_driver_that_hangs_is_reported_as_an_e2e_failure(tmp_path, monkeypatch
 
 
 @pytest.fixture
-def release_log(monkeypatch):
+def release_log(monkeypatch, app_logs):
     monkeypatch.setattr(AppLogger, "debug_enabled", False)
-    recorded = []
-    signals = (AppLogger.on_info, AppLogger.on_warning, AppLogger.on_error)
-    for signal in signals:
-        signal.connect(recorded.append)
-    yield recorded
-    for signal in signals:
-        signal.disconnect(recorded.append)
+    return app_logs
 
 
 def test_a_release_build_records_the_webui_shutdown_line_the_e2e_looks_for(release_log):
     asyncio.run(server.on_shutdown(server.create_app(with_events=False)))
-    assert any(update_e2e.WEBUI_SHUTDOWN_LOG in line for line in release_log)
+    assert any(update_e2e.WEBUI_SHUTDOWN_LOG in text for _level, text in release_log)
 
 
 def test_a_release_build_records_the_force_kill_line_the_e2e_looks_for(release_log):
@@ -228,4 +222,4 @@ def test_a_release_build_records_the_force_kill_line_the_e2e_looks_for(release_l
     finally:
         proc.kill()
         proc.wait(timeout=5)
-    assert any(update_e2e.FORCE_KILL_LOG in line for line in release_log)
+    assert any(update_e2e.FORCE_KILL_LOG in text for _level, text in release_log)

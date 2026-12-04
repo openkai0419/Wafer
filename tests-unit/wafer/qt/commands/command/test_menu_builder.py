@@ -5,6 +5,7 @@ from wafer.qt.commands.command.core import CommandMeta, CommandRegistry, registe
 from wafer.qt.commands.command.menu import MenuHub
 from wafer.qt.commands.command.menu_builder import CommandMenuBuilder
 from wafer.qt.commands.command.state import CommandOptionStore
+from wafer.qt.commands.bridge import Menu
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +37,7 @@ def test_build_creates_action_per_command(qtbot):
     parent = QtWidgets.QWidget()
     qtbot.addWidget(parent)
 
-    menu = CommandMenuBuilder.instance().build(parent, ["build_a", "build_b"])
+    menu = Menu.session(parent).menu(["build_a", "build_b"]).build()
 
     assert isinstance(menu, QtWidgets.QMenu)
     assert len(menu.actions()) >= 2
@@ -48,7 +49,7 @@ def test_build_keeps_separator_between_paths(qtbot):
     parent = QtWidgets.QWidget()
     qtbot.addWidget(parent)
 
-    menu = CommandMenuBuilder.instance().build(parent, items)
+    menu = Menu.session(parent).menu(items).build()
 
     assert any(a.isSeparator() for a in menu.actions())
 
@@ -75,6 +76,7 @@ def test_an_action_on_a_section_path_is_a_header_that_can_skip_translation(qtbot
     ).build()
 
     submenu = next(action.menu() for action in menu.actions() if action.menu() is not None)
+    submenu.aboutToShow.emit()
     assert section_texts(submenu)[0] == "User / Name"
     assert "User / Name" not in translated and "Row" in translated
 

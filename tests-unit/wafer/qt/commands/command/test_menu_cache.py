@@ -36,7 +36,6 @@ def _reset_singletons(tmp_path):
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path / "command_options.json")
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     store = CommandOptionStore.instance()
     store._ensure_loaded()
     for k in [k for k in store._map if k.startswith(PREFIX) or k.startswith(f"__group__{PREFIX}")]:
@@ -46,7 +45,6 @@ def _reset_singletons(tmp_path):
     _cleanup_registry()
     yield
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     store._ensure_loaded()
     for k in [k for k in store._map if k.startswith(PREFIX) or k.startswith(f"__group__{PREFIX}")]:
         del store._map[k]
@@ -141,63 +139,65 @@ class TestTransientMenuAction:
         assert values == [True]
 
 
+def _check_menu(widget, cmd_ids):
+    return MenuBuilder(MenuMaker(), widget).build_names(cmd_ids)
+
+
+def _shown(menu):
+    menu.aboutToShow.emit()
+    return menu
+
+
+def _row(action):
+    return action.defaultWidget()
+
+
 class TestRefreshCheckStatesIndividual:
-    def test_tracker_not_none_after_build_into(self, qtbot):
+    def test_a_checkable_command_gets_a_checkable_row(self, qtbot):
         _register_checkable(_make_id("chk2"), "Check2")
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        builder = CommandMenuBuilder.instance()
-        menu = QtWidgets.QMenu(w)
-        builder.build_into(menu, w, [_make_id("chk2")])
-        tracker = menu.property("__checkable_tracker__")
-        assert tracker is not None
-        assert len(tracker) == 1
+        [action] = _check_menu(w, [_make_id("chk2")]).actions()
+        assert action.isCheckable()
 
-    def test_refresh_reflects_resolver_change(self, qtbot):
+    def test_showing_the_menu_reflects_resolver_change(self, qtbot):
         cmd_id = _make_id("chk3")
         state = {"on": False}
         _register_checkable(cmd_id, "Check3", checked=lambda: state["on"])
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        builder = CommandMenuBuilder.instance()
-        menu = builder.build(w, [cmd_id])
-        tracker = menu.property("__checkable_tracker__")
-        widget_action = tracker[0][0]
-        container = tracker[0][1]
+        menu = _check_menu(w, [cmd_id])
+        [widget_action] = menu.actions()
         assert widget_action.isChecked() is False
-        assert container._chk.text() == ""
+        assert _row(widget_action)._chk.text() == ""
 
         state["on"] = True
-        builder.refresh_check_states(menu)
+        _shown(menu)
         assert widget_action.isChecked() is True
-        assert container._chk.text() == "✓"
+        assert _row(widget_action)._chk.text() == "✓"
 
-    def test_refresh_does_not_trigger_toggled(self, qtbot):
+    def test_showing_the_menu_does_not_trigger_toggled(self, qtbot):
         cmd_id = _make_id("chk5")
         state = {"on": False}
         _register_checkable(cmd_id, "Check5", checked=lambda: state["on"])
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        builder = CommandMenuBuilder.instance()
-        menu = builder.build(w, [cmd_id])
+        menu = _check_menu(w, [cmd_id])
         toggle_calls = []
-        tracker = menu.property("__checkable_tracker__")
-        widget_action = tracker[0][0]
+        [widget_action] = menu.actions()
         widget_action.toggled.connect(lambda s: toggle_calls.append(s))
 
         state["on"] = True
-        builder.refresh_check_states(menu)
+        _shown(menu)
         assert toggle_calls == []
 
-    def test_normal_command_has_no_tracker_entry(self, qtbot):
+    def test_normal_command_row_is_not_checkable(self, qtbot):
         cmd_id = _make_id("norm1")
         _register_normal(cmd_id, "Normal1")
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        builder = CommandMenuBuilder.instance()
-        menu = builder.build(w, [cmd_id])
-        tracker = menu.property("__checkable_tracker__")
-        assert tracker == []
+        [action] = _check_menu(w, [cmd_id]).actions()
+        assert not action.isCheckable()
 
 
 class TestRefreshCheckStatesGroup:
@@ -210,19 +210,17 @@ class TestRefreshCheckStatesGroup:
         _register_checkable(b_id, "B", action_group=gid, checked=lambda: sel["id"] == b_id)
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        builder = CommandMenuBuilder.instance()
-        menu = builder.build(w, [a_id, b_id])
-        tracker = menu.property("__checkable_tracker__")
-        wa_a = tracker[0][0]
-        wa_b = tracker[1][0]
+        menu = _check_menu(w, [a_id, b_id])
+        wa_a, wa_b = menu.actions()
         assert wa_a.isChecked() is True
         assert wa_b.isChecked() is False
 
         sel["id"] = b_id
 
-        builder.refresh_check_states(menu)
+        _shown(menu)
         assert wa_a.isChecked() is False
         assert wa_b.isChecked() is True
+        assert (_row(wa_a)._chk.text(), _row(wa_b)._chk.text()) == ("", "✓")
 
 
 class TestMenuBuilderCache:
@@ -233,10 +231,11 @@ class TestMenuBuilderCache:
         w2 = QtWidgets.QWidget()
         qtbot.addWidget(w1)
         qtbot.addWidget(w2)
-        builder = CommandMenuBuilder.instance()
-        menu1 = builder.build(w1, [cmd_id])
-        menu2 = builder.build(w2, [cmd_id])
+        maker = MenuMaker()
+        menu1 = MenuBuilder(maker, w1).build(maker.menu([cmd_id]))
+        menu2 = MenuBuilder(maker, w2).build(maker.menu([cmd_id]))
         assert menu1 is not menu2
+        assert MenuBuilder(maker, w1).build(maker.menu([cmd_id])) is menu1
 
     def test_applying_bindings_rebuilds_cached_menus(self, qtbot, tmp_path):
         from wafer.qt.commands.binding.manager import BindingManager

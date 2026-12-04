@@ -142,6 +142,56 @@ def test_a_check_row_shows_the_live_state_when_the_menu_is_shown_again(runs, wid
     assert (cid, ctx.get("checked")) == ("t1.menu.toggle", False)
 
 
+def test_a_submenu_gets_its_rows_when_it_is_first_shown(runs, widget):
+    _group("T1Lazy/Sub", 10, [_cmd(runs, "t1.menu.lazy", "Lazy")])
+
+    menu = Menu.session(widget).from_folder("T1Lazy").build()
+    [sub] = [action.menu() for action in menu.actions() if action.menu() is not None]
+
+    assert sub.actions() == []
+    assert describe(sub) == ["Lazy"]
+
+
+def test_a_reused_menu_shows_the_live_state_in_a_submenu_built_before(runs, widget):
+    state = {"on": False}
+    _group("T1LazyCheck/Sub", 10, [_cmd(runs, "t1.menu.lazy_toggle", "Toggle", checked=lambda: state["on"])])
+
+    menu = Menu.session(widget).from_folder("T1LazyCheck").build()
+    assert describe(submenu(menu, "Sub")) == ["Toggle"]
+
+    state["on"] = True
+    again = Menu.session(widget).from_folder("T1LazyCheck").build()
+
+    assert again is menu
+    assert describe(submenu(again, "Sub")) == ["✓|Toggle"]
+
+
+def test_a_submenu_that_fails_to_build_is_logged_as_a_warning(runs, widget, monkeypatch):
+    def broken():
+        raise RuntimeError("gone")
+
+    _group("T1Broken/Sub", 10, [_cmd(runs, "t1.menu.broken", "Broken", checked=broken)])
+    warnings = []
+    monkeypatch.setattr("wafer.qt.commands.command.menu_builder.AppLogger.warning", lambda msg, *a, **k: warnings.append(msg))
+    menu = Menu.session(widget).from_folder("T1Broken").build()
+
+    submenu(menu, "Sub")
+
+    assert warnings == ["Failed to show menu: Sub"]
+
+
+def test_a_menu_without_a_parent_shows_the_live_state_each_time_it_is_shown(runs, qtbot):
+    state = {"on": False}
+    _group("T1Tray", 10, [_cmd(runs, "t1.menu.tray_toggle", "Toggle", checked=lambda: state["on"])])
+    menu = Menu.session(None).from_folder("T1Tray").build()
+    qtbot.addWidget(menu)
+    assert describe(menu) == ["Toggle"]
+
+    state["on"] = True
+
+    assert describe(menu) == ["✓|Toggle"]
+
+
 def test_picking_a_radio_row_unchecks_the_others(runs, widget):
     selected = {"id": "t1.menu.r1"}
     _group(
@@ -160,7 +210,7 @@ def test_picking_a_radio_row_unchecks_the_others(runs, widget):
     r2.trigger()
 
     assert (r1.isChecked(), r2.isChecked()) == (False, True)
-    assert describe(menu) == ["R1", "✓|R2"]
+    assert checkmarks(menu) == ["", "✓"]
     [(cid, ctx)] = runs
     assert (cid, ctx.get("checked")) == ("t1.menu.r2", True)
 
@@ -250,3 +300,79 @@ def test_a_selection_callback_gets_the_payload_instead_of_running_the_command(ru
 
     assert [(p.id, p.args) for p in picked] == [("t1.menu.b", {})]
     assert runs == []
+
+
+def checkmarks(menu):
+    return [action.defaultWidget().findChild(QtWidgets.QLabel, "checkMark").text() for action in menu.actions() if isinstance(action, QtWidgets.QWidgetAction) and action.isCheckable()]
+
+
+def exec_and_close(spec):
+    def close_popup():
+        popup = QtWidgets.QApplication.activePopupWidget()
+        if popup is None:
+            QtCore.QTimer.singleShot(0, close_popup)
+            return
+        popup.close()
+
+    QtCore.QTimer.singleShot(0, close_popup)
+    spec.exec(QtCore.QPoint(0, 0))
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+
+def menu_objects(widget):
+    return {kind.__name__: len(widget.findChildren(kind)) for kind in (QtWidgets.QMenu, QtWidgets.QWidgetAction, QtWidgets.QWidget)}
+
+
+def _folder_spec(runs, widget):
+    _group("T1Life", 10, [":Head", _cmd(runs, "t1.menu.life_a", "A"), "-", _cmd(runs, "Sub/t1.menu.life_b", "B")])
+    return lambda: Menu.session(widget).from_folder("T1Life")
+
+
+def _inline_spec(runs, widget):
+    return lambda: Menu.session(widget).menu(
+        [
+            ":Head",
+            ActionKit.Action(path="t1.inline.life_a", display="A", func=lambda ctx: None),
+            "-",
+            ActionKit.Action(path="Sub/t1.inline.life_b", display="B", func=lambda ctx: None),
+        ]
+    )
+
+
+@pytest.mark.parametrize("make_spec", [_folder_spec, _inline_spec], ids=["cached", "inline"])
+def test_opening_a_menu_again_and_again_leaves_nothing_behind_under_the_widget(runs, widget, make_spec):
+    spec = make_spec(runs, widget)
+    exec_and_close(spec())
+    after_first = menu_objects(widget)
+
+    for _ in range(10):
+        exec_and_close(spec())
+
+    assert menu_objects(widget) == after_first
+
+
+def test_a_radio_row_still_works_after_another_widgets_menu_is_gone(runs, qtbot):
+    selected = {"id": "t1.menu.g1"}
+    _group(
+        "T1Radio2",
+        10,
+        [
+            _cmd(runs, "t1.menu.g1", "G1", checked=lambda: selected["id"] == "t1.menu.g1", action_group="t1.mode2"),
+            _cmd(runs, "t1.menu.g2", "G2", checked=lambda: selected["id"] == "t1.menu.g2", action_group="t1.mode2"),
+        ],
+    )
+    first = _Bound()
+    qtbot.addWidget(first)
+    gone = _Bound()
+    menu = Menu.session(first).from_folder("T1Radio2").build()
+    Menu.session(gone).from_folder("T1Radio2").build()
+    gone.deleteLater()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+    g1, g2 = rows(menu)
+
+    with qtbot.capture_exceptions() as errors:
+        g2.trigger()
+
+    assert [str(e[1]) for e in errors] == []
+    assert (g1.isChecked(), g2.isChecked()) == (False, True)
+    assert checkmarks(menu) == ["", "✓"]

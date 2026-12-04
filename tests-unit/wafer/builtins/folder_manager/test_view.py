@@ -268,6 +268,7 @@ def test_rule_names_never_reach_translation(qtbot, tmp_path, monkeypatch, text_f
 
     assert menu is not None
     submenu = next(action.menu() for action in menu.actions() if action.menu() is not None)
+    submenu.aboutToShow.emit()
     labels = [label.text() for action in submenu.actions() if isinstance(action, QtWidgets.QWidgetAction) for label in action.defaultWidget().findChildren(QtWidgets.QLabel)]
     assert "Secret Rule Name (matches)" in labels
     assert translated

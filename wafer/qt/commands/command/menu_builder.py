@@ -1,7 +1,7 @@
 from __future__ import annotations
 from typing import Any
 from collections.abc import Callable
-from types import SimpleNamespace
+import shiboken6
 from PySide6 import QtCore, QtGui, QtWidgets
 from ....core.lang.manager import t
 from ....core.profiling import profiler
@@ -11,8 +11,8 @@ from .context import CommandContext
 from ....core.logs import AppLogger
 from .payload import CommandPayload
 from .state import CommandOptionStore
-from .menu import split_menu_path, is_sep_token, sep_path, is_section_token, section_parts
-from .maker import MenuMaker, MenuPlan
+from .menu import split_menu_path, sep_path, section_parts
+from .maker import MenuMaker, MenuPlan, PlanItem
 from .menu_item import CommandMenuRow
 from .option_dialog import CommandOptionsDialog
 
@@ -59,282 +59,97 @@ class StickyMenu(QtWidgets.QMenu):
 
 class CommandMenuBuilder:
     _instance: CommandMenuBuilder | None = None
-    _initialized: bool = False
+    _menu_cache: dict[tuple, MenuTree] = {}
 
     @classmethod
     def instance(cls) -> CommandMenuBuilder:
         if cls._instance is None:
-            inst = object.__new__(cls)
-            inst.__init__()
-            cls._instance = inst
+            cls._instance = cls()
         return cls._instance
 
     def __init__(self):
-        if CommandMenuBuilder._initialized:
-            return
         self.registry = CommandRegistry.instance()
-        self._active_seed_ctx: CommandContext | None = None
-        CommandMenuBuilder._initialized = True
-
-    _action_groups: dict[str, QtGui.QActionGroup] = {}
-    _menu_cache: dict[tuple, QtWidgets.QMenu] = {}
 
     @classmethod
     def clear_menu_cache(cls) -> None:
+        trees = list(cls._menu_cache.values())
         cls._menu_cache.clear()
+        for tree in trees:
+            if shiboken6.isValid(tree.root) and not tree.root.isVisible():
+                tree.root.deleteLater()
 
-    def _build_ctx(self, parent: QtWidgets.QWidget | None, cmd_id: str, args: dict[str, Any]) -> CommandContext | None:
+    @classmethod
+    def release_after_exec(cls, menu: QtWidgets.QMenu) -> None:
+        if shiboken6.isValid(menu) and not any(tree.root is menu for tree in cls._menu_cache.values()):
+            menu.deleteLater()
+
+    def menu_context(self, parent: QtWidgets.QWidget | None, command_id: str, seed_ctx: CommandContext | None, args: dict[str, Any] | None = None) -> CommandContext:
         if parent is None:
-            return None
-        scope = parent.binding_scope() if hasattr(parent, "binding_scope") and callable(parent.binding_scope) else ""
+            return CommandContext.create(None, "*", source="menu", event=None, seed=seed_ctx)
+        scope = parent.binding_scope() if callable(getattr(parent, "binding_scope", None)) else ""
         ctx = CommandContext.create(parent, scope, source="menu", event=None)
-        try:
-            if hasattr(parent, "extend_context") and callable(parent.extend_context):
-                more = parent.extend_context(ctx, CommandPayload(cmd_id, dict(args or {})), event=None, key=None, source="menu")
+        if callable(getattr(parent, "extend_context", None)):
+            try:
+                more = parent.extend_context(ctx, CommandPayload(command_id, dict(args or {})), event=None, key=None, source="menu")
                 if isinstance(more, dict) and more:
                     ctx.merge(more)
+            except Exception as e:
+                AppLogger.warning(f"menu extend_context failed: {command_id}", exc=e)
+        return CommandContext.merge_seed(ctx, seed_ctx)
+
+    @profiler.profile
+    def _execute(self, name: str, parent: QtWidgets.QWidget | None = None, checked: bool | None = None, *, seed_ctx: CommandContext | None = None):
+        from ..bridge import Command
+
+        ctx = self.menu_context(parent, name, seed_ctx)
+        if checked is not None:
+            ctx.put("checked", bool(checked))
+        try:
+            Command.invoke(name, ctx=ctx, parent=parent)
         except Exception as e:
-            AppLogger.warning(f"menu extend_context failed: {cmd_id}", exc=e)
-        return ctx
+            AppLogger.warning(f"Failed to execute command '{name}'", exc=e)
 
-    def _display_override(
-        self,
-        root_menu: QtWidgets.QMenu,
-        cache: dict[str, QtWidgets.QMenu],
-        parent: QtWidgets.QWidget,
-        target_menu: QtWidgets.QMenu,
-        command_id: str,
-        meta: CommandMeta,
-        display_map: dict[str, str] | None,
-    ):
-        if display_map and command_id in display_map:
-            disp = display_map.get(command_id) or t(meta.display)
-            dparts = split_menu_path(disp)
-            if len(dparts) > 1:
-                target_menu = self._get_or_create_submenu_chain(root_menu, cache, dparts[:-1], parent)
-            text_override = dparts[-1] if dparts else t(meta.display)
-            return target_menu, text_override
-        return target_menu, None
-
-    @profiler.profile
-    def build(self, parent: QtWidgets.QWidget, command_names: list[str], display_map: dict[str, str] | None = None, selection_callback: Callable[[Any], None] | None = None) -> QtWidgets.QMenu:
-        menu = StickyMenu(parent)
-        menu.setProperty(COMMAND_MENU_MARKER, True)
-        self._install_hotkey_alignment(menu)
-        return self.build_into(menu, parent, command_names, display_map, selection_callback)
-
-    @profiler.profile
-    def build_into(
-        self,
-        menu: QtWidgets.QMenu,
-        parent: QtWidgets.QWidget,
-        command_names: list[str],
-        display_map: dict[str, str] | None = None,
-        selection_callback: Callable[[Any], None] | None = None,
-        allow_options_with_selection: bool = False,
-        *,
-        seed_ctx: CommandContext | None = None,
-    ) -> QtWidgets.QMenu:
-        items = []
-        for name in command_names:
-            token = str(name)
-            if token.startswith("__unfound__:"):
-                items.append(SimpleNamespace(token=token, kind="unfound", command_id=token[len("__unfound__:") :], canonical_path="", action=None))
-                continue
-            if is_sep_token(token):
-                items.append(SimpleNamespace(token=token, kind="sep", command_id="", canonical_path="", action=None))
-                continue
-            if is_section_token(token):
-                items.append(SimpleNamespace(token=token, kind="section", command_id="", canonical_path="", action=None))
-                continue
-            parts = split_menu_path(token)
-            command_id = parts[-1] if parts else token
-            items.append(SimpleNamespace(token=token, kind="cmd", command_id=command_id, canonical_path=token, action=None))
-        return self.build_resolved(
-            menu,
-            parent,
-            items,
-            display_map=display_map,
-            selection_callback=selection_callback,
-            allow_options_with_selection=allow_options_with_selection,
-            seed_ctx=seed_ctx,
-        )
-
-    def build_resolved(
-        self,
-        menu: QtWidgets.QMenu,
-        parent: QtWidgets.QWidget,
-        items: list,
-        display_map: dict[str, str] | None = None,
-        selection_callback: Callable[[Any], None] | None = None,
-        allow_options_with_selection: bool = False,
-        *,
-        seed_ctx: CommandContext | None = None,
-    ) -> QtWidgets.QMenu:
-        menus_cache: dict[str, QtWidgets.QMenu] = {}
-        action_groups: dict[str, QtGui.QActionGroup] = {}
-        hotkey_map = self._resolve_hotkeys_batch(parent)
-        self._active_seed_ctx = seed_ctx
-        checkable_tracker: list[tuple] = []
-        for item in items:
-            kind = getattr(item, "kind", "")
-            token = str(getattr(item, "token", ""))
-            if kind == "unfound":
-                act = menu.addAction(f"- Unenabled {getattr(item, 'command_id', '')}")
-                act.setEnabled(False)
-                continue
-            if is_sep_token(token):
-                parts = sep_path(token)
-                if not parts:
-                    menu.addSeparator()
-                    continue
-                target_menu = self._get_or_create_submenu_chain(menu, menus_cache, parts, parent)
-                target_menu.addSeparator()
-                continue
-            if is_section_token(token):
-                parts = section_parts(token)
-                if not parts:
-                    continue
-                action = getattr(item, "action", None)
-                text = parts[-1] if action is None else action.display
-                translate = action is None or action.translate
-                target_menu = menu if len(parts) == 1 else self._get_or_create_submenu_chain(menu, menus_cache, parts[:-1], parent)
-                target_menu.addAction(self._create_section_action(parent, (t(text) or text) if translate else text))
-                continue
-            path_parts = split_menu_path(token)
-            target_menu = menu if len(path_parts) <= 1 else self._get_or_create_submenu_chain(menu, menus_cache, path_parts[:-1], parent)
-            if kind == "action":
-                action = getattr(item, "action", None)
-                if action is None:
-                    continue
-                self._add_action_entry(target_menu, parent, action, selection_callback, checkable_tracker=checkable_tracker)
-                continue
-            command_id = str(getattr(item, "command_id", "")) or (path_parts[-1] if path_parts else token)
-            command_class = self.registry.get_command(command_id)
-            if not command_class:
-                AppLogger.warning(f"Skipping unknown command id in menu: {command_id}")
-                continue
-            meta = command_class.meta
-            target_menu, text_override = self._display_override(menu, menus_cache, parent, target_menu, command_id, meta, display_map)
-            self._add_entry(
-                target_menu,
-                parent,
-                command_id,
-                meta,
-                bool(meta.has_options) if (allow_options_with_selection or not selection_callback) else False,
-                text_override,
-                selection_callback,
-                allow_options_with_selection,
-                action_groups,
-                hotkey_map=hotkey_map,
-                checkable_tracker=checkable_tracker,
-            )
-        menu.setProperty("__checkable_tracker__", checkable_tracker)
-        return menu
-
-    def _install_hotkey_alignment(self, menu: QtWidgets.QMenu) -> None:
-        if menu is None:
+    def execute_action(self, action: MenuAction, parent: QtWidgets.QWidget | None, checked: bool | None = None, *, seed_ctx: CommandContext | None = None):
+        if not callable(action.func):
             return
-        if bool(menu.property("__hotkey_align_installed__")):
-            return
-        menu.setProperty("__hotkey_align_installed__", True)
-        menu.aboutToShow.connect(lambda m=menu: self._align_hotkeys_in_menu(m))
-
-    def _align_hotkeys_in_menu(self, menu: QtWidgets.QMenu) -> None:
+        ctx = self.menu_context(parent, action.path, seed_ctx)
+        if checked is not None:
+            ctx.put("checked", bool(checked))
         try:
-            rows = menu.findChildren(CommandMenuRow)
-        except (RuntimeError, AttributeError):
+            call_with_matching_args(action.func, {"ctx": ctx, "checked": checked})
+        except Exception as e:
+            AppLogger.warning(f"Failed to execute menu action '{action.path}'", exc=e)
+
+    @profiler.profile
+    def _show_options(self, command_name: str, parent: QtWidgets.QWidget, selection_callback: Callable[[Any], None] | None = None, *, seed_ctx: CommandContext | None = None):
+        command_class = self.registry.get_command(command_name)
+        if not command_class:
             return
-        if not rows:
+
+        def _exec_from_dialog(opts: dict[str, Any]):
+            ctx = self.menu_context(parent, command_name, seed_ctx, opts)
+            if command_class.meta.checkable:
+                ctx.put("checked", self._get_checked(command_class.meta))
+            self.registry.execute(command_name, ctx=ctx, **dict(opts))
+
+        dialog = CommandOptionsDialog(command_class, parent, execute_callback=_exec_from_dialog, binding_mode=bool(selection_callback))
+        if dialog.exec() != QtWidgets.QDialog.Accepted or not dialog.did_save():
             return
-        labels: list[QtWidgets.QLabel] = []
-        for r in rows:
+        options = dialog.get_values()
+        if callable(selection_callback):
             try:
-                r.ensure_initialized()
-            except (RuntimeError, AttributeError):
-                continue
-            lbl = getattr(r, "_hotkey_label", None)
-            if isinstance(lbl, QtWidgets.QLabel) and lbl.text().strip():
-                labels.append(lbl)
-        if not labels:
+                selection_callback(CommandPayload(command_name, options))
+            except Exception as e:
+                AppLogger.warning(f"Failed to call selection callback for '{command_name}'", exc=e)
             return
-        try:
-            maxw = 0
-            for lbl in labels:
-                fm = lbl.fontMetrics()
-                w = int(fm.horizontalAdvance(lbl.text()))
-                if w > maxw:
-                    maxw = w
-            maxw += CommandMenuRow._ensure_px()["pad"]
-            for lbl in labels:
-                lbl.setFixedWidth(maxw)
-            menu.adjustSize()
-        except (RuntimeError, AttributeError):
-            return
+        store = CommandOptionStore.instance()
+        store.set(command_name, persistent_args(command_class.meta, options))
+        if not store.commit():
+            AppLogger.warning(f"Failed to save command options: {command_name}")
 
     @profiler.profile
-    def _add_entry(
-        self,
-        menu: QtWidgets.QMenu,
-        parent: QtWidgets.QWidget,
-        name: str,
-        meta: CommandMeta,
-        with_options: bool,
-        text_override: str | None,
-        selection_callback: Callable[[Any], None] | None = None,
-        allow_options_with_selection: bool = False,
-        action_groups: dict[str, QtGui.QActionGroup] | None = None,
-        hotkey_map: dict[str, str] | None = None,
-        checkable_tracker: list[tuple] | None = None,
-    ):
-        text = text_override or t(meta.display)
-        widget_action = QtWidgets.QWidgetAction(parent)
-        widget_action.setData(name)
-        hotkey = (hotkey_map or {}).get(name, "")
-        container = self._create_row_widget(
-            parent,
-            text,
-            hotkey,
-            meta.icon or None,
-            with_options,
-            None,
-            (lambda: self._show_options_and_close_menu(name, parent, menu, selection_callback if allow_options_with_selection else None)) if with_options else None,
-            menu,
-        )
-        widget_action.setDefaultWidget(container)
-        if meta.checkable and selection_callback is None:
-            widget_action.setCheckable(True)
-            checked = self._get_checked(meta)
-            widget_action.setChecked(checked)
-            self._update_checkmark(container, checked)
-            if meta.action_group:
-                if action_groups is not None:
-                    if meta.action_group not in action_groups:
-                        group = QtGui.QActionGroup(parent)
-                        group.setExclusive(True)
-                        action_groups[meta.action_group] = group
-                        self._action_groups[meta.action_group] = group
-                    action_groups[meta.action_group].addAction(widget_action)
-                widget_action.toggled.connect(lambda state, n=name, c=container, g=meta.action_group: self._on_radio_toggled(n, c, state, g))
-                if checkable_tracker is not None:
-                    checkable_tracker.append((widget_action, container, name, meta, True))
-            else:
-                widget_action.toggled.connect(lambda state, n=name, c=container: self._on_toggled(n, c, state))
-                if checkable_tracker is not None:
-                    checkable_tracker.append((widget_action, container, name, meta, False))
-        if selection_callback is None:
-            widget_action.triggered.connect(lambda checked=False, n=name, m=meta, p=parent: self._execute_and_close_menu(n, p, menu, checked if getattr(m, "checkable", False) else None))
-        else:
-            widget_action.triggered.connect(lambda checked=False, n=name: self._select_and_close_menu(n, menu, selection_callback))
-        main_area = container._main
-        if main_area is not None:
-
-            def _row_click_any(event):
-                if event.button() == QtCore.Qt.LeftButton:
-                    widget_action.trigger()
-
-            main_area.mouseReleaseEvent = _row_click_any
-        menu.addAction(widget_action)
+    def _get_checked(self, source: CommandMeta | MenuAction) -> bool:
+        return bool(source.checked()) if source.checked is not None else False
 
     def _resolve_hotkeys_batch(self, parent: QtWidgets.QWidget) -> dict[str, str]:
         try:
@@ -360,237 +175,34 @@ class CommandMenuBuilder:
             AppLogger.warning("resolve hotkeys batch failed", exc=e)
             return {}
 
-    def _select_and_close_menu(self, name: str, menu: QtWidgets.QMenu, callback: Callable[[Any], None]):
-        menu.close()
-        try:
-            payload = CommandPayload(name, {})
-            callback(payload)
-        except Exception as e:
-            AppLogger.warning(f"Failed to execute selection callback for '{name}'", exc=e)
-
-    def _get_action_checked(self, action: MenuAction) -> bool:
-        return bool(action.checked()) if action.checked is not None else False
-
-    @profiler.profile
-    def _get_checked(self, meta: CommandMeta) -> bool:
-        return bool(meta.checked()) if meta.checked is not None else False
-
-    def _on_toggled(self, name: str, container: QtWidgets.QWidget, state: bool):
-        self._update_checkmark(container, state)
-
-    def _on_action_toggled(self, container: QtWidgets.QWidget, state: bool):
-        self._update_checkmark(container, state)
-
-    def _on_radio_toggled(self, name: str, container: QtWidgets.QWidget, state: bool, group_name: str):
-        self._on_toggled(name, container, state)
-        if state:
-            self._refresh_group_checkmarks(group_name, name)
-
-    def _refresh_group_checkmarks(self, group_name: str, current: str) -> None:
-        group = self._action_groups.get(group_name)
-        if not group:
-            return
-        for action in group.actions():
-            cmd_id = str(action.data() or "")
-            checked = cmd_id == current
-            if action.isChecked() != checked:
-                action.blockSignals(True)
-                action.setChecked(checked)
-                action.blockSignals(False)
-            container = action.defaultWidget() if isinstance(action, QtWidgets.QWidgetAction) else None
-            if container is not None:
-                self._update_checkmark(container, checked)
-
-    def _update_checkmark(self, container: QtWidgets.QWidget, state: bool):
-        lbl = getattr(container, "_chk", None)
-        if lbl is None:
-            lbl = container.findChild(QtWidgets.QLabel, "checkMark")
-        if lbl is not None:
-            lbl.setText("✓" if state else "")
-
-    @profiler.profile
-    def _create_row_widget(
-        self,
-        parent: QtWidgets.QWidget,
-        text: str,
-        hotkey: str,
-        icon: str | None,
-        has_options: bool,
-        on_main_click: Callable[[], None] | None,
-        on_options: Callable[[], None] | None,
-        menu: QtWidgets.QMenu,
-    ) -> QtWidgets.QWidget:
-        w = CommandMenuRow(parent, text, hotkey, icon, has_options, menu)
-        w._on_main_click = on_main_click
-        w._on_options_callback = (lambda: self._on_row_options(menu, on_options)) if on_options is not None else None
-        if on_main_click is not None:
-            main_area = w._main
-            if main_area is not None:
-
-                def _row_click(event):
-                    if event.button() == QtCore.Qt.LeftButton:
-                        on_main_click()
-
-                main_area.mouseReleaseEvent = _row_click
-        if w._inited and w._has_options and w._on_options_callback is not None:
-            btn = w._options_btn
-            if btn is not None:
-                btn.clicked.connect(w._on_options_callback)
-        return w
-
-    def _add_action_entry(
-        self,
-        menu: QtWidgets.QMenu,
-        parent: QtWidgets.QWidget,
-        action: MenuAction,
-        selection_callback: Callable[[Any], None] | None = None,
-        *,
-        checkable_tracker: list[tuple] | None = None,
-    ):
-        raw_text = action.display or action.path
-        text = t(raw_text) if action.translate else raw_text
-        widget_action = QtWidgets.QWidgetAction(parent)
-        widget_action.setData(action.path)
-        container = self._create_row_widget(parent, text, "", action.icon or None, False, None, None, menu)
-        widget_action.setDefaultWidget(container)
-        if action.checkable and selection_callback is None:
-            checked = self._get_action_checked(action)
-            widget_action.setCheckable(True)
-            widget_action.setChecked(checked)
-            self._update_checkmark(container, checked)
-            widget_action.toggled.connect(lambda state, c=container: self._on_action_toggled(c, state))
-            if checkable_tracker is not None:
-                checkable_tracker.append((widget_action, container, action.path, action, False))
-        if selection_callback is None:
-            widget_action.triggered.connect(lambda checked=False, a=action, p=parent: self._execute_action_and_close_menu(a, p, menu, checked if a.checkable else None))
-        else:
-            widget_action.triggered.connect(lambda checked=False, a=action: self._select_and_close_menu(a.path, menu, selection_callback))
-        main_area = container._main
-        if main_area is not None:
-
-            def _row_click_any(event):
-                if event.button() == QtCore.Qt.LeftButton:
-                    widget_action.trigger()
-
-            main_area.mouseReleaseEvent = _row_click_any
-        menu.addAction(widget_action)
-
-    def _on_row_options(self, menu: QtWidgets.QMenu, on_options: Callable[[], None]):
-        menu.close()
-        on_options()
-
-    def _execute_and_close_menu(self, name: str, parent: QtWidgets.QWidget | None, menu: QtWidgets.QMenu, checked: bool | None = None):
-        menu.close()
-        self._execute(name, parent, checked, seed_ctx=self._active_seed_ctx)
-
-    def _execute_action_and_close_menu(self, action: MenuAction, parent: QtWidgets.QWidget | None, menu: QtWidgets.QMenu, checked: bool | None = None):
-        menu.close()
-        if not callable(action.func):
-            return
-        if parent is not None:
-            ctx = self._build_ctx(parent, action.path, {})
-            if ctx is None:
-                ctx = CommandContext.create(parent, "*", source="menu", event=None, seed=self._active_seed_ctx)
-            else:
-                CommandContext.merge_seed(ctx, self._active_seed_ctx)
-        else:
-            ctx = CommandContext.create(None, "*", source="menu", event=None, seed=self._active_seed_ctx)
-        if checked is not None:
-            ctx.put("checked", bool(checked))
-        try:
-            call_with_matching_args(action.func, {"ctx": ctx, "checked": checked})
-        except Exception as e:
-            AppLogger.warning(f"Failed to execute menu action '{action.path}'", exc=e)
-
-    def _show_options_and_close_menu(self, command_name: str, parent: QtWidgets.QWidget, menu: QtWidgets.QMenu, selection_callback: Callable[[Any], None] | None = None):
-        menu.close()
-        self._show_options(command_name, parent, selection_callback, seed_ctx=self._active_seed_ctx)
-
-    @profiler.profile
-    def _show_options(self, command_name: str, parent: QtWidgets.QWidget, selection_callback: Callable[[Any], None] | None = None, *, seed_ctx: CommandContext | None = None):
-        command_class = self.registry.get_command(command_name)
-        if not command_class:
-            return
-
-        def _exec_from_dialog(opts: dict[str, Any]):
-            merged = dict(opts)
-            ctx = self._build_ctx(parent, command_name, merged)
-            if ctx is not None and command_class.meta.checkable:
-                ctx.put("checked", bool(self._get_checked(command_class.meta)))
-            if ctx is None:
-                ctx = CommandContext.create(parent, "*", source="menu", event=None, seed=seed_ctx)
-            else:
-                CommandContext.merge_seed(ctx, seed_ctx)
-            self.registry.execute(command_name, ctx=ctx, **merged)
-
-        dialog = CommandOptionsDialog(command_class, parent, execute_callback=_exec_from_dialog, binding_mode=bool(selection_callback))
-        if dialog.exec() == QtWidgets.QDialog.Accepted and dialog.did_save():
-            options = dialog.get_values()
-            if not callable(selection_callback):
-                store = CommandOptionStore.instance()
-                store.set(command_name, persistent_args(command_class.meta, options))
-                if not store.commit():
-                    AppLogger.warning(f"Failed to save command options: {command_name}")
-            if callable(selection_callback):
-                try:
-                    selection_callback(CommandPayload(command_name, options))
-                except Exception as e:
-                    AppLogger.warning(f"Failed to call selection callback for '{command_name}'", exc=e)
-        else:
-            if not callable(selection_callback):
-                return
-            return
-
-    @profiler.profile
-    def _execute(self, name: str, parent: QtWidgets.QWidget | None = None, checked: bool | None = None, *, seed_ctx: CommandContext | None = None):
-        from ..bridge import Command
-
-        args: dict[str, Any] = {}
-        if parent is not None:
-            ctx = self._build_ctx(parent, name, args)
-            if ctx is None:
-                ctx = CommandContext.create(parent, "*", source="menu", event=None, seed=seed_ctx)
-            else:
-                CommandContext.merge_seed(ctx, seed_ctx)
-        else:
-            ctx = CommandContext.create(None, "*", source="menu", event=None, seed=seed_ctx)
-        if checked is not None:
-            ctx.put("checked", bool(checked))
-        try:
-            Command.invoke(name, ctx=ctx, parent=parent)
-        except Exception as e:
-            AppLogger.warning(f"Failed to execute command '{name}'", exc=e)
-
-    @profiler.profile
-    def _get_or_create_submenu_chain(self, root_menu: QtWidgets.QMenu, cache: dict[str, QtWidgets.QMenu], parts: list[str], parent: QtWidgets.QWidget) -> QtWidgets.QMenu:
-        cur_path = ""
-        current = root_menu
-        for part in parts:
-            cur_path = (cur_path + "/" + part).lstrip("/")
-            if cur_path in cache:
-                current = cache[cur_path]
+    def _align_hotkeys_in_menu(self, menu: QtWidgets.QMenu) -> None:
+        labels: list[QtWidgets.QLabel] = []
+        for action in menu.actions():
+            row = action.defaultWidget() if isinstance(action, QtWidgets.QWidgetAction) else None
+            if not isinstance(row, CommandMenuRow):
                 continue
-            m = StickyMenu(t(part) or part, parent)
-            current.addMenu(m)
-            cache[cur_path] = m
-            self._install_hotkey_alignment(m)
-            current = m
-        return current
-
-    def refresh_check_states(self, menu: QtWidgets.QMenu) -> None:
-        tracker = menu.property("__checkable_tracker__")
-        if not tracker:
+            row.ensure_initialized()
+            if row._hotkey_label is not None and row._hotkey_label.text().strip():
+                labels.append(row._hotkey_label)
+        if not labels:
             return
-        for widget_action, container, _name, meta, _is_group in tracker:
-            checked = self._get_action_checked(meta) if isinstance(meta, MenuAction) else self._get_checked(meta)
-            widget_action.blockSignals(True)
-            widget_action.setChecked(checked)
-            widget_action.blockSignals(False)
-            self._update_checkmark(container, checked)
+        width = max(label.fontMetrics().horizontalAdvance(label.text()) for label in labels) + CommandMenuRow._ensure_px()["pad"]
+        for label in labels:
+            label.setFixedWidth(width)
+        menu.adjustSize()
 
-    def _create_section_action(self, parent: QtWidgets.QWidget, text: str) -> QtWidgets.QAction:
-        a = QtWidgets.QWidgetAction(parent)
-        w = QtWidgets.QWidget(parent)
+    def _update_checkmark(self, row: CommandMenuRow, state: bool):
+        row._chk.setText("✓" if state else "")
+
+    @profiler.profile
+    def _create_row_widget(self, menu: QtWidgets.QMenu, text: str, hotkey: str, icon: str | None, on_options: Callable[[], None] | None) -> CommandMenuRow:
+        row = CommandMenuRow(menu, text, hotkey, icon, on_options is not None, menu)
+        row._on_options_callback = on_options
+        return row
+
+    def _create_section_action(self, menu: QtWidgets.QMenu, text: str) -> QtWidgets.QWidgetAction:
+        a = QtWidgets.QWidgetAction(menu)
+        w = QtWidgets.QWidget(menu)
         l = QtWidgets.QHBoxLayout(w)
         s = CommandMenuRow._ensure_px()["sec"]
         l.setContentsMargins(int(s * 1.6), int(s / 4), int(s * 1.6), 0)
@@ -603,99 +215,230 @@ class CommandMenuBuilder:
         return a
 
 
+def new_root_menu(parent: QtWidgets.QWidget | None) -> StickyMenu:
+    menu = StickyMenu(parent)
+    menu.setProperty(COMMAND_MENU_MARKER, True)
+    return menu
+
+
+class MenuTree:
+    def __init__(
+        self,
+        items: list[PlanItem],
+        root: QtWidgets.QMenu,
+        parent: QtWidgets.QWidget,
+        *,
+        seed_ctx: CommandContext | None,
+        selection_callback: Callable[[Any], None] | None,
+        allow_options_with_selection: bool,
+    ):
+        self.builder = CommandMenuBuilder.instance()
+        self.root = root
+        self.parent = parent
+        self.seed_ctx = seed_ctx
+        self.selection_callback = selection_callback
+        self.allow_options_with_selection = allow_options_with_selection
+        self.hotkeys = self.builder._resolve_hotkeys_batch(parent)
+        self.action_groups: dict[str, QtGui.QActionGroup] = {}
+        self.entries = self.layout(items)
+        self.filled: set[tuple[str, ...]] = set()
+        self.checkables: dict[tuple[str, ...], list[tuple[QtWidgets.QWidgetAction, CommandMenuRow, CommandMeta | MenuAction]]] = {}
+        self.fill(root, ())
+        self.watch(root, ())
+
+    @staticmethod
+    def container(item: PlanItem) -> tuple[str, ...] | None:
+        if item.kind == "unfound":
+            return ()
+        if item.kind == "sep":
+            return tuple(sep_path(item.token))
+        if item.kind == "section":
+            parts = section_parts(item.token)
+            return tuple(parts[:-1]) if parts else None
+        return tuple(split_menu_path(item.token)[:-1])
+
+    @classmethod
+    def layout(cls, items: list[PlanItem]) -> dict[tuple[str, ...], list[PlanItem | tuple[str, ...]]]:
+        entries: dict[tuple[str, ...], list[PlanItem | tuple[str, ...]]] = {(): []}
+        for item in items:
+            path = cls.container(item)
+            if path is None:
+                continue
+            for depth in range(1, len(path) + 1):
+                if path[:depth] not in entries:
+                    entries[path[:depth]] = []
+                    entries[path[: depth - 1]].append(path[:depth])
+            entries[path].append(item)
+        return entries
+
+    def watch(self, menu: QtWidgets.QMenu, path: tuple[str, ...]) -> None:
+        menu.aboutToShow.connect(lambda: self.on_show(menu, path))
+
+    def on_show(self, menu: QtWidgets.QMenu, path: tuple[str, ...]) -> None:
+        try:
+            if path in self.filled:
+                self.refresh(path)
+            else:
+                self.fill(menu, path)
+            self.builder._align_hotkeys_in_menu(menu)
+        except Exception as e:
+            AppLogger.warning(f"Failed to show menu: {'/'.join(path) or 'top'}", exc=e)
+
+    @profiler.profile
+    def fill(self, menu: QtWidgets.QMenu, path: tuple[str, ...]) -> None:
+        self.filled.add(path)
+        for entry in self.entries[path]:
+            if isinstance(entry, tuple):
+                sub = StickyMenu(t(entry[-1]) or entry[-1], menu)
+                menu.addMenu(sub)
+                self.watch(sub, entry)
+            else:
+                self.add_item(menu, path, entry)
+
+    def refresh(self, path: tuple[str, ...]) -> None:
+        for widget_action, row, source in self.checkables.get(path, ()):
+            checked = self.builder._get_checked(source)
+            widget_action.blockSignals(True)
+            widget_action.setChecked(checked)
+            widget_action.blockSignals(False)
+            self.builder._update_checkmark(row, checked)
+
+    def add_item(self, menu: QtWidgets.QMenu, path: tuple[str, ...], item: PlanItem) -> None:
+        if item.kind == "unfound":
+            menu.addAction(f"- Unenabled {item.command_id}").setEnabled(False)
+        elif item.kind == "sep":
+            menu.addSeparator()
+        elif item.kind == "section":
+            action = item.action
+            text = section_parts(item.token)[-1] if action is None else action.display
+            translate = action is None or action.translate
+            menu.addAction(self.builder._create_section_action(menu, (t(text) or text) if translate else text))
+        elif item.kind == "action":
+            self.add_action_row(menu, path, item.action)
+        else:
+            self.add_command_row(menu, path, item.command_id)
+
+    def add_command_row(self, menu: QtWidgets.QMenu, path: tuple[str, ...], name: str) -> None:
+        command_class = self.builder.registry.get_command(name)
+        if not command_class:
+            AppLogger.warning(f"Skipping unknown command id in menu: {name}")
+            return
+        meta = command_class.meta
+        picking = self.selection_callback is not None
+        with_options = meta.has_options and (self.allow_options_with_selection or not picking)
+        on_options = (lambda: self.show_options(menu, name)) if with_options else None
+        widget_action = self.add_row(menu, path, name, t(meta.display), self.hotkeys.get(name, ""), meta.icon or None, on_options, meta)
+        if picking:
+            widget_action.triggered.connect(lambda checked=False: self.select(menu, name))
+        else:
+            widget_action.triggered.connect(lambda checked=False: self.run_command(menu, name, checked if meta.checkable else None))
+
+    def add_action_row(self, menu: QtWidgets.QMenu, path: tuple[str, ...], action: MenuAction) -> None:
+        raw_text = action.display or action.path
+        widget_action = self.add_row(menu, path, action.path, t(raw_text) if action.translate else raw_text, "", action.icon or None, None, action)
+        if self.selection_callback is None:
+            widget_action.triggered.connect(lambda checked=False: self.run_action(menu, action, checked if action.checkable else None))
+        else:
+            widget_action.triggered.connect(lambda checked=False: self.select(menu, action.path))
+
+    @profiler.profile
+    def add_row(
+        self,
+        menu: QtWidgets.QMenu,
+        path: tuple[str, ...],
+        key: str,
+        text: str,
+        hotkey: str,
+        icon: str | None,
+        on_options: Callable[[], None] | None,
+        source: CommandMeta | MenuAction,
+    ) -> QtWidgets.QWidgetAction:
+        widget_action = QtWidgets.QWidgetAction(menu)
+        widget_action.setData(key)
+        row = self.builder._create_row_widget(menu, text, hotkey, icon, on_options)
+        widget_action.setDefaultWidget(row)
+        if source.checkable and self.selection_callback is None:
+            widget_action.setCheckable(True)
+            checked = self.builder._get_checked(source)
+            widget_action.setChecked(checked)
+            self.builder._update_checkmark(row, checked)
+            group_name = getattr(source, "action_group", "")
+            if group_name:
+                self.action_group(group_name).addAction(widget_action)
+            widget_action.toggled.connect(lambda state: self.builder._update_checkmark(row, state))
+            self.checkables.setdefault(path, []).append((widget_action, row, source))
+
+        def trigger_on_left_release(event):
+            if event.button() == QtCore.Qt.LeftButton:
+                widget_action.trigger()
+
+        row._main.mouseReleaseEvent = trigger_on_left_release
+        menu.addAction(widget_action)
+        return widget_action
+
+    def action_group(self, name: str) -> QtGui.QActionGroup:
+        group = self.action_groups.get(name)
+        if group is None:
+            group = self.action_groups[name] = QtGui.QActionGroup(self.root)
+            group.setExclusive(True)
+        return group
+
+    def run_command(self, menu: QtWidgets.QMenu, name: str, checked: bool | None) -> None:
+        menu.close()
+        self.builder._execute(name, self.parent, checked, seed_ctx=self.seed_ctx)
+
+    def run_action(self, menu: QtWidgets.QMenu, action: MenuAction, checked: bool | None) -> None:
+        menu.close()
+        self.builder.execute_action(action, self.parent, checked, seed_ctx=self.seed_ctx)
+
+    def select(self, menu: QtWidgets.QMenu, key: str) -> None:
+        menu.close()
+        try:
+            self.selection_callback(CommandPayload(key, {}))
+        except Exception as e:
+            AppLogger.warning(f"Failed to execute selection callback for '{key}'", exc=e)
+
+    def show_options(self, menu: QtWidgets.QMenu, name: str) -> None:
+        menu.close()
+        self.builder._show_options(name, self.parent, self.selection_callback if self.allow_options_with_selection else None, seed_ctx=self.seed_ctx)
+
+
 class MenuBuilder:
     def __init__(self, maker: MenuMaker, parent: QtWidgets.QWidget | None = None, *, seed_ctx: CommandContext | None = None):
-        self._menu = StickyMenu(parent)
-        self._menu.setProperty(COMMAND_MENU_MARKER, True)
-        self._ctx_parent = parent
-        self._builder = CommandMenuBuilder.instance()
-        self._builder._install_hotkey_alignment(self._menu)
-        self._seed_ctx = seed_ctx
         self._maker = maker
+        self._ctx_parent = parent
+        self._seed_ctx = seed_ctx
 
-    @property
-    def menu(self) -> QtWidgets.QMenu:
-        return self._menu
-
-    def _resolve_parent(self) -> QtWidgets.QWidget:
-        parent = self._ctx_parent
-        if parent is None:
-            pw = getattr(self._menu, "parentWidget", None)
-            if callable(pw):
-                try:
-                    parent = pw()
-                except Exception as e:
-                    AppLogger.warning("MenuBuilder parentWidget lookup failed", exc=e)
-                    parent = None
-        if parent is None:
-            parent = self._menu
-        return parent
-
-    def _build_into(self, names: list[str], selection_callback: Callable[[Any], None] | None, allow_options_with_selection: bool) -> QtWidgets.QMenu:
-        if names:
-            parent = self._resolve_parent()
-            self._builder.build_into(
-                self._menu, parent, names, display_map=None, selection_callback=selection_callback, allow_options_with_selection=allow_options_with_selection, seed_ctx=self._seed_ctx
-            )
-        return self._menu
+    def _new_tree(self, items: list[PlanItem], selection_callback: Callable[[Any], None] | None, allow_options_with_selection: bool) -> MenuTree:
+        root = new_root_menu(self._ctx_parent)
+        return MenuTree(
+            items,
+            root,
+            self._ctx_parent if self._ctx_parent is not None else root,
+            seed_ctx=self._seed_ctx,
+            selection_callback=selection_callback,
+            allow_options_with_selection=allow_options_with_selection,
+        )
 
     @profiler.profile
     def build(self, plan: MenuPlan, selection_callback: Callable[[Any], None] | None = None, allow_options_with_selection: bool = False) -> QtWidgets.QMenu:
-        if plan is None:
-            self._menu.clear()
-            return self._menu
-        tokens = plan.resolve_tokens()
-        parent = self._resolve_parent()
-        if plan.has_inline:
-            self._menu = StickyMenu(self._ctx_parent)
-            self._menu.setProperty(COMMAND_MENU_MARKER, True)
-            self._builder._install_hotkey_alignment(self._menu)
-            return self._build_resolved(plan.resolve_items(), selection_callback, allow_options_with_selection)
-        if selection_callback is not None or self._ctx_parent is None:
-            self._menu = StickyMenu(self._ctx_parent)
-            self._menu.setProperty(COMMAND_MENU_MARKER, True)
-            self._builder._install_hotkey_alignment(self._menu)
-            return self._build_into(tokens, selection_callback, allow_options_with_selection)
-        cache_key = (id(parent), tuple(tokens), False, allow_options_with_selection)
-        cached = CommandMenuBuilder._menu_cache.get(cache_key)
-        if cached is not None:
-            self._builder._active_seed_ctx = self._seed_ctx
-            self._builder.refresh_check_states(cached)
-            self._menu = cached
-            return cached
-        self._menu = StickyMenu(self._ctx_parent)
-        self._menu.setProperty(COMMAND_MENU_MARKER, True)
-        self._builder._install_hotkey_alignment(self._menu)
-        result = self._build_into(tokens, None, allow_options_with_selection)
-        CommandMenuBuilder._menu_cache[cache_key] = result
-        parent.destroyed.connect(lambda *_: CommandMenuBuilder._menu_cache.pop(cache_key, None))
-        return result
-
-    @profiler.profile
-    def from_folder(self, folder: str | list[str]) -> QtWidgets.QMenu:
-        plan = self._maker.from_folder(folder)
-        return self.build(plan)
+        parent = self._ctx_parent
+        if plan.has_inline or selection_callback is not None or parent is None:
+            return self._new_tree(plan.items, selection_callback, allow_options_with_selection).root
+        key = (id(parent), tuple((item.kind, item.token) for item in plan.items), allow_options_with_selection)
+        tree = CommandMenuBuilder._menu_cache.get(key)
+        if tree is not None:
+            tree.seed_ctx = self._seed_ctx
+            return tree.root
+        tree = CommandMenuBuilder._menu_cache[key] = self._new_tree(plan.items, None, allow_options_with_selection)
+        parent.destroyed.connect(lambda *_: CommandMenuBuilder._menu_cache.pop(key, None))
+        return tree.root
 
     def build_all_roots(self, selection_callback: Callable[[Any], None] | None = None, allow_options_with_selection: bool = False) -> QtWidgets.QMenu:
-        plan = self._maker.all_roots()
-        return self.build(plan, selection_callback=selection_callback, allow_options_with_selection=allow_options_with_selection)
+        return self.build(self._maker.all_roots(), selection_callback=selection_callback, allow_options_with_selection=allow_options_with_selection)
 
     def build_names(self, names: list[str], selection_callback: Callable[[Any], None] | None = None, allow_options_with_selection: bool = False) -> QtWidgets.QMenu:
-        self._menu.clear()
-        return self._build_into(list(names or []), selection_callback, allow_options_with_selection)
-
-    def _build_resolved(self, items: list, selection_callback: Callable[[Any], None] | None, allow_options_with_selection: bool) -> QtWidgets.QMenu:
-        if items:
-            parent = self._resolve_parent()
-            self._builder.build_resolved(
-                self._menu,
-                parent,
-                items,
-                selection_callback=selection_callback,
-                allow_options_with_selection=allow_options_with_selection,
-                seed_ctx=self._seed_ctx,
-            )
-        return self._menu
+        return self._new_tree(MenuMaker.items_from_names(list(names or [])), selection_callback, allow_options_with_selection).root
 
     def _popup(self, anchor: QtWidgets.QWidget, build_fn: Callable[[], QtWidgets.QMenu], context_provider: Callable[[], Any] | None, prepare: Callable[[QtWidgets.QMenu], None] | None) -> None:
         prev_seed = self._seed_ctx
@@ -714,9 +457,9 @@ class MenuBuilder:
                 prepare(menu)
             except Exception as e:
                 AppLogger.warning("prepare(menu) failed", exc=e)
-        pos = anchor.mapToGlobal(QtCore.QPoint(0, anchor.height()))
-        menu.exec(pos)
+        menu.exec(anchor.mapToGlobal(QtCore.QPoint(0, anchor.height())))
         self._seed_ctx = prev_seed
+        CommandMenuBuilder.release_after_exec(menu)
 
     def popup_names(
         self,

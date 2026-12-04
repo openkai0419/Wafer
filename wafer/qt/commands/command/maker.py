@@ -10,7 +10,7 @@ from ....core.logs import AppLogger
 
 
 @dataclass(frozen=True)
-class _ResolvedItem:
+class PlanItem:
     token: str
     kind: str
     command_id: str
@@ -19,28 +19,16 @@ class _ResolvedItem:
 
 
 class MenuPlan:
-    def __init__(self, hub: MenuHub, items: list[_ResolvedItem], *, has_inline: bool = False):
+    def __init__(self, hub: MenuHub, items: list[PlanItem], *, has_inline: bool = False):
         self._hub = hub
-        self._items = list(items)
+        self.items = list(items)
         self.has_inline = has_inline
-
-    def resolve_tokens(self) -> list[str]:
-        out = []
-        for x in self._items:
-            if x.kind == "unfound":
-                out.append(f"__unfound__:{x.command_id}")
-            else:
-                out.append(x.token)
-        return out
-
-    def resolve_items(self) -> list[_ResolvedItem]:
-        return list(self._items)
 
     def hide(self, targets: Iterable[str]) -> MenuPlan:
         ts = [str(t).strip().strip("/") for t in list(targets or []) if str(t).strip()]
         if not ts:
             return self
-        items = list(self._items)
+        items = list(self.items)
         for t in ts:
             before = len(items)
             prefix = t + "/"
@@ -55,14 +43,14 @@ class MenuPlan:
 
     def add(self, items: Any) -> MenuPlan:
         extra, extra_inline = self._resolve_items(items)
-        return MenuPlan(self._hub, list(self._items) + extra, has_inline=self.has_inline or extra_inline)
+        return MenuPlan(self._hub, list(self.items) + extra, has_inline=self.has_inline or extra_inline)
 
     def insert(self, target: str, items: Any) -> MenuPlan:
         t = str(target or "").strip().strip("/")
         if not t:
             raise ValueError("insert target is required")
         extra, extra_inline = self._resolve_items(items)
-        out = list(self._items)
+        out = list(self.items)
         idxs = self._find_target_indexes(t)
         if not idxs:
             raise ValueError(f"insert target not found: {t}")
@@ -75,19 +63,19 @@ class MenuPlan:
 
     def _find_target_indexes(self, t: str) -> list[int]:
         if "/" in t:
-            token_matches = [i for i, x in enumerate(self._items) if x.kind in ("cmd", "action") and x.token.strip("/") == t]
+            token_matches = [i for i, x in enumerate(self.items) if x.kind in ("cmd", "action") and x.token.strip("/") == t]
             if token_matches:
                 if len(token_matches) > 1:
                     raise ValueError(f"insert target is ambiguous: {t}")
                 return token_matches
-            canon_matches = [i for i, x in enumerate(self._items) if x.kind in ("cmd", "action") and x.canonical_path.strip("/") == t]
+            canon_matches = [i for i, x in enumerate(self.items) if x.kind in ("cmd", "action") and x.canonical_path.strip("/") == t]
             if canon_matches and len(canon_matches) > 1:
                 raise ValueError(f"insert target is ambiguous: {t}")
             return canon_matches
-        return [i for i, x in enumerate(self._items) if x.kind in ("cmd", "action") and x.command_id == t]
+        return [i for i, x in enumerate(self.items) if x.kind in ("cmd", "action") and x.command_id == t]
 
-    def _resolve_items(self, raw_items: Any) -> tuple[list[_ResolvedItem], bool]:
-        out: list[_ResolvedItem] = []
+    def _resolve_items(self, raw_items: Any) -> tuple[list[PlanItem], bool]:
+        out: list[PlanItem] = []
         has_inline = False
         for entry in MenuMaker._normalize_menu_items(raw_items):
             if isinstance(entry, CommandMeta):
@@ -132,13 +120,13 @@ class MenuMaker:
         raise TypeError(f"items must be str or list[str], got: {type(items).__name__}")
 
     @staticmethod
-    def _meta_to_resolved(meta: CommandMeta) -> _ResolvedItem:
+    def _meta_to_resolved(meta: CommandMeta) -> PlanItem:
         m = normalize_command_meta([], meta)
         register_command_defs([m])
-        return _ResolvedItem(token=str(m.path), kind="cmd", command_id=str(m.id), canonical_path=str(m.path))
+        return PlanItem(token=str(m.path), kind="cmd", command_id=str(m.id), canonical_path=str(m.path))
 
     @staticmethod
-    def _action_to_resolved(action: MenuAction) -> _ResolvedItem:
+    def _action_to_resolved(action: MenuAction) -> PlanItem:
         if not action.path:
             raise ValueError("MenuAction.path is required")
         parts = split_menu_path(str(action.path))
@@ -147,14 +135,14 @@ class MenuMaker:
         kind = "section" if str(parts[-1]).startswith(MENU_SECTION_PREFIX) else "action"
         if kind == "section" and (not action.display or action.func is not None or action.checked is not None):
             raise ValueError(f"A header action needs a display and takes no func or checked: {action.path}")
-        return _ResolvedItem(token=str(action.path), kind=kind, command_id=parts[-1], canonical_path=str(action.path), action=action)
+        return PlanItem(token=str(action.path), kind=kind, command_id=parts[-1], canonical_path=str(action.path), action=action)
 
     @staticmethod
-    def _item_to_resolved(hub: MenuHub, token: str) -> _ResolvedItem:
+    def _item_to_resolved(hub: MenuHub, token: str) -> PlanItem:
         if is_sep_token(token):
-            return _ResolvedItem(token=str(token), kind="sep", command_id="", canonical_path="")
+            return PlanItem(token=str(token), kind="sep", command_id="", canonical_path="")
         if is_section_token(token):
-            return _ResolvedItem(token=str(token), kind="section", command_id="", canonical_path="")
+            return PlanItem(token=str(token), kind="section", command_id="", canonical_path="")
         parts = split_menu_path(str(token))
         cid = parts[-1] if parts else str(token)
         canon = hub.get_path_by_command_id(cid)
@@ -162,11 +150,11 @@ class MenuMaker:
             if CommandRegistry.instance().has_command(cid):
                 canon = str(token)
             else:
-                return _ResolvedItem(token=str(token), kind="unfound", command_id=cid, canonical_path="")
-        return _ResolvedItem(token=str(token), kind="cmd", command_id=cid, canonical_path=str(canon))
+                return PlanItem(token=str(token), kind="unfound", command_id=cid, canonical_path="")
+        return PlanItem(token=str(token), kind="cmd", command_id=cid, canonical_path=str(canon))
 
     @staticmethod
-    def _resolve_one(hub: MenuHub, it: str) -> list[_ResolvedItem]:
+    def _resolve_one(hub: MenuHub, it: str) -> list[PlanItem]:
         s = str(it or "").strip()
         if not s:
             return []
@@ -189,7 +177,7 @@ class MenuMaker:
                 return [MenuMaker._item_to_resolved(hub, n) for n in names]
             cid = split_menu_path(s)[-1]
             if not hub.get_path_by_command_id(cid):
-                return [_ResolvedItem(token=s, kind="unfound", command_id=cid, canonical_path="")]
+                return [PlanItem(token=s, kind="unfound", command_id=cid, canonical_path="")]
             return [MenuMaker._item_to_resolved(hub, s)]
         canon = hub.get_path_by_command_id(s)
         if canon:
@@ -203,7 +191,21 @@ class MenuMaker:
         if hub.has_folder(s):
             names = hub.collect_items_by_folder(s, rebase_to=s)
             return [MenuMaker._item_to_resolved(hub, n) for n in names]
-        return [_ResolvedItem(token=s, kind="unfound", command_id=s, canonical_path="")]
+        return [PlanItem(token=s, kind="unfound", command_id=s, canonical_path="")]
+
+    @staticmethod
+    def items_from_names(names: list[str]) -> list[PlanItem]:
+        out: list[PlanItem] = []
+        for name in names:
+            token = str(name)
+            if is_sep_token(token):
+                out.append(PlanItem(token=token, kind="sep", command_id="", canonical_path=""))
+            elif is_section_token(token):
+                out.append(PlanItem(token=token, kind="section", command_id="", canonical_path=""))
+            else:
+                parts = split_menu_path(token)
+                out.append(PlanItem(token=token, kind="cmd", command_id=parts[-1] if parts else token, canonical_path=token))
+        return out
 
     @staticmethod
     def _flatten_for_use(token: str, base: str) -> str:
@@ -214,7 +216,7 @@ class MenuMaker:
         return "/".join(parts[len(bparts) :])
 
     def menu(self, items: Any) -> MenuPlan:
-        resolved: list[_ResolvedItem] = []
+        resolved: list[PlanItem] = []
         has_inline = False
         for it in self._normalize_menu_items(items):
             if isinstance(it, CommandMeta):
@@ -263,7 +265,7 @@ class MenuMaker:
         for cls, items in self._hub._menu_items.items():
             priority = getattr(cls, "PRIORITY", 0)
             for s in items:
-                if not isinstance(s, str) or not s or s == "---" or s.startswith(MENU_SECTION_PREFIX):
+                if not isinstance(s, str) or not s or s.startswith(MENU_SECTION_PREFIX):
                     continue
                 parts = split_menu_path(s)
                 if len(parts) < 2:

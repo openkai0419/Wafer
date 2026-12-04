@@ -59,11 +59,9 @@ def _reset_singletons(tmp_path):
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path / "command_options.json")
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     _cleanup_registry()
     yield
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     _cleanup_registry()
     CommandOptionStore._instance = prev_instance
     CommandOptionStore._default_path = prev_default
@@ -116,6 +114,7 @@ def _find_command_actions(menu):
             result.append(a)
         sub = a.menu()
         if sub is not None:
+            sub.aboutToShow.emit()
             result.extend(_find_command_actions(sub))
     return result
 

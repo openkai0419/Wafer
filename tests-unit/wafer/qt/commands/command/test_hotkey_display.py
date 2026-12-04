@@ -28,9 +28,16 @@ def test_menu_hotkey_is_resolved_from_bindings(qtbot):
     assert _first_row_hotkey(m) == "Ctrl+C"
 
 
-def test_menu_installs_hotkey_alignment_hook(qtbot):
+def test_showing_the_menu_gives_all_hotkeys_one_width(qtbot):
     FileCommands.register()
     w = _BindWidget("*")
     qtbot.addWidget(w)
-    m = Menu.session(w).menu(["file.copy"]).build()
-    assert bool(m.property("__hotkey_align_installed__")) is True
+    w.set_shortcut_bindings({KeySequence(["Ctrl", "C"]): CommandPayload("file.copy", {}), KeySequence(["Ctrl", "Shift", "Alt", "X"]): CommandPayload("file.cut", {})})
+    m = Menu.session(w).menu(["file.copy", "file.cut"]).build()
+
+    m.aboutToShow.emit()
+
+    labels = [action.defaultWidget()._hotkey_label for action in m.actions()]
+    assert [label.minimumWidth() == label.maximumWidth() for label in labels] == [True, True]
+    assert labels[0].maximumWidth() == labels[1].maximumWidth()
+    assert labels[0].maximumWidth() >= labels[1].fontMetrics().horizontalAdvance(labels[1].text())

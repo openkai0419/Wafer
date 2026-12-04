@@ -5,6 +5,10 @@ from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.core import CommandMeta
 
 
+def plan_tokens(plan):
+    return [item.token for item in plan.items]
+
+
 def _register_dummy_menu():
     hub = MenuHub.instance()
 
@@ -30,7 +34,7 @@ def test_menuplan_insert_by_id_applies_to_each_occurrence():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["t.file.open", "t.file.open"]).insert("t.file.open", [":X", "-", "t.file.run"])
-    assert plan.resolve_tokens() == [
+    assert plan_tokens(plan) == [
         "t.file.open",
         ":X",
         "-",
@@ -46,14 +50,14 @@ def test_menuplan_insert_by_path_targets_single_token_match():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["file/t.file.open", "t.file.open"]).insert("file/t.file.open", ["t.file.run"])
-    assert plan.resolve_tokens() == ["file/t.file.open", "t.file.run", "t.file.open"]
+    assert plan_tokens(plan) == ["file/t.file.open", "t.file.run", "t.file.open"]
 
 
 def test_menuplan_hide_not_found_is_warning():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["t.file.open"]).hide(["t.file.missing"])
-    assert plan.resolve_tokens() == ["t.file.open"]
+    assert plan_tokens(plan) == ["t.file.open"]
 
 
 def test_menuplan_insert_not_found_is_error():
@@ -67,7 +71,7 @@ def test_menuplan_add_appends_items():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["t.file.open"]).add(["-", "t.file.run"])
-    assert plan.resolve_tokens() == ["t.file.open", "-", "t.file.run"]
+    assert plan_tokens(plan) == ["t.file.open", "-", "t.file.run"]
 
 
 def test_menuplan_add_accepts_inline_command_meta():
@@ -75,7 +79,7 @@ def test_menuplan_add_accepts_inline_command_meta():
     maker = MenuMaker()
     meta = CommandMeta(path="inline/t.inline", display="Inline", func=lambda ctx=None: None)
     plan = maker.menu(["t.file.open"]).add([meta])
-    assert plan.resolve_tokens()[-1] == "inline/t.inline"
+    assert plan_tokens(plan)[-1] == "inline/t.inline"
 
 
 def _unique_roots_from_tokens(tokens):
@@ -134,7 +138,7 @@ class TestAllRootsPriority:
         self._register(hub, groups)
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["Alpha", "Bravo", "Charlie"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Alpha", "Bravo", "Charlie"]
 
     def test_same_priority_preserves_insertion_order(self):
         hub = MenuHub.instance()
@@ -146,7 +150,7 @@ class TestAllRootsPriority:
         self._register(hub, groups)
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["Zulu", "Alpha", "Mid"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Zulu", "Alpha", "Mid"]
 
     def test_high_priority_at_bottom(self):
         hub = MenuHub.instance()
@@ -157,7 +161,7 @@ class TestAllRootsPriority:
         self._register(hub, groups)
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["Core", "Ext"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Core", "Ext"]
 
     def test_menu_order_overrides_priority(self):
         hub = MenuHub.instance()
@@ -169,7 +173,7 @@ class TestAllRootsPriority:
         hub.set_menu_order(["Ext", "Core"])
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["Ext", "Core"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Ext", "Core"]
 
     def test_ordered_items_placed_after_unordered(self):
         hub = MenuHub.instance()
@@ -182,7 +186,7 @@ class TestAllRootsPriority:
         hub.set_menu_order(["ExtB", "ExtA"])
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["Core", "ExtB", "ExtA"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Core", "ExtB", "ExtA"]
 
     def test_same_name_uses_min_priority(self):
         hub = MenuHub.instance()
@@ -194,38 +198,28 @@ class TestAllRootsPriority:
         self._register(hub, groups)
         maker = MenuMaker()
         plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan.resolve_tokens()) == ["View", "Other"]
+        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["View", "Other"]
 
 
-def test_unfound_command_returns_unfound_token():
+def test_unfound_command_returns_an_unfound_item():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["t.file.open", "no.such.cmd", "t.file.run"])
-    tokens = plan.resolve_tokens()
-    assert tokens[0] == "t.file.open"
-    assert tokens[1] == "__unfound__:no.such.cmd"
-    assert tokens[2] == "t.file.run"
+    assert [(item.kind, item.command_id) for item in plan.items] == [("cmd", "t.file.open"), ("unfound", "no.such.cmd"), ("cmd", "t.file.run")]
 
 
-def test_unfound_path_command_returns_unfound_token():
+def test_unfound_path_command_returns_an_unfound_item():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu(["some/folder/no.exist"])
-    tokens = plan.resolve_tokens()
-    assert len(tokens) == 1
-    assert tokens[0] == "__unfound__:no.exist"
+    assert [(item.kind, item.command_id) for item in plan.items] == [("unfound", "no.exist")]
 
 
 def test_unfound_does_not_break_other_items():
     _register_dummy_menu()
     maker = MenuMaker()
     plan = maker.menu([":Section", "t.file.open", "missing.cmd", "-", "t.file.run"])
-    tokens = plan.resolve_tokens()
-    assert ":Section" in tokens
-    assert "t.file.open" in tokens
-    assert "__unfound__:missing.cmd" in tokens
-    assert "-" in tokens
-    assert "t.file.run" in tokens
+    assert [(item.kind, item.token) for item in plan.items] == [("section", ":Section"), ("cmd", "t.file.open"), ("unfound", "missing.cmd"), ("sep", "-"), ("cmd", "t.file.run")]
 
 
 def _group(name: str, priority: int, items: list):
@@ -240,27 +234,27 @@ def _noop(ctx):
 
 def test_from_folder_with_a_nested_path_flattens_to_that_folder():
     _group("__MNest__/Viewer", 10, [":Viewer", CommandMeta(path="__mnest_zoom__", display="Zoom", func=_noop)]).register()
-    tokens = MenuMaker().from_folder("__MNest__/Viewer").resolve_tokens()
+    tokens = plan_tokens(MenuMaker().from_folder("__MNest__/Viewer"))
     assert tokens == [":Viewer", "__mnest_zoom__"]
 
 
 def test_from_folder_joins_a_list_of_folders_with_a_separator():
     _group("__MJoinA__", 10, [CommandMeta(path="__mjoin_a__", display="A", func=_noop)]).register()
     _group("__MJoinB__", 10, [CommandMeta(path="__mjoin_b__", display="B", func=_noop)]).register()
-    assert MenuMaker().from_folder(["__MJoinA__", "__MJoinB__"]).resolve_tokens() == ["__mjoin_a__", "-", "__mjoin_b__"]
+    assert plan_tokens(MenuMaker().from_folder(["__MJoinA__", "__MJoinB__"])) == ["__mjoin_a__", "-", "__mjoin_b__"]
 
 
 def test_hide_folder_also_drops_its_sections_and_separators():
     _group("__MHide__", 10, [":Header", CommandMeta(path="__mhide_a__", display="A", func=_noop), "-", CommandMeta(path="__mhide_b__", display="B", func=_noop)]).register()
     _group("__MKeep__", 10, [CommandMeta(path="__mkeep_a__", display="K", func=_noop)]).register()
-    tokens = MenuMaker().menu(["__MHide__", "__MKeep__"]).hide(["__MHide__"]).resolve_tokens()
+    tokens = plan_tokens(MenuMaker().menu(["__MHide__", "__MKeep__"]).hide(["__MHide__"]))
     assert tokens == ["__MKeep__/__mkeep_a__"]
 
 
 def test_hide_a_nested_folder_drops_only_that_folder():
     _group("__MOuter__/Inner", 10, [":Inner", CommandMeta(path="__mouter_inner__", display="I", func=_noop)]).register()
     _group("__MOuter__", 10, [CommandMeta(path="__mouter_keep__", display="K", func=_noop)]).register()
-    tokens = MenuMaker().menu(["__MOuter__"]).hide(["__MOuter__/Inner"]).resolve_tokens()
+    tokens = plan_tokens(MenuMaker().menu(["__MOuter__"]).hide(["__MOuter__/Inner"]))
     assert [token for token in tokens if not token.endswith("/-")] == ["__MOuter__/__mouter_keep__"]
 
 
@@ -269,7 +263,7 @@ def test_all_roots_puts_the_fixed_roots_first_in_their_order():
 
     _group("__MExtraRoot__", -1000, [CommandMeta(path="__mextra_root__", display="E", func=_noop)]).register()
     roots = []
-    for token in MenuMaker().all_roots().resolve_tokens():
+    for token in plan_tokens(MenuMaker().all_roots()):
         root = token.split("/")[0]
         if root not in roots:
             roots.append(root)

@@ -288,18 +288,17 @@ class Menu:
         parent: QtWidgets.QWidget | None = None,
         *,
         seed_ctx=None,
-        maker=None,
         pos=None,
     ) -> MenuSession:
-        return MenuSession(parent, seed_ctx=seed_ctx, maker=maker, pos=pos)
+        return MenuSession(parent, seed_ctx=seed_ctx, pos=pos)
 
     @staticmethod
-    def from_context(ctx=None, *, maker=None) -> MenuSession | None:
+    def from_context(ctx=None) -> MenuSession | None:
         target, pos = Context.prepare_context_menu(ctx)
         if not target:
             return None
         seed = ctx if ctx is not None and hasattr(ctx, "get") else None
-        return Menu.session(target, seed_ctx=seed, maker=maker, pos=pos)
+        return Menu.session(target, seed_ctx=seed, pos=pos)
 
     @staticmethod
     def exec_menu(folder: str | list[str], ctx) -> None:

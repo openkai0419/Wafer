@@ -1736,6 +1736,22 @@ class TestNonClosableFloatingWindow:
         assert mgr._panels["toolbar"].floating_window is None
 
 
+class TestEditModeFloatingButtons:
+    def test_restored_floating_dock_can_be_minimized_and_maximized(self, qtbot, layout_env):
+        mgr, win, panels = layout_env
+        state = {"mode": MODE_EDIT, "tree": mgr._tree.to_dict()}
+        state["tree"]["floating"]["extra"] = {"x": win.x() + 50, "y": win.y() + 50, "width": 300, "height": 200}
+        mgr.register("extra", lambda: _make_panel("extra"))
+
+        mgr.restore_state(state)
+
+        dock = mgr._panels["extra"].dock_widget
+        flags = QtCore.Qt.WindowMinimizeButtonHint | QtCore.Qt.WindowMaximizeButtonHint
+        qtbot.waitUntil(lambda: dock.windowFlags() & flags == flags)
+        assert dock.isFloating() and dock.isVisible()
+        assert dock.geometry() == QtCore.QRect(win.x() + 50, win.y() + 50, 300, 200)
+
+
 class TestRegister:
     def test_second_register_with_the_same_name_keeps_the_first(self, layout_env):
         mgr, win, panels = layout_env

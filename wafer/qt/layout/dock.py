@@ -31,6 +31,25 @@ class PanelDockWidget(QtWidgets.QDockWidget):
         self.closed.emit(self.panel_name)
         event.accept()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._lacks_window_buttons():
+            QtCore.QTimer.singleShot(0, self, self._add_window_buttons)
+
+    def _lacks_window_buttons(self) -> bool:
+        return self.isFloating() and not self.windowFlags() & (QtCore.Qt.FramelessWindowHint | QtCore.Qt.WindowMaximizeButtonHint)
+
+    def _add_window_buttons(self):
+        if not self.isVisible() or not self._lacks_window_buttons():
+            return
+        flags = QtCore.Qt.Window | QtCore.Qt.CustomizeWindowHint | QtCore.Qt.WindowTitleHint | QtCore.Qt.WindowSystemMenuHint | QtCore.Qt.WindowMinMaxButtonsHint
+        if self.features() & QtWidgets.QDockWidget.DockWidgetClosable:
+            flags |= QtCore.Qt.WindowCloseButtonHint
+        geometry = self.geometry()
+        self.setWindowFlags(flags)
+        self.setGeometry(geometry)
+        self.show()
+
 
 class FloatingWindow(QtWidgets.QWidget):
     closed = QtCore.Signal(str)

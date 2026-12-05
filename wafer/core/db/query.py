@@ -380,44 +380,12 @@ class FileSearchEngine:
     def get_all_metadata_with_locks(self, path):
         if not self._connect_if_needed():
             return {}, {}, None, {}, {}
-        conn = self.conn
-        conn.execute("BEGIN")
-        try:
-            return read_metadata_with_locks(conn.cursor(), self._normalize_path(path))
-        finally:
-            conn.commit()
-
-    @profiler.profile
-    def get_collection_status(self, path):
-        if not self._connect_if_needed():
-            return []
         cur = self.conn.cursor()
         norm_path = self._normalize_path(path)
-        rows = cur.execute(
-            """SELECT c.name AS collector, cs.status, cs.collected_at, s.modified
-            FROM files f
-            JOIN sources s ON s.id = f.source_id
-            JOIN collection_status cs ON cs.source_id = s.id
-            JOIN collectors c ON c.id = cs.collector_id
-            WHERE f.path = ?
-              AND cs.status IN ('ok', 'fail')
-            ORDER BY c.name""",
-            (norm_path,),
-        ).fetchall()
-        result = []
-        for r in rows:
-            status = r["status"]
-            if status == "ok" and (r["collected_at"] is None or r["modified"] is None or r["collected_at"] < r["modified"]):
-                continue
-            result.append((r["collector"], status))
-        return result
-
-
-def read_metadata_with_locks(cur: sqlite3.Cursor, norm_path: str):
         file_row = cur.execute(
             """
-            SELECT f.id, f.path, f.name, s.source, f.aspect_ratio, f.source_extension,
-                   s.hash_id, h.file_hash, s.size, s.modified, s.created, s.collected
+            SELECT f.path, f.name, s.source, f.aspect_ratio, f.source_extension,
+                   h.file_hash, s.size, s.modified, s.created, s.collected
             FROM files AS f
             JOIN sources AS s ON s.id = f.source_id
             JOIN hashes AS h ON h.id = s.hash_id
@@ -443,16 +411,45 @@ def read_metadata_with_locks(cur: sqlite3.Cursor, norm_path: str):
             "collected": file_row["collected"],
         }
         meta_rows = cur.execute(
-            "SELECT k.key, mi.value, mi.locked FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE mi.file_id = ? ORDER BY k.key",
-            (file_row["id"],),
+            "SELECT k.key, mi.value, mi.locked FROM files AS f JOIN meta_info AS mi ON mi.file_id = f.id JOIN keys AS k ON k.id = mi.key_id WHERE f.path = ? ORDER BY k.key",
+            (norm_path,),
         ).fetchall()
         meta_info = {r["key"]: (r["value"], bool(r["locked"])) for r in meta_rows}
         file_hash = file_row["file_hash"]
         if not file_hash:
             return source_record, file_record, None, {}, meta_info
         tag_rows = cur.execute(
-            "SELECT k.key, t.value, t.locked FROM tags AS t JOIN keys AS k ON k.id = t.key_id WHERE t.hash_id = ? ORDER BY k.key",
-            (file_row["hash_id"],),
+            """SELECT k.key, t.value, t.locked FROM files AS f
+            JOIN sources AS s ON s.id = f.source_id
+            JOIN tags AS t ON t.hash_id = s.hash_id
+            JOIN keys AS k ON k.id = t.key_id
+            WHERE f.path = ? ORDER BY k.key""",
+            (norm_path,),
         ).fetchall()
         tags_with_lock = {r["key"]: (r["value"], bool(r["locked"])) for r in tag_rows}
         return source_record, file_record, file_hash, tags_with_lock, meta_info
+
+    @profiler.profile
+    def get_collection_status(self, path):
+        if not self._connect_if_needed():
+            return []
+        cur = self.conn.cursor()
+        norm_path = self._normalize_path(path)
+        rows = cur.execute(
+            """SELECT c.name AS collector, cs.status, cs.collected_at, s.modified
+            FROM files f
+            JOIN sources s ON s.id = f.source_id
+            JOIN collection_status cs ON cs.source_id = s.id
+            JOIN collectors c ON c.id = cs.collector_id
+            WHERE f.path = ?
+              AND cs.status IN ('ok', 'fail')
+            ORDER BY c.name""",
+            (norm_path,),
+        ).fetchall()
+        result = []
+        for r in rows:
+            status = r["status"]
+            if status == "ok" and (r["collected_at"] is None or r["modified"] is None or r["collected_at"] < r["modified"]):
+                continue
+            result.append((r["collector"], status))
+        return result

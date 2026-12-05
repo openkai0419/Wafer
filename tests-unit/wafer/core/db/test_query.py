@@ -133,7 +133,7 @@ class TestEngineLookupMethods:
         assert tags_with_lock["rating"] == ("5", False)
         assert meta["name"] == ("image.png", False)
 
-    def test_metadata_is_read_from_one_snapshot_when_the_last_file_is_replaced(self, db_path):
+    def test_metadata_never_shows_another_file_when_the_last_file_is_replaced(self, db_path):
         writer = FileDB(db_path)
         writer.start()
         writer.initialize_database()
@@ -159,7 +159,31 @@ class TestEngineLookupMethods:
             writer.close()
         assert replaced == [len(paths)]
         assert (file_rec["path"], file_hash) == (target, "h2")
-        assert meta == {"exif.model": (f"model-of-{target}", False)}
+        assert meta == {}
+
+    def test_threads_sharing_one_engine_read_metadata_safely(self, populated_db):
+        engine = FileSearchEngine(populated_db)
+        paths = [f"C:/photos/vacation/img_{i:04d}.jpg" for i in range(20)]
+        expected = {p: engine.get_all_metadata_with_locks(p) for p in paths}
+        errors, mismatches = [], []
+
+        def worker():
+            try:
+                for _ in range(15):
+                    for p in paths:
+                        if engine.get_all_metadata_with_locks(p) != expected[p]:
+                            mismatches.append(p)
+            except Exception as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        engine.close()
+        assert errors == []
+        assert mismatches == []
 
     def test_get_all_metadata_empty(self, tmp_path):
         db_path = str(tmp_path / "empty.db")

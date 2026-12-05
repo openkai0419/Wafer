@@ -1,17 +1,17 @@
 import os
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from ..common.paths import resolve_temp_path
 from ..logs import AppLogger
-from ..platform.process_lock import SafeProcessLock
+from ..platform.process_lock import file_lock
 from .schema import SCHEMA_VERSION, create_tables, create_views_and_indexes
 
 COPIED_VERSION = 1
-LOCK_NAME = "db-id-migration"
-LOCK_TIMEOUT_SECONDS = 30 * 60
-LOCK_POLL_SECONDS = 0.5
+LOCK_FILE_NAME = "db-id-migration.lock"
+LOCK_TIMEOUT_SECONDS = 2 * 60 * 60
 
 OLD_TABLES = ("hash_index", "sources", "files", "meta_info", "tags", "collection_status")
 
@@ -38,6 +38,14 @@ COPY_SQL = {
         FROM old_collection_status AS cs JOIN sources AS s ON s.source = cs.source JOIN collectors AS c ON c.name = cs.collector""",
 }
 
+DROPPED_ROW_LABELS = {
+    "sources": "sources whose hash was missing",
+    "files": "files whose source was missing",
+    "meta_info": "meta rows whose file was missing",
+    "tags": "tag rows whose hash was missing",
+    "collection_status": "collection status rows whose source was missing",
+}
+
 UNREFERENCED_SQL = (
     "DELETE FROM hashes WHERE id NOT IN (SELECT hash_id FROM sources) AND id NOT IN (SELECT hash_id FROM tags)",
     "DELETE FROM keys WHERE id NOT IN (SELECT key_id FROM meta_info) AND id NOT IN (SELECT key_id FROM tags)",
@@ -53,6 +61,10 @@ def is_copied_not_vacuumed(conn: sqlite3.Connection) -> bool:
     return conn.execute("PRAGMA user_version").fetchone()[0] == COPIED_VERSION
 
 
+def has_unfinished_migration(conn: sqlite3.Connection) -> bool:
+    return needs_id_migration(conn) or is_copied_not_vacuumed(conn)
+
+
 def copy_table(conn: sqlite3.Connection, name: str) -> None:
     conn.execute(COPY_SQL[name])
 
@@ -62,6 +74,7 @@ def migrate_to_ids(conn: sqlite3.Connection) -> None:
     isolation_level = conn.isolation_level
     conn.isolation_level = None
     conn.execute("PRAGMA foreign_keys=OFF")
+    dropped: dict[str, int] = {}
     try:
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -69,8 +82,12 @@ def migrate_to_ids(conn: sqlite3.Connection) -> None:
             for name in OLD_TABLES:
                 conn.execute(f"ALTER TABLE {name} RENAME TO old_{name}")
             create_tables(conn)
+            copied: dict[str, int] = {}
             for name in COPY_SQL:
+                changes = conn.total_changes
                 copy_table(conn, name)
+                copied[name] = conn.total_changes - changes
+            dropped.update((name, conn.execute(f"SELECT COUNT(*) FROM old_{name}").fetchone()[0] - copied[name]) for name in DROPPED_ROW_LABELS)
             for sql in UNREFERENCED_SQL:
                 conn.execute(sql)
             for name in OLD_TABLES:
@@ -85,44 +102,51 @@ def migrate_to_ids(conn: sqlite3.Connection) -> None:
     finally:
         conn.isolation_level = isolation_level
         conn.execute(f"PRAGMA foreign_keys={foreign_keys}")
+    skipped = [f"{DROPPED_ROW_LABELS[name]}: {count}" for name, count in dropped.items() if count]
+    if skipped:
+        AppLogger.warning(f"[DB] Migration to integer ids skipped rows that pointed to missing data: {', '.join(skipped)}")
+
+
+def vacuum_after_copy(conn: sqlite3.Connection) -> None:
+    conn.execute("VACUUM")
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
 
 def _size_mb(db_path: Path) -> float:
-    return sum(os.path.getsize(path) for path in (db_path, Path(f"{db_path}-wal")) if path.exists()) / 2**20
+    return os.path.getsize(db_path) / 2**20
 
 
 @contextmanager
 def _migration_lock():
-    lock = SafeProcessLock(LOCK_NAME)
-    deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
-    waiting = False
-    while not lock.acquire():
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"another database was still migrating after {LOCK_TIMEOUT_SECONDS // 60} minutes")
-        if not waiting:
+    lock_path = resolve_temp_path(LOCK_FILE_NAME)
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(file_lock(lock_path, timeout=0))
+        except TimeoutError:
             AppLogger.debug("[DB] Waiting for another database to finish migrating to integer ids")
-            waiting = True
-        time.sleep(LOCK_POLL_SECONDS)
-    try:
+            stack.enter_context(file_lock(lock_path, timeout=LOCK_TIMEOUT_SECONDS))
         yield
-    finally:
-        lock.release()
 
 
 def complete_id_migration(conn: sqlite3.Connection, db_path: Path) -> bool:
-    if not needs_id_migration(conn) and not is_copied_not_vacuumed(conn):
+    if not has_unfinished_migration(conn):
         return False
     try:
         with _migration_lock():
+            if not has_unfinished_migration(conn):
+                return False
             started = time.perf_counter()
             before = _size_mb(db_path)
             if needs_id_migration(conn):
                 migrate_to_ids(conn)
-            conn.execute("VACUUM")
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+            try:
+                vacuum_after_copy(conn)
+            except sqlite3.Error as e:
+                AppLogger.warning(f"[DB] Migrated to integer ids, but shrinking the file failed; the database works and the space will be reclaimed on the next start: {e}", exc=e)
+                return True
     except Exception as e:
-        AppLogger.error(f"[DB] Migration to integer ids failed; it will be retried on the next start: {e}", exc=e)
+        AppLogger.error(f"[DB] Migration to integer ids failed; the database will be migrated on the next start: {e}", exc=e)
         raise
     AppLogger.info(f"[DB] Migrated to integer ids: {before:.0f}MB -> {_size_mb(db_path):.0f}MB in {time.perf_counter() - started:.1f}s")
     return True

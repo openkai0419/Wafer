@@ -303,3 +303,139 @@ def test_migrations_run_one_at_a_time(tmp_path, monkeypatch):
     assert first_end <= second_start
     for db_path in db_paths:
         assert read(db_path, lambda conn: file_rows(conn)) != []
+
+
+def fill_with_orphans(conn):
+    conn.execute("PRAGMA foreign_keys=OFF")
+    fill_every_kind(conn)
+    conn.execute("INSERT INTO sources (source, file_hash) VALUES ('c:/lost-hash.png', 'h-gone')")
+    conn.execute("INSERT INTO files (path, source) VALUES ('c:/lost-source.png', 'c:/gone.png')")
+    conn.executemany("INSERT INTO meta_info (path, key, value) VALUES (?, ?, ?)", [("c:/gone.png", "exif.width", "1"), ("c:/gone.png", "orphan.only", "2")])
+    conn.execute("INSERT INTO tags (file_hash, key, value) VALUES ('h-gone', 'wd14.cat', '1')")
+    conn.execute("INSERT INTO collection_status (source, collector, status) VALUES ('c:/gone.png', 'orphan-collector', 'ok')")
+
+
+def capture(monkeypatch, level):
+    logged = []
+    monkeypatch.setattr(AppLogger, level, staticmethod(lambda text, exc=None: logged.append(text)))
+    return logged
+
+
+def test_rows_pointing_to_missing_data_are_skipped_and_reported(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    make_old_db(db_path, fill_with_orphans)
+    expected = make_old_db(tmp_path / "clean.db", fill_every_kind)
+    warnings = capture(monkeypatch, "warning")
+
+    migrate(db_path)
+
+    assert warnings == [
+        "[DB] Migration to integer ids skipped rows that pointed to missing data: "
+        "sources whose hash was missing: 1, files whose source was missing: 1, meta rows whose file was missing: 2, "
+        "tag rows whose hash was missing: 1, collection status rows whose source was missing: 1"
+    ]
+    conn = sqlite3.connect(db_path)
+    try:
+        assert all_rows(conn) == expected
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert unreferenced_ids(conn) == {"hashes": [], "keys": [], "collectors": []}
+    finally:
+        conn.close()
+
+
+def test_clean_migration_reports_nothing_skipped(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    make_old_db(db_path, fill_every_kind)
+    warnings = capture(monkeypatch, "warning")
+
+    migrate(db_path)
+
+    assert warnings == []
+
+
+def test_racing_starts_on_one_database_migrate_and_vacuum_once(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    before = make_old_db(db_path, fill_every_kind)
+    calls = {"migrate": 0, "vacuum": 0}
+    saw_old_layout: list[int] = []
+    needs = migrate_ids.needs_id_migration
+    migrate = migrate_ids.migrate_to_ids
+    vacuum = migrate_ids.vacuum_after_copy
+
+    def needs_and_record(conn):
+        result = needs(conn)
+        if result:
+            saw_old_layout.append(threading.get_ident())
+        return result
+
+    def migrate_after_both_saw_old_layout(conn):
+        calls["migrate"] += 1
+        deadline = time.perf_counter() + 2
+        while len(set(saw_old_layout)) < 2 and time.perf_counter() < deadline:
+            time.sleep(0.01)
+        migrate(conn)
+
+    def vacuum_and_count(conn):
+        calls["vacuum"] += 1
+        vacuum(conn)
+
+    monkeypatch.setattr(migrate_ids, "needs_id_migration", needs_and_record)
+    monkeypatch.setattr(migrate_ids, "migrate_to_ids", migrate_after_both_saw_old_layout)
+    monkeypatch.setattr(migrate_ids, "vacuum_after_copy", vacuum_and_count)
+    barrier = threading.Barrier(2)
+    results: list[bool] = []
+    failures = []
+
+    def start():
+        db = open_db(db_path)
+        try:
+            barrier.wait()
+            results.append(db.initialize_database())
+        except Exception as error:
+            failures.append(error)
+        finally:
+            db.close()
+
+    threads = [threading.Thread(target=start) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+
+    assert failures == []
+    assert len(set(saw_old_layout)) == 2
+    assert sorted(results) == [False, True]
+    assert calls == {"migrate": 1, "vacuum": 1}
+    assert read(db_path, user_version) == 2
+    assert read(db_path, all_rows) == before
+
+
+def test_failed_vacuum_keeps_the_database_usable(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    before = make_old_db(db_path, fill_every_kind)
+    warnings = capture(monkeypatch, "warning")
+    errors = capture(monkeypatch, "error")
+
+    def disk_full(conn):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(migrate_ids, "vacuum_after_copy", disk_full)
+        db = open_db(db_path)
+        try:
+            assert db.initialize_database() is True
+            assert user_version(db.conn) == 1
+            assert is_current_schema(db.conn)
+            assert all_rows(db.conn) == before
+        finally:
+            db.close()
+
+    assert errors == []
+    assert len(warnings) == 1 and "database or disk is full" in warnings[0]
+    db = open_db(db_path)
+    try:
+        assert db.initialize_database() is True
+        assert user_version(db.conn) == 2
+        assert db.conn.execute("PRAGMA freelist_count").fetchone()[0] == 0
+    finally:
+        db.close()

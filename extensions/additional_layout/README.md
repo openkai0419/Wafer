@@ -8,4 +8,4 @@ Advanced grid layout algorithms.
 - **Justified (Optimized)** — Rows balanced across the whole folder for even heights
 - **Partition (Aspect)** — Area split in halves, weighted by aspect ratio
 - **Bento** — Bands tiled with 2×2, 3×2, 2×3, 2×1 and 1×2 tiles
-- **Golden Spiral** — One golden-ratio spiral per screen, deeper at smaller scales
+- **Golden Spiral** — One golden-ratio spiral per page, long side across the grid; deeper at smaller scales

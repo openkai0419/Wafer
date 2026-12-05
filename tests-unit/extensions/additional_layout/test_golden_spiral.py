@@ -105,10 +105,30 @@ def test_without_viewport_height():
     assert max(r.y() + r.height() for r in page) == round(WIDTH / PHI)
 
 
-def test_vertical_pages_use_the_viewport_width():
-    page = [r for r in layout([1.0] * 200, orientation=2) if r.x() < WIDTH]
-    assert max(r.x() + r.width() for r in page) == WIDTH
+def test_tall_screen_keeps_the_long_side_across():
+    rects = layout([1.0] * 200, width=452, height=656)
+    page_height = round(452 / PHI)
+    assert max(r.y() + r.height() for r in first_page(rects, page_height)) == page_height
+    assert rects[0].x() == 0 and rects[0].y() == 0 and rects[0].height() == page_height
+
+
+def test_short_screen_keeps_a_spiral_shape():
+    rects = layout([1.0] * 200, width=1600, height=120, base=192)
+    page_height = round(1600 / PHI**2)
+    assert max(r.y() + r.height() for r in first_page(rects, page_height)) == page_height
+
+
+def test_vertical_pages_lay_the_long_side_across():
+    rects = layout([1.0] * 200, orientation=2)
+    page_width = round(HEIGHT / PHI)
+    page = [r for r in rects if r.x() < page_width]
+    assert max(r.x() + r.width() for r in page) == page_width
     assert max(r.y() + r.height() for r in page) == HEIGHT
+
+
+def test_page_along_the_scroll_is_at_least_the_scale():
+    rects = layout([1.0] * 20, width=1600, height=120, orientation=2, base=192)
+    assert (rects[0].width(), rects[0].height()) == (192, 120)
 
 
 def test_alternate_pages_are_mirrored():

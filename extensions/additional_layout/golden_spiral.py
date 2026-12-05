@@ -8,6 +8,7 @@ from ._geometry import orient
 
 PHI = (1 + 5**0.5) / 2
 MIN_CELL_RATIO = 0.7
+MAX_PAGE_ASPECT = PHI**2
 MIRROR_ALTERNATE_PAGES = True
 CUT_SIDES = ("left", "top", "right", "bottom")
 
@@ -49,6 +50,13 @@ def spiral_cells(width, height, spacing, min_cell, limit):
     return cells
 
 
+def page_length(across, viewport, base):
+    length = across / PHI
+    if viewport:
+        length = max(across / MAX_PAGE_ASPECT, min(viewport, length))
+    return max(1, round(max(base, length)))
+
+
 def to_pixels(cells):
     pixels = []
     for x, y, w, h in cells:
@@ -74,7 +82,7 @@ class GoldenSpiralCalculator(BaseLayoutCalculator):
 
         spacing = self.spacing
         page_width = max(1, container)
-        page_height = max(1, round(viewport if viewport else container / PHI))
+        page_height = page_length(page_width, viewport, self.base_size)
         page_pitch = page_height + spacing
         min_cell = self.base_size * MIN_CELL_RATIO
         templates = {}

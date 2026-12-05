@@ -233,10 +233,10 @@ def read_key_catalog(db_name: str) -> list[tuple[str, int]]:
 def sample_paths_with_key(conn, key: str, limit: int) -> list[str]:
     if key in FILE_KEYS:
         return [row[0] for row in conn.execute("SELECT path FROM files LIMIT ?", (limit,))]
-    paths = [row[0] for row in conn.execute(f"SELECT f.path FROM meta_info AS mi JOIN files AS f ON f.id = mi.file_id WHERE mi.key_id = {KEY_ID} LIMIT ?", (key, limit))]
+    paths = [row[0] for row in conn.execute(f"SELECT f.path FROM meta_info AS mi INDEXED BY idx_meta_info_key_file JOIN files AS f ON f.id = mi.file_id WHERE mi.key_id = {KEY_ID} AND (mi.value <> '' OR mi.value_num IS NOT NULL) LIMIT ?", (key, limit))]
     if len(paths) < limit:
         tagged = conn.execute(
-            f"SELECT f.path FROM tags AS t JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE t.key_id = {KEY_ID} LIMIT ?",
+            f"SELECT f.path FROM tags AS t INDEXED BY idx_tags_key_hash JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE t.key_id = {KEY_ID} AND (t.value <> '' OR t.value_num IS NOT NULL) LIMIT ?",
             (key, limit - len(paths)),
         )
         paths += [row[0] for row in tagged]

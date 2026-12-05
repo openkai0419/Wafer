@@ -6,7 +6,7 @@ import string
 
 import pytest
 
-from wafer.core.db.file_db import _TABLES, _VIEWS, _INDEXES_SQL
+from wafer.core.db.schema import ensure_schema
 
 pytestmark = pytest.mark.benchmark
 
@@ -19,15 +19,7 @@ def _create_schema(conn):
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=OFF")
     conn.execute("PRAGMA foreign_keys=ON")
-    for _, _, sql in _TABLES:
-        conn.execute(sql)
-    conn.commit()
-    for name, _ in reversed(_VIEWS):
-        conn.execute(f"DROP VIEW IF EXISTS {name}")
-    for _, sql in _VIEWS:
-        conn.execute(sql)
-    conn.commit()
-    conn.executescript(_INDEXES_SQL)
+    ensure_schema(conn)
 
 
 def _populate(conn, n, seed=42):

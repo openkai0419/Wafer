@@ -4,7 +4,7 @@ from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NoSort
 from wafer.core.db.query import FileSearchEngine
 from wafer.plugin.query.composer import SearchComposer
-from wafer.core.db.file_db import FileDB, _TABLES, _VIEWS, _INDEXES_SQL
+from wafer.core.db.file_db import FileDB
 from wafer.core.db.db_utils import apply_write_pragmas
 
 

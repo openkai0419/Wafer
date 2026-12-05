@@ -13,7 +13,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, chunked, connect_with_retry, escape_like, placeholders
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
+from .migrate_ids import complete_id_migration
 from .query import path_prefix_bounds, path_prefix_condition
+from .schema import ensure_schema
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
@@ -25,99 +27,6 @@ PEER_CHUNK = 900
 
 OPEN_BUSY_TIMEOUT_SECONDS = 120.0
 WRITE_BUSY_TIMEOUT_SECONDS = 3.0
-
-_TABLES = (
-    ("hash_index", (), "CREATE TABLE IF NOT EXISTS hash_index (file_hash TEXT PRIMARY KEY)"),
-    (
-        "sources",
-        ("hash_index",),
-        """CREATE TABLE IF NOT EXISTS sources (
-        source TEXT PRIMARY KEY,
-        file_hash TEXT NOT NULL,
-        size INTEGER,
-        modified REAL,
-        created REAL,
-        collected REAL,
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash) ON DELETE CASCADE
-    )""",
-    ),
-    (
-        "files",
-        ("sources",),
-        """CREATE TABLE IF NOT EXISTS files (
-        path TEXT PRIMARY KEY,
-        source TEXT NOT NULL,
-        name TEXT,
-        aspect_ratio REAL,
-        source_extension TEXT,
-        FOREIGN KEY(source) REFERENCES sources(source) ON UPDATE CASCADE ON DELETE CASCADE
-    )""",
-    ),
-    (
-        "meta_info",
-        ("files",),
-        """CREATE TABLE IF NOT EXISTS meta_info (
-        path TEXT NOT NULL,
-        key TEXT NOT NULL,
-        value TEXT,
-        value_num REAL,
-        locked INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY(path, key),
-        FOREIGN KEY(path) REFERENCES files(path) ON UPDATE CASCADE ON DELETE CASCADE
-    )""",
-    ),
-    (
-        "tags",
-        ("hash_index",),
-        """CREATE TABLE IF NOT EXISTS tags (
-        file_hash TEXT NOT NULL,
-        key TEXT NOT NULL,
-        value TEXT,
-        value_num REAL,
-        locked INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY(file_hash, key),
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash) ON UPDATE CASCADE ON DELETE CASCADE
-    )""",
-    ),
-    (
-        "collection_status",
-        ("sources",),
-        """CREATE TABLE IF NOT EXISTS collection_status (
-        source TEXT NOT NULL,
-        collector TEXT NOT NULL,
-        status TEXT DEFAULT 'pending',
-        collected_at REAL,
-        PRIMARY KEY(source, collector),
-        FOREIGN KEY(source) REFERENCES sources(source) ON UPDATE CASCADE ON DELETE CASCADE
-    )""",
-    ),
-)
-
-_VIEWS = (
-    (
-        "files_full",
-        """CREATE VIEW files_full AS
-        SELECT i.path, i.name, i.source, i.aspect_ratio, i.source_extension,
-               s.file_hash, s.size, s.modified, s.created, s.collected
-        FROM files i JOIN sources s ON s.source = i.source""",
-    ),
-)
-
-_INDEXES_SQL = """
-    CREATE INDEX IF NOT EXISTS idx_sources_file_hash ON sources(file_hash);
-    CREATE INDEX IF NOT EXISTS idx_files_source ON files(source);
-    CREATE INDEX IF NOT EXISTS idx_files_source_extension ON files(source_extension, source);
-    CREATE INDEX IF NOT EXISTS idx_files_name ON files(name);
-    CREATE INDEX IF NOT EXISTS idx_meta_info_key_fid ON meta_info(key, path);
-    CREATE INDEX IF NOT EXISTS idx_meta_info_key_num ON meta_info(key, value_num);
-    CREATE INDEX IF NOT EXISTS idx_tags_key_fid ON tags(key, file_hash);
-    CREATE INDEX IF NOT EXISTS idx_tags_key_num ON tags(key, value_num);
-    CREATE INDEX IF NOT EXISTS idx_sources_modified ON sources(modified);
-    CREATE INDEX IF NOT EXISTS idx_sources_created ON sources(created);
-    CREATE INDEX IF NOT EXISTS idx_sources_collected ON sources(collected);
-    CREATE INDEX IF NOT EXISTS idx_sources_size ON sources(size);
-    CREATE INDEX IF NOT EXISTS idx_cs_collector_status ON collection_status(collector, status);
-"""
 
 SOURCE_TRIGGER_KEYS = ("file_hash", "size", "modified", "created", "collected")
 
@@ -260,40 +169,6 @@ _SQL_QUEUE_PEERS = """INSERT INTO collection_status (source, collector, status, 
         collected_at = NULL
     WHERE collection_status.status != 'pending'"""
 
-_EXPECTED_SIGNATURES: dict[str, frozenset] = {}
-
-
-def _table_signature(conn, name):
-    rows = conn.execute(f"PRAGMA table_info('{name}')").fetchall()
-    if not rows:
-        return None
-    return frozenset((r[1], r[2], r[3], r[4], r[5]) for r in rows)
-
-
-def _expected_table_signature(name, create_sql):
-    if name not in _EXPECTED_SIGNATURES:
-        tmp = sqlite3.connect(":memory:")
-        try:
-            tmp.execute(create_sql)
-            _EXPECTED_SIGNATURES[name] = _table_signature(tmp, name)
-        finally:
-            tmp.close()
-    return _EXPECTED_SIGNATURES[name]
-
-
-def schema_columns(name: str) -> frozenset[str]:
-    create_sql = next(sql for table, _, sql in _TABLES if table == name)
-    return frozenset(column for column, *_ in _expected_table_signature(name, create_sql))
-
-
-def _table_columns(conn, name):
-    return [row[1] for row in conn.execute(f"PRAGMA table_info('{name}')").fetchall()]
-
-
-def _quote_identifier(name: str) -> str:
-    return f'"{name.replace(chr(34), chr(34) * 2)}"'
-
-
 class FileDB:
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
@@ -336,14 +211,16 @@ class FileDB:
             AppLogger.debug(f"wal_checkpoint({mode}) failed: {e}")
 
     @profiler.profile
-    def initialize_database(self):
+    def initialize_database(self) -> bool:
         try:
             if not self._integrity_check():
                 raise sqlite3.DatabaseError("Integrity check failed.")
         except sqlite3.DatabaseError as e:
             AppLogger.warning(f"DB corrupted: {e}", exc=e)
             self._backup_and_recreate()
-        self._ensure_schema()
+        migrated = complete_id_migration(self.conn, self.db_path)
+        ensure_schema(self.conn)
+        return migrated
 
     @profiler.profile
     def _integrity_check(self) -> bool:
@@ -404,74 +281,6 @@ class FileDB:
             AppLogger.error(f"Failed to recreate DB at {self.db_path}: {e}", exc=e)
             raise
         AppLogger.warning(f"New DB created at: {self.db_path}")
-
-    @profiler.profile
-    def _ensure_schema(self):
-        changed = self._detect_changed_tables()
-        for name, _ in reversed(_VIEWS):
-            self.conn.execute(f"DROP VIEW IF EXISTS {name}")
-        if changed:
-            AppLogger.info(f"[Schema] Recreating tables: {changed}")
-            self._recreate_tables(changed)
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        for _, _, sql in _TABLES:
-            self.conn.execute(sql)
-        self.conn.commit()
-        for _, sql in _VIEWS:
-            self.conn.execute(sql)
-        self.conn.commit()
-        self.conn.executescript(_INDEXES_SQL)
-
-    def _detect_changed_tables(self):
-        changed = set()
-        for name, _, create_sql in _TABLES:
-            actual = _table_signature(self.conn, name)
-            if actual is None:
-                continue
-            if actual != _expected_table_signature(name, create_sql):
-                changed.add(name)
-        for name, deps, _ in _TABLES:
-            if name not in changed and any(d in changed for d in deps):
-                changed.add(name)
-        return changed
-
-    def _recreate_tables(self, tables):
-        ordered_tables = [name for name, _, _ in _TABLES if name in tables and _table_signature(self.conn, name) is not None]
-        if not ordered_tables:
-            return
-
-        backup_names = {name: f"__old__{name}" for name in ordered_tables}
-        self.conn.execute("PRAGMA foreign_keys=OFF")
-        isolation_level = self.conn.isolation_level
-        self.conn.isolation_level = None
-        try:
-            self.conn.execute("BEGIN")
-            try:
-                for name in reversed(ordered_tables):
-                    backup_name = backup_names[name]
-                    self.conn.execute(f"DROP TABLE IF EXISTS {_quote_identifier(backup_name)}")
-                    self.conn.execute(f"ALTER TABLE {_quote_identifier(name)} RENAME TO {_quote_identifier(backup_name)}")
-
-                for _, _, sql in _TABLES:
-                    self.conn.execute(sql)
-
-                for name in ordered_tables:
-                    backup_name = backup_names[name]
-                    columns = [column for column in _table_columns(self.conn, backup_name) if column in set(_table_columns(self.conn, name))]
-                    if columns:
-                        columns_sql = ", ".join(_quote_identifier(column) for column in columns)
-                        self.conn.execute(f"INSERT INTO {_quote_identifier(name)} ({columns_sql}) SELECT {columns_sql} FROM {_quote_identifier(backup_name)}")
-
-                for name in reversed(ordered_tables):
-                    self.conn.execute(f"DROP TABLE IF EXISTS {_quote_identifier(backup_names[name])}")
-
-                self.conn.execute("COMMIT")
-            except BaseException:
-                self.conn.execute("ROLLBACK")
-                raise
-        finally:
-            self.conn.isolation_level = isolation_level
-            self.conn.execute("PRAGMA foreign_keys=ON")
 
     def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]], deleted: Callable[[str], bool] | None = None):
         if self.peer_finder is None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ...core.common.virtual_paths import source_path
 from ...core.profiling import profiler
-from ...core.db.file_db import schema_columns
+from ...core.db.schema import schema_columns
 from ...core.db.query import _kv_sort_join, ALL_PATHS_SQL, SYSTEM_FILE_HASH_KEY, STANDARD_KEYS_FILES, STANDARD_KEYS_SOURCES, where_clause
 
 

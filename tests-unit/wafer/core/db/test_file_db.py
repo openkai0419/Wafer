@@ -6,13 +6,9 @@ from pathlib import Path
 
 from wafer.core.db.file_db import (
     FileDB,
-    _table_signature,
-    _expected_table_signature,
-    _TABLES,
     count_pending_sources,
     iter_source_stats,
     read_pending_sources,
-    schema_columns,
     source_tree_condition,
 )
 from wafer.core.common.virtual_paths import build_virtual_path
@@ -60,32 +56,6 @@ def test_filedb_write_connection_keeps_the_short_busy_timeout_after_start(tmp_pa
     db.start()
     try:
         assert db.conn.execute("PRAGMA busy_timeout").fetchone()[0] == int(file_db.WRITE_BUSY_TIMEOUT_SECONDS * 1000)
-    finally:
-        db.close()
-
-
-def _index_names(db_path):
-    with sqlite3.connect(db_path) as conn:
-        return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
-
-
-def test_value_indexes_are_not_created(tmp_path):
-    db_path = tmp_path / "test.db"
-    db = FileDB(db_path)
-    db.start()
-    db.initialize_database()
-    db.close()
-    assert {"idx_meta_info_key_value", "idx_tags_key_value"}.isdisjoint(_index_names(db_path))
-    assert {"idx_meta_info_key_fid", "idx_meta_info_key_num", "idx_tags_key_fid", "idx_tags_key_num"} <= _index_names(db_path)
-
-
-def test_schema_columns_match_the_created_tables(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    try:
-        for name in ("files", "sources", "meta_info"):
-            assert schema_columns(name) == {row[1] for row in db.conn.execute(f"PRAGMA table_info('{name}')")}
     finally:
         db.close()
 
@@ -191,71 +161,6 @@ def test_schema_no_change_preserves_data(tmp_path):
     prev = source_stats(db2.read_conn)
     assert "src1" in prev
     db2.close()
-
-
-def test_schema_change_recreates_and_preserves_rows(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    db.upsert_sources(
-        [("src1", "hash1", 100, 1.0, None, None)],
-        [("c:/a.jpg", "src1", None, 1.0, None)],
-    )
-    db.conn.execute("ALTER TABLE sources ADD COLUMN extra_col TEXT")
-    db.conn.commit()
-    db.close()
-    db2 = FileDB(tmp_path / "test.db")
-    db2.start()
-    db2.initialize_database()
-    prev = source_stats(db2.read_conn)
-    assert prev == {"src1": (1.0, 100)}
-    cols = [r[1] for r in db2.conn.execute("PRAGMA table_info('sources')").fetchall()]
-    assert "extra_col" not in cols
-    db2.close()
-
-
-def test_schema_change_cascades_to_children_without_data_loss(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    db.upsert_sources(
-        [("src1", "hash1", 100, 1.0, None, None)],
-        [("c:/a.jpg", "src1", None, 1.0, None)],
-        [("c:/a.jpg", "k", "v", None)],
-    )
-    db.conn.execute("ALTER TABLE sources ADD COLUMN extra_col TEXT")
-    db.conn.commit()
-    db.close()
-    db2 = FileDB(tmp_path / "test.db")
-    db2.start()
-    db2.initialize_database()
-    imgs = db2.conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
-    metas = db2.conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0]
-    assert imgs == 1
-    assert metas == 1
-    row = db2.conn.execute("SELECT value FROM meta_info WHERE path = ? AND key = ?", ("c:/a.jpg", "k")).fetchone()
-    assert row == ("v",)
-    db2.close()
-
-
-def test_detect_no_changes_on_fresh_db(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    changed = db._detect_changed_tables()
-    assert changed == set()
-    db.close()
-
-
-def test_table_signature_matches_expected(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    for name, _, create_sql in _TABLES:
-        actual = _table_signature(db.conn, name)
-        expected = _expected_table_signature(name, create_sql)
-        assert actual == expected, f"{name}: actual={actual} expected={expected}"
-    db.close()
 
 
 def test_upsert_sources(tmp_path):

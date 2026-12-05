@@ -32,7 +32,7 @@ from wafer.core.platform.process_lock import file_lock
 def make_checkout(path: Path) -> Path:
     (path / "wafer" / "core" / "db").mkdir(parents=True)
     (path / "main.py").write_text("", encoding="utf-8")
-    (path / "wafer" / "core" / "db" / "file_db.py").write_text('_TABLES = ("CREATE TABLE a (x TEXT)",)\n', encoding="utf-8")
+    (path / "wafer" / "core" / "db" / "schema.py").write_text('TABLES = ("CREATE TABLE a (x TEXT)",)\n', encoding="utf-8")
     (path / "wafer" / "core" / "db" / "setting_db.py").write_text('SQL = "CREATE TABLE b (y TEXT)"\n', encoding="utf-8")
     return path
 
@@ -134,15 +134,15 @@ def test_tools_run_from_a_worktree_accept_its_main_checkout_and_sibling_worktree
 
 def test_schema_hash_changes_only_with_table_definitions(tmp_path):
     checkout = make_checkout(tmp_path / "Repo")
-    file_db = checkout / "wafer" / "core" / "db" / "file_db.py"
+    schema = checkout / "wafer" / "core" / "db" / "schema.py"
     setting_db = checkout / "wafer" / "core" / "db" / "setting_db.py"
     first = schema_hash(checkout)
     assert len(first) == 12 and all(c in "0123456789abcdef" for c in first)
 
-    file_db.write_text('import os\n\n_TABLES = ("CREATE TABLE a (x TEXT)",)\n\n\ndef f():\n    return "SELECT 1"\n', encoding="utf-8")
+    schema.write_text('import os\n\nTABLES = ("CREATE TABLE a (x TEXT)",)\n\n\ndef f():\n    return "SELECT 1"\n', encoding="utf-8")
     assert schema_hash(checkout) == first
 
-    file_db.write_text('_TABLES = ("CREATE TABLE a (x TEXT, z INTEGER)",)\n', encoding="utf-8")
+    schema.write_text('TABLES = ("CREATE TABLE a (x TEXT, z INTEGER)",)\n', encoding="utf-8")
     second = schema_hash(checkout)
     assert second != first
 

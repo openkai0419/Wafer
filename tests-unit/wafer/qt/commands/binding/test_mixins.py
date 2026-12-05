@@ -60,3 +60,21 @@ def test_binding_without_args_uses_saved_options(qtbot):
     w.exec_command(CommandPayload("test.mixin_two_args", {}), source="key")
 
     assert calls == [(1, 2)]
+
+
+def test_exec_command_builds_the_context_like_a_binding(qtbot):
+    seen = []
+    register_command_defs([CommandMeta(id="test.mixin_ctx", display="Ctx", func=lambda ctx: seen.append((ctx.get("from_widget"), ctx.get("from_caller"))))])
+
+    class Panel(_W):
+        def extend_context(self, ctx, cmd, event=None, key=None, source=None):
+            seen.append((cmd.id, event, key, source))
+            return {"from_widget": "widget", "from_caller": "widget"}
+
+    w = Panel()
+    qtbot.addWidget(w)
+    w.init_command_binding("viewer")
+
+    w.exec_command(CommandPayload("test.mixin_ctx", {}), source="button", extra={"from_caller": "caller"})
+
+    assert seen == [("test.mixin_ctx", None, None, "button"), ("widget", "caller")]

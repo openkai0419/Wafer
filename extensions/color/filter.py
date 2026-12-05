@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from wafer.plugin import BaseFilterPlugin
-from wafer.core.db.query import key_ids_sql
+from wafer.core.db.query import key_ids_sql, placeholders
 from wafer.core.profiling import profiler
 
 from ._color import color_param
@@ -44,8 +44,8 @@ class ColorFilter(BaseFilterPlugin):
             return None, []
         parts, bind = [], []
         for color in colors:
-            match, match_params = color_match(color)
-            parts.append(f"SELECT f.id FROM tags AS t JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE {match}")
+            match, match_params = color_match(color, key_name_match)
+            parts.append(f"SELECT f.id FROM keys AS k CROSS JOIN tags AS t ON t.key_id = k.id JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE {match}")
             bind.extend(match_params)
         op = " INTERSECT " if every else " UNION "
         return f"SELECT DISTINCT id FROM ({op.join(parts)})", bind
@@ -58,14 +58,22 @@ class ColorFilter(BaseFilterPlugin):
             return None, []
         parts, bind = [], []
         for color in colors:
-            match, match_params = color_match(color)
+            match, match_params = color_match(color, key_id_match)
             parts.append(f"EXISTS (SELECT 1 FROM sources AS s JOIN tags AS t ON t.hash_id = s.hash_id WHERE s.id = {files_alias}.source_id AND {match})")
             bind.extend(match_params)
         op = " AND " if every else " OR "
         return f"({op.join(parts)})", bind
 
 
-def color_match(color: dict) -> tuple[str, list]:
+def key_name_match(keys) -> str:
+    return f"k.key IN ({placeholders(keys)})"
+
+
+def key_id_match(keys) -> str:
+    return f"t.key_id IN {key_ids_sql(keys)}"
+
+
+def color_match(color: dict, key_match) -> tuple[str, list]:
     r, g, b = color["rgb"]
     keys = [f"color.{key}" for key in palette_keys()]
     packed = "CAST(t.value_num AS INTEGER)"
@@ -73,4 +81,4 @@ def color_match(color: dict) -> tuple[str, list]:
     green = f"(({packed} / 256) % 256)"
     blue = f"({packed} % 256)"
     distance = f"(({red} - ?) * ({red} - ?) + ({green} - ?) * ({green} - ?) + ({blue} - ?) * ({blue} - ?))"
-    return f"t.key_id IN {key_ids_sql(keys)} AND t.value_num IS NOT NULL AND {distance} <= ?", [*keys, r, r, g, g, b, b, color["radius_sq"]]
+    return f"{key_match(keys)} AND t.value_num IS NOT NULL AND {distance} <= ?", [*keys, r, r, g, g, b, b, color["radius_sq"]]

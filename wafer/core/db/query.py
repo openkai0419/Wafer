@@ -95,7 +95,7 @@ def placeholders(values) -> str:
 
 
 def key_ids_sql(keys) -> str:
-    return f"({', '.join(['COALESCE((SELECT id FROM keys WHERE key = ?), -1)'] * len(keys))})"
+    return f"(SELECT id FROM keys WHERE key IN ({placeholders(keys)}))"
 
 
 def _key_filter(spec: KeyValueTable, keys, exclude_keys) -> tuple[str, list[str], list]:
@@ -105,7 +105,7 @@ def _key_filter(spec: KeyValueTable, keys, exclude_keys) -> tuple[str, list[str]
         conds.append(f"k.key IN ({placeholders(keys)})")
         params.extend(keys)
     if exclude_keys:
-        conds.append(f"{spec.key_id} NOT IN {key_ids_sql(exclude_keys)}")
+        conds.append(f"NOT EXISTS (SELECT 1 FROM keys AS excluded WHERE excluded.id = {spec.key_id} AND excluded.key IN ({placeholders(exclude_keys)}))")
         params.extend(exclude_keys)
     return join, conds, params
 

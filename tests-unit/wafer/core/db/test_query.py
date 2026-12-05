@@ -418,7 +418,7 @@ class TestKeyValueFileQuery:
         sql, params = key_value_file_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
         assert sql == (
             "SELECT mi.file_id AS id FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE k.key IN (?,?)"
-            ' AND mi.key_id NOT IN (COALESCE((SELECT id FROM keys WHERE key = ?), -1)) AND mi."value" = ?'
+            ' AND NOT EXISTS (SELECT 1 FROM keys AS excluded WHERE excluded.id = mi.key_id AND excluded.key IN (?)) AND mi."value" = ?'
         )
         assert params == ["a", "b", "c", "v"]
 

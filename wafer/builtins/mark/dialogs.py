@@ -10,6 +10,7 @@ from ...qt.commands.bridge import ActionKit, Menu
 from ...core.common.paths import data_db_path, list_setting_db_names
 from ...core.db.db_utils import open_readonly
 from ...core.db.dispatch import send_to_db_scope
+from ...core.db.schema import KEY_ID
 from ...core.db.key_value import SCOPE_META_INFO, SCOPE_TAG, normalize_data_scope, other_data_scope
 from ...core.lang.manager import t
 from ...qt.common.badge_engine import badge_shape_keys, badge_shape_pixmap, normalize_badge_shape_key
@@ -94,7 +95,7 @@ def _mark_dispatcher() -> Dispatcher:
     return _dispatcher
 
 
-_STORED_KEY_SQL = "SELECT EXISTS(SELECT 1 FROM meta_info WHERE key = ?) OR EXISTS(SELECT 1 FROM tags WHERE key = ?)"
+_STORED_KEY_SQL = f"SELECT EXISTS(SELECT 1 FROM meta_info WHERE key_id = {KEY_ID}) OR EXISTS(SELECT 1 FROM tags WHERE key_id = {KEY_ID})"
 
 
 def has_stored_data(mark_id: str) -> bool:

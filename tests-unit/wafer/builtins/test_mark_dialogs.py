@@ -1,10 +1,9 @@
-import sqlite3
-
 import pytest
 from PySide6 import QtCore, QtWidgets
 
 from wafer.builtins.mark import dialogs
 from wafer.builtins.mark.registry import MarkRegistry
+from wafer.core.db.file_db import FileDB
 
 
 def test_mark_context_menu_keeps_direct_actions(qtbot, monkeypatch):
@@ -96,23 +95,27 @@ def test_prompt_new_mark_uses_selected_scope(qtbot, monkeypatch):
 
 @pytest.fixture
 def stored_mark_db(tmp_path, monkeypatch):
-    db_path = tmp_path / "db1.db"
-    conn = sqlite3.connect(db_path)
-    conn.execute("CREATE TABLE meta_info (path TEXT, key TEXT, value TEXT)")
-    conn.execute("CREATE TABLE tags (file_hash TEXT, key TEXT, value TEXT)")
-    conn.execute("INSERT INTO meta_info VALUES ('a.png', 'mark.revived', '1')")
-    conn.execute("INSERT INTO tags VALUES ('h1', 'mark.revived_tag', '1')")
-    conn.commit()
-    conn.close()
+    db = FileDB(tmp_path / "db1.db")
+    db.start()
+    db.initialize_database()
+    db.upsert_sources([("a.png", "h1", 1, 0.0, None, None)], [("a.png", "a.png", None, 1.0, None)], [("a.png", "mark.revived", "1", 1.0), ("a.png", "mark.purged", "1", 1.0)])
+    db.upsert_results([], [], [("a.png", "mark.revived_tag", "1", 1.0), ("a.png", "mark.purged_tag", "1", 1.0)], [])
+    db.reset_collection(keys=["mark.purged", "mark.purged_tag"], re_collect=False)
     monkeypatch.setattr(dialogs, "list_setting_db_names", lambda: ["db1", "missing"])
     monkeypatch.setattr(dialogs, "data_db_path", lambda name: tmp_path / f"{name}.db")
-    return db_path
+    yield db
+    db.close()
 
 
 def test_has_stored_data_finds_leftover_meta_and_tag_rows(stored_mark_db):
     assert dialogs.has_stored_data("revived") is True
     assert dialogs.has_stored_data("revived_tag") is True
     assert dialogs.has_stored_data("fresh") is False
+
+
+def test_has_stored_data_ignores_keys_whose_rows_were_purged(stored_mark_db):
+    assert dialogs.has_stored_data("purged") is False
+    assert dialogs.has_stored_data("purged_tag") is False
 
 
 def _fake_new_mark_inputs(monkeypatch, name):

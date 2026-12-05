@@ -70,7 +70,7 @@ class IndexerProcess:
 
         self.writer = FileDB(db_path)
         self.writer.start()
-        self.writer.initialize_database()
+        migrated = self.writer.initialize_database()
 
         all_collectors = collector_resolver.summary()
         enabled = self.setting_db.get_enabled_collectors()
@@ -150,6 +150,8 @@ class IndexerProcess:
 
         if is_new:
             self.zmq.send("db.created", self.db_name, dst="ALL")
+        if migrated:
+            progress.send_event("files.updated")
 
     def _register_periodic_tasks(self, collector_names=(), parser_names=()):
         self.scheduler.set_idle_base_delay(self._child_idle_delay(collector_names, parser_names))

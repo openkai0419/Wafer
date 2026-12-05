@@ -16,6 +16,7 @@ from ...qt.common.notifier import Notifier
 from ...core.lang.manager import t
 from ...core.common.paths import list_setting_db_names, data_db_path
 from ...core.db.db_utils import open_readonly
+from ...core.db.schema import KEY_ID
 from ...qt.common.dispatcher import Dispatcher, CancelSlot
 from ...qt.common.thread import utility_pool
 from ...qt.common.icon_engine import themed_icon
@@ -648,7 +649,10 @@ class _FilterTab(QtWidgets.QWidget):
 
 def _list_prefixes() -> list[str]:
     prefixes: set[str] = set()
-    sql = "SELECT DISTINCT SUBSTR(key, 1, INSTR(key, '.') - 1) FROM meta_info WHERE key LIKE '%.%' UNION SELECT DISTINCT SUBSTR(key, 1, INSTR(key, '.') - 1) FROM tags WHERE key LIKE '%.%'"
+    sql = (
+        "SELECT DISTINCT SUBSTR(k.key, 1, INSTR(k.key, '.') - 1) FROM keys AS k WHERE k.key LIKE '%.%'"
+        " AND (EXISTS (SELECT 1 FROM meta_info WHERE key_id = k.id) OR EXISTS (SELECT 1 FROM tags WHERE key_id = k.id))"
+    )
     for db_name in list_setting_db_names():
         conn = None
         try:
@@ -668,8 +672,8 @@ def _query_prefix_keys(prefix: str) -> list[tuple[str, int]]:
     like = f"{prefix}.%"
     cut = len(prefix) + 2
     sql = (
-        f"SELECT SUBSTR(key, {cut}) AS short_key, COUNT(*) AS freq FROM meta_info WHERE key LIKE ? GROUP BY short_key"
-        f" UNION ALL SELECT SUBSTR(key, {cut}) AS short_key, COUNT(*) AS freq FROM tags WHERE key LIKE ? GROUP BY short_key"
+        f"SELECT SUBSTR(k.key, {cut}) AS short_key, COUNT(*) AS freq FROM keys AS k JOIN meta_info AS m ON m.key_id = k.id WHERE k.key LIKE ? GROUP BY k.id"
+        f" UNION ALL SELECT SUBSTR(k.key, {cut}) AS short_key, COUNT(*) AS freq FROM keys AS k JOIN tags AS t ON t.key_id = k.id WHERE k.key LIKE ? GROUP BY k.id"
     )
     merged: dict[str, int] = {}
     for db_name in list_setting_db_names():
@@ -687,14 +691,17 @@ def _query_prefix_keys(prefix: str) -> list[tuple[str, int]]:
 
 
 _SAMPLE_POOL = 1000
-_NONEMPTY_SAMPLE_SQL = (
-    "SELECT * FROM (SELECT path, value FROM meta_info WHERE key = ? AND value IS NOT NULL AND value != '' LIMIT ?)"
-    " UNION ALL SELECT * FROM (SELECT file_hash, value FROM tags WHERE key = ? AND value IS NOT NULL AND value != '' LIMIT ?)"
-)
-_EMPTY_SAMPLE_SQL = (
-    "SELECT * FROM (SELECT path, value FROM meta_info WHERE key = ? AND (value IS NULL OR value = '') LIMIT ?)"
-    " UNION ALL SELECT * FROM (SELECT file_hash, value FROM tags WHERE key = ? AND (value IS NULL OR value = '') LIMIT ?)"
-)
+
+
+def _sample_sql(value_condition: str) -> str:
+    return (
+        f"SELECT * FROM (SELECT f.path, m.value FROM meta_info AS m JOIN files AS f ON f.id = m.file_id WHERE m.key_id = {KEY_ID} AND {value_condition} LIMIT ?)"
+        f" UNION ALL SELECT * FROM (SELECT h.file_hash, t.value FROM tags AS t JOIN hashes AS h ON h.id = t.hash_id WHERE t.key_id = {KEY_ID} AND {value_condition} LIMIT ?)"
+    )
+
+
+_NONEMPTY_SAMPLE_SQL = _sample_sql("value IS NOT NULL AND value != ''")
+_EMPTY_SAMPLE_SQL = _sample_sql("(value IS NULL OR value = '')")
 
 
 def _collect_samples(sql: str, key: str, budget: int) -> list[tuple[str, str, str]]:

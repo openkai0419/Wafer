@@ -207,6 +207,35 @@ class TestProgressWiring:
         proc.start_watch()
         assert listeners == [proc._progress.add_pending] * 2
 
+    @pytest.mark.parametrize("migrated, announced", [(True, 1), (False, 0)])
+    @patch("wafer.app.indexer.main_indexer.ProgressAggregator")
+    @patch("wafer.app.indexer.main_indexer.CollectorReceiver")
+    @patch("wafer.app.indexer.main_indexer.CollectorDispatcher")
+    @patch("wafer.app.indexer.main_indexer.FolderWatcher")
+    @patch("wafer.app.indexer.main_indexer.SettingWatcher")
+    @patch("wafer.app.indexer.main_indexer.DirectoryScanner")
+    @patch("wafer.app.indexer.main_indexer.TaskScheduler")
+    @patch("wafer.app.indexer.main_indexer.parser_resolver")
+    @patch("wafer.app.indexer.main_indexer.collector_resolver")
+    @patch("wafer.app.indexer.main_indexer.FileDB")
+    @patch("wafer.app.indexer.main_indexer.SettingDB")
+    @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
+    @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_start_watch_announces_update_after_migration(
+        self, mock_node_cls, _sp, _dp, mock_setting_db, mock_writer_cls, mock_collectors, mock_parsers, _sched, _scanner, _sw, _fw, _dispatcher, _recv, mock_progress_cls, migrated, announced
+    ):
+        mock_node_cls.return_value = MagicMock()
+        mock_collectors.summary.return_value = []
+        mock_parsers.names.return_value = []
+        mock_setting_db.return_value.get_enabled_collectors.return_value = []
+        mock_setting_db.return_value.get_all_folder_settings.return_value = ([], [], [])
+        mock_writer_cls.return_value.initialize_database.return_value = migrated
+        proc = IndexerProcess("test")
+        proc.start_watch()
+        sent = [c.args[0] for c in mock_progress_cls.return_value.send_event.call_args_list]
+        assert sent.count("files.updated") == announced
+
     def test_real_writer_insert_pending_counts_tracked_names(self, tmp_path):
         from wafer.core.db.file_db import FileDB
 

@@ -1,5 +1,4 @@
 import pytest
-import sqlite3
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
@@ -443,45 +442,44 @@ class TestSplitRows:
         assert len(d) == 0
 
 
+def _data_db(path):
+    from wafer.core.db.file_db import FileDB
+
+    db = FileDB(path)
+    db.start()
+    db.initialize_database()
+    return db
+
+
 class TestQueryPrefixSummary:
     def test_reads_prefix_data_from_db(self, tmp_path):
         db_path = str(tmp_path / "test.db")
-        conn = sqlite3.connect(db_path)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, source TEXT, name TEXT, file_hash TEXT, aspect REAL)")
-        conn.execute("CREATE TABLE IF NOT EXISTS meta_info (path TEXT, key TEXT, value TEXT, PRIMARY KEY (path, key))")
-        conn.execute("CREATE TABLE IF NOT EXISTS tags (file_hash TEXT, key TEXT, value TEXT, PRIMARY KEY (file_hash, key))")
-        conn.execute("INSERT INTO meta_info VALUES ('a.jpg', 'exif.width', '100')")
-        conn.execute("INSERT INTO meta_info VALUES ('a.jpg', 'exif.height', '200')")
-        conn.execute("INSERT INTO tags VALUES ('hash1', 'wd14.cat', '0.9')")
-        conn.commit()
-        conn.close()
+        db = _data_db(db_path)
+        db.upsert_sources(
+            [("a.jpg", "hash1", 1, 0.0, None, None), ("b.jpg", "hash2", 1, 0.0, None, None)],
+            [("a.jpg", "a.jpg", None, 1.0, None), ("b.jpg", "b.jpg", None, 1.0, None)],
+            [("a.jpg", "exif.width", "100", 100.0), ("a.jpg", "exif.height", "200", 200.0), ("b.jpg", "exif.width", "50", 50.0), ("a.jpg", "prompt", "x", None), ("a.jpg", "gone.key", "x", None)],
+        )
+        db.upsert_results([], [], [("a.jpg", "wd14.cat", "0.9", 0.9), ("b.jpg", "exif.note", "x", None)], [])
+        db.reset_collection(keys=["gone.key"], re_collect=False)
+        db.close()
 
         from wafer.builtins.database_manager.data_tab import _query_prefix_summary
 
-        result = _query_prefix_summary(db_path)
-        result_dict = {r[0]: (r[1], r[2]) for r in result}
-        assert result_dict["exif"] == (2, 0)
-        assert result_dict["wd14"] == (0, 1)
+        assert _query_prefix_summary(db_path) == [("", 1, 0), ("exif", 3, 1), ("wd14", 0, 1)]
 
     def test_readonly_does_not_block_writer(self, tmp_path):
         db_path = str(tmp_path / "test.db")
-        conn = sqlite3.connect(db_path)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("CREATE TABLE IF NOT EXISTS meta_info (path TEXT, key TEXT, value TEXT, PRIMARY KEY (path, key))")
-        conn.execute("CREATE TABLE IF NOT EXISTS tags (file_hash TEXT, key TEXT, value TEXT, PRIMARY KEY (file_hash, key))")
-        conn.commit()
+        db = _data_db(db_path)
 
         from wafer.builtins.database_manager.data_tab import _query_prefix_summary
 
-        result = _query_prefix_summary(db_path)
-        assert result == []
-        conn.execute("INSERT INTO meta_info VALUES ('b.jpg', 'img.size', '500')")
-        conn.commit()
-        conn.close()
-
-        result = _query_prefix_summary(db_path)
-        assert len(result) == 1
+        try:
+            assert _query_prefix_summary(db_path) == []
+            db.upsert_sources([("b.jpg", "hash1", 1, 0.0, None, None)], [("b.jpg", "b.jpg", None, 1.0, None)], [("b.jpg", "img.size", "500", 500.0)])
+            assert _query_prefix_summary(db_path) == [("img", 1, 0)]
+        finally:
+            db.close()
 
 
 class TestLoadFromDbs:

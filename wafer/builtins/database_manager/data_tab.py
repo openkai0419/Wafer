@@ -43,23 +43,18 @@ def _query_prefix_summary(db_path: str) -> list[tuple[str, int, int]]:
     conn = open_readonly(db_path)
     try:
         cur = conn.execute("""
-            SELECT prefix, SUM(meta_count), SUM(tag_count) FROM (
-                SELECT
-                    CASE WHEN INSTR(key, '.') > 0
-                         THEN SUBSTR(key, 1, INSTR(key, '.') - 1)
-                         ELSE '' END AS prefix,
-                    COUNT(*) AS meta_count,
-                    0 AS tag_count
-                FROM meta_info GROUP BY prefix
+            SELECT
+                CASE WHEN INSTR(k.key, '.') > 0
+                     THEN SUBSTR(k.key, 1, INSTR(k.key, '.') - 1)
+                     ELSE '' END AS prefix,
+                SUM(c.meta_count), SUM(c.tag_count)
+            FROM (
+                SELECT key_id, COUNT(*) AS meta_count, 0 AS tag_count FROM meta_info GROUP BY key_id
                 UNION ALL
-                SELECT
-                    CASE WHEN INSTR(key, '.') > 0
-                         THEN SUBSTR(key, 1, INSTR(key, '.') - 1)
-                         ELSE '' END AS prefix,
-                    0 AS meta_count,
-                    COUNT(*) AS tag_count
-                FROM tags GROUP BY prefix
-            ) GROUP BY prefix ORDER BY prefix
+                SELECT key_id, 0 AS meta_count, COUNT(*) AS tag_count FROM tags GROUP BY key_id
+            ) AS c
+            JOIN keys AS k ON k.id = c.key_id
+            GROUP BY prefix ORDER BY prefix
         """)
         return cur.fetchall()
     finally:

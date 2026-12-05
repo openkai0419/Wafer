@@ -1,10 +1,10 @@
 import time
 
-from extensions.additional_layout.golden_spiral import PHI, GoldenSpiralCalculator, spiral_cells
+from extensions.additional_layout.golden_spiral import PAGE_SIZE_RATIO, PHI, GoldenSpiralCalculator, spiral_cells
 
 BASE = 200
 SPACING = 4
-CONTAINER = 1300
+CONTAINER = round(2 * (BASE * PAGE_SIZE_RATIO + SPACING) - SPACING) + 30
 
 
 def layout(aspects, container=CONTAINER, orientation=0):

@@ -7,8 +7,8 @@ from wafer.plugin.layout import SCROLLBAR_INT_MAX, BaseLayoutCalculator, BaseLay
 from ._geometry import edges, orient
 
 PHI = (1 + 5**0.5) / 2
-PAGE_SIZE_RATIO = 3.0
-MIN_CELL_RATIO = 0.6
+PAGE_SIZE_RATIO = 5.0
+MIN_CELL_RATIO = 0.4
 MIRROR_ALTERNATE_PAGES = True
 CUT_SIDES = ("left", "top", "right", "bottom")
 

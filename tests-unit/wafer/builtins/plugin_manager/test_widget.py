@@ -823,7 +823,6 @@ class TestPluginManagerWidget:
         dlg._on_revert()
         assert dlg._order_tab.get_orders()["command"] == ["Selection"]
 
-
     def test_order_tab_lists_unsaved_extensions_in_folder_name_order(self, qtbot, tmp_path, monkeypatch):
         ext_dir = tmp_path / "extensions"
         for name in ("animated", "video", "mapping", "zip"):

@@ -6,7 +6,7 @@ import pytest
 from wafer.core.common.paths import get_plugin_dir
 from wafer.plugin.loader import (
     PluginLoader,
-    _import_extension,
+    import_extension,
     qualify_plugin_name,
 )
 from wafer.plugin.registry import (
@@ -241,7 +241,7 @@ class TestPluginLoaderFreshLoad:
     def test_enabled_override_false_disables_default_enabled_plugin(self):
         registries = self._make_fresh_registries()
         folder = os.path.join(EXTENSIONS_DIR, "image")
-        found = _import_extension("image", folder)
+        found = import_extension("image", folder)
         overrides = {}
         for rk, cls in found:
             if cls.__name__ == "ImageFileLoader":

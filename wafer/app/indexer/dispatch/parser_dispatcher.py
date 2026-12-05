@@ -10,9 +10,6 @@ class ParserDispatcher(PluginDispatcher):
     BATCH_TOPIC = "parse.batch"
     resolver = parser_resolver
 
-    def status_name(self, plugin: str) -> str:
-        return self.resolver.status_name(plugin)
-
     def _build_batch(self, plugin: str, status_name: str, rows: list[tuple]) -> dict | None:
         batch = super()._build_batch(plugin, status_name, rows)
         trigger_keys = self.resolver.trigger_keys(plugin)

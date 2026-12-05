@@ -50,26 +50,25 @@ class TestPanelRegistry:
 
 class TestPluginDiscovery:
     def test_discover_finds_panel_plugin(self):
-        from wafer.plugin.loader import _discover_plugins
+        from wafer.plugin.loader import discover_plugins
         import types
 
         module = types.ModuleType("_test_panel_mod")
-        module.DummyPanel = DummyPanel
-        module.__dict__["DummyPanel"] = DummyPanel
+        module.OwnPanel = type("OwnPanel", (DummyPanel,), {"NAME": "own_panel", "__module__": module.__name__})
+        module.ImportedPanel = DummyPanel
 
-        found = _discover_plugins(module)
-        keys = [key for key, cls in found]
-        assert "panel" in keys
+        found = discover_plugins(module)
+        assert found == [("panel", module.OwnPanel)]
 
     def test_discover_ignores_base_class(self):
-        from wafer.plugin.loader import _discover_plugins
+        from wafer.plugin.loader import discover_plugins
         import types
 
         module = types.ModuleType("_test_panel_base")
         module.BasePanelPlugin = BasePanelPlugin
         module.__dict__["BasePanelPlugin"] = BasePanelPlugin
 
-        found = _discover_plugins(module)
+        found = discover_plugins(module)
         panel_entries = [(k, c) for k, c in found if k == "panel"]
         assert len(panel_entries) == 0
 

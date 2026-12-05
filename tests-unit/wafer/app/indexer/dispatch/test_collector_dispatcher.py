@@ -306,7 +306,7 @@ def test_reset_stale_sends_again_what_a_lost_worker_held(capped_dispatcher):
 
 
 def test_start_keeps_the_process_of_each_per_indexer_worker(tmp_path):
-    per_indexer = collector_resolver.per_indexer_names()[0]
+    per_indexer = next(n for n in collector_resolver.names() if n not in collector_resolver.singleton_names())
     singleton = collector_resolver.singleton_names()[0]
     dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", MagicMock(), MagicMock(), MagicMock(), plugins=[per_indexer, singleton], tray_pid=4242)
     procs = {}

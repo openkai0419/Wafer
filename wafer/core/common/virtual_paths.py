@@ -56,12 +56,6 @@ def owner_extension(path: str) -> str:
     return os.path.splitext(source_path(path))[1].lower()
 
 
-def leaf_extension(path: str) -> str:
-    child = child_path(path)
-    target = child if child is not None else path
-    return os.path.splitext(target)[1].lower()
-
-
 def display_name(path: str) -> str:
     child = child_path(path)
     if child is not None:

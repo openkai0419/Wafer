@@ -5,11 +5,11 @@ from wafer.plugin.kinds import (
     PLUGIN_KINDS,
     plugin_kind_label,
 )
-from wafer.plugin.loader import _get_registry_map
+from wafer.plugin.loader import plugin_base_kinds
 
 
 def test_all_loader_registry_keys_have_kind_metadata():
-    assert set(_get_registry_map().values()) == set(PLUGIN_KINDS)
+    assert set(plugin_base_kinds().values()) == set(PLUGIN_KINDS)
 
 
 def test_short_title_case_labels():

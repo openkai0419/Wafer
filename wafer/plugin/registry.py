@@ -1,12 +1,8 @@
-import os
 from abc import ABC, abstractmethod
+
+from ..core.common.virtual_paths import owner_extension
+from ..core.logs import AppLogger
 from ..core.profiling import profiler
-from ..core.common.virtual_paths import leaf_extension, owner_extension
-
-
-DISPATCH_NORMAL = "normal"
-DISPATCH_OWNER = "owner"
-DISPATCH_LEAF = "leaf"
 
 
 class PluginBase:
@@ -33,20 +29,13 @@ class BasePlugin(PluginBase, ABC):
     EXTENSIONS: tuple[str, ...] = ()
 
     @classmethod
-    def match(cls, path: str) -> bool:
-        if not cls.EXTENSIONS:
-            return True
-        ext = os.path.splitext(path)[1].lower()
-        return ext in cls.EXTENSIONS
-
-    @classmethod
     def can_handle(cls, path: str) -> bool:
         return True
 
 
 class RegistryBase(ABC):
     def __init__(self):
-        self._order: list[str] = []
+        self._order: dict[str, int] = {}
 
     @abstractmethod
     def register(self, cls: type[PluginBase]): ...
@@ -55,7 +44,12 @@ class RegistryBase(ABC):
     def list_all(self) -> list[type[PluginBase]]: ...
 
     def set_order(self, order: list[str]):
-        self._order = list(order)
+        self._order = {}
+        for index, name in enumerate(order):
+            self._order.setdefault(name, index)
+
+    def sorted_by_order(self, classes) -> list[type[PluginBase]]:
+        return sorted(classes, key=lambda cls: (0, self._order[cls.NAME]) if cls.NAME in self._order else (1, -cls.PRIORITY))
 
     def names(self) -> list[str]:
         return [p.NAME for p in self.list_all()]
@@ -66,14 +60,6 @@ class PluginRegistry(RegistryBase):
         super().__init__()
         self._plugins: dict[str, type[PluginBase]] = {}
         self._instances: dict[str, PluginBase] = {}
-
-    def _sort_key(self, cls: type[PluginBase]):
-        if self._order:
-            try:
-                return (1, len(self._order) - self._order.index(cls.NAME))
-            except ValueError:
-                return (0, cls.PRIORITY)
-        return (0, cls.PRIORITY)
 
     def register(self, plugin_cls: type[PluginBase]):
         existing = self._plugins.get(plugin_cls.NAME)
@@ -86,7 +72,7 @@ class PluginRegistry(RegistryBase):
         return self._plugins.get(name)
 
     def list_all(self) -> list[type[PluginBase]]:
-        return sorted(self._plugins.values(), key=self._sort_key, reverse=True)
+        return self.sorted_by_order(self._plugins.values())
 
     def instance(self, name: str) -> PluginBase | None:
         inst = self._instances.get(name)
@@ -105,80 +91,67 @@ class PluginRegistry(RegistryBase):
 class FilePluginRegistry(PluginRegistry):
     def __init__(self):
         super().__init__()
-        self._ext_cache: dict[str, list[type[BasePlugin]]] = {}
         self._chain_cache: dict[str, list[type[BasePlugin]]] = {}
-
-    def _rebuild_ext_cache(self):
-        cache: dict[str, list[type[BasePlugin]]] = {}
-        for p in self.list_all():
-            for ext in p.EXTENSIONS:
-                cache.setdefault(ext, []).append(p)
-        self._ext_cache = cache
-
-    def _invalidate_caches(self):
-        self._rebuild_ext_cache()
-        self._chain_cache.clear()
 
     def register(self, plugin_cls: type[BasePlugin]):
         super().register(plugin_cls)
-        self._invalidate_caches()
+        self._chain_cache.clear()
 
     def set_order(self, order: list[str]):
         super().set_order(order)
-        self._invalidate_caches()
-
-    def _extension(self, path: str, mode: str = DISPATCH_NORMAL) -> str:
-        if mode == DISPATCH_OWNER:
-            return owner_extension(path)
-        if mode == DISPATCH_LEAF:
-            return leaf_extension(path)
-        return owner_extension(path)
-
-    def _candidates(self, path: str, mode: str = DISPATCH_NORMAL) -> list[type[BasePlugin]]:
-        ext = self._extension(path, mode)
-        candidates = list(self._ext_cache.get(ext, [])) if ext else []
-        for p in self.list_all():
-            if not p.EXTENSIONS and p.match(path) and p not in candidates:
-                candidates.append(p)
-        return sorted(candidates, key=self._sort_key, reverse=True)
+        self._chain_cache.clear()
 
     @profiler.profile
-    def resolve(self, path: str, mode: str = DISPATCH_NORMAL) -> type[BasePlugin] | None:
-        for p in self._candidates(path, mode):
-            if p.can_handle(path):
-                return p
-        return None
+    def resolve_chain(self, path: str) -> list[type[BasePlugin]]:
+        ext = owner_extension(path)
+        chain = self._chain_cache.get(ext)
+        if chain is None:
+            chain = [p for p in self.list_all() if not p.EXTENSIONS or ext in p.EXTENSIONS]
+            self._chain_cache[ext] = chain
+        return chain
 
-    @profiler.profile
-    def resolve_chain(self, path: str, mode: str = DISPATCH_NORMAL) -> list[type[BasePlugin]]:
-        ext = self._extension(path, mode)
-        cache_key = f"{mode}:{ext}"
-        cached = self._chain_cache.get(cache_key)
-        if cached is not None:
-            return cached
-        candidates = self._candidates(path, mode)
-        self._chain_cache[cache_key] = candidates
-        return candidates
-
-    def all_classes(self) -> list[tuple[str, type[BasePlugin]]]:
-        return [(p.NAME, p) for p in self.list_all()]
+    def resolve(self, path: str) -> type[BasePlugin] | None:
+        return next((p for p in self.resolve_chain(path) if p.can_handle(path)), None)
 
     def summary(self) -> list[tuple[str, tuple[str, ...]]]:
         return [(p.NAME, p.EXTENSIONS) for p in self.list_all()]
+
+
+class BatchPluginResolver:
+    SINGLETON_BASE: type
+    DEFAULT_CLASS: type
+
+    def __init__(self, registry: PluginRegistry):
+        self.registry = registry
+
+    def names(self) -> list[str]:
+        return self.registry.names()
+
+    def singleton_names(self) -> list[str]:
+        return [p.NAME for p in self.registry.list_all() if issubclass(p, self.SINGLETON_BASE)]
+
+    def plugin_class(self, name: str) -> type:
+        return self.registry.get(name) or self.DEFAULT_CLASS
+
+    def batch_size(self, name: str) -> int:
+        return self.plugin_class(name).BATCH_SIZE
+
+    def max_workers(self, name: str) -> int:
+        return max(1, int(self.plugin_class(name).MAX_WORKERS))
+
+    def batch_timeout(self, name: str) -> float:
+        return float(self.plugin_class(name).MAX_TIMEOUT)
 
 
 class CommandGroupRegistry(RegistryBase):
     def __init__(self):
         super().__init__()
         self._groups: list[type[PluginBase]] = []
-        self._seen: set[type] = set()
         self._activated: set[type] = set()
 
     def register(self, cls: type[PluginBase]):
-        if cls in self._seen:
-            return
-        self._seen.add(cls)
-        self._groups.append(cls)
+        if cls not in self._groups:
+            self._groups.append(cls)
 
     def set_order(self, order: list[str]):
         super().set_order(order)
@@ -187,29 +160,17 @@ class CommandGroupRegistry(RegistryBase):
         MenuHub.instance().set_menu_order(order)
 
     def activate(self, scope: str):
-        from ..core.logs import AppLogger
-
         for cls in sorted(self._groups, key=lambda c: c.PRIORITY):
-            if cls in self._activated:
-                continue
-            cls_scope = getattr(cls, "SCOPE", "viewer")
-            if cls_scope != "*" and cls_scope != scope:
+            if cls in self._activated or cls.SCOPE not in ("*", scope):
                 continue
             try:
                 cls.register()
                 self._activated.add(cls)
             except Exception as e:
-                AppLogger.warning(f"[CommandGroupRegistry] Failed to register: {getattr(cls, '__name__', str(cls))} ({e})", exc=e)
+                AppLogger.warning(f"[CommandGroupRegistry] Failed to register: {cls.__name__} ({e})", exc=e)
 
     def list_all(self) -> list[type[PluginBase]]:
-        if self._order:
-            order_map = {name: i for i, name in enumerate(self._order)}
-            return sorted(self._groups, key=lambda c: (0, order_map[c.NAME]) if c.NAME in order_map else (1, -c.PRIORITY))
-        return sorted(self._groups, key=lambda c: c.PRIORITY, reverse=True)
+        return self.sorted_by_order(self._groups)
 
     def names(self) -> list[str]:
-        seen: list[str] = []
-        for p in self.list_all():
-            if p.NAME and p.NAME not in seen:
-                seen.append(p.NAME)
-        return seen
+        return list(dict.fromkeys(p.NAME for p in self.list_all() if p.NAME))

@@ -4,22 +4,23 @@ import pytest
 from wafer.plugin.settings import PluginSettings, _write_ini_value, default_enabled_per_db
 from wafer.plugin.installer import RestartScope
 from wafer.plugin.kinds import PLUGIN_KINDS
+from wafer.plugin.registry import PluginBase
 
 
-class DefaultEnabledPlugin:
+class DefaultEnabledPlugin(PluginBase):
     DEFAULT_ENABLED = True
 
 
-class DefaultDisabledPlugin:
+class DefaultDisabledPlugin(PluginBase):
     DEFAULT_ENABLED = False
 
 
-class LoadedButOffPerDb:
+class LoadedButOffPerDb(PluginBase):
     DEFAULT_ENABLED = True
     DEFAULT_ENABLED_PER_DB = False
 
 
-class OnPerDbOnly:
+class OnPerDbOnly(PluginBase):
     DEFAULT_ENABLED = False
     DEFAULT_ENABLED_PER_DB = True
 
@@ -57,19 +58,16 @@ class TestPluginSettingsEnabledOverrides:
         assert ps.enabled_overrides() == {"viewer:Video": False, "grid:Zip": True}
 
     def test_missing_override_uses_default_enabled(self):
-        ps = PluginSettings()
-        assert ps.is_plugin_enabled("viewer:DefaultEnabledPlugin", DefaultEnabledPlugin)
-        assert not ps.is_plugin_enabled("viewer:DefaultDisabledPlugin", DefaultDisabledPlugin)
+        assert PluginSettings.resolve_enabled("viewer:DefaultEnabledPlugin", DefaultEnabledPlugin)
+        assert not PluginSettings.resolve_enabled("viewer:DefaultDisabledPlugin", DefaultDisabledPlugin)
 
     def test_override_false_disables_default_enabled(self):
-        ps = PluginSettings()
         overrides = {"viewer:DefaultEnabledPlugin": False}
-        assert not ps.is_plugin_enabled("viewer:DefaultEnabledPlugin", DefaultEnabledPlugin, overrides)
+        assert not PluginSettings.resolve_enabled("viewer:DefaultEnabledPlugin", DefaultEnabledPlugin, overrides)
 
     def test_override_true_enables_default_disabled(self):
-        ps = PluginSettings()
         overrides = {"viewer:DefaultDisabledPlugin": True}
-        assert ps.is_plugin_enabled("viewer:DefaultDisabledPlugin", DefaultDisabledPlugin, overrides)
+        assert PluginSettings.resolve_enabled("viewer:DefaultDisabledPlugin", DefaultDisabledPlugin, overrides)
 
     def test_enabled_override_omits_default_matching_state(self):
         assert PluginSettings.enabled_override("viewer:DefaultEnabledPlugin", DefaultEnabledPlugin, True) is None
@@ -89,7 +87,7 @@ class TestDefaultEnabledPerDb:
         assert default_enabled_per_db(OnPerDbOnly) is True
 
     def test_per_db_does_not_change_plugin_loading(self):
-        assert PluginSettings().is_plugin_enabled("parser:LoadedButOffPerDb", LoadedButOffPerDb)
+        assert PluginSettings.resolve_enabled("parser:LoadedButOffPerDb", LoadedButOffPerDb)
 
     @pytest.mark.parametrize("kind", ["collector", "parser"])
     def test_resolve_default_collectors(self, kind, monkeypatch):
@@ -122,6 +120,29 @@ class TestPluginSettingsPriorityOrder:
             ps.set_priority_order(key, [f"{key}_a", f"{key}_b"])
         for key in PLUGIN_KINDS:
             assert ps.priority_order(key) == [f"{key}_a", f"{key}_b"]
+
+
+class TestSnapshot:
+    def test_reads_the_file_once_for_every_value(self, monkeypatch):
+        ps = PluginSettings()
+        ps.set_enabled_overrides({"viewer:Video": False})
+        ps.set_priority_order("viewer", ["video", "image"])
+        snapshot = PluginSettings.snapshot()
+
+        def fail():
+            raise AssertionError("read the file again")
+
+        monkeypatch.setattr("wafer.plugin.settings.read_ini", fail)
+
+        assert snapshot.enabled_overrides() == {"viewer:Video": False}
+        assert [snapshot.priority_order(key) for key in ("viewer", "grid")] == [["video", "image"], []]
+
+    def test_plain_settings_read_the_latest_file(self):
+        reader = PluginSettings()
+        PluginSettings().set_priority_order("viewer", ["a"])
+        PluginSettings().set_priority_order("viewer", ["b"])
+
+        assert reader.priority_order("viewer") == ["b"]
 
 
 class TestRestartScope:

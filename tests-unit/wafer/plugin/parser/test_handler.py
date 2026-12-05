@@ -50,13 +50,6 @@ def test_singleton_names(resolver):
     assert resolver.singleton_names() == ["fake_b"]
 
 
-def test_per_indexer_names(resolver):
-    pi = resolver.per_indexer_names()
-    assert "fake_a" in pi
-    assert "fake_c" in pi
-    assert "fake_b" not in pi
-
-
 def test_batch_size(resolver):
     assert resolver.batch_size("fake_a") == 1200
     assert resolver.batch_size("fake_b") == 300

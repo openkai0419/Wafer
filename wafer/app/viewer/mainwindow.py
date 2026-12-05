@@ -492,7 +492,7 @@ class MainWindow(QtWidgets.QMainWindow):
         from ...plugin.grid.base import WidgetGridPlugin as _WGP
         from .grid.grid_view import grid_resolver
 
-        for name, _cls in grid_resolver.registry.all_classes():
+        for name in grid_resolver.registry.names():
             inst = grid_resolver.registry.instance(name)
             if inst is not None and isinstance(inst, _WGP):
                 p = inst

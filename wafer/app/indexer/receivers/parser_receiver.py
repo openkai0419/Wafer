@@ -35,8 +35,7 @@ def trigger_parser_pending(
         filtered = [s for s, keys in source_keys.items() if keys & trigger and (s, name) not in exclude]
         if not filtered:
             continue
-        status_name = parser_resolver.status_name(name)
-        writer.insert_pending(filtered, [status_name])
+        writer.insert_pending(filtered, [name])
         dispatched = True
     if dispatched and request_dispatch:
         request_dispatch()

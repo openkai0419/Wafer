@@ -58,7 +58,7 @@ class InstallResult:
     plugins: list[tuple[str, type]] = field(default_factory=list)
 
 
-_PACKAGES_DIR = ".packages"
+PACKAGES_DIR = ".packages"
 _STAMPS_DIR = ".stamps"
 _PYTHON_VERSION_STAMP = ".python_version"
 _LEGACY_DIRS = (".pending", ".pip_staging")
@@ -75,7 +75,7 @@ def _python_version() -> str:
 
 
 def _packages_dir(extensions_dir: str) -> str:
-    return os.path.join(extensions_dir, _PACKAGES_DIR)
+    return os.path.join(extensions_dir, PACKAGES_DIR)
 
 
 def _stamps_dir(extensions_dir: str) -> str:
@@ -333,10 +333,10 @@ def resolve_install_state(plugin_dir: str) -> InstallState:
     return InstallState.INSTALLED
 
 
-def has_post_install_hooks(plugins: list[tuple[str, type]]) -> bool:
+def overrides_post_install(cls: type) -> bool:
     from .registry import PluginBase
 
-    return any(hasattr(cls, "post_install") and cls.post_install.__func__ is not PluginBase.post_install.__func__ for _, cls in plugins)
+    return cls.post_install.__func__ is not PluginBase.post_install.__func__
 
 
 def install_requirements_only(
@@ -375,61 +375,33 @@ def run_post_install(
     on_phase=None,
     on_log=None,
 ) -> InstallResult:
-    result = InstallResult(success=True)
+    from .loader import PluginLoader, shared_packages
 
+    cancelled = InstallResult(cancelled=True)
     if is_cancelled and is_cancelled():
-        result.cancelled = True
-        result.success = False
-        return result
+        return cancelled
 
-    from .loader import PluginLoader
-
-    failed: list[str] = []
-    plugins = PluginLoader.discover_extension(plugin_dir, failed)
-    if failed:
-        AppLogger.warning(f"[Installer] {os.path.basename(plugin_dir)}: setup is not complete because these modules failed to import (see the log above): {', '.join(failed)}")
-
-    pkg_dir = _packages_dir(extensions_dir)
-    path_added = []
-    if os.path.isdir(pkg_dir) and pkg_dir not in sys.path:
-        sys.path.insert(0, pkg_dir)
-        path_added.append(pkg_dir)
-
-    post_install_ok = not failed
-    has_hooks = has_post_install_hooks(plugins)
-    if has_hooks and on_phase:
-        on_phase("post_installing")
-    for _key, cls in plugins:
-        if has_post_install_hooks([(_key, cls)]):
+    with shared_packages(extensions_dir):
+        failed: list[str] = []
+        plugins = PluginLoader.discover_extension(plugin_dir, failed)
+        if failed:
+            AppLogger.warning(f"[Installer] {os.path.basename(plugin_dir)}: setup is not complete because these modules failed to import (see the log above): {', '.join(failed)}")
+        hooks = [cls for _, cls in plugins if overrides_post_install(cls)]
+        if hooks and on_phase:
+            on_phase("post_installing")
+        post_install_ok = not failed
+        for cls in hooks:
             try:
                 cls.post_install(plugin_dir, on_progress=on_progress, is_cancelled=is_cancelled, on_log=on_log)
             except InstallerCancelled:
-                result.cancelled = True
-                result.success = False
-                for d in path_added:
-                    if d in sys.path:
-                        sys.path.remove(d)
-                return result
+                return cancelled
             except Exception as e:
                 AppLogger.warning(f"[Installer] post_install failed: {cls.__name__}", exc=e)
                 post_install_ok = False
                 break
-        if is_cancelled and is_cancelled():
-            result.cancelled = True
-            result.success = False
-            for d in path_added:
-                if d in sys.path:
-                    sys.path.remove(d)
-            return result
-
-    for d in path_added:
-        if d in sys.path:
-            sys.path.remove(d)
+            if is_cancelled and is_cancelled():
+                return cancelled
 
     if post_install_ok:
         write_post_install_stamp(plugin_dir)
-
-    result.success = True
-    result.post_install_ok = post_install_ok
-    result.plugins = plugins
-    return result
+    return InstallResult(success=True, post_install_ok=post_install_ok, plugins=plugins)

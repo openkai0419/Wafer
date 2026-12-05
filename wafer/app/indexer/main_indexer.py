@@ -354,7 +354,7 @@ class IndexerProcess:
         if not self.scanner or not self.parser_names:
             return
         parser_resolver.refresh_trigger_keys()
-        self.scanner.set_parsers([(parser_resolver.status_name(n), parser_resolver.trigger_keys(n)) for n in self.parser_names])
+        self.scanner.set_parsers([(n, parser_resolver.trigger_keys(n)) for n in self.parser_names])
 
     def _recollect_dispatch(self, files_changed=False):
         self.refresh_parser_triggers()

@@ -118,7 +118,6 @@ def test_tray_lists_it_directly_in_the_setting_menu():
 
 
 def test_tray_group_is_discovered():
-    from wafer.builtins.registration import _discover_builtins
-    from wafer.plugin.loader import _get_registry_map
+    from wafer.plugin.loader import discover_plugins
 
-    assert TrayCacheLimitCommands in {cls for _key, cls in _discover_builtins(cache_limits, _get_registry_map())}
+    assert TrayCacheLimitCommands in {cls for _key, cls in discover_plugins(cache_limits)}

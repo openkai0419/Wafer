@@ -1,3 +1,4 @@
+import hashlib
 import os
 import tempfile
 import pytest
@@ -93,6 +94,14 @@ def test_sha256_file_known_value():
         assert sha256_file(path) == _HELLO_SHA256
     finally:
         os.unlink(path)
+
+
+def test_sha256_file_matches_hashlib_beyond_one_read_block(tmp_path):
+    data = os.urandom(600 * 1024)
+    path = tmp_path / "big.bin"
+    path.write_bytes(data)
+
+    assert sha256_file(str(path)) == hashlib.sha256(data).hexdigest()
 
 
 def test_verify_sha256_match():

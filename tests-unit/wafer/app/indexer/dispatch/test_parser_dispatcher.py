@@ -69,12 +69,11 @@ def test_dispatch_pending_marks_untriggered_collected_and_skips_send(tmp_path):
     writer.db.get_trigger_metadata.return_value = {"/a.png": {"exiftool.PNG:Comment": "{}"}}
 
     with patch.object(ParserDispatcher, "resolver") as pr:
-        pr.status_name.return_value = "novelai"
         pr.batch_size.return_value = 300
         pr.trigger_keys.return_value = ("exiftool.PNG:Comment",)
         dispatcher._dispatch_pending()
 
-    writer.mark_collected.assert_called_once_with(["/b.png"], "novelai")
+    writer.mark_collected.assert_called_once_with(["/b.png"], "sample")
     sent = dispatcher._node.send_reliable.call_args
     assert sent.args[0] == "parse.batch"
     assert sent.kwargs["dst"] == "parser-sample"
@@ -90,12 +89,11 @@ def test_dispatch_pending_skips_send_when_all_untriggered(tmp_path):
     writer.db.get_trigger_metadata.return_value = {}
 
     with patch.object(ParserDispatcher, "resolver") as pr:
-        pr.status_name.return_value = "novelai"
         pr.batch_size.return_value = 300
         pr.trigger_keys.return_value = ("exiftool.PNG:Comment",)
         dispatcher._dispatch_pending()
 
-    writer.mark_collected.assert_called_once_with(["/a.png"], "novelai")
+    writer.mark_collected.assert_called_once_with(["/a.png"], "sample")
     dispatcher._node.send_reliable.assert_not_called()
 
 
@@ -132,7 +130,6 @@ def real_db_dispatcher(tmp_path, monkeypatch):
     dispatcher._node.nudge_undelivered.return_value = False
     dispatcher._read_conn = open_readonly(tmp_path / "test.db")
     with patch.object(ParserDispatcher, "resolver") as resolver:
-        resolver.status_name.return_value = "sample"
         resolver.batch_size.return_value = 2
         resolver.batch_timeout.return_value = 60.0
         resolver.trigger_keys.return_value = ()
@@ -254,7 +251,6 @@ def test_stale_rows_are_reset_before_the_first_dispatch(tmp_path, monkeypatch):
 
     dispatcher._dispatch_pending = dispatch
     with patch.object(ParserDispatcher, "resolver") as resolver:
-        resolver.status_name.return_value = "sample"
         thread = threading.Thread(target=dispatcher._dispatch_loop, daemon=True)
         thread.start()
         assert dispatched.wait(timeout=3.0)

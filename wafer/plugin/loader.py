@@ -1,16 +1,20 @@
+import contextlib
 import importlib
+import importlib.machinery
 import importlib.util
 import inspect
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from functools import cache
 
 from ..core.common.paths import get_plugin_dir
 from ..core.logs import AppLogger
 from . import plugin_index
-from .installer import _PACKAGES_DIR, has_been_installed, needs_setup
+from .installer import PACKAGES_DIR, has_been_installed, needs_setup
 from .plugin_index import ExtensionRecord, PluginEntry
 from .registry import RegistryBase, CommandGroupRegistry
+from .settings import PluginSettings
 from .kinds import (
     PLUGIN_KIND_COLLECTOR,
     PLUGIN_KIND_COMMAND,
@@ -28,7 +32,8 @@ from .kinds import (
 )
 
 
-def _build_registry_map():
+@cache
+def plugin_base_kinds() -> dict[type, str]:
     from ..qt.commands.command.menu import MenuGroup
     from .viewer.base import WidgetViewerPlugin
     from .grid.base import BaseGridPlugin
@@ -59,40 +64,24 @@ def _build_registry_map():
     }
 
 
-_REGISTRY_MAP: dict | None = None
-
-
-def _get_registry_map():
-    global _REGISTRY_MAP
-    if _REGISTRY_MAP is None:
-        _REGISTRY_MAP = _build_registry_map()
-    return _REGISTRY_MAP
-
-
-def _discover_plugins(module) -> list[tuple[str, type]]:
-    registry_map = _get_registry_map()
-    found = []
-    for _, obj in inspect.getmembers(module, inspect.isclass):
-        if not getattr(obj, "NAME", ""):
-            continue
-        for base_cls, registry_key in registry_map.items():
-            if issubclass(obj, base_cls) and obj is not base_cls:
-                found.append((registry_key, obj))
-    return found
+def discover_plugins(module, base_kinds: dict[type, str] | None = None) -> list[tuple[str, type]]:
+    base_kinds = base_kinds or plugin_base_kinds()
+    return [
+        (kind, obj)
+        for _, obj in inspect.getmembers(module, inspect.isclass)
+        if obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
+        for base, kind in base_kinds.items()
+        if issubclass(obj, base) and obj is not base
+    ]
 
 
 def qualify_plugin_name(registry_key: str, cls: type) -> str:
     return f"{registry_key}:{cls.__name__}"
 
 
-def plugin_entries(extension: str, found: list[tuple[str, type]]) -> tuple[PluginEntry, ...] | None:
+def plugin_entries(extension: str, found: list[tuple[str, type]]) -> tuple[PluginEntry, ...]:
     prefix = f"_plugins_{extension}."
-    entries = []
-    for kind, cls in found:
-        if not cls.__module__.startswith(prefix):
-            return None
-        entries.append(PluginEntry(kind, cls.__module__.removeprefix(prefix), cls.__name__, cls.NAME))
-    return tuple(dict.fromkeys(entries))
+    return tuple(PluginEntry(kind, cls.__module__.removeprefix(prefix), cls.__name__, cls.NAME) for kind, cls in found)
 
 
 def _fingerprint_or_none(name: str, folder: str) -> str | None:
@@ -106,22 +95,21 @@ def _fingerprint_or_none(name: str, folder: str) -> str | None:
 _added_dll_directories: set[str] = set()
 
 
-def _add_dll_directory_once(path: str) -> None:
-    key = os.path.normcase(path)
-    if key in _added_dll_directories:
+def _add_library_directory(path: str) -> None:
+    if path not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = path + os.pathsep + os.environ.get("PATH", "")
+    if sys.platform != "win32":
         return
-    os.add_dll_directory(path)
-    _added_dll_directories.add(key)
+    key = os.path.normcase(path)
+    if key not in _added_dll_directories:
+        os.add_dll_directory(path)
+        _added_dll_directories.add(key)
 
 
 def _setup_dll_directory(folder: str):
     lib_dir = os.path.join(folder, "lib")
-    if not os.path.isdir(lib_dir):
-        return
-    if lib_dir not in os.environ.get("PATH", "").split(os.pathsep):
-        os.environ["PATH"] = lib_dir + os.pathsep + os.environ.get("PATH", "")
-    if sys.platform == "win32":
-        _add_dll_directory_once(lib_dir)
+    if os.path.isdir(lib_dir):
+        _add_library_directory(lib_dir)
 
 
 def _setup_packages_dll_directories(packages_dir: str):
@@ -129,9 +117,26 @@ def _setup_packages_dll_directories(packages_dir: str):
         return
     for entry in os.scandir(packages_dir):
         if entry.is_dir(follow_symlinks=False) and entry.name.endswith(".libs"):
-            if entry.path not in os.environ.get("PATH", "").split(os.pathsep):
-                os.environ["PATH"] = entry.path + os.pathsep + os.environ.get("PATH", "")
-            _add_dll_directory_once(entry.path)
+            _add_library_directory(entry.path)
+
+
+def _add_packages_to_sys_path(packages_dir: str) -> bool:
+    if os.path.isdir(packages_dir) and packages_dir not in sys.path:
+        sys.path.insert(0, packages_dir)
+        return True
+    return False
+
+
+@contextlib.contextmanager
+def shared_packages(extensions_dir: str) -> Iterator[None]:
+    packages_dir = os.path.join(extensions_dir, PACKAGES_DIR)
+    added = _add_packages_to_sys_path(packages_dir)
+    _setup_packages_dll_directories(packages_dir)
+    try:
+        yield
+    finally:
+        if added and packages_dir in sys.path:
+            sys.path.remove(packages_dir)
 
 
 class PluginLoader:
@@ -150,13 +155,21 @@ class PluginLoader:
         self.records: dict[str, ExtensionRecord] = {}
 
     def load_all(self, on_progress=None) -> list[str]:
-        return self._load_extensions(self._import_and_register, on_progress)
+        return self._load_extensions(self._load_whole_extension, on_progress)
 
     def load_selected(self, select: Callable[[str, str], bool], index: dict[str, ExtensionRecord]) -> list[str]:
         def load_extension(name: str, folder: str) -> int:
-            found = self._import_recorded(name, folder, select, index.get(name))
+            record = index.get(name)
+            if record is None or _fingerprint_or_none(name, folder) != record.fingerprint:
+                if not self._prepare(name, folder):
+                    return 0
+                return self._register_found([(kind, cls) for kind, cls in import_extension(name, folder) if select(kind, cls.NAME)])
+            entries = [entry for entry in record.plugins if select(entry.kind, entry.name)]
+            if not entries or not self._prepare(name, folder):
+                return 0
+            found = _import_recorded(name, folder, entries)
             if found is None:
-                found = [(kind, cls) for kind, cls in _import_extension(name, folder) if select(kind, cls.NAME)]
+                found = [(kind, cls) for kind, cls in import_extension(name, folder) if select(kind, cls.NAME)]
             return self._register_found(found)
 
         return self._load_extensions(load_extension)
@@ -164,9 +177,8 @@ class PluginLoader:
     def _load_extensions(self, load_extension: Callable[[str, str], int], on_progress=None) -> list[str]:
         if not os.path.isdir(self._plugin_dir):
             return []
-        packages_dir = os.path.join(self._plugin_dir, _PACKAGES_DIR)
-        if os.path.isdir(packages_dir) and packages_dir not in sys.path:
-            sys.path.insert(0, packages_dir)
+        packages_dir = os.path.join(self._plugin_dir, PACKAGES_DIR)
+        _add_packages_to_sys_path(packages_dir)
         _setup_packages_dll_directories(packages_dir)
         loaded = []
         for name in sorted(os.listdir(self._plugin_dir)):
@@ -174,7 +186,7 @@ class PluginLoader:
             if not os.path.isdir(folder) or name.startswith(".") or name == "__pycache__":
                 continue
             try:
-                count = self._load_one(name, folder, load_extension)
+                count = load_extension(name, folder)
                 if count > 0:
                     loaded.append(name)
                     AppLogger.debug(f"[PluginLoader] Loaded plugin: {name} ({count} classes)")
@@ -186,66 +198,36 @@ class PluginLoader:
         return loaded
 
     def _fire_configure(self):
-        seen = set()
-        for registry in self._registries.values():
-            for plugin_cls in registry.list_all():
-                if id(plugin_cls) not in seen:
-                    seen.add(id(plugin_cls))
-                    configure = getattr(plugin_cls, "configure", None)
-                    if configure is None:
-                        continue
-                    try:
-                        configure()
-                    except Exception as e:
-                        AppLogger.warning(f"[PluginLoader] configure failed: {plugin_cls.NAME} ({e})", exc=e)
+        classes = dict.fromkeys(cls for registry in self._registries.values() for cls in registry.list_all())
+        for plugin_cls in classes:
+            try:
+                plugin_cls.configure()
+            except Exception as e:
+                AppLogger.warning(f"[PluginLoader] configure failed: {plugin_cls.NAME} ({e})", exc=e)
 
-    def _load_one(self, name: str, folder: str, load_extension: Callable[[str, str], int]) -> int:
+    @staticmethod
+    def _prepare(name: str, folder: str) -> bool:
         if needs_setup(folder):
             if has_been_installed(folder):
                 AppLogger.warning(f"[PluginLoader] Extension {name} is not loaded: its dependencies changed since they were installed. Install it again in Plugin Manager.")
-            return 0
-
+            return False
         _setup_dll_directory(folder)
+        return True
 
-        return load_extension(name, folder)
-
-    def _import_and_register(self, name: str, folder: str) -> int:
+    def _load_whole_extension(self, name: str, folder: str) -> int:
+        if not self._prepare(name, folder):
+            return 0
         fingerprint = _fingerprint_or_none(name, folder) if self._record_index else None
         failed: list[str] = []
-        all_found = _import_extension(name, folder, failed)
-        total = self._register_found(all_found)
+        found = import_extension(name, folder, failed)
         if fingerprint is not None and not failed:
-            entries = plugin_entries(name, all_found)
-            if entries is not None:
-                self.records[name] = ExtensionRecord(fingerprint, entries)
-        return total
-
-    def _import_recorded(
-        self,
-        name: str,
-        folder: str,
-        select: Callable[[str, str], bool],
-        record: ExtensionRecord | None,
-    ) -> list[tuple[str, type]] | None:
-        if record is None or _fingerprint_or_none(name, folder) != record.fingerprint:
-            return None
-        found = []
-        try:
-            for entry in record.plugins:
-                if select(entry.kind, entry.name):
-                    pkg_name = _ensure_extension_package(name, folder)
-                    module = importlib.import_module(f"{pkg_name}.{entry.module}")
-                    found.append((entry.kind, getattr(module, entry.class_name)))
-        except Exception as e:
-            AppLogger.warning(f"[PluginLoader] Plugin index entry of extension {name} could not be loaded, scanning the whole extension ({e})", exc=e)
-            return None
-        return found
+            self.records[name] = ExtensionRecord(fingerprint, plugin_entries(name, found))
+        return self._register_found(found)
 
     def _register_found(self, found: list[tuple[str, type]]) -> int:
         total = 0
         for registry_key, cls in found:
-            qualified = qualify_plugin_name(registry_key, cls)
-            if not self._is_enabled(qualified, cls):
+            if not PluginSettings.resolve_enabled(qualify_plugin_name(registry_key, cls), cls, self._enabled_overrides):
                 continue
             registry = self._registries.get(registry_key)
             if registry is not None:
@@ -253,87 +235,62 @@ class PluginLoader:
             total += 1
         return total
 
-    def _is_enabled(self, qualified: str, cls: type) -> bool:
-        if qualified in self._enabled_overrides:
-            return bool(self._enabled_overrides[qualified])
-        return bool(getattr(cls, "DEFAULT_ENABLED", False))
-
     @staticmethod
     def discover_extension(folder: str, failed: list[str] | None = None) -> list[tuple[str, type]]:
-        name = os.path.basename(folder)
-        extensions_dir = os.path.dirname(folder)
-        packages_dir = os.path.join(extensions_dir, _PACKAGES_DIR)
-        added = False
-        if os.path.isdir(packages_dir) and packages_dir not in sys.path:
-            sys.path.insert(0, packages_dir)
-            added = True
-        _setup_packages_dll_directories(packages_dir)
-        _setup_dll_directory(folder)
-        try:
-            return _import_extension(name, folder, failed)
-        finally:
-            if added and packages_dir in sys.path:
-                sys.path.remove(packages_dir)
+        with shared_packages(os.path.dirname(folder)):
+            _setup_dll_directory(folder)
+            return import_extension(os.path.basename(folder), folder, failed)
+
+
+def _import_recorded(name: str, folder: str, entries: list[PluginEntry]) -> list[tuple[str, type]] | None:
+    try:
+        package = _ensure_extension_package(name, folder)
+        return [(entry.kind, getattr(importlib.import_module(f"{package}.{entry.module}"), entry.class_name)) for entry in entries]
+    except Exception as e:
+        AppLogger.warning(f"[PluginLoader] Plugin index entry of extension {name} could not be loaded, scanning the whole extension ({e})", exc=e)
+        return None
 
 
 def _ensure_extension_package(name: str, folder: str) -> str:
-    pkg_name = f"_plugins_{name}"
-    if pkg_name in sys.modules:
-        return pkg_name
+    package = f"_plugins_{name}"
+    if package in sys.modules:
+        return package
     init_py = os.path.join(folder, "__init__.py")
-    spec = importlib.util.spec_from_file_location(
-        pkg_name,
-        init_py if os.path.isfile(init_py) else folder,
-        submodule_search_locations=[folder],
-    )
-    if spec is None:
-        spec = importlib.machinery.ModuleSpec(pkg_name, None, is_package=True)
+    if os.path.isfile(init_py):
+        spec = importlib.util.spec_from_file_location(package, init_py, submodule_search_locations=[folder])
+    else:
+        spec = importlib.machinery.ModuleSpec(package, None, is_package=True)
         spec.submodule_search_locations = [folder]
-    mod = importlib.util.module_from_spec(spec)
-    mod.__path__ = [folder]
-    sys.modules[pkg_name] = mod
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[package] = module
     if spec.loader is not None:
         try:
-            spec.loader.exec_module(mod)
+            spec.loader.exec_module(module)
         except Exception:
-            del sys.modules[pkg_name]
+            del sys.modules[package]
             raise
-    return pkg_name
+    return package
 
 
-_failed_modules: set[str] = set()
-
-
-def _import_extension(name: str, folder: str, failed: list[str] | None = None) -> list[tuple[str, type]]:
-    pkg_name = _ensure_extension_package(name, folder)
-
+def import_extension(name: str, folder: str, failed: list[str] | None = None) -> list[tuple[str, type]]:
+    package = _ensure_extension_package(name, folder)
     found: list[tuple[str, type]] = []
     for filename in sorted(os.listdir(folder)):
         if not filename.endswith(".py") or filename.startswith("_"):
             continue
-        module_name = f"{pkg_name}.{filename[:-3]}"
-        if module_name in sys.modules:
-            sub_mod = sys.modules[module_name]
-            if failed is not None and module_name in _failed_modules:
+        module_name = f"{package}.{filename[:-3]}"
+        try:
+            module = importlib.import_module(module_name)
+        except Exception as e:
+            AppLogger.warning(f"[PluginLoader] Failed to import: {module_name} ({e})", exc=e)
+            if failed is not None:
                 failed.append(module_name)
-        else:
-            filepath = os.path.join(folder, filename)
-            try:
-                sub_spec = importlib.util.spec_from_file_location(module_name, filepath)
-                sub_mod = importlib.util.module_from_spec(sub_spec)
-                sys.modules[module_name] = sub_mod
-                sub_spec.loader.exec_module(sub_mod)
-            except Exception as e:
-                _failed_modules.add(module_name)
-                AppLogger.warning(f"[PluginLoader] Failed to import: {module_name} ({e})", exc=e)
-                if failed is not None:
-                    failed.append(module_name)
-                continue
-        found.extend(_discover_plugins(sub_mod))
+            continue
+        found.extend(discover_plugins(module))
     return found
 
 
-def _apply_priority_order(registries: dict[str, RegistryBase], settings) -> None:
+def _apply_priority_order(registries: dict[str, RegistryBase], settings: PluginSettings) -> None:
     for key, registry in registries.items():
         order = settings.priority_order(key)
         if order:
@@ -344,7 +301,6 @@ def _load_scoped_plugins(select: Callable[[str, str], bool], *, with_builtin_ima
     from .collector.handler import collector_resolver
     from .parser.handler import parser_resolver
     from .imageloader.handler import image_loader_resolver
-    from .settings import PluginSettings
 
     registries = {
         PLUGIN_KIND_COLLECTOR: collector_resolver.registry,
@@ -356,10 +312,10 @@ def _load_scoped_plugins(select: Callable[[str, str], bool], *, with_builtin_ima
 
         register_image_loaders(registries)
 
-    ps = PluginSettings()
-    loader = PluginLoader(get_plugin_dir(), registries, enabled=ps.enabled_overrides())
+    settings = PluginSettings.snapshot()
+    loader = PluginLoader(get_plugin_dir(), registries, enabled=settings.enabled_overrides())
     result = loader.load_selected(select, plugin_index.read_index())
-    _apply_priority_order(registries, ps)
+    _apply_priority_order(registries, settings)
     return result
 
 
@@ -387,6 +343,7 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
     from .key_value_panel.handler import key_value_panel_registry
     from .rename.handler import rename_source_registry
     from .imageloader.handler import image_loader_resolver
+    from ..builtins.registration import register_all
 
     command_registry = CommandGroupRegistry()
     registries = {
@@ -404,14 +361,10 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
         PLUGIN_KIND_IMAGE_LOADER: image_loader_resolver.registry,
         PLUGIN_KIND_COMMAND: command_registry,
     }
-    from ..builtins.registration import register_all
-
     register_all(registries)
 
-    from .settings import PluginSettings
-
-    ps = PluginSettings()
-    loader = PluginLoader(get_plugin_dir(), registries, enabled=ps.enabled_overrides(), record_index=write_index)
+    settings = PluginSettings.snapshot()
+    loader = PluginLoader(get_plugin_dir(), registries, enabled=settings.enabled_overrides(), record_index=write_index)
     result = loader.load_all(on_progress=on_progress)
 
     if write_index:
@@ -420,7 +373,7 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
         except OSError as e:
             AppLogger.warning(f"[PluginLoader] Could not save the plugin index, background processes will load slower ({e})", exc=e)
 
-    _apply_priority_order(registries, ps)
+    _apply_priority_order(registries, settings)
 
     _command_registry_ref = command_registry
     return result

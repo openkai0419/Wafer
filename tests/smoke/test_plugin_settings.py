@@ -1,7 +1,4 @@
-import os
-from configparser import ConfigParser
-
-from wafer.plugin.settings import PluginSettings, _write_ini_value, _read_ini_value
+from wafer.plugin.settings import PluginSettings, _write_ini_value
 
 
 class TestIniReadWrite:
@@ -10,27 +7,27 @@ class TestIniReadWrite:
         monkeypatch.setattr("wafer.plugin.config._ini_path", lambda: ini_path)
 
         _write_ini_value("General/theme", "dark")
-        assert _read_ini_value("General/theme") == "dark"
+        assert PluginSettings()._value("General/theme") == "dark"
 
     def test_write_and_read_list(self, tmp_path, monkeypatch):
         ini_path = str(tmp_path / "test.ini")
         monkeypatch.setattr("wafer.plugin.config._ini_path", lambda: ini_path)
 
         _write_ini_value("plugins/active_folders", ["image", "video"])
-        result = _read_ini_value("plugins/active_folders")
+        result = PluginSettings()._value("plugins/active_folders")
         assert result == ["image", "video"]
 
-    def test_read_missing_key_returns_default(self, tmp_path, monkeypatch):
+    def test_read_missing_key_returns_none(self, tmp_path, monkeypatch):
         ini_path = str(tmp_path / "test.ini")
         monkeypatch.setattr("wafer.plugin.config._ini_path", lambda: ini_path)
 
-        assert _read_ini_value("nope/key", default="fallback") == "fallback"
+        assert PluginSettings()._value("nope/key") is None
 
-    def test_read_missing_file_returns_default(self, tmp_path, monkeypatch):
+    def test_read_missing_file_returns_none(self, tmp_path, monkeypatch):
         ini_path = str(tmp_path / "nonexistent.ini")
         monkeypatch.setattr("wafer.plugin.config._ini_path", lambda: ini_path)
 
-        assert _read_ini_value("section/key", default=42) == 42
+        assert PluginSettings()._value("section/key") is None
 
 
 class TestPluginSettings:

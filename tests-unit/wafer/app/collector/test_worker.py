@@ -348,7 +348,7 @@ def test_batched_collector_receives_the_whole_batch_and_may_return_child_files()
 
 
 def test_non_singleton_node_uses_db_name(make_worker):
-    name = next(iter(collector_resolver.per_indexer_names()))
+    name = next(n for n in collector_resolver.names() if n not in collector_resolver.singleton_names())
     worker = make_worker(db_name="mydb", plugin_name=name)
     assert worker._singleton is False
     assert worker._node.db == "mydb"

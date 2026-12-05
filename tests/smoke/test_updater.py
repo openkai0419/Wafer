@@ -1,13 +1,12 @@
-from wafer.builtins.registration import _discover_builtins, _import_builtin_modules
+from wafer.builtins.registration import import_builtin_modules
 from wafer.builtins.updater.service import build_update_info
-from wafer.plugin.loader import _get_registry_map
+from wafer.plugin.loader import discover_plugins
 
 
 def test_updater_builtin_is_discoverable():
-    registry_map = _get_registry_map()
     found = []
-    for module in _import_builtin_modules():
-        found.extend(_discover_builtins(module, registry_map))
+    for module in import_builtin_modules():
+        found.extend(discover_plugins(module))
 
     panels = {cls.NAME for key, cls in found if key == "panel"}
     commands = {cls.__name__ for key, cls in found if key == "command"}

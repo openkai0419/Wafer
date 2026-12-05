@@ -48,51 +48,51 @@ class TestGridPluginResolution:
     def test_jpg_resolves_to_imageloader(self, tmp_path):
         path = str(tmp_path / "test.jpg")
         _create_test_image(path)
-        plugin_cls = image_loader_resolver.resolve(path)
+        plugin_cls = image_loader_resolver.registry.resolve(path)
         assert plugin_cls is not None
         assert issubclass(plugin_cls, BaseImageLoader)
 
     def test_jpeg_resolves_to_imageloader(self, tmp_path):
         path = str(tmp_path / "test.jpeg")
         _create_test_image(path)
-        plugin_cls = image_loader_resolver.resolve(path)
+        plugin_cls = image_loader_resolver.registry.resolve(path)
         assert plugin_cls is not None
         assert issubclass(plugin_cls, BaseImageLoader)
 
     def test_png_resolves_to_plugin(self, tmp_path):
         path = str(tmp_path / "test.png")
         _create_png(path)
-        plugin_cls = image_loader_resolver.resolve(path)
+        plugin_cls = image_loader_resolver.registry.resolve(path)
         assert plugin_cls is not None
 
     def test_bmp_resolves_to_imageloader(self, tmp_path):
         path = str(tmp_path / "test.bmp")
         _create_bmp(path)
-        plugin_cls = image_loader_resolver.resolve(path)
+        plugin_cls = image_loader_resolver.registry.resolve(path)
         assert plugin_cls is not None
         assert issubclass(plugin_cls, BaseImageLoader)
 
     def test_webp_resolves_to_plugin(self, tmp_path):
         path = str(tmp_path / "test.webp")
         _create_webp(path)
-        plugin_cls = image_loader_resolver.resolve(path)
+        plugin_cls = image_loader_resolver.registry.resolve(path)
         assert plugin_cls is not None
 
     def test_gif_resolves_to_plugin(self, tmp_path):
         path = str(tmp_path / "anim.gif")
         _create_animated_gif(path)
-        plugin_cls = grid_resolver.resolve(path)
+        plugin_cls = grid_resolver.registry.resolve(path)
         assert plugin_cls is not None
 
     def test_video_extensions_resolve(self):
         for ext in [".mp4", ".mkv", ".webm", ".avi", ".mov"]:
-            plugin_cls = grid_resolver.resolve(f"test{ext}")
+            plugin_cls = grid_resolver.registry.resolve(f"test{ext}")
             assert plugin_cls is not None, f"No plugin resolved for {ext}"
 
     def test_unknown_extension_resolves_to_system_imageloader(self):
         from wafer.builtins.imageloader import SystemImageLoader
 
-        plugin_cls = image_loader_resolver.resolve("test.xyz123")
+        plugin_cls = image_loader_resolver.registry.resolve("test.xyz123")
         assert plugin_cls is SystemImageLoader
 
 
@@ -232,9 +232,9 @@ class TestFallbackForUnsupportedExtensions:
     def test_unsupported_resolves_to_system_imageloader(self):
         from wafer.builtins.imageloader import SystemImageLoader
 
-        assert image_loader_resolver.resolve("file.xyz123") is SystemImageLoader
-        assert image_loader_resolver.resolve("file.abc") is SystemImageLoader
-        assert image_loader_resolver.resolve("file.dat") is SystemImageLoader
+        assert image_loader_resolver.registry.resolve("file.xyz123") is SystemImageLoader
+        assert image_loader_resolver.registry.resolve("file.abc") is SystemImageLoader
+        assert image_loader_resolver.registry.resolve("file.dat") is SystemImageLoader
 
     def test_fallback_load_returns_image_for_known_image(self, tmp_path):
         path = str(tmp_path / "test.jpg")
@@ -249,7 +249,7 @@ class TestPluginAbsenceDoesntCrash:
     def test_no_specific_plugin_resolved_for_missing_extension(self):
         from wafer.builtins.imageloader import SystemImageLoader
 
-        assert image_loader_resolver.resolve("test.nosuchext") is SystemImageLoader
+        assert image_loader_resolver.registry.resolve("test.nosuchext") is SystemImageLoader
 
     def test_merged_chain_includes_fallback_for_missing(self):
         from wafer.builtins.imageloader import SystemImageLoader

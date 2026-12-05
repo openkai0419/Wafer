@@ -17,7 +17,6 @@ class ParserWorker(PluginWorker):
 
     def __init__(self, db_name: str, plugin_name: str):
         super().__init__(db_name, plugin_name)
-        self.status_name = self.resolver.status_name(plugin_name)
         if not self._singleton:
             self._plugin.db_name = db_name
 

@@ -691,6 +691,6 @@ def test_refresh_reads_nothing_while_the_parser_is_off(qtbot, monkeypatch):
 
 
 def test_the_module_exposes_no_plugin_class_defined_elsewhere():
-    from wafer.plugin.loader import _discover_plugins
+    from wafer.plugin.loader import discover_plugins
 
-    assert [cls for _, cls in _discover_plugins(space_panel) if cls.__module__ != space_panel.__name__] == []
+    assert [cls for _, cls in discover_plugins(space_panel) if cls.__module__ != space_panel.__name__] == []

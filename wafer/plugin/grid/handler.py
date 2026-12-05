@@ -5,7 +5,7 @@ from ...core.logs import AppLogger
 from ...core.profiling import profiler
 from ..registry import FilePluginRegistry
 from ..imageloader.base import BaseImageLoader
-from .base import BaseGridPlugin, WidgetGridPlugin
+from .base import WidgetGridPlugin
 
 VIEWER_THUMBNAIL_DEFAULT_SIZE = 512
 
@@ -17,10 +17,6 @@ class GridResolver:
     def __init__(self):
         self.registry = FilePluginRegistry()
         self.thumbnail_size = VIEWER_THUMBNAIL_DEFAULT_SIZE
-
-    @profiler.profile
-    def resolve(self, path: str) -> type[BaseGridPlugin] | None:
-        return self.registry.resolve(path)
 
     def resolve_merged_chain(self, path: str) -> list[tuple[type, str]]:
         from ..imageloader.handler import image_loader_resolver

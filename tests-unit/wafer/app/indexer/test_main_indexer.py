@@ -538,7 +538,6 @@ class TestRecollectDispatch:
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_rereads_trigger_keys_before_backfill(self, mock_node_cls, mock_resolver):
         mock_node_cls.return_value = MagicMock()
-        mock_resolver.status_name.side_effect = lambda n: f"status_{n}"
         mock_resolver.trigger_keys.side_effect = lambda n: (f"{n}.k",)
         order = MagicMock()
         order.attach_mock(mock_resolver.refresh_trigger_keys, "refresh")
@@ -553,7 +552,7 @@ class TestRecollectDispatch:
         proc._recollect_dispatch()
         assert [c[0] for c in order.mock_calls] == ["writer_set_parsers", "refresh", "set_parsers", "backfill"]
         proc.writer.set_parsers.assert_called_once_with(["p1", "p2"])
-        proc.scanner.set_parsers.assert_called_once_with([("status_p1", ("p1.k",)), ("status_p2", ("p2.k",))])
+        proc.scanner.set_parsers.assert_called_once_with([("p1", ("p1.k",)), ("p2", ("p2.k",))])
         proc._progress.send_event.assert_called_with("meta.updated")
 
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
@@ -629,10 +628,10 @@ class TestSavedParserNames:
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
     def test_unknown_parser_follows_per_db_default(self, mock_resolver):
         registry = {
-            "plain": SimpleNamespace(DEFAULT_ENABLED=True),
+            "plain": SimpleNamespace(DEFAULT_ENABLED=True, DEFAULT_ENABLED_PER_DB=None),
             "off_per_db": SimpleNamespace(DEFAULT_ENABLED=True, DEFAULT_ENABLED_PER_DB=False),
             "on_per_db": SimpleNamespace(DEFAULT_ENABLED=False, DEFAULT_ENABLED_PER_DB=True),
-            "off": SimpleNamespace(DEFAULT_ENABLED=False),
+            "off": SimpleNamespace(DEFAULT_ENABLED=False, DEFAULT_ENABLED_PER_DB=None),
         }
         mock_resolver.registry = registry
         assert saved_parser_names(list(registry), {"collector_a"}, ["collector_a"]) == ["plain", "on_per_db"]
@@ -640,8 +639,8 @@ class TestSavedParserNames:
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
     def test_saved_or_known_parsers_are_not_auto_enabled(self, mock_resolver):
         registry = {
-            "saved": SimpleNamespace(DEFAULT_ENABLED=False),
-            "known": SimpleNamespace(DEFAULT_ENABLED=True),
+            "saved": SimpleNamespace(DEFAULT_ENABLED=False, DEFAULT_ENABLED_PER_DB=None),
+            "known": SimpleNamespace(DEFAULT_ENABLED=True, DEFAULT_ENABLED_PER_DB=None),
             "off_per_db": SimpleNamespace(DEFAULT_ENABLED=True, DEFAULT_ENABLED_PER_DB=False),
         }
         mock_resolver.registry = registry

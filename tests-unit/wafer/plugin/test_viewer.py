@@ -9,7 +9,7 @@ def _context(path: str) -> ViewerContext:
 
 
 def test_resolve_unknown():
-    assert viewer_resolver.resolve("file.xyz") is ImageViewer
+    assert viewer_resolver.registry.resolve("file.xyz") is ImageViewer
 
 
 def test_resolve_plan_uses_image_fallback_plugin():

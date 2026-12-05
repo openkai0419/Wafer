@@ -1,7 +1,13 @@
+from __future__ import annotations
+
+from configparser import ConfigParser
+
 from ..core.common.helpers import try_json_loads
 from .config import format_ini_value, read_ini, update_ini
 from .installer import RestartScope
 from . import installer_queue
+
+_RESTART_SCOPE_NAMES = {"viewer": RestartScope.VIEWER, "tray": RestartScope.TRAY}
 
 
 def _split_key(key: str) -> tuple[str, str]:
@@ -9,14 +15,6 @@ def _split_key(key: str) -> tuple[str, str]:
     if not option:
         return "General", section
     return section, option
-
-
-def _read_ini_value(key: str, default=None):
-    section, option = _split_key(key)
-    raw = read_ini().get(section, option, fallback=None)
-    if raw is None:
-        return default
-    return try_json_loads(raw, raw)
 
 
 def _write_ini_value(key: str, value):
@@ -28,15 +26,27 @@ def _write_ini_value(key: str, value):
 
 
 def default_enabled_per_db(cls) -> bool:
-    per_db = getattr(cls, "DEFAULT_ENABLED_PER_DB", None)
-    if per_db is not None:
-        return bool(per_db)
-    return bool(getattr(cls, "DEFAULT_ENABLED", False))
+    if cls.DEFAULT_ENABLED_PER_DB is not None:
+        return bool(cls.DEFAULT_ENABLED_PER_DB)
+    return bool(cls.DEFAULT_ENABLED)
 
 
 class PluginSettings:
+    def __init__(self, ini: ConfigParser | None = None):
+        self._ini = ini
+
+    @classmethod
+    def snapshot(cls) -> PluginSettings:
+        return cls(read_ini())
+
+    def _value(self, key: str):
+        section, option = _split_key(key)
+        ini = self._ini if self._ini is not None else read_ini()
+        raw = ini.get(section, option, fallback=None)
+        return None if raw is None else try_json_loads(raw, raw)
+
     def enabled_overrides(self) -> dict[str, bool]:
-        val = _read_ini_value("plugins/enabled_overrides")
+        val = self._value("plugins/enabled_overrides")
         if not isinstance(val, dict):
             return {}
         return {str(k): v for k, v in val.items() if isinstance(v, bool)}
@@ -46,77 +56,46 @@ class PluginSettings:
         _write_ini_value("plugins/enabled_overrides", clean)
 
     def active_folders(self) -> list[str]:
-        val = _read_ini_value("plugins/active_folders")
+        val = self._value("plugins/active_folders")
         return [str(f) for f in val] if isinstance(val, list) else []
 
     def set_active_folders(self, folders):
         _write_ini_value("plugins/active_folders", sorted(set(folders)))
 
-    def is_plugin_enabled(
-        self,
-        qualified_name: str,
-        plugin_cls: type,
-        overrides: dict[str, bool] | None = None,
-    ) -> bool:
-        if overrides is None:
-            overrides = self.enabled_overrides()
-        return self.resolve_enabled(qualified_name, plugin_cls, overrides)
-
     @staticmethod
-    def resolve_enabled(
-        qualified_name: str,
-        plugin_cls: type,
-        overrides: dict[str, bool] | None = None,
-    ) -> bool:
-        overrides = overrides or {}
-        if qualified_name in overrides:
-            return bool(overrides[qualified_name])
-        return bool(getattr(plugin_cls, "DEFAULT_ENABLED", False))
+    def resolve_enabled(qualified_name: str, plugin_cls: type, overrides: dict[str, bool] | None = None) -> bool:
+        return bool((overrides or {}).get(qualified_name, plugin_cls.DEFAULT_ENABLED))
 
     @staticmethod
     def enabled_override(qualified_name: str, plugin_cls: type, enabled: bool) -> tuple[str, bool] | None:
         enabled = bool(enabled)
-        if enabled == bool(getattr(plugin_cls, "DEFAULT_ENABLED", False)):
+        if enabled == bool(plugin_cls.DEFAULT_ENABLED):
             return None
         return qualified_name, enabled
 
     def priority_order(self, key: str) -> list[str]:
-        val = _read_ini_value(f"priority/{key}")
-        if isinstance(val, list):
-            return val
-        return []
+        val = self._value(f"priority/{key}")
+        return val if isinstance(val, list) else []
 
     def set_priority_order(self, key: str, order: list[str]):
         _write_ini_value(f"priority/{key}", order)
 
     def default_enabled_collectors(self) -> list[str] | None:
-        val = _read_ini_value("collectors/default_enabled")
-        if isinstance(val, list):
-            return val
-        return None
+        val = self._value("collectors/default_enabled")
+        return val if isinstance(val, list) else None
 
     def set_default_enabled_collectors(self, names: list[str]):
         _write_ini_value("collectors/default_enabled", sorted(names))
 
     def restart_scope(self) -> RestartScope:
-        val = _read_ini_value("plugins/restart_scope")
-        if isinstance(val, list):
-            scope = RestartScope.NONE
-            for s in val:
-                if s == "viewer":
-                    scope |= RestartScope.VIEWER
-                elif s == "tray":
-                    scope |= RestartScope.TRAY
-            return scope
-        return RestartScope.NONE
+        val = self._value("plugins/restart_scope")
+        scope = RestartScope.NONE
+        for name in val if isinstance(val, list) else ():
+            scope |= _RESTART_SCOPE_NAMES.get(name, RestartScope.NONE)
+        return scope
 
     def set_restart_scope(self, scope: RestartScope):
-        parts: list[str] = []
-        if RestartScope.VIEWER in scope:
-            parts.append("viewer")
-        if RestartScope.TRAY in scope:
-            parts.append("tray")
-        _write_ini_value("plugins/restart_scope", parts)
+        _write_ini_value("plugins/restart_scope", [name for name, flag in _RESTART_SCOPE_NAMES.items() if flag in scope])
 
     def merge_restart_scope(self, scope: RestartScope):
         self.set_restart_scope(self.restart_scope() | scope)
@@ -137,13 +116,4 @@ class PluginSettings:
         from .collector.handler import collector_resolver
         from .parser.handler import parser_resolver
 
-        defaults = []
-        for name in collector_resolver.names():
-            cls = collector_resolver.registry.get(name)
-            if default_enabled_per_db(cls):
-                defaults.append(name)
-        for name in parser_resolver.names():
-            cls = parser_resolver.registry.get(name)
-            if default_enabled_per_db(cls):
-                defaults.append(name)
-        return defaults
+        return [name for resolver in (collector_resolver, parser_resolver) for name in resolver.names() if default_enabled_per_db(resolver.registry.get(name))]

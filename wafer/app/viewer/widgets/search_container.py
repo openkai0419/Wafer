@@ -163,6 +163,10 @@ class SearchContainer(QtWidgets.QWidget):
         self._catalog: list[tuple[str, int]] = []
         self._catalog_version = 0
         self._catalog_version_loaded: int | None = None
+        self._catalog_cancel = CancelSlot()
+        self._catalog_loading: tuple[str, int] | None = None
+        self._counts_db: str | None = None
+        self._counts: list[tuple[str, int]] = []
         self._last_paths = object()
         self._key_waiters = []
         self._rows: list[FilterRow] = []
@@ -521,46 +525,76 @@ class SearchContainer(QtWidgets.QWidget):
         cancel = self._key_cancel.renew()
         if on_complete:
             self._key_waiters.append(on_complete)
-        known_catalog = self.current_catalog(dbname)
+        entries = []
+        if paths:
+            entries.append((DirectoryFilter, {"directories": paths, "include_subfolders": include_subfolders}, None))
+        if not include_contained_files:
+            entries.append((ContainedFilesFilter, {"include": False}, None))
         version = self._catalog_version
+        self.cancel_catalog_load_of_other_db(dbname)
+        self.post_key_load(dbname, entries, cancel, 6, lambda keys: self._finish_count_load(key, keys, dbname, version, whole_db=not entries))
+        if entries:
+            self.ensure_catalog(dbname)
 
-        def load(engine):
-            composer = SearchComposer()
-            catalog = known_catalog if known_catalog is not None else composer.list_all_keys(engine, [], sort_by_freq=True)
-            entries = []
-            if paths:
-                entries.append((DirectoryFilter, {"directories": paths, "include_subfolders": include_subfolders}, None))
-            if not include_contained_files:
-                entries.append((ContainedFilesFilter, {"include": False}, None))
-            counts = composer.list_all_keys(engine, entries, sort_by_freq=True) if entries else catalog
-            return catalog, counts
+    def cancel_catalog_load_of_other_db(self, dbname):
+        if self._catalog_loading is not None and self._catalog_loading[0] != str(dbname):
+            self._catalog_cancel.renew()
+            self._catalog_loading = None
+
+    def ensure_catalog(self, dbname):
+        if self.current_catalog(dbname) is not None or self._catalog_loading is not None:
+            return
+        version = self._catalog_version
+        self._catalog_loading = (str(dbname), version)
+        cancel = self._catalog_cancel.renew()
+        self.post_key_load(dbname, [], cancel, 5, lambda keys: self._finish_catalog_load(keys, dbname, version))
+
+    def post_key_load(self, dbname, entries, cancel, priority, on_loaded):
+        def deliver(keys):
+            if not cancel.is_cancelled():
+                on_loaded(keys)
 
         def task():
             try:
-                results = run_search(dbname, load, cancel.is_cancelled)
+                keys = run_search(dbname, lambda engine: SearchComposer().list_all_keys(engine, entries, sort_by_freq=True), cancel.is_cancelled)
             except Exception as exc:
                 AppLogger.error(f"Failed to load the filter keys of {dbname}", exc=exc)
-                results = None
+                keys = None
             if not cancel.is_cancelled():
-                self._dispatcher.invoke(lambda: self._finish_key_load(cancel, key, results, dbname, version))
+                self._dispatcher.invoke(lambda: deliver(keys))
 
-        self._dispatcher.post(task, priority=6, cancel=cancel)
+        self._dispatcher.post(task, priority=priority, cancel=cancel)
 
-    def _finish_key_load(self, cancel, key, results, dbname, version):
-        if cancel.is_cancelled():
+    def _finish_catalog_load(self, keys, dbname, version):
+        self._catalog_loading = None
+        if keys is None:
             return
-        if results is None:
+        self.store_catalog(keys, dbname, version)
+        self.publish_keys()
+        self.ensure_catalog(dbname)
+
+    def _finish_count_load(self, key, keys, dbname, version, whole_db):
+        if keys is None:
             if self._last_paths == key:
                 self._last_paths = object()
         else:
-            catalog, counts = results
-            self._catalog_db = str(dbname)
-            self._catalog = catalog
-            self._catalog_version_loaded = version
-            self._key_store.set_data(merge_key_counts(catalog, counts))
+            self._counts_db = str(dbname)
+            self._counts = keys
+            if whole_db:
+                self.store_catalog(keys, dbname, version)
+            self.publish_keys()
         waiters, self._key_waiters = self._key_waiters, []
         for on_complete in waiters:
             on_complete()
+
+    def store_catalog(self, keys, dbname, version):
+        self._catalog_db = str(dbname)
+        self._catalog = keys
+        self._catalog_version_loaded = version
+
+    def publish_keys(self):
+        if self._catalog_db is not None and self._catalog_db == self._counts_db:
+            self._key_store.set_data(merge_key_counts(self._catalog, self._counts))
 
     def get_primary_row(self) -> FilterRow | None:
         return self._rows[0] if self._rows else None

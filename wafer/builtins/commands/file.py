@@ -36,12 +36,21 @@ def _ctx_path(ctx) -> str | None:
 def _ctx_sources(ctx) -> list[str]:
     raw = ctx.sources()
     if not raw:
-        AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
+        listed = ctx.get("sources")
+        if not (isinstance(listed, list) and listed):
+            AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
         return []
-    physical = [p for p in raw if not is_virtual_path(p)]
-    if len(physical) != len(raw):
-        AppLogger.warning(f"[file_cmd] virtual sources rejected: {len(raw) - len(physical)} entries (file ops must target source files)")
-    return physical
+    rejected = [p for p in raw if is_virtual_path(p)]
+    if rejected:
+        AppLogger.warning(f"[file_cmd] {_virtual_rejected(rejected)} (file ops must target source files)")
+    return [p for p in raw if not is_virtual_path(p)]
+
+
+def _virtual_rejected(rejected: list[str], shown: int = 3) -> str:
+    if len(rejected) == 1:
+        return f"virtual source rejected: {rejected[0]}"
+    more = f" and {len(rejected) - shown} more" if len(rejected) > shown else ""
+    return f"virtual sources rejected: {', '.join(rejected[:shown])}{more}"
 
 
 def _ctx_source(ctx) -> str | None:

@@ -116,6 +116,36 @@ def test_file_commands_read_sources_from_the_context(extras, sources, source):
     assert file_mod._ctx_source(ctx) == source
 
 
+VIRTUALS = [build_virtual_path("C:/data/archive.zip", f"image{i}.png") for i in range(5)]
+MUST_TARGET = "(file ops must target source files)"
+NOT_PROVIDED = "[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context()."
+
+
+@pytest.mark.parametrize(
+    ("extras", "warnings"),
+    [
+        ({"source": VIRTUAL}, [f"[file_cmd] virtual source rejected: {VIRTUAL} {MUST_TARGET}"]),
+        ({"sources": [VIRTUAL]}, [f"[file_cmd] virtual source rejected: {VIRTUAL} {MUST_TARGET}"]),
+        ({"sources": ["C:/a", *VIRTUALS[:2]]}, [f"[file_cmd] virtual sources rejected: {VIRTUALS[0]}, {VIRTUALS[1]} {MUST_TARGET}"]),
+        ({"sources": VIRTUALS[:3]}, [f"[file_cmd] virtual sources rejected: {VIRTUALS[0]}, {VIRTUALS[1]}, {VIRTUALS[2]} {MUST_TARGET}"]),
+        ({"sources": VIRTUALS}, [f"[file_cmd] virtual sources rejected: {VIRTUALS[0]}, {VIRTUALS[1]}, {VIRTUALS[2]} and 2 more {MUST_TARGET}"]),
+        ({"sources": [None]}, []),
+        ({"sources": [None, ""], "source": "C:/z"}, []),
+        ({"sources": []}, [NOT_PROVIDED]),
+        ({"sources": ("C:/a",)}, [NOT_PROVIDED]),
+        ({}, [NOT_PROVIDED]),
+        ({"sources": ["C:/a"]}, []),
+    ],
+)
+def test_copy_path_explains_what_it_skipped(qtbot, monkeypatch, extras, warnings):
+    logged = []
+    monkeypatch.setattr(file_mod.AppLogger, "warning", lambda msg, *a, **k: logged.append(msg))
+
+    file_mod.copy_path(_context(**extras))
+
+    assert logged == warnings
+
+
 def test_copy_path_copies_each_selected_source_once(qtbot):
     from PySide6 import QtGui
 

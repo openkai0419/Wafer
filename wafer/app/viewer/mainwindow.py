@@ -346,6 +346,7 @@ class MainWindow(QtWidgets.QMainWindow):
         b.app_shutdown.connect(self._on_app_shutdown)
         b.db_created.connect(self._on_db_created)
         b.db_deleted.connect(self._on_db_deleted)
+        b.db_migrated.connect(self._on_db_migrated)
         b.remote_log_received.connect(self._on_dev_log)
 
         b.tags_updated.connect(self._on_tags_updated_overlay)
@@ -689,6 +690,11 @@ class MainWindow(QtWidgets.QMainWindow):
     @QtCore.Slot(str)
     def _on_meta_updated(self, db: str):
         self._search_after_update(db, "auto_execute_on_meta_update")
+
+    @QtCore.Slot(str)
+    def _on_db_migrated(self, db: str):
+        if self._is_my_db(db):
+            self.search(db_updated=True)
 
     def _search_after_update(self, db: str, setting: str):
         if not self._is_my_db(db):

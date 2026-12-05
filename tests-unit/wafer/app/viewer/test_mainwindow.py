@@ -249,7 +249,12 @@ class TestOnDbUpdated:
         win._on_files_updated("testdb")
         win.search.assert_called_once_with(db_updated=True)
 
-    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated"])
+    def test_a_migrated_db_searches_even_when_file_updates_are_disabled(self):
+        win = self._make_win(file_on=False, meta_on=False)
+        win._on_db_migrated("testdb")
+        win.search.assert_called_once_with(db_updated=True)
+
+    @pytest.mark.parametrize("handler", ["_on_files_updated", "_on_meta_updated", "_on_db_migrated"])
     def test_ignores_other_db(self, handler):
         win = self._make_win()
         getattr(win, handler)("other_db")

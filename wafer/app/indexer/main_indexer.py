@@ -152,6 +152,7 @@ class IndexerProcess:
             self.zmq.send("db.created", self.db_name, dst="ALL")
         if migrated:
             progress.send_event("files.updated")
+            progress.send_event("db.migrated")
 
     def _register_periodic_tasks(self, collector_names=(), parser_names=()):
         self.scheduler.set_idle_base_delay(self._child_idle_delay(collector_names, parser_names))

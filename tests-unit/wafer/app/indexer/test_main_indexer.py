@@ -235,6 +235,7 @@ class TestProgressWiring:
         proc.start_watch()
         sent = [c.args[0] for c in mock_progress_cls.return_value.send_event.call_args_list]
         assert sent.count("files.updated") == announced
+        assert sent.count("db.migrated") == announced
 
     def test_real_writer_insert_pending_counts_tracked_names(self, tmp_path):
         from wafer.core.db.file_db import FileDB

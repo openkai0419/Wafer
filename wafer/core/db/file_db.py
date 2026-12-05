@@ -9,7 +9,7 @@ from bisect import bisect_right
 from collections import Counter
 from itertools import chain
 from pathlib import Path
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, chunked, connect_with_retry, escape_like, placeholders
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
@@ -651,11 +651,12 @@ class FileDB:
         return entries
 
     @profiler.profile
-    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str, str | None]]) -> list[str]:
+    def update_source_hashes(self, hash_updates: Sequence[tuple[str, str, str, str | None]], file_hash_parsers: Sequence[str] = ()) -> list[str]:
         entries = [entry for entry in hash_updates or () if entry[0] and entry[1]]
         if not entries:
             return []
         base_hashes = {source: base_hash for source, _, _, base_hash in entries}
+        writers = {source: parser for source, _, parser, _ in entries}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -677,7 +678,8 @@ class FileDB:
                     [(new_hash, path) for path, new_hash, _ in migrations],
                 )
                 self._collect_peers(cur, changed, found)
-                queued = self._queue_peers(cur, found)
+                requeue = {name: [path for path in changed if writers[path] != name] for name in file_hash_parsers}
+                queued = self._insert_pending_by_name(cur, requeue) + Counter(self._queue_peers(cur, found))
             finally:
                 cur.close()
         self._report_pending(queued)
@@ -685,7 +687,7 @@ class FileDB:
         return changed
 
     @profiler.profile
-    def upsert_sources(self, source_entries, image_entries, meta_info_entries=()):
+    def upsert_sources(self, source_entries, image_entries, meta_info_entries=(), *, pending: Mapping[str, Sequence[str]] | None = None):
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -701,13 +703,13 @@ class FileDB:
                 if meta_info_entries:
                     cur.executemany(_SQL_UPSERT_META, meta_info_entries)
                 self._collect_peers(cur, sources, found)
-                queued = self._queue_peers(cur, found)
+                queued = self._insert_pending_by_name(cur, pending) + Counter(self._queue_peers(cur, found))
             finally:
                 cur.close()
         self._report_pending(queued)
 
     @profiler.profile
-    def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, deletes=(), *, cleanup: bool = True) -> int:
+    def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, deletes=(), *, cleanup: bool = True, pending: Mapping[str, Sequence[str]] | None = None) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -727,11 +729,12 @@ class FileDB:
                 if collector_status_entries:
                     cur.executemany(_SQL_UPSERT_COLLECTION_STATUS, collector_status_entries)
                 self._delete_result_keys(cur, deletes)
-                if cleanup:
-                    return self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
-                return 0
+                removed_children = self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries) if cleanup else 0
+                added = self._insert_pending_by_name(cur, pending)
             finally:
                 cur.close()
+        self._report_pending(added)
+        return removed_children
 
     @staticmethod
     def _delete_result_keys(cur, deletes: Iterable[tuple[str, str | None, Sequence[str], Sequence[str]]]):
@@ -797,34 +800,46 @@ class FileDB:
 
     @profiler.profile
     def insert_pending(self, sources, collectors) -> dict[str, int]:
-        counts: dict[str, int] = {}
         if not sources or not collectors:
-            return counts
+            return {}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                existing = None
-                for collector in collectors:
-                    entries = [(s, collector, "pending", None) for s in sources]
-                    cur.execute("SAVEPOINT insert_pending")
-                    try:
-                        cur.executemany(_SQL_INSERT_PENDING, entries)
-                        added = cur.rowcount
-                    except sqlite3.IntegrityError:
-                        cur.execute("ROLLBACK TO insert_pending")
-                        if existing is None:
-                            existing = self._existing_values(cur, "sources", "source", sources)
-                        entries = [e for e in entries if e[0] in existing]
-                        added = 0
-                        if entries:
-                            cur.executemany(_SQL_INSERT_PENDING, entries)
-                            added = cur.rowcount
-                    cur.execute("RELEASE insert_pending")
-                    if added > 0:
-                        counts[collector] = added
+                counts = self._insert_pending_cur(cur, sources, collectors)
             finally:
                 cur.close()
         self._report_pending(counts)
+        return counts
+
+    @staticmethod
+    def _insert_pending_cur(cur, sources, collectors) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        existing = None
+        for collector in collectors:
+            entries = [(s, collector, "pending", None) for s in sources]
+            cur.execute("SAVEPOINT insert_pending")
+            try:
+                cur.executemany(_SQL_INSERT_PENDING, entries)
+                added = cur.rowcount
+            except sqlite3.IntegrityError:
+                cur.execute("ROLLBACK TO insert_pending")
+                if existing is None:
+                    existing = FileDB._existing_values(cur, "sources", "source", sources)
+                entries = [e for e in entries if e[0] in existing]
+                added = 0
+                if entries:
+                    cur.executemany(_SQL_INSERT_PENDING, entries)
+                    added = cur.rowcount
+            cur.execute("RELEASE insert_pending")
+            if added > 0:
+                counts[collector] = added
+        return counts
+
+    def _insert_pending_by_name(self, cur, pending: Mapping[str, Sequence[str]] | None) -> Counter[str]:
+        counts: Counter[str] = Counter()
+        for name, sources in (pending or {}).items():
+            if sources:
+                counts.update(self._insert_pending_cur(cur, sources, [name]))
         return counts
 
     @profiler.profile

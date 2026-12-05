@@ -131,10 +131,7 @@ class IndexerProcess:
             self.zmq.subscribe("parse.result", self.parser_receiver.handle_result)
             self.parser_dispatcher.start(self.zmq)
             self.parser_receiver.set_request_dispatch(self.parser_dispatcher.request_dispatch)
-            self.receiver.set_parser_dispatch(
-                self.parser_dispatcher.request_dispatch,
-                self.writer,
-            )
+            self.receiver.set_parser_dispatch(self.parser_dispatcher.request_dispatch)
             self.refresh_parser_triggers()
 
         self.scanner.start()
@@ -178,6 +175,18 @@ class IndexerProcess:
                     "reset_stale",
                     priority=TaskPriority.RETRY,
                     run=self._retry_stale_dispatched,
+                ),
+            )
+        )
+        self.scheduler.add_periodic_task(
+            PeriodicTask(
+                name="backfill_pending",
+                interval=60 * 60.0,
+                idle_delay=60 * 2.0,
+                create_task=lambda: Task.create(
+                    "backfill_pending",
+                    priority=TaskPriority.RETRY,
+                    run=lambda: self._request_backfill(warn_if_missing=True),
                 ),
             )
         )
@@ -234,9 +243,9 @@ class IndexerProcess:
         self.rescan()
         return True
 
-    def _request_backfill(self):
+    def _request_backfill(self, warn_if_missing: bool = False):
         if self.scanner:
-            self.scanner.backfill_pending()
+            self.scanner.backfill_pending(warn_if_missing=warn_if_missing)
 
     def _request_idle_rescan(self):
         if self.folder_watcher:

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from wafer.app.indexer.receivers import _batch_utils
 from wafer.app.indexer.receivers._batch_utils import (
+    ROWS_PER_WRITE,
     ResultBuffer,
     chunks_by_source,
     latest_results,
@@ -166,10 +167,13 @@ def test_malformed_result_is_dropped_only_from_its_chunk():
             raise ValueError("bad")
         return [r["source"] for r in results]
 
+    def rows_of(source, rows):
+        return _rows(source, rows - 2)
+
+    half, tenth = ROWS_PER_WRITE // 2, ROWS_PER_WRITE // 10
     buf = ResultBuffer(parse, "parser")
-    rows = [_rows(name, 4) for name in "abc"]
-    buf.append(rows[:2])
-    buf.append([{**_rows("d", 4), "bad": True}])
-    buf.append(rows[2:])
+    buf.append([rows_of("a", half), rows_of("b", tenth)])
+    buf.append([{**rows_of("d", tenth), "bad": True}])
+    buf.append([rows_of("c", half + 1)])
     messages, _, _ = buf.drain()
-    assert list(buf.parse(messages)) == [["a", "b", "c"]]
+    assert list(buf.parse(messages)) == [["a", "b"], ["c"]]

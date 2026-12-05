@@ -1428,3 +1428,60 @@ def test_result_write_is_rolled_back_as_a_whole(tmp_path, monkeypatch):
     assert db.read_conn.execute("SELECT key, value FROM meta_info ORDER BY key").fetchall() == before
     assert db.read_conn.execute("SELECT status FROM collection_status WHERE source = 'src1' AND collector = 'exif'").fetchall() in ([], [("pending",)], [("dispatched",)])
     db.close()
+
+
+def _statuses(db):
+    return sorted(db.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall())
+
+
+def test_registered_sources_and_their_pending_rows_commit_in_one_transaction(tmp_path):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    seen = []
+    db.on_pending_added = seen.append
+    statements = []
+    db.conn.set_trace_callback(statements.append)
+
+    db.upsert_sources(
+        [("a", "ha", 1, 1.0, None, None), ("b", "hb", 1, 1.0, None, None)],
+        [("a", "a", None, 1.0, None), ("b", "b", None, 1.0, None)],
+        pending={"exif": ["a"], "full_hash": ["a", "b"]},
+    )
+
+    db.conn.set_trace_callback(None)
+    assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
+    assert _statuses(db) == [("a", "exif", "pending"), ("a", "full_hash", "pending"), ("b", "full_hash", "pending")]
+    assert seen == [{"exif": 1, "full_hash": 2}]
+    db.close()
+
+
+def test_registration_is_rolled_back_with_its_pending_rows(tmp_path, monkeypatch):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+
+    def broken(cur, sources, collectors):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(FileDB, "_insert_pending_cur", staticmethod(broken))
+    with pytest.raises(sqlite3.OperationalError):
+        db.upsert_sources([("a", "ha", 1, 1.0, None, None)], [("a", "a", None, 1.0, None)], pending={"exif": ["a"]})
+    assert db.read_conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0] == 0
+    db.close()
+
+
+def test_result_write_adds_the_triggered_pending_rows_in_its_transaction(tmp_path):
+    db = _setup_db_for_parser(tmp_path)
+    seen = []
+    db.on_pending_added = seen.append
+    statements = []
+    db.conn.set_trace_callback(statements.append)
+
+    db.upsert_results([], [("src1", "exif.width", "10", 10.0)], [], [("src1", "exif", "ok", 2.0)], pending={"nai": ["src1", "missing"]})
+
+    db.conn.set_trace_callback(None)
+    assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
+    assert ("src1", "nai", "pending") in _statuses(db)
+    assert seen == [{"nai": 1}]
+    db.close()

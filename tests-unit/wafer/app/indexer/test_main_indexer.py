@@ -247,9 +247,24 @@ class TestPeriodicTaskConfig:
         tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
         proc.scheduler.set_idle_base_delay.assert_called_once_with(1260.0)
         assert tasks["retry_stale_dispatched"].idle_delay == 60.0
-        assert "backfill_pending" not in tasks
+        assert tasks["backfill_pending"].idle_delay == 120.0
         assert tasks["idle_rescan"].idle_delay == 300.0
         assert tasks["cleanup_optimize"].idle_delay == 1800.0
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_hourly_backfill_reports_the_rows_it_finds_missing(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = IndexerProcess("test")
+        proc.scheduler = MagicMock()
+        proc.scanner = MagicMock()
+        proc._register_periodic_tasks()
+        backfill = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}["backfill_pending"]
+
+        task = backfill.create_task()
+        task.run()
+
+        assert (backfill.interval, backfill.once_per_idle, task.priority) == (3600.0, False, TaskPriority.RETRY)
+        proc.scanner.backfill_pending.assert_called_once_with(warn_if_missing=True)
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_stale_reset_goes_through_both_dispatchers(self, mock_node_cls):
@@ -563,7 +578,7 @@ class TestRecollectDispatch:
         mock_resolver.peer_finder.assert_called_once_with([])
         mock_resolver.refresh_trigger_keys.assert_not_called()
         proc.scanner.set_parsers.assert_not_called()
-        proc.scanner.backfill_pending.assert_called_once_with()
+        proc.scanner.backfill_pending.assert_called_once_with(warn_if_missing=False)
 
 
 class TestOnKvConvertScope:

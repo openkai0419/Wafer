@@ -71,11 +71,6 @@ def latest_results(messages: list[list[dict]], plugin_field: str) -> list[dict]:
     return [r for i, results in enumerate(messages) for r, key in zip(results, keys[i]) if key is None or last_message[key] == i]
 
 
-def merge_source_keys(into: dict[str, set[str]], source_keys: dict[str, set[str]]):
-    for source, keys in source_keys.items():
-        into.setdefault(source, set()).update(keys)
-
-
 def result_rows(result: dict) -> int:
     return 1 + sum(len(values) for values in (result.get("meta_info"), result.get("tags")) if isinstance(values, dict))
 

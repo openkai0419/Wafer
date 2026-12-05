@@ -248,3 +248,20 @@ def test_delete_tags_follow_hash_replaced_while_in_flight(db):
     db.upsert_results([], [], [], [], [("src1", "src1", [], ["wd14.general"])], cleanup=False)
 
     assert _tag_of_source(db, "src1", "wd14.general") is None
+
+
+def test_hash_change_requeues_the_other_file_hash_parsers_in_its_transaction(db):
+    _seed(db)
+    _seed(db, source="src2", file_hash="fast2")
+    seen = []
+    db.on_pending_added = seen.append
+    statements = []
+    db.conn.set_trace_callback(statements.append)
+
+    changed = db.update_source_hashes([("src1", "full1", "full_hash", "fast1"), ("src2", "fast2", "full_hash", "fast2")], file_hash_parsers=["full_hash", "duplicate"])
+
+    db.conn.set_trace_callback(None)
+    assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
+    assert changed == ["src1"]
+    assert db.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall() == [("src1", "duplicate", "pending")]
+    assert seen == [{"duplicate": 1}]

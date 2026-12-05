@@ -15,7 +15,7 @@ from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
 from wafer.app.indexer.receivers import parser_receiver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch as parse_collector_batch
-from wafer.app.indexer.receivers.parser_receiver import ParserReceiver, trigger_parser_pending
+from wafer.app.indexer.receivers.parser_receiver import ParserReceiver, parser_pending
 from wafer.app.parser.worker import result_dicts
 from wafer.core.common.hashes import HASH_FAILED, read_full_hash
 from wafer.core.common.paths import normalize_path
@@ -88,6 +88,11 @@ def _source(path):
     return normalize_path(str(path))
 
 
+def _queue_parsers(indexer, source_keys):
+    for name, sources in parser_pending(source_keys).items():
+        indexer.writer.insert_pending(sources, [name])
+
+
 def _register(indexer, paths, file_hash=None, trigger=True):
     file_info = {}
     for path in paths:
@@ -98,7 +103,7 @@ def _register(indexer, paths, file_hash=None, trigger=True):
         source_entries = [(source, file_hash, *rest) for source, _, *rest in source_entries]
     indexer.writer.upsert_sources(source_entries, file_entries)
     if trigger:
-        trigger_parser_pending({source: {"file_hash"} for source in file_info}, indexer.writer)
+        _queue_parsers(indexer, {source: {"file_hash"} for source in file_info})
     return list(file_info)
 
 
@@ -340,7 +345,7 @@ def test_full_hash_flushed_before_the_rescan_requeues_it_keeps_the_new_content(i
     _deliver(indexer, in_flight)
     assert _hash_of(indexer, first) == rescanned_hash
 
-    trigger_parser_pending({first: {"file_hash"}}, indexer.writer)
+    _queue_parsers(indexer, {first: {"file_hash"}})
     _drain(indexer, hasher, flagger)
     assert _hash_of(indexer, first) == read_full_hash(str(image))
     assert _flags(indexer) == {first: set(), second: set()}

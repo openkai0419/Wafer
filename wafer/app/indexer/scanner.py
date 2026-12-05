@@ -14,7 +14,6 @@ from ...core.logs import AppLogger
 from ...core.common.folder_scan import JunctionFilter
 from ...core.common.paths import child_prefix, is_staging_file, normalize_path
 from ...core.profiling import profiler
-from .receivers.parser_receiver import trigger_parser_pending
 from ...core.db.path_scope import compile_ignore_patterns
 from .watch.path_scope import contains_path_prefix, normalize_prefixes
 from .runtime.progress_aggregator import ProgressAggregator, ProgressTicket
@@ -101,9 +100,9 @@ class DirectoryScanner:
     def set_parsers(self, parsers: list[tuple[str, tuple[str, ...]]]):
         self._parsers = parsers
 
-    def backfill_pending(self):
+    def backfill_pending(self, warn_if_missing: bool = False):
         with self._request_lock:
-            self._request_queue.append(("backfill", None))
+            self._request_queue.append(("backfill", warn_if_missing))
         self._request_event.set()
 
     def _cancel_current(self):
@@ -128,7 +127,7 @@ class DirectoryScanner:
                     elif kind == "update":
                         self._do_update_files(data)
                     elif kind == "backfill":
-                        self._do_backfill()
+                        self._do_backfill(data)
                 except Exception as e:
                     AppLogger.error(f"[Scanner] request failed ({kind}): {e}", exc=e)
 
@@ -265,54 +264,33 @@ class DirectoryScanner:
                 last_write = time.monotonic()
         if source_entries:
             self._submit_upsert(source_entries, file_entries, token, ticket)
-        self._submit_pending_by_extension(paths)
-        self._submit_pending_by_source_keys(paths)
         AppLogger.info(f"[Scanner] Registered {len(paths)} files")
 
     def _submit_upsert(self, source_entries: list[tuple], file_entries: list[tuple], token: CancelToken, ticket: ProgressTicket):
+        pending = self._pending_rows([entry[0] for entry in source_entries])
         self._scheduler.submit(
             Task.create(
                 "upsert_sources",
                 priority=TaskPriority.SCAN,
-                run=lambda: self._writer.upsert_sources(source_entries, file_entries),
+                run=lambda: self._writer.upsert_sources(source_entries, file_entries, pending=pending),
                 cancel_token=token,
                 ticket=ticket.split(len(source_entries)),
                 on_complete=lambda: self._progress.send_event("files.updated"),
             )
         )
 
-    def _submit_pending_by_source_keys(self, paths: list[str]):
-        keys = {key for _, trigger_keys in self._parsers for key in trigger_keys if key in SOURCE_TRIGGER_KEYS}
-        if not keys:
-            return
-        source_keys = {path: keys for path in paths}
-        self._scheduler.submit(
-            Task.create(
-                "trigger_parsers",
-                priority=TaskPriority.SCAN,
-                run=lambda sk=source_keys: trigger_parser_pending(sk, self._writer),
-                ticket=self._progress.open("register:parsers"),
-            )
-        )
-
-    def _submit_pending_by_extension(self, paths: list[str]):
-        if not self._collectors:
-            return
-        collector_paths: dict[str, list[str]] = {}
-        for p in paths:
-            ext = os.path.splitext(p)[1].lower()
+    def _pending_rows(self, paths: list[str]) -> dict[str, list[str]]:
+        pending: dict[str, list[str]] = {}
+        if self._collectors:
+            extensions_of = [os.path.splitext(p)[1].lower() for p in paths]
             for name, extensions in self._collectors:
-                if not extensions or ext in extensions:
-                    collector_paths.setdefault(name, []).append(p)
-        for name, matched_paths in collector_paths.items():
-            self._scheduler.submit(
-                Task.create(
-                    "insert_pending",
-                    priority=TaskPriority.SCAN,
-                    run=lambda mp=matched_paths, n=name: self._writer.insert_pending(mp, [n]),
-                    ticket=self._progress.open("register:pending"),
-                )
-            )
+                matched = [p for p, ext in zip(paths, extensions_of) if not extensions or ext in extensions]
+                if matched:
+                    pending[name] = matched
+        for name, trigger_keys in self._parsers:
+            if any(key in SOURCE_TRIGGER_KEYS for key in trigger_keys):
+                pending[name] = paths
+        return pending
 
     def _submit_remove_excluded(self):
         if not self._exclude_paths and not self._ignore_patterns:
@@ -343,9 +321,20 @@ class DirectoryScanner:
                 )
         AppLogger.info(f"[Scanner] Submitted removal of {len(to_remove)} excluded entries")
 
-    def _do_backfill(self):
-        if self._collectors:
-            cur = self._read_conn.cursor()
+    def _do_backfill(self, warn_if_missing: bool = False):
+        collectors = self._backfill_collectors()
+        parsers = self._backfill_parsers()
+        if collectors or parsers:
+            AppLogger.debug(f"[Scanner] Backfill: {_counts(collectors | parsers)}")
+        if warn_if_missing and collectors:
+            AppLogger.warning(f"[Scanner] Backfill added pending rows that were missing: {_counts(collectors)}. This points to a bug; please report it")
+
+    def _backfill_collectors(self) -> dict[str, int]:
+        missing: dict[str, int] = {}
+        if not self._collectors:
+            return missing
+        cur = self._read_conn.cursor()
+        try:
             for name, extensions in self._collectors:
                 extension_filter = f" AND ({' OR '.join([_LIKE_SUFFIX] * len(extensions))})" if extensions else ""
                 cur.execute(
@@ -357,46 +346,42 @@ class DirectoryScanner:
                     (name, *(f"%{escape_like(ext)}" for ext in extensions)),
                 )
                 sources = [row[0] for row in cur.fetchall()]
-                if not sources:
-                    continue
-                for chunk in chunked(sources, _CHUNK):
-                    self._scheduler.submit(
-                        Task.create(
-                            "insert_pending",
-                            priority=TaskPriority.SCAN,
-                            run=lambda c=chunk, n=name: self._writer.insert_pending(c, [n]),
-                            ticket=self._progress.open("backfill:pending"),
-                        )
-                    )
-                AppLogger.debug(f'[Scanner] Backfill: {len(sources)} pending for "{name}"')
+                if sources:
+                    self._submit_backfill(name, sources, "backfill:pending")
+                    missing[name] = len(sources)
+        finally:
             cur.close()
-        self._do_backfill_parsers()
+        return missing
 
-    def _do_backfill_parsers(self):
-        if not self._parsers:
-            return
+    def _backfill_parsers(self) -> dict[str, int]:
+        missing: dict[str, int] = {}
         for status_name, trigger_keys in self._parsers:
-            if not trigger_keys:
-                continue
-            sources = self._writer.find_sources_with_trigger_keys(trigger_keys, status_name)
-            if not sources:
-                continue
-            for chunk in chunked(sources, _CHUNK):
-                self._scheduler.submit(
-                    Task.create(
-                        "insert_pending",
-                        priority=TaskPriority.SCAN,
-                        run=lambda c=chunk, sn=status_name: self._writer.insert_pending(c, [sn]),
-                        ticket=self._progress.open("backfill:parsers"),
-                    )
+            sources = self._writer.find_sources_with_trigger_keys(trigger_keys, status_name) if trigger_keys else []
+            if sources:
+                self._submit_backfill(status_name, sources, "backfill:parsers")
+                missing[status_name] = len(sources)
+        return missing
+
+    def _submit_backfill(self, name: str, sources: list[str], ticket_name: str):
+        for chunk in chunked(sources, _CHUNK):
+            self._scheduler.submit(
+                Task.create(
+                    "insert_pending",
+                    priority=TaskPriority.SCAN,
+                    run=lambda c=chunk: self._writer.insert_pending(c, [name]),
+                    ticket=self._progress.open(ticket_name),
                 )
-            AppLogger.debug(f'[Scanner] Backfill parser: {len(sources)} pending for "{status_name}"')
+            )
 
     def _scan_directory(self, root_path: str, unreadable: list[str] | None = None):
         return scan_directory(root_path, self._is_excluded, None, unreadable, self._junctions([root_path]))
 
     def _junctions(self, root_paths: Sequence[str]) -> JunctionFilter:
         return JunctionFilter(self._roots or [normalize_path(p) for p in root_paths])
+
+
+def _counts(missing: dict[str, int]) -> str:
+    return ", ".join(f"{name} {count}" for name, count in missing.items())
 
 
 def _get_stat(stat_result):

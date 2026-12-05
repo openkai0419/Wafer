@@ -240,19 +240,41 @@ def test_update_files_oserror_only_logs_and_returns(tmp_path, monkeypatch):
     scanner.stop()
 
 
-def test_submit_pending_by_extension(tmp_path):
-    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors=[("exif", [".jpg", ".png"])])
-    scanner._submit_pending_by_extension(["/a.jpg", "/b.png", "/c.txt"])
-    assert scheduler.submit.called
-    task = scheduler.submit.call_args[0][0]
-    assert task.name == "insert_pending"
-    assert task.cancel_token is None
+def _register(tmp_path, monkeypatch, paths, collectors=None, parsers=()):
+    from wafer.app.indexer.runtime.task import CancelToken
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors)
+    scanner.set_parsers(list(parsers))
+    token = CancelToken()
+    scanner._register_and_submit(paths, {p: (1.0, 1, 1.0) for p in paths}, token, MagicMock())
+    tasks = [c.args[0] for c in scheduler.submit.call_args_list]
+    for task in tasks:
+        task.run()
+    return tasks, token, [c.kwargs["pending"] for c in writer.upsert_sources.call_args_list]
 
 
-def test_submit_pending_no_collectors(tmp_path):
-    scanner, scheduler, _, _ = _make_scanner(tmp_path, collectors=[])
-    scanner._submit_pending_by_extension(["/a.jpg"])
-    assert not scheduler.submit.called
+def test_registration_writes_the_pending_rows_of_collectors_in_the_same_task(tmp_path, monkeypatch):
+    paths = ["/a.jpg", "/b.png", "/c.txt", "/d.JPG"]
+    tasks, token, pending = _register(tmp_path, monkeypatch, paths, collectors=[("exif", [".jpg", ".png"]), ("any", [])])
+
+    assert [(t.name, t.cancel_token) for t in tasks] == [("upsert_sources", token)]
+    assert pending == [{"exif": ["/a.jpg", "/b.png", "/d.JPG"], "any": paths}]
+
+
+def test_registration_writes_the_pending_rows_of_source_key_parsers_in_the_same_task(tmp_path, monkeypatch):
+    paths = ["/a.jpg", "/b.jpg"]
+    _, _, pending = _register(tmp_path, monkeypatch, paths, parsers=[("full_hash", ("file_hash",)), ("nai", ("exif.comment",)), ("empty", ())])
+
+    assert pending == [{"full_hash": paths}]
+
+
+def test_registration_without_collectors_or_parsers_adds_no_pending_rows(tmp_path, monkeypatch):
+    tasks, _, pending = _register(tmp_path, monkeypatch, ["/a.jpg"], collectors=[("exif", [".png"])])
+
+    assert [t.name for t in tasks] == ["upsert_sources"]
+    assert pending == [{}]
 
 
 def test_backfill_tasks_not_cancellable(tmp_path):
@@ -387,29 +409,6 @@ def test_backfill_parsers_empty_trigger_keys(tmp_path):
     scanner._do_backfill()
     assert not scheduler.submit.called
     scanner.stop()
-
-
-def test_submit_pending_by_source_keys_triggers_parsers(tmp_path):
-    from unittest.mock import patch
-
-    scanner, scheduler, writer, _ = _make_scanner(tmp_path)
-    scanner.set_parsers([("full_hash", ("file_hash",)), ("nai", ("exif.comment",))])
-    scanner._submit_pending_by_source_keys(["/a.jpg", "/b.jpg"])
-
-    tasks = [c[0][0] for c in scheduler.submit.call_args_list if c[0][0].name == "trigger_parsers"]
-    assert len(tasks) == 1
-    with patch("wafer.app.indexer.scanner.trigger_parser_pending") as trigger:
-        tasks[0].run()
-    assert trigger.call_args[0][0] == {"/a.jpg": {"file_hash"}, "/b.jpg": {"file_hash"}}
-
-
-def test_submit_pending_by_source_keys_ignores_meta_only_parsers(tmp_path):
-    scanner, scheduler, *_ = _make_scanner(tmp_path)
-    scanner._submit_pending_by_source_keys(["/a.jpg"])
-    assert not scheduler.submit.called
-    scanner.set_parsers([("nai", ("exif.comment",))])
-    scanner._submit_pending_by_source_keys(["/a.jpg"])
-    assert not scheduler.submit.called
 
 
 def test_backfill_parsers_covers_source_key_parsers(tmp_path):
@@ -779,18 +778,19 @@ def test_progress_run_does_not_finish_between_registration_and_pending(tmp_path,
     seen = {}
     scanner.start()
 
-    def slow_insert_pending(paths, names):
+    def upsert_sources(source_entries, file_entries, *, pending):
         seen["timer"] = progress._timer
+        seen["pending"] = pending
 
-    scanner._writer = MagicMock(insert_pending=slow_insert_pending)
+    scanner._writer = MagicMock(upsert_sources=upsert_sources)
     root = tmp_path / "data"
     _write(root / "a.txt")
 
     scanner._do_full_scan([str(root)])
-    for task in sorted(submitted, key=lambda t: t.name == "insert_pending"):
+    for task in submitted:
         _run_task(task, "test")
 
-    assert seen["timer"] is None
+    assert seen == {"timer": None, "pending": {"image": [normalize_path(str(root / "a.txt"))]}}
     scanner.stop()
 
 
@@ -803,7 +803,7 @@ def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max
     monkeypatch.setattr(scanner_module, "REGISTER_MAX_ROWS", max_rows)
     monkeypatch.setattr(scanner_module, "REGISTER_INTERVAL", interval)
     monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
-    scanner, scheduler, writer, _ = _make_scanner(tmp_path)
+    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors=[("image", [".jpg"])])
     paths = [f"c:/{i}.jpg" for i in range(1200)]
     ticket = MagicMock()
 
@@ -811,6 +811,115 @@ def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max
 
     for task in [c.args[0] for c in scheduler.submit.call_args_list if c.args[0].name == "upsert_sources"]:
         task.run()
-    assert [len(c.args[0]) for c in writer.upsert_sources.call_args_list] == sizes
+    calls = writer.upsert_sources.call_args_list
+    assert [len(c.args[0]) for c in calls] == sizes
     assert [c.args[0] for c in ticket.split.call_args_list] == sizes
-    assert [e[0] for c in writer.upsert_sources.call_args_list for e in c.args[0]] == paths
+    assert [e[0] for c in calls for e in c.args[0]] == paths
+    assert [c.kwargs["pending"] for c in calls] == [{"image": [e[0] for e in c.args[0]]} for c in calls]
+
+
+def _sources_without(harness, name):
+    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE source NOT IN (SELECT source FROM collection_status WHERE collector = ?)", (name,))]
+
+
+def _source_count(harness):
+    return harness.db.read_conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
+
+
+@pytest.fixture
+def harness(tmp_path, monkeypatch):
+    from test_support.scan_harness import ScanHarness
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    with ScanHarness(tmp_path / "test.db", collectors=[("image", [".png"])]) as running:
+        running.scanner.set_parsers([("full_hash", ("file_hash",)), ("nai", ("exif.comment",))])
+        yield running
+
+
+def test_a_scan_cancelled_after_its_first_write_leaves_no_source_without_pending_rows(tmp_path, monkeypatch, harness):
+    from wafer.app.indexer import scanner as scanner_module
+
+    monkeypatch.setattr(scanner_module, "_CHUNK", 2)
+    monkeypatch.setattr(scanner_module, "REGISTER_MAX_ROWS", 1)
+    monkeypatch.setattr(scanner_module, "REGISTER_INTERVAL", 3600.0)
+    root = tmp_path / "data"
+    _write(*(root / f"{i}.png" for i in range(6)))
+    scanner = harness.scanner
+    submit_upsert = scanner._submit_upsert
+
+    def cancel_after_the_first_write(*args):
+        submit_upsert(*args)
+        assert harness.wait_for(lambda: _source_count(harness) > 0)
+        scanner._submit_upsert = submit_upsert
+        scanner._cancel_current()
+
+    scanner._submit_upsert = cancel_after_the_first_write
+    harness.scan(root)
+    assert harness.wait_for(lambda: scanner._submit_upsert is submit_upsert)
+    assert harness.wait_for_idle()
+
+    assert _source_count(harness) == 2
+    assert (_sources_without(harness, "image"), _sources_without(harness, "full_hash")) == ([], [])
+
+    harness.scan_and_wait(root, 6)
+
+    assert (_sources_without(harness, "image"), _sources_without(harness, "full_hash")) == ([], [])
+
+
+def _record_logs(monkeypatch):
+    from wafer.core.logs import AppLogger
+
+    logged = []
+    for level in ("warning", "info"):
+        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message))))
+    return logged
+
+
+def _register_without_pending_rows(harness, sources):
+    harness.db.upsert_sources([(s, f"h{i}", 1, 1.0, None, None) for i, s in enumerate(sources)], [(s, s, None, 1.0, None) for s in sources])
+
+
+def test_periodic_backfill_fills_a_gap_and_reports_it_once(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.png", "/b.png", "/c.txt"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash") and len(_sources_without(harness, "image")) == 1)
+    assert len(logged) == 1
+    level, message = logged[0]
+    assert level == "warning"
+    assert "image 2" in message and "full_hash" not in message and "report" in message
+
+
+def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.txt"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
+    assert logged == []
+
+
+def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.png"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill()
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "image") and not _sources_without(harness, "full_hash"))
+    assert logged == []
+
+
+def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, harness):
+    root = tmp_path / "data"
+    _write(root / "a.png", root / "b.txt")
+    harness.scan_and_wait(root, 2)
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for_idle()
+    assert logged == []

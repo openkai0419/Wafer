@@ -1,3 +1,4 @@
+import sqlite3
 from unittest.mock import MagicMock
 
 import pytest
@@ -13,6 +14,8 @@ from wafer.app.indexer.receivers.collector_receiver import (
 from wafer.app.indexer.receivers._batch_utils import ROWS_PER_WRITE
 from wafer.core.common.virtual_paths import build_virtual_path
 from wafer.plugin.collector.base import CollectorResult
+from wafer.plugin.parser.base import BaseParser, ParserResult
+from wafer.plugin.parser.handler import parser_resolver
 
 
 class _StubMsg:
@@ -68,7 +71,7 @@ def test_flush_writes_each_source_whole_in_chunks_of_rows(no_flush_delay):
     calls = writer.upsert_results.call_args_list
     assert [sorted({cs[0] for cs in c.args[3]}) for c in calls] == [["/a.png"], ["/b.png"], ["/c.png"]]
     assert [len(c.args[1]) for c in calls] == [half] * 3
-    assert all(c.kwargs == {} for c in calls)
+    assert all(c.kwargs == {"pending": {}} for c in calls)
     assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
 
 
@@ -174,7 +177,7 @@ def test_flush_reschedules_on_pending(no_flush_delay):
         msg2 = _StubMsg({"collector": "exif", "results": [{"source": "b", "status": True}]})
         receiver.handle_result(msg2)
 
-    writer.upsert_results.side_effect = lambda *a: add_during_flush()
+    writer.upsert_results.side_effect = lambda *a, **k: add_during_flush()
     original_task.run()
     assert scheduler.submit.call_count == 2
     second_task = scheduler.submit.call_args_list[1][0][0]
@@ -491,3 +494,55 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
     assert [cs[:3] for cs in collector_status] == [("a", "exif", "ok")]
     assert good_ticket.closed and bad_ticket.closed
     assert "malformed" in caplog.text
+
+
+class _CommentParser(BaseParser):
+    NAME = "_test_comment_parser"
+    TRIGGER_KEYS = ("exif.Comment",)
+
+    def process(self, path, file_info, metadata):
+        return ParserResult(source=path, status=True)
+
+
+@pytest.fixture
+def comment_parser():
+    parser_resolver.registry.register(_CommentParser)
+    yield _CommentParser.NAME
+    parser_resolver.registry._plugins.pop(_CommentParser.NAME, None)
+    parser_resolver.registry._instances.pop(_CommentParser.NAME, None)
+
+
+def _result_filling_a_chunk(source):
+    return {"source": source, "collector": "exif", "status": True, "meta_info": {"Comment": "c", **{f"k{i}": i for i in range(ROWS_PER_WRITE - 2)}}}
+
+
+def _fail_the_second_write(monkeypatch, writer):
+    upsert_results = writer.upsert_results
+    writes = []
+
+    def write(*args, **kwargs):
+        writes.append(args)
+        if len(writes) == 2:
+            raise sqlite3.OperationalError("disk I/O error")
+        return upsert_results(*args, **kwargs)
+
+    monkeypatch.setattr(writer, "upsert_results", write)
+
+
+def test_a_failed_chunk_keeps_the_parser_triggers_and_notices_of_the_chunks_written_before_it(collection_db, comment_parser, monkeypatch):
+    for source in ("/a.png", "/b.png"):
+        collection_db.add_source(source, f"h{source}")
+        collection_db.dispatch(source, "exif")
+    _fail_the_second_write(monkeypatch, collection_db.writer)
+    progress, request_dispatch = MagicMock(), MagicMock()
+    receiver = CollectorReceiver(MagicMock(), collection_db.writer, progress)
+    receiver.set_parser_dispatch(request_dispatch)
+    receiver._buffer.append([_result_filling_a_chunk("/a.png"), _result_filling_a_chunk("/b.png")])
+
+    with pytest.raises(sqlite3.OperationalError):
+        receiver._flush()
+
+    assert [collection_db.status("/a.png", name) for name in ("exif", comment_parser)] == ["ok", "pending"]
+    assert [collection_db.status("/b.png", name) for name in ("exif", comment_parser)] == ["dispatched", None]
+    progress.send_event.assert_called_once_with("meta.updated")
+    request_dispatch.assert_called_once_with()

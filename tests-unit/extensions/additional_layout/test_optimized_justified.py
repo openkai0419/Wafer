@@ -132,3 +132,14 @@ def test_optimized_justified_wide_item_does_not_collapse_rows():
     layout = calc._result
     rows = {layout[i].top() for i in range(len(layout))}
     assert len(rows) > 5
+
+
+def test_vertical_columns_are_as_wide_as_the_average_image_at_base_height():
+    aspects = [0.5, 0.75, None] * 20
+    calc = OptimizedJustifiedLayoutCalculator(aspects, 200, 4, 10000, 900, orientation=2)
+    assert calc.justified_line_size(True) == 200
+    assert calc.justified_line_size(False) == 150
+    calc.run()
+    layout = calc._result
+    widths = sorted(layout[i].width() for i in range(len(layout)))
+    assert 120 <= widths[len(widths) // 2] <= 220

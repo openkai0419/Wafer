@@ -186,3 +186,14 @@ def test_masonry_places_each_item_in_the_shortest_lane_lowest_index_first():
         expected_x = min(lane_x, key=lambda x: offsets[x])
         assert (rect.x(), rect.y()) == (expected_x, offsets[expected_x])
         offsets[expected_x] = rect.y() + rect.height() + 5
+
+
+def test_vertical_columns_are_as_wide_as_the_average_image_at_base_height():
+    aspects = [0.5, 0.75, None] * 20
+    calc = JustifiedLayoutCalculator(aspects, 200, 4, 10000, 900, orientation=2)
+    assert calc.justified_line_size(True) == 200
+    assert calc.justified_line_size(False) == 150
+    calc.run()
+    layout = calc._result
+    widths = sorted(layout[i].width() for i in range(len(layout)))
+    assert 120 <= widths[len(widths) // 2] <= 220

@@ -24,7 +24,6 @@ class GridItemModel(QtCore.QObject):
         self.paths: list[str] = []
         self.sources: list[str] = []
         self.aspect_ratios: list[float] = []
-        self.avg_aspect: float = 1.0
         self._selection = SelectionManager()
         self._selection.selectionChanged.connect(self.selectionChanged)
         self.path_index: dict[str, int] = {}
@@ -43,8 +42,6 @@ class GridItemModel(QtCore.QObject):
         self.aspect_ratios = as_list(aspect_ratios)
         self._normalize_lengths()
         self.path_index = index_paths(self.paths) if path_index is None else path_index
-        ratios = self.aspect_ratios
-        self.avg_aspect = sum(r or 1.0 for r in ratios) / len(ratios) if ratios else 1.0
         self._selection.clear()
         self.itemsChanged.emit()
 

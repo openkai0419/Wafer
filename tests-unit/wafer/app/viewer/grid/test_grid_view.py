@@ -1518,3 +1518,24 @@ class TestAnimatedScroll:
         assert len(gv.findChildren(QtCore.QPropertyAnimation)) - before == 1
         assert gv._scroll_anim.endValue() == 200
         gv._scroll_anim.stop()
+
+
+@pytest.mark.parametrize("layout_mode", ["justified", "masonry", "multiSpan"])
+@pytest.mark.parametrize("orientation", [0, 2])
+def test_layout_receives_the_base_height_unchanged_in_every_orientation(qtbot, layout_mode, orientation):
+    from wafer.app.viewer.grid.grid_view import GridView
+
+    with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+        gv = GridView(MagicMock())
+        qtbot.addWidget(gv)
+        gv._pipeline.schedule_render = MagicMock()
+        gv._pipeline.request_layout = MagicMock()
+        gv.resize(800, 600)
+        gv.show()
+        gv.base_height = 160
+        gv.set_layout_mode(layout_mode)
+        gv.set_orientation(orientation)
+        paths = [f"/img/{i}.png" for i in range(10)]
+        gv.set_paths(paths, paths, [0.5] * 10)
+        assert gv._pipeline.request_layout.call_args.args[1] == 160
+        gv.close()

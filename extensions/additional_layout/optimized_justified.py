@@ -7,19 +7,12 @@ _DP_CHUNK_SIZE = 3000
 
 
 class OptimizedJustifiedLayoutCalculator(BaseLayoutCalculator):
-    def __init__(self, aspect_ratios, base_height, spacing, container_width, container_height, orientation=0):
-        super().__init__(aspect_ratios, base_height, spacing, container_width, container_height, orientation)
-
-    @property
-    def base_height(self):
-        return self.base_size
-
     @profiler.profile
     def _calculate(self, hz, reverse):
         if not hz and self.container_height is None:
             raise ValueError("Vertical layout requires container_height")
         spacing = self.spacing
-        base = self.base_size
+        base = self.justified_line_size(hz)
         aspects = self.aspect_ratios
         container = self.container_width if hz else self.container_height
         n = len(aspects)
@@ -114,7 +107,7 @@ class OptimizedJustifiedLayoutCalculator(BaseLayoutCalculator):
         if not groups or self._cancelled:
             return
 
-        self._build_justified_rects(groups, hz, reverse)
+        self._build_justified_rects(groups, base, hz, reverse)
 
     @profiler.profile
     def run(self):

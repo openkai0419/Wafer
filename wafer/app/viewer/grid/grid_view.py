@@ -544,16 +544,13 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         margin = self._half_pos
         secondary = self._secondary_viewport_size() - margin * 2
         primary_vp = self._primary_viewport_size()
-        bh = self.base_height
         if self._is_horizontal():
             cw, ch = secondary, primary_vp
         else:
             cw, ch = primary_vp, secondary
-        if self.layout_mode != "masonry" and not self._is_horizontal():
-            bh = int(bh * self.items.avg_aspect)
         self._pipeline.request_layout(
             self.items.aspect_ratios,
-            bh,
+            self.base_height,
             self.spacing,
             cw,
             ch,

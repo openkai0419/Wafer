@@ -43,13 +43,15 @@ def order_plugins(classes: Iterable[type], order: Sequence[str], *, display_orde
     def display_key(cls: type) -> tuple[int, int]:
         if is_builtin(cls):
             return (0, 0)
-        if cls.NAME in positions:
-            return (1, positions[cls.NAME])
+        name = getattr(cls, "NAME", "")
+        if name in positions:
+            return (1, positions[name])
         return (2, 0)
 
     def priority_key(cls: type) -> tuple[int, int]:
-        if cls.NAME in positions:
-            return (0, positions[cls.NAME])
+        name = getattr(cls, "NAME", "")
+        if name in positions:
+            return (0, positions[name])
         return (1, -cls.PRIORITY)
 
     return sorted(classes, key=display_key if display_order else priority_key)

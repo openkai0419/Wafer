@@ -257,3 +257,13 @@ def test_command_registry_activates_in_registration_order():
     reg.register(group("Widgets/Other", 0))
     reg.activate("viewer")
     assert calls == ["Widgets/Ext", "Widgets/Other"]
+
+
+def test_display_order_accepts_classes_without_name():
+    from wafer.plugin.registry import order_plugins
+
+    nameless = type("_Nameless", (), {})
+    saved = _plugin("saved")
+    builtin = _plugin("builtin")
+    result = order_plugins([nameless, saved, builtin], ["saved"], display_order=True, is_builtin=lambda cls: cls is builtin)
+    assert result == [builtin, saved, nameless]

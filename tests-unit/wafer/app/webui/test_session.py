@@ -130,3 +130,22 @@ def test_aspects_are_kept_as_a_float_array(db_copy):
 
     aspects, total = asyncio.run(scenario())
     assert isinstance(aspects, array) and aspects.typecode == "f" and len(aspects) == total
+
+
+def test_builtin_registration_keeps_an_extension_with_the_same_name():
+    from wafer.app.webui.backend.session import BUILTIN_FILTERS, register_builtin_query_plugins
+    from wafer.plugin.query.handler import filter_registry
+    from wafer.plugin.registry import PluginBase
+
+    builtin = BUILTIN_FILTERS[0]
+    extension = type("_ExtensionFilter", (PluginBase,), {"NAME": builtin.NAME, "PRIORITY": builtin.PRIORITY})
+    previous = filter_registry._plugins.get(builtin.NAME)
+    try:
+        filter_registry._plugins.pop(builtin.NAME, None)
+        filter_registry.register(extension)
+        register_builtin_query_plugins()
+        assert filter_registry.get(builtin.NAME) is extension
+    finally:
+        filter_registry._plugins.pop(builtin.NAME, None)
+        if previous is not None:
+            filter_registry._plugins[builtin.NAME] = previous

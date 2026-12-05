@@ -33,9 +33,11 @@ BUILTIN_SORTS = (NoSort, NaturalPathSort, NaturalNameSort, ModifiedSort, Created
 
 def register_builtin_query_plugins():
     for cls in BUILTIN_FILTERS:
-        filter_registry.register_builtin(cls)
+        if filter_registry.get(cls.NAME) is None:
+            filter_registry.register_builtin(cls)
     for cls in BUILTIN_SORTS:
-        sort_registry.register_builtin(cls)
+        if sort_registry.get(cls.NAME) is None:
+            sort_registry.register_builtin(cls)
 
 
 @dataclass

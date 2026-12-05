@@ -95,7 +95,7 @@ def placeholders(values) -> str:
 
 
 def key_ids_sql(keys) -> str:
-    return f"(SELECT id FROM keys WHERE key IN ({placeholders(keys)}))"
+    return f"({', '.join(['COALESCE((SELECT id FROM keys WHERE key = ?), -1)'] * len(keys))})"
 
 
 def _key_filter(spec: KeyValueTable, keys, exclude_keys) -> tuple[str, list[str], list]:

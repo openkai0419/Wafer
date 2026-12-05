@@ -418,9 +418,13 @@ class TestKeyValueFileQuery:
         sql, params = key_value_file_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
         assert sql == (
             "SELECT mi.file_id AS id FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE k.key IN (?,?)"
-            ' AND mi.key_id NOT IN (SELECT id FROM keys WHERE key IN (?)) AND mi."value" = ?'
+            ' AND mi.key_id NOT IN (COALESCE((SELECT id FROM keys WHERE key = ?), -1)) AND mi."value" = ?'
         )
         assert params == ["a", "b", "c", "v"]
+
+    def test_excluding_a_missing_key_keeps_the_other_keys(self, populated_db):
+        sql, params = key_value_file_query("meta_info", _value_equals("photographer_4"), exclude_keys=["missing", "dpi", "absent"])
+        assert _paths(FileSearchEngine(populated_db), sql, params) == [f"C:/photos/{'vacation' if i < 100 else 'work'}/img_{i:04d}.jpg" for i in range(9, 200, 15)]
 
     def test_no_conditions_has_no_where(self):
         assert key_value_file_query("meta_info", lambda column: ([], [])) == ("SELECT mi.file_id AS id FROM meta_info AS mi", [])

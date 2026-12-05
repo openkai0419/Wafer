@@ -94,5 +94,5 @@ def test_composer_runs_the_filter_with_and_without_a_folder(tmp_path, folders):
 def test_color_filter_uses_dynamic_palette_keys(monkeypatch):
     monkeypatch.setattr("extensions.color.filter.palette_keys", lambda: ("palette.1", "palette.2", "palette.3"))
     sql, params = ColorFilter.build_file_query({"colors": [{"hex": "#ff0000", "tolerance": 0.1}], "mode": "OR"}, str)
-    assert "?,?,?" in sql
+    assert sql.count("(SELECT id FROM keys WHERE key = ?)") == 3
     assert params[:3] == ["color.palette.1", "color.palette.2", "color.palette.3"]

@@ -2,6 +2,7 @@ from extensions.additional_layout.multispan import (
     MultiSpanLayout,
     MultiSpanTilingLayout,
     MultiSpanCalculator,
+    TILING_CELL_SIZE_RATIO,
 )
 from wafer.plugin.layout.calc import LayoutData
 
@@ -378,7 +379,7 @@ def test_2x2_no_span_exceeds_1x2():
     calc = MultiSpanTilingLayout.create_calculator(aspects, 100, 5, 800, 800, 0)
     calc.run()
     layout = calc._result
-    base = 100 / 2
+    base = 100 * TILING_CELL_SIZE_RATIO
     num_cols = max(1, round((800 + 5) / (base + 5)))
     cell_w = (800 - 5 * (num_cols - 1)) / num_cols
     one_cell = cell_w + 2

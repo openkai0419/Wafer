@@ -98,6 +98,7 @@ EXPECTED_PLUGINS = {
         ("filter", "RegexFilter"),
     },
     "additional_layout": {
+        ("layout", "BentoLayout"),
         ("layout", "MultiSpanLayout"),
         ("layout", "MultiSpanTilingLayout"),
         ("layout", "OptimizedJustifiedLayout"),

@@ -16,6 +16,7 @@ from wafer.core.common.atomic_file import staged_path, write_bytes_atomic, write
 from wafer.core.common.paths import resolve_cache_path, setting_db_path
 from wafer.core.db.db_utils import open_readonly
 from wafer.core.db.path_values import PathValue
+from wafer.core.db.schema import KEY_ID
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.logs import AppLogger
 
@@ -127,7 +128,7 @@ def decode_paths(blob: np.ndarray) -> list[str]:
 
 def count_placed(db_path: str, preset: Preset) -> int:
     with closing(open_readonly(db_path)) as conn:
-        return conn.execute("SELECT COUNT(*) FROM meta_info WHERE key = ? AND value_num = ?", (KEY_MODEL, preset.version)).fetchone()[0]
+        return conn.execute(f"SELECT COUNT(*) FROM meta_info WHERE key_id = {KEY_ID} AND value_num = ?", (KEY_MODEL, preset.version)).fetchone()[0]
 
 
 _model_lock = threading.Lock()

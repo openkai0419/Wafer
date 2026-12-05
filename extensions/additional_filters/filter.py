@@ -5,6 +5,7 @@ from calendar import monthrange
 from datetime import datetime
 
 from wafer.plugin import BaseFilterPlugin
+from wafer.core.db.schema import KEY_ID
 from wafer.core.profiling import profiler
 
 _KNOWN_DATE_KEYS = frozenset({"modified", "created", "collected"})
@@ -16,15 +17,6 @@ _UNIT_SECONDS = {
     "days": 86400,
     "weeks": 604800,
 }
-
-
-def _date_select_for_key(key: str) -> tuple[str, str] | None:
-    if key in _KNOWN_DATE_KEYS:
-        return (
-            f"SELECT i.path FROM sources AS s JOIN files AS i ON i.source = s.source WHERE s.{key}",
-            f"s.{key}",
-        )
-    return None
 
 
 def is_date_key(key: str) -> bool:
@@ -123,20 +115,42 @@ class DateRangeFilter(BaseFilterPlugin):
 
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
-        target_key = params.get("target_key", "modified")
-        mode = params.get("mode", "preset")
-        bounds = cls._compute_bounds(params, mode)
-        if bounds is None:
+    def build_file_query(cls, params, normalize_path):
+        date_range = cls._date_range(params)
+        if date_range is None:
             return None, []
-        lo, hi = bounds
+        range_sql, bounds = date_range
+        target_key = params.get("target_key", "modified")
+        if target_key in _KNOWN_DATE_KEYS:
+            return f"SELECT f.id FROM sources AS s JOIN files AS f ON f.source_id = s.id WHERE s.{target_key} {range_sql}", bounds
+        return f"SELECT mi.file_id AS id FROM meta_info AS mi WHERE mi.key_id = {KEY_ID} AND mi.value_num {range_sql}", [target_key, *bounds]
 
-        std = _date_select_for_key(target_key)
-        if std is not None:
-            base_sql, _col = std
-            return cls._build_range_sql(base_sql, lo, hi, [])
-        base_sql = 'SELECT path FROM meta_info WHERE "key" = ? AND value_num'
-        return cls._build_range_sql(base_sql, lo, hi, [target_key])
+    @classmethod
+    @profiler.profile
+    def build_file_condition(cls, params, normalize_path, files_alias="f"):
+        date_range = cls._date_range(params)
+        if date_range is None:
+            return None, []
+        range_sql, bounds = date_range
+        target_key = params.get("target_key", "modified")
+        if target_key in _KNOWN_DATE_KEYS:
+            return f"(SELECT s.{target_key} FROM sources AS s WHERE s.id = {files_alias}.source_id) {range_sql}", bounds
+        meta_match = f"mi.file_id = {files_alias}.id AND mi.key_id = {KEY_ID} AND mi.value_num {range_sql}"
+        return f"EXISTS (SELECT 1 FROM meta_info AS mi WHERE {meta_match})", [target_key, *bounds]
+
+    @classmethod
+    def _date_range(cls, params) -> tuple[str, list] | None:
+        bounds = cls._compute_bounds(params, params.get("mode", "preset"))
+        if bounds is None:
+            return None
+        lo, hi = bounds
+        if lo is not None and hi is not None:
+            return "BETWEEN ? AND ?", [lo, hi]
+        if hi is not None:
+            return "<= ?", [hi]
+        if lo is not None:
+            return ">= ?", [lo]
+        return None
 
     @staticmethod
     def _compute_bounds(params, mode):
@@ -165,15 +179,3 @@ class DateRangeFilter(BaseFilterPlugin):
                 return epoch_to, None
             return None
         return None
-
-    @staticmethod
-    def _build_range_sql(base_sql, lo, hi, leading_params):
-        if lo is not None and hi is not None:
-            range_sql, bounds = "BETWEEN ? AND ?", [lo, hi]
-        elif hi is not None:
-            range_sql, bounds = "<= ?", [hi]
-        elif lo is not None:
-            range_sql, bounds = ">= ?", [lo]
-        else:
-            return None, []
-        return f"{base_sql} {range_sql}", [*leading_params, *bounds]

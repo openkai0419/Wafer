@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from wafer.plugin import BaseFilterPlugin
+from wafer.core.db.query import key_ids_sql
 from wafer.core.profiling import profiler
 
 from ._color import color_param
@@ -30,36 +31,46 @@ class ColorFilter(BaseFilterPlugin):
     def inheritable_params(cls, params):
         return {"mode": params.get("mode", "OR")}
 
+    @staticmethod
+    def selected_colors(params) -> tuple[list[dict], bool]:
+        colors = [c for c in (color_param(item) for item in params.get("colors") or []) if c is not None]
+        return colors, str(params.get("mode") or "OR").upper() == "AND"
+
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
-        colors = [c for c in (color_param(item) for item in params.get("colors") or []) if c is not None]
+    def build_file_query(cls, params, normalize_path):
+        colors, every = cls.selected_colors(params)
         if not colors:
             return None, []
-        parts = []
-        bind = []
+        parts, bind = [], []
         for color in colors:
-            sql, sql_params = _single_color_query(color)
-            parts.append(sql)
-            bind.extend(sql_params)
-        mode = str(params.get("mode") or "OR").upper()
-        op = " INTERSECT " if mode == "AND" and len(parts) > 1 else " UNION "
-        return f"SELECT DISTINCT path FROM ({op.join(parts)})", bind
+            match, match_params = color_match(color)
+            parts.append(f"SELECT f.id FROM tags AS t JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE {match}")
+            bind.extend(match_params)
+        op = " INTERSECT " if every else " UNION "
+        return f"SELECT DISTINCT id FROM ({op.join(parts)})", bind
+
+    @classmethod
+    @profiler.profile
+    def build_file_condition(cls, params, normalize_path, files_alias="f"):
+        colors, every = cls.selected_colors(params)
+        if not colors:
+            return None, []
+        parts, bind = [], []
+        for color in colors:
+            match, match_params = color_match(color)
+            parts.append(f"EXISTS (SELECT 1 FROM sources AS s JOIN tags AS t ON t.hash_id = s.hash_id WHERE s.id = {files_alias}.source_id AND {match})")
+            bind.extend(match_params)
+        op = " AND " if every else " OR "
+        return f"({op.join(parts)})", bind
 
 
-def _single_color_query(color: dict) -> tuple[str, list]:
+def color_match(color: dict) -> tuple[str, list]:
     r, g, b = color["rgb"]
-    keys = palette_keys()
-    slot_sql = ",".join("?" for _ in keys)
+    keys = [f"color.{key}" for key in palette_keys()]
     packed = "CAST(t.value_num AS INTEGER)"
     red = f"(({packed} / 65536) % 256)"
     green = f"(({packed} / 256) % 256)"
     blue = f"({packed} % 256)"
     distance = f"(({red} - ?) * ({red} - ?) + ({green} - ?) * ({green} - ?) + ({blue} - ?) * ({blue} - ?))"
-    sql = (
-        "SELECT DISTINCT i.path FROM tags AS t "
-        "JOIN sources AS s ON s.file_hash = t.file_hash "
-        "JOIN files AS i ON i.source = s.source "
-        f"WHERE t.key IN ({slot_sql}) AND t.value_num IS NOT NULL AND {distance} <= ?"
-    )
-    return sql, [*tuple(f"color.{key}" for key in keys), r, r, g, g, b, b, color["radius_sq"]]
+    return f"t.key_id IN {key_ids_sql(keys)} AND t.value_num IS NOT NULL AND {distance} <= ?", [*keys, r, r, g, g, b, b, color["radius_sq"]]

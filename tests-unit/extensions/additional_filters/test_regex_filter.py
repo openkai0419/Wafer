@@ -3,11 +3,12 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-import sqlite3
 
+import pytest
 
-from wafer.core.db.db_utils import apply_write_pragmas
+from wafer.core.db.file_db import FileDB
 from wafer.core.db.query import FileSearchEngine
+from test_support.db_rows import filter_paths
 
 from extensions.additional_filters.regex_filter import (
     RegexFilter,
@@ -17,63 +18,27 @@ from extensions.additional_filters.regex_filter import (
 
 def _setup_db(tmp_path, files=None, meta=None, tags=None, source_num=None):
     db_path = tmp_path / "test.db"
-    conn = sqlite3.connect(str(db_path))
-    apply_write_pragmas(conn)
-    conn.execute("CREATE TABLE hash_index (file_hash TEXT PRIMARY KEY)")
-    conn.execute("""CREATE TABLE sources (
-        source TEXT PRIMARY KEY, file_hash TEXT NOT NULL,
-        size INTEGER, modified REAL, created REAL, collected REAL,
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash))""")
-    conn.execute("""CREATE TABLE files (
-        path TEXT PRIMARY KEY, source TEXT NOT NULL, name TEXT, aspect_ratio REAL,
-        FOREIGN KEY(source) REFERENCES sources(source))""")
-    conn.execute("""CREATE TABLE meta_info (
-        path TEXT NOT NULL, key TEXT NOT NULL, value TEXT, value_num REAL,
-        PRIMARY KEY(path, key),
-        FOREIGN KEY(path) REFERENCES files(path))""")
-    conn.execute("""CREATE TABLE tags (
-        file_hash TEXT NOT NULL, key TEXT NOT NULL, value TEXT, value_num REAL,
-        PRIMARY KEY(file_hash, key),
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash))""")
-    conn.execute("""CREATE VIEW files_full AS
-         SELECT i.path, i.name, i.source, i.aspect_ratio,
-             s.file_hash, s.size, s.modified, s.created, s.collected
-        FROM files i JOIN sources s ON s.source = i.source""")
-    conn.executescript("""
-        CREATE INDEX idx_meta_key ON meta_info(key, path);
-        CREATE INDEX idx_tags_key ON tags(key, file_hash);
-    """)
-
+    db = FileDB(db_path)
+    db.start()
+    db.initialize_database()
     source_overrides = {p: (size, modified, created, collected) for p, size, modified, created, collected in (source_num or [])}
-    for path in files or []:
-        fhash = hashlib.md5(path.encode()).hexdigest()
-        source = path
-        name = os.path.basename(path)
-        size, modified, created, collected = source_overrides.get(path, (100, 1.0, None, None))
-        conn.execute("INSERT OR IGNORE INTO hash_index VALUES (?)", (fhash,))
-        conn.execute("INSERT INTO sources VALUES (?,?,?,?,?,?)", (source, fhash, size, modified, created, collected))
-        conn.execute("INSERT INTO files VALUES (?,?,?,?)", (path, source, name, 1.0))
-
-    for path, key, value in meta or []:
-        conn.execute("INSERT OR REPLACE INTO meta_info VALUES (?,?,?,?)", (path, key, value, None))
-
-    for path, key, value in tags or []:
-        fhash = hashlib.md5(path.encode()).hexdigest()
-        conn.execute("INSERT OR REPLACE INTO tags VALUES (?,?,?,?)", (fhash, key, value, None))
-
-    conn.commit()
-    conn.close()
+    sources = [(path, hashlib.md5(path.encode()).hexdigest(), *source_overrides.get(path, (100, 1.0, None, None))) for path in files or []]
+    db.upsert_sources(sources, [(path, path, os.path.basename(path), 1.0, None) for path in files or []])
+    db.upsert_results(
+        [],
+        [(path, key, value, None) for path, key, value in meta or []],
+        [(path, key, value, None) for path, key, value in tags or []],
+        [],
+    )
+    db.close()
     return db_path
 
 
 def _query(db_path, params):
-    sql, bind = RegexFilter.build_path_query(params, lambda p: p)
-    if sql is None:
-        return set()
     engine = FileSearchEngine(str(db_path))
     try:
         assert engine._connect_if_needed()
-        return {r["path"] for r in engine.conn.execute(sql, bind)}
+        return filter_paths(engine.conn, RegexFilter, params) or set()
     finally:
         engine.close()
 
@@ -208,26 +173,26 @@ class TestInheritableParams:
         assert "pattern" not in result
 
 
-class TestBuildPathQuery:
+class TestBuildFileQuery:
     def test_empty_pattern_returns_none(self, tmp_path):
-        sql, bind = RegexFilter.build_path_query({"pattern": "", "keys": ["path"]}, lambda p: p)
-        assert sql is None
+        assert RegexFilter.build_file_query({"pattern": "", "keys": ["path"]}, lambda p: p) == (None, [])
+        assert RegexFilter.build_file_condition({"pattern": "", "keys": ["path"]}, lambda p: p) == (None, [])
 
     def test_invalid_regex_returns_none(self, tmp_path):
-        sql, bind = RegexFilter.build_path_query({"pattern": "[invalid", "keys": ["path"]}, lambda p: p)
-        assert sql is None
+        assert RegexFilter.build_file_query({"pattern": "[invalid", "keys": ["path"]}, lambda p: p) == (None, [])
+        assert RegexFilter.build_file_condition({"pattern": "[invalid", "keys": ["path"]}, lambda p: p) == (None, [])
 
-    def test_no_keys_with_require_keys(self, tmp_path):
-        sql, bind = RegexFilter.build_path_query({"pattern": "test", "keys": [], "require_keys": True}, lambda p: p)
-        assert "WHERE 0" in sql
+    def test_no_keys_with_require_keys_matches_nothing(self, tmp_path):
+        db = _setup_db(tmp_path, files=["c:/test.jpg"])
+        assert _query(db, {"pattern": "test", "keys": [], "require_keys": True}) == set()
 
     def test_filepath_key_produces_sql(self, tmp_path):
-        sql, bind = RegexFilter.build_path_query({"pattern": "test", "keys": ["path"]}, lambda p: p)
+        sql, bind = RegexFilter.build_file_query({"pattern": "test", "keys": ["path"]}, lambda p: p)
         assert sql is not None
         assert "files" in sql
 
     def test_meta_key_produces_sql(self, tmp_path):
-        sql, bind = RegexFilter.build_path_query({"pattern": "test", "keys": ["description"]}, lambda p: p)
+        sql, bind = RegexFilter.build_file_query({"pattern": "test", "keys": ["description"]}, lambda p: p)
         assert sql is not None
         assert "meta_info" in sql
         assert "tags" in sql
@@ -673,22 +638,26 @@ class TestValueRegex:
         assert _extract_literal_hints("(?i)abc") == ["abc"]
         assert _extract_literal_hints("(?s:ab)cd") == ["abcd"]
 
-    def test_path_regex_keeps_or_combined_results(self, tmp_path):
+    @pytest.mark.parametrize("folders", [[], ["C:/x", "C:/y"]], ids=["set", "per_file"])
+    def test_path_regex_keeps_or_combined_results(self, tmp_path, folders):
+        from wafer.builtins.filters import DirectoryFilter
         from wafer.builtins.sorts import NoSort
         from wafer.plugin.query.composer import SearchComposer
 
         db = _setup_db(
             tmp_path,
-            files=["c:/x/match.jpg", "c:/y/other.jpg", "c:/z/none.jpg"],
-            meta=[("c:/y/other.jpg", "desc", "sunset")],
+            files=["C:/x/match.jpg", "C:/y/other.jpg", "C:/z/none.jpg"],
+            meta=[("C:/y/other.jpg", "desc", "sunset")],
         )
         engine = FileSearchEngine(str(db))
         try:
+            scope = [(DirectoryFilter, {"directories": folders}, None)] if folders else []
             entries = [
                 (RegexFilter, {"pattern": "match", "keys": ["path"]}, None),
                 (RegexFilter, {"pattern": "sun", "keys": ["desc"]}, "OR"),
+                *scope,
             ]
             paths, _sources, _aspects = SearchComposer().execute(engine, entries, NoSort, True)
         finally:
             engine.close()
-        assert set(paths) == {"c:/x/match.jpg", "c:/y/other.jpg"}
+        assert set(paths) == {"C:/x/match.jpg", "C:/y/other.jpg"}

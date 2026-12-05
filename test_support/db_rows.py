@@ -53,5 +53,19 @@ def status_rows(conn: sqlite3.Connection, source: str | None = None) -> list[tup
     )
 
 
+def filter_paths(conn: sqlite3.Connection, filter_cls, params: dict) -> set[str] | None:
+    sql, bind = filter_cls.build_file_query(params, str)
+    condition, condition_bind = filter_cls.build_file_condition(params, str, "f")
+    if sql is None:
+        assert condition is None
+        return None
+    ids = [row[0] for row in conn.execute(sql, bind)]
+    assert len(ids) == len(set(ids))
+    by_query = sorted(row[0] for row in conn.execute(f"SELECT path FROM files WHERE id IN ({sql})", bind))
+    by_condition = sorted(row[0] for row in conn.execute(f"SELECT f.path FROM files AS f WHERE {condition}", condition_bind))
+    assert by_query == by_condition
+    return set(by_query)
+
+
 def all_rows(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     return {"files": file_rows(conn), "sources": source_rows(conn), "meta": meta_rows(conn), "tags": tag_rows(conn), "status": status_rows(conn)}

@@ -1213,6 +1213,20 @@ def test_no_registered_plugin_is_abstract(monkeypatch):
     assert [cls for registry in registries for cls in registry.list_all() if inspect.isabstract(cls)] == []
 
 
+def test_every_extension_imports_on_the_current_plugin_contract(monkeypatch):
+    from wafer.core.common.paths import get_plugin_dir
+
+    extensions_dir = get_plugin_dir()
+    folders = [entry for entry in sorted(os.scandir(extensions_dir), key=lambda e: e.name) if entry.is_dir() and not entry.name.startswith((".", "_"))]
+    warnings = _capture_warnings(monkeypatch)
+    failed = []
+    found = [plugin for entry in folders for plugin in loader_module.import_extension(entry.name, entry.path, failed)]
+
+    assert failed == []
+    assert warnings == []
+    assert {"DateRangeFilter", "RegexFilter", "ColorFilter"} <= {cls.__name__ for _, cls in found}
+
+
 class TestRoleScopedLoad:
     def test_worker_selects_by_kind_and_name(self, scoped_env, monkeypatch):
         _write_extension(

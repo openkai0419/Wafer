@@ -17,6 +17,7 @@ from wafer.core.db.db_utils import open_readonly
 from wafer.core.db.path_values import PathValue, fetch_path_values, fetch_sources
 from wafer.core.db.query import STANDARD_KEYS, SYSTEM_FILE_HASH_KEY, FileSearchEngine
 from wafer.core.db.recollect import Recollect
+from wafer.core.db.schema import COLLECTOR_ID, KEY_ID
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.lang.manager import t
 from wafer.core.logs import AppLogger
@@ -58,7 +59,7 @@ ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
 SEPARATOR = "\N{MIDDLE DOT}"
 PROVISIONAL_ENCODER = "text"
 STAGE_NAMES = {"encode": "Encoding", "layout": "Laying out (the first run takes longer)", "cluster": "Grouping"}
-WAITING_SQL = "SELECT COUNT(*) FROM collection_status WHERE collector = ? AND status IN ('pending', 'dispatched')"
+WAITING_SQL = f"SELECT COUNT(*) FROM collection_status WHERE collector_id = {COLLECTOR_ID} AND status IN ('pending', 'dispatched')"
 FILE_KEYS = frozenset((*STANDARD_KEYS, SYSTEM_FILE_HASH_KEY))
 
 
@@ -232,10 +233,10 @@ def read_key_catalog(db_name: str) -> list[tuple[str, int]]:
 def sample_paths_with_key(conn, key: str, limit: int) -> list[str]:
     if key in FILE_KEYS:
         return [row[0] for row in conn.execute("SELECT path FROM files LIMIT ?", (limit,))]
-    paths = [row[0] for row in conn.execute("SELECT path FROM meta_info WHERE key = ? LIMIT ?", (key, limit))]
+    paths = [row[0] for row in conn.execute(f"SELECT f.path FROM meta_info AS mi JOIN files AS f ON f.id = mi.file_id WHERE mi.key_id = {KEY_ID} LIMIT ?", (key, limit))]
     if len(paths) < limit:
         tagged = conn.execute(
-            "SELECT f.path FROM tags AS t JOIN sources AS s ON s.file_hash = t.file_hash JOIN files AS f ON f.source = s.source WHERE t.key = ? LIMIT ?",
+            f"SELECT f.path FROM tags AS t JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id WHERE t.key_id = {KEY_ID} LIMIT ?",
             (key, limit - len(paths)),
         )
         paths += [row[0] for row in tagged]

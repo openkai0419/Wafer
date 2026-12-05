@@ -5,7 +5,7 @@ from functools import partial
 from re import _constants as sre, _parser as re_parser
 
 from wafer.core.db.db_utils import escape_like
-from wafer.core.db.query import compiled_regex, key_path_queries
+from wafer.core.db.query import compiled_regex, key_file_conditions, key_file_queries
 from wafer.plugin import BaseFilterPlugin
 from wafer.core.profiling import profiler
 
@@ -86,29 +86,51 @@ class RegexFilter(BaseFilterPlugin):
         if key_store.data:
             widget.keys_combo.remake(key_store.data)
 
-    @classmethod
-    @profiler.profile
-    def build_path_query(cls, params, normalize_path):
+    @staticmethod
+    def value_conditions(params):
         pattern = params.get("pattern", "")
         if not pattern:
-            return None, []
-
+            return None
         hints = _extract_literal_hints(pattern)
         if params.get("ignore_case", False):
             pattern = f"(?i){pattern}"
         try:
             compiled = compiled_regex(pattern)
         except re.error:
-            return None, []
+            return None
+        if compiled.flags & re.IGNORECASE:
+            hints = [h for h in hints if h.isascii()]
+        return partial(_build_value_conditions, hints=hints, pattern=pattern)
 
+    @staticmethod
+    def searched_keys(params) -> list[str] | None:
         keys = params.get("keys") or []
         if isinstance(keys, str):
             keys = [keys]
         if params.get("require_keys", True) and not keys:
-            return "SELECT path FROM files WHERE 0", []
+            return None
+        return list(keys)
 
-        if compiled.flags & re.IGNORECASE:
-            hints = [h for h in hints if h.isascii()]
-        parts, all_params = key_path_queries(list(keys), partial(_build_value_conditions, hints=hints, pattern=pattern))
-        subquery = " UNION ALL ".join(parts)
-        return f"SELECT DISTINCT path FROM ({subquery})", all_params
+    @classmethod
+    @profiler.profile
+    def build_file_query(cls, params, normalize_path):
+        value_conditions = cls.value_conditions(params)
+        if value_conditions is None:
+            return None, []
+        keys = cls.searched_keys(params)
+        if keys is None:
+            return "SELECT id FROM files WHERE 0", []
+        parts, bind = key_file_queries(keys, value_conditions)
+        return f"SELECT DISTINCT id FROM ({' UNION ALL '.join(parts)})", bind
+
+    @classmethod
+    @profiler.profile
+    def build_file_condition(cls, params, normalize_path, files_alias="f"):
+        value_conditions = cls.value_conditions(params)
+        if value_conditions is None:
+            return None, []
+        keys = cls.searched_keys(params)
+        if keys is None:
+            return "0", []
+        parts, bind = key_file_conditions(keys, value_conditions, files_alias)
+        return f"({' OR '.join(parts)})", bind

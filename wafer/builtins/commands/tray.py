@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from PySide6 import QtWidgets
-
 from ...app.webui.instance import restore_webui
 from ...qt.commands.bridge import ActionKit
 from ...core.logs import AppLogger
@@ -47,10 +45,6 @@ def cleanup_optimize(ctx=None):
     _tray_send(ctx, "cleanup")
 
 
-def quit_app(ctx=None):
-    QtWidgets.QApplication.quit()
-
-
 class TrayViewerCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
     SCOPE = "tray"
@@ -74,16 +68,4 @@ class TrayDatabaseCommands(ActionKit.MenuBase):
             ":Database",
             ActionKit.Command(path="tray.rescan_all", display="ReScan All", func=rescan_all),
             ActionKit.Command(path="tray.cleanup_optimize", display="Cleanup and Optimize", func=cleanup_optimize),
-        ]
-
-
-class TraySystemCommands(ActionKit.MenuBase):
-    NAME = ActionKit.MenuPath.PROCESS
-    SCOPE = "tray"
-    PRIORITY = 100
-
-    @classmethod
-    def commands(cls):
-        return [
-            ActionKit.Command(path="tray.quit", display="Quit Tray", func=quit_app),
         ]

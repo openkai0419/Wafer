@@ -120,39 +120,6 @@ class _SequentialConfigWidget(RenameConfigWidget):
         self.resequence_requested.connect(target.resequence_requested)
 
 
-class MetaSource(BaseRenameSourcePlugin):
-    NAME = "meta"
-    DISPLAY = "Meta (Raw)"
-    PRIORITY = 60
-
-    def __init__(self, key: str = ""):
-        self.key = key
-
-    def evaluate(self, segment):
-        return segment.metadata.get(self.key, "")
-
-    def serialise(self):
-        return {"type": self.NAME, "key": self.key}
-
-    def _apply(self, data):
-        self.key = data.get("key", "")
-
-    def create_config_widget(self, parent=None, **context):
-        meta_keys = context.get("meta_keys") or ["width", "height", "dpi", "name", "size"]
-        initial = self.key or (meta_keys[0] if meta_keys else "")
-        if not self.key and initial:
-            self.key = initial
-        w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        p = ThemeManager.instance().palette
-        kb = DropdownButton("Key", meta_keys, initial, w)
-        kb.setStyleSheet(style_dropdown(p))
-        kb.value_changed.connect(lambda v: (setattr(self, "key", v), w.changed.emit()))
-        lay.addWidget(kb)
-        return w
-
-
 class DateSource(BaseRenameSourcePlugin):
     NAME = "datetime"
     DISPLAY = "Datetime"
@@ -203,6 +170,39 @@ class DateSource(BaseRenameSourcePlugin):
         fe.setStyleSheet(style_input(p))
         fe.textChanged.connect(lambda t: (setattr(self, "fmt", t), w.changed.emit()))
         lay.addWidget(fe)
+        return w
+
+
+class MetaSource(BaseRenameSourcePlugin):
+    NAME = "meta"
+    DISPLAY = "Meta (Raw)"
+    PRIORITY = 60
+
+    def __init__(self, key: str = ""):
+        self.key = key
+
+    def evaluate(self, segment):
+        return segment.metadata.get(self.key, "")
+
+    def serialise(self):
+        return {"type": self.NAME, "key": self.key}
+
+    def _apply(self, data):
+        self.key = data.get("key", "")
+
+    def create_config_widget(self, parent=None, **context):
+        meta_keys = context.get("meta_keys") or ["width", "height", "dpi", "name", "size"]
+        initial = self.key or (meta_keys[0] if meta_keys else "")
+        if not self.key and initial:
+            self.key = initial
+        w = RenameConfigWidget(parent)
+        lay = QtWidgets.QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        p = ThemeManager.instance().palette
+        kb = DropdownButton("Key", meta_keys, initial, w)
+        kb.setStyleSheet(style_dropdown(p))
+        kb.value_changed.connect(lambda v: (setattr(self, "key", v), w.changed.emit()))
+        lay.addWidget(kb)
         return w
 
 

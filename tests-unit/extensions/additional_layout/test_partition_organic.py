@@ -191,3 +191,35 @@ def test_ar_matching_consistent_across_counts():
             img_ar = aspects[i] if aspects[i] > 0 else 1.0
             scores.append(min(img_ar, cell_ar) / max(img_ar, cell_ar))
         assert sum(scores) / len(scores) > 0.45, f"n={n} mean score too low"
+
+
+def mixed_aspects(n):
+    pool = [0.5, 0.56, 0.67, 0.75, 1.0, 1.33, 1.5, 1.78, 2.0, 3.0, 0.3]
+    return [pool[(i * 7 + i // 3) % len(pool)] for i in range(n)]
+
+
+def test_no_cell_is_thinner_than_a_quarter_of_the_base_size():
+    aspects = mixed_aspects(5000)
+    for base, spacing in ((64, 8), (64, 4), (200, 4)):
+        calc = OrganicPartitionCalculator(aspects, base, spacing, 1900, 1000, 0)
+        calc.run()
+        layout = calc._result
+        thinnest = min(min(layout[i].width(), layout[i].height()) for i in range(len(layout)))
+        assert thinnest >= base // 4, f"base={base} spacing={spacing}: thinnest side {thinnest}"
+
+
+def test_cells_stay_inside_the_container_even_with_extreme_spacing():
+    aspects = mixed_aspects(3000)
+    for orientation in range(4):
+        calc = OrganicPartitionCalculator(aspects, 40, 30, 1200, 1200, orientation)
+        calc.run()
+        layout = calc._result
+        assert len(layout) == len(aspects)
+        for i in range(len(layout)):
+            r = layout[i]
+            assert r.width() > 0 and r.height() > 0
+            assert r.x() >= 0 and r.y() >= 0
+            if orientation < 2:
+                assert r.x() + r.width() <= 1200
+            else:
+                assert r.y() + r.height() <= 1200

@@ -3,7 +3,7 @@
 Advanced grid layout algorithms.
 
 ### Layouts
-- **MultiSpan Grid** — Variable-span cells (up to 3×3) for emphasis on larger items
-- **MultiSpan Tiling** — Tiling variant of multi-span layout
-- **Justified** — Dynamic-programming row balancing for even visual weight
-- **Partition (Aspect)** — Binary partitioning weighted by aspect ratio for organic arrangements
+- **MultiSpan Grid** — Cells span up to 3×3 to match each image's shape
+- **MultiSpan Tiling** — Cells span 1×1, 1×2 or 2×1
+- **Justified (Optimized)** — Rows balanced across the whole folder for even heights
+- **Partition (Aspect)** — Area split in halves, weighted by aspect ratio

@@ -1,4 +1,3 @@
-from PySide6 import QtCore
 from wafer.plugin.layout import BaseLayoutPlugin, BaseLayoutCalculator, SCROLLBAR_INT_MAX
 from wafer.core.profiling import profiler
 from wafer.core.logs import AppLogger

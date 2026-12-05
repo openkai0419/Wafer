@@ -2,6 +2,7 @@ import math
 import random
 from collections import namedtuple
 from functools import lru_cache
+from operator import sub
 
 from wafer.core.logs import AppLogger
 from wafer.core.profiling import profiler
@@ -14,6 +15,7 @@ Slot = namedtuple("Slot", "col row width height")
 
 TILES = (Tile(2, 2), Tile(3, 2), Tile(2, 3), Tile(2, 1), Tile(1, 2))
 BAND_ROWS = 6
+MIN_COLUMNS = 2
 REGION_WIDTHS = (2, 3, 4)
 MAX_SMALL_SHARE = 1 / 3
 SMALL_TILE_AREA = 2
@@ -102,8 +104,8 @@ class BentoCalculator(BaseLayoutCalculator):
             raise ValueError("Bento layout requires container dimension")
 
         spacing = self.spacing
-        cell_target = self.base_size / mean_tile_side()
-        cols = max(1, round((container + spacing) / (cell_target + spacing)))
+        cell_target = (self.base_size + spacing) / mean_tile_side() - spacing
+        cols = max(MIN_COLUMNS, round((container + spacing) / (cell_target + spacing)))
         sec_edges = edges(cols, container, spacing)
         cell = max(1.0, (container + spacing) / cols - spacing)
         row_pitch = cell + spacing
@@ -123,7 +125,7 @@ class BentoCalculator(BaseLayoutCalculator):
             return library[width]
 
         def crop(window, logs):
-            return sum(abs(a - b) for a, b in zip(window, logs))
+            return sum(map(abs, map(sub, window, logs))) / min(len(window), len(logs))
 
         cells = []
         index = 0

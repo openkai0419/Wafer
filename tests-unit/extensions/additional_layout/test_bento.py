@@ -112,6 +112,24 @@ def test_sizes_vary():
     assert areas[-1] >= 2.5 * areas[0]
 
 
+def test_images_match_the_scale():
+    aspects = ([0.5] * 5 + [0.68] * 40 + [1.0] * 20 + [1.5] * 20 + [1.78] * 15) * 10
+    for width, height in ((1600, 900), (900, 1400)):
+        for base in (100, 200, 300):
+            calc = BentoCalculator(aspects, base, SPACING, width, height, 0)
+            calc.run()
+            sides = sorted(math.sqrt(r.width() * r.height()) for r in (calc._result[i] for i in range(len(calc._result))))
+            trim = len(sides) // 10
+            kept = sides[trim : len(sides) - trim]
+            ratio = sum(kept) / len(kept) / base
+            assert 0.85 <= ratio <= 1.15, f"{width}x{height} base={base}: {ratio:.2f}"
+
+
+def test_narrow_grid_keeps_landscape_images_out_of_tall_cells():
+    rects = rects_of([1.78] * 40, container=600, base=900)
+    assert sum(1 for r in rects if r.height() > r.width()) < len(rects) / 4
+
+
 def test_order_is_kept():
     rects, _ = layout(mixed_aspects(300))
     cell = cell_size(rects)

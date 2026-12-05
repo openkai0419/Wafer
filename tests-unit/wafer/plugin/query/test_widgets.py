@@ -402,6 +402,49 @@ def test_catalog_tree_click_emits_key_and_count(qtbot):
     assert blocker.args == ["exif.width", 5]
 
 
+def test_catalog_tree_updates_counts_in_place(qtbot, monkeypatch):
+    tree = KeyCatalogTree()
+    qtbot.addWidget(tree)
+    tree.set_catalog([("path", 10), ("exif.width", 5), ("exif.height", 4)])
+    tree.tree.invisibleRootItem().child(1).setExpanded(True)
+    tree.search.setText("width")
+    rebuilds = []
+    monkeypatch.setattr(tree, "rebuild", lambda: rebuilds.append(True))
+
+    tree.set_catalog([("path", 3), ("exif.width", 0), ("exif.height", 1)])
+
+    assert rebuilds == []
+    root = tree.tree.invisibleRootItem()
+    exif = root.child(1)
+    assert root.child(0).text(0) == "path (3)"
+    assert exif.child(0).text(0) == "width (0)"
+    assert exif.child(1).text(0) == "height (1)"
+    assert exif.isExpanded()
+    assert root.child(0).isHidden() and not exif.child(0).isHidden()
+    with qtbot.waitSignal(tree.key_clicked) as blocker:
+        tree.tree.itemClicked.emit(exif.child(0), 0)
+    assert blocker.args == ["exif.width", 0]
+
+
+def test_catalog_tree_rebuilds_when_keys_change(qtbot, monkeypatch):
+    tree = KeyCatalogTree()
+    qtbot.addWidget(tree)
+    tree.set_catalog([("path", 10), ("exif.width", 5)])
+    rebuilds = []
+    monkeypatch.setattr(tree, "rebuild", lambda: rebuilds.append(True))
+    tree.set_catalog([("path", 10), ("exif.width", 5), ("nai.prompt", 1)])
+    assert rebuilds == [True]
+
+
+def test_active_key_counts_follow_the_catalog(qapp):
+    popup = _KeySelectorPopup.instance()
+    popup.set_catalog([("path", 10), ("prompt", 5)])
+    popup.ensure_active_keys(["prompt", "gone"])
+    popup.set_catalog([("path", 3), ("prompt", 0)])
+    assert popup._active_items["prompt"].label.text() == "prompt (0)"
+    assert popup._active_items["gone"].label.text() == "gone"
+
+
 def test_restoring_many_active_keys_highlights_the_catalog_once(qtbot, monkeypatch):
     popup = _KeySelectorPopup.instance()
     popup.set_catalog([("exif.width", 5), ("exif.height", 5), ("nai.prompt", 3)])

@@ -36,6 +36,11 @@ def _split_prefix(key: str) -> tuple[str, str]:
     return "", key
 
 
+def catalog_label(key: str, count: int, *, nested: bool) -> str:
+    name = _split_prefix(key)[1] if nested else display_prefixed_key(key)
+    return f"{name} ({count})"
+
+
 class _ActiveKeyItem(QtWidgets.QWidget):
     toggled = QtCore.Signal()
     remove_clicked = QtCore.Signal(str)
@@ -140,9 +145,31 @@ class KeyCatalogTree(QtWidgets.QWidget):
         layout.addWidget(self.tree, 1)
 
     def set_catalog(self, datas: list[tuple[str, int]], extras: list[tuple[str, str]] = ()):
+        same_keys = [key for key, _ in datas] == [key for key, _ in self.datas] and list(extras) == self.extras
         self.datas = list(datas)
         self.extras = list(extras)
-        self.rebuild()
+        if same_keys and self.tree.topLevelItemCount():
+            self.update_counts()
+        else:
+            self.rebuild()
+
+    def update_counts(self):
+        counts = dict(self.datas)
+        for node in self.key_items():
+            key = node.data(0, _CATALOG_KEY_ROLE)
+            if key not in counts:
+                continue
+            node.setText(0, catalog_label(key, counts[key], nested=node.parent() is not None))
+            node.setData(0, _CATALOG_COUNT_ROLE, counts[key])
+
+    def key_items(self):
+        root = self.tree.invisibleRootItem()
+        for i in range(root.childCount()):
+            top_item = root.child(i)
+            if top_item.data(0, _CATALOG_KEY_ROLE) is not None:
+                yield top_item
+            else:
+                yield from (top_item.child(j) for j in range(top_item.childCount()))
 
     def set_highlighted(self, keys: set[str]):
         self.highlighted = set(keys)
@@ -177,10 +204,9 @@ class KeyCatalogTree(QtWidgets.QWidget):
             item = QtWidgets.QTreeWidgetItem(self.tree, [label])
             item.setData(0, _CATALOG_KEY_ROLE, key)
             item.setFlags(QtCore.Qt.ItemIsEnabled)
-        groups: dict[str, list[tuple[str, str, int]]] = {}
+        groups: dict[str, list[tuple[str, int]]] = {}
         for key, count in self.datas:
-            prefix, suffix = _split_prefix(key)
-            groups.setdefault(prefix, []).append((key, suffix, count))
+            groups.setdefault(_split_prefix(key)[0], []).append((key, count))
 
         self.add_group_items(None, groups.pop("", []))
         for prefix in sorted(groups.keys()):
@@ -198,25 +224,19 @@ class KeyCatalogTree(QtWidgets.QWidget):
         self.paint_items()
         self.apply_filter(self.search.text())
 
-    def add_group_items(self, parent_node, items: list[tuple[str, str, int]]):
-        for key, suffix, count in items:
-            if parent_node is not None:
-                item = QtWidgets.QTreeWidgetItem(parent_node, [f"{suffix} ({count})"])
-            else:
-                item = QtWidgets.QTreeWidgetItem(self.tree, [f"{display_prefixed_key(key)} ({count})"])
+    def add_group_items(self, parent_node, items: list[tuple[str, int]]):
+        for key, count in items:
+            label = catalog_label(key, count, nested=parent_node is not None)
+            item = QtWidgets.QTreeWidgetItem(parent_node if parent_node is not None else self.tree, [label])
             item.setData(0, _CATALOG_KEY_ROLE, key)
             item.setData(0, _CATALOG_COUNT_ROLE, count)
             item.setFlags(QtCore.Qt.ItemIsEnabled)
 
     def paint_items(self):
         p = ThemeManager.instance().palette
-        root = self.tree.invisibleRootItem()
-        for i in range(root.childCount()):
-            top_item = root.child(i)
-            nodes = [top_item] if top_item.data(0, _CATALOG_KEY_ROLE) is not None else [top_item.child(j) for j in range(top_item.childCount())]
-            for node in nodes:
-                color = p.text_primary if node.data(0, _CATALOG_KEY_ROLE) in self.highlighted else p.text_muted
-                node.setForeground(0, QtGui.QColor(color))
+        for node in self.key_items():
+            color = p.text_primary if node.data(0, _CATALOG_KEY_ROLE) in self.highlighted else p.text_muted
+            node.setForeground(0, QtGui.QColor(color))
 
     def on_item_clicked(self, item: QtWidgets.QTreeWidgetItem, column: int):
         key = item.data(0, _CATALOG_KEY_ROLE)

@@ -117,7 +117,7 @@ def analyze_after_copy(conn: sqlite3.Connection) -> None:
     try:
         conn.execute("ANALYZE")
     except sqlite3.Error as e:
-        AppLogger.warning(f"[DB] Migrated to integer ids, but updating the search statistics failed; searches may be slower until the next cleanup: {e}", exc=e)
+        AppLogger.warning(f"[DB] Migrated to integer ids, but updating the search statistics failed; searches may be slower until the database is optimized automatically while idle: {e}", exc=e)
 
 
 def _size_mb(db_path: Path) -> float:
@@ -147,13 +147,12 @@ def complete_id_migration(conn: sqlite3.Connection, db_path: Path) -> bool:
             before = _size_mb(db_path)
             if needs_id_migration(conn):
                 migrate_to_ids(conn)
+            analyze_after_copy(conn)
             try:
                 vacuum_after_copy(conn)
             except sqlite3.Error as e:
                 AppLogger.warning(f"[DB] Migrated to integer ids, but shrinking the file failed; the database works and the space will be reclaimed on the next start: {e}", exc=e)
-                analyze_after_copy(conn)
                 return True
-            analyze_after_copy(conn)
     except Exception as e:
         AppLogger.error(f"[DB] Migration to integer ids failed; the database will be migrated on the next start: {e}", exc=e)
         raise

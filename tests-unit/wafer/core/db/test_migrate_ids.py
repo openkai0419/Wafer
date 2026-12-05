@@ -421,17 +421,63 @@ def statistics(conn):
     return {"stale": [row for row in rows if not {name for name in row if name}.issubset(names)], "indexes": {idx for _, idx in rows}}
 
 
+NEW_INDEXES = {"idx_meta_info_key_file", "idx_tags_key_hash", "idx_files_source_id", "idx_sources_hash_id", "sqlite_autoindex_keys_1"}
+
+
 @pytest.mark.parametrize("vacuum_fails", [False, True])
-def test_migration_replaces_statistics_of_old_tables(tmp_path, monkeypatch, vacuum_fails):
+def test_migration_analyzes_before_vacuum(tmp_path, monkeypatch, vacuum_fails):
     db_path = tmp_path / "old.db"
     make_old_db(db_path, fill_every_kind_and_analyze)
     assert "sqlite_autoindex_hash_index_1" in read(db_path, statistics)["indexes"]
+    calls = []
+    analyze, vacuum = migrate_ids.analyze_after_copy, migrate_ids.vacuum_after_copy
 
-    def disk_full(conn):
-        raise sqlite3.OperationalError("database or disk is full")
+    def record_analyze(conn):
+        calls.append("analyze")
+        analyze(conn)
 
-    if vacuum_fails:
-        monkeypatch.setattr(migrate_ids, "vacuum_after_copy", disk_full)
+    def record_vacuum(conn):
+        calls.append("vacuum")
+        if vacuum_fails:
+            raise sqlite3.OperationalError("database or disk is full")
+        vacuum(conn)
+
+    monkeypatch.setattr(migrate_ids, "analyze_after_copy", record_analyze)
+    monkeypatch.setattr(migrate_ids, "vacuum_after_copy", record_vacuum)
+    db = open_db(db_path)
+    try:
+        assert db.initialize_database() is True
+    finally:
+        db.close()
+
+    assert calls == ["analyze", "vacuum"]
+    after = read(db_path, statistics)
+    assert after["stale"] == []
+    assert NEW_INDEXES <= after["indexes"]
+
+
+class Killed(BaseException):
+    pass
+
+
+def test_killed_during_analyze_refreshes_statistics_on_next_start(tmp_path, monkeypatch):
+    db_path = tmp_path / "old.db"
+    make_old_db(db_path, fill_every_kind_and_analyze)
+
+    def killed(conn):
+        raise Killed
+
+    with monkeypatch.context() as patch:
+        patch.setattr(migrate_ids, "analyze_after_copy", killed)
+        db = open_db(db_path)
+        try:
+            with pytest.raises(Killed):
+                db.initialize_database()
+        finally:
+            db.close()
+    interrupted = read(db_path, statistics)
+    assert interrupted["stale"] and not NEW_INDEXES & interrupted["indexes"]
+
     db = open_db(db_path)
     try:
         assert db.initialize_database() is True
@@ -439,8 +485,9 @@ def test_migration_replaces_statistics_of_old_tables(tmp_path, monkeypatch, vacu
         db.close()
 
     after = read(db_path, statistics)
+    assert read(db_path, user_version) == 2
     assert after["stale"] == []
-    assert {"idx_meta_info_key_file", "idx_tags_key_hash", "idx_files_source_id", "idx_sources_hash_id", "sqlite_autoindex_keys_1"} <= after["indexes"]
+    assert NEW_INDEXES <= after["indexes"]
 
 
 def test_failed_vacuum_keeps_the_database_usable(tmp_path, monkeypatch):

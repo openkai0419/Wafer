@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from wafer.plugin import BaseFilterPlugin
 from wafer.core.db.query import key_ids_sql, placeholders
 from wafer.core.profiling import profiler
@@ -65,15 +67,15 @@ class ColorFilter(BaseFilterPlugin):
         return f"({op.join(parts)})", bind
 
 
-def key_name_match(keys) -> str:
+def key_name_match(keys: list[str]) -> str:
     return f"k.key IN ({placeholders(keys)})"
 
 
-def key_id_match(keys) -> str:
+def key_id_match(keys: list[str]) -> str:
     return f"t.key_id IN {key_ids_sql(keys)}"
 
 
-def color_match(color: dict, key_match) -> tuple[str, list]:
+def color_match(color: dict, key_match: Callable[[list[str]], str]) -> tuple[str, list]:
     r, g, b = color["rgb"]
     keys = [f"color.{key}" for key in palette_keys()]
     packed = "CAST(t.value_num AS INTEGER)"

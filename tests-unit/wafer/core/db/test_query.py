@@ -422,6 +422,10 @@ class TestKeyValueFileQuery:
         )
         assert params == ["a", "b", "c", "v"]
 
+    def test_rows_of_an_excluded_key_are_removed(self, populated_db):
+        sql, params = key_value_file_query("meta_info", lambda column: ([f"{column} LIKE ?"], ["%96%"]), exclude_keys=["dpi"])
+        assert _paths(FileSearchEngine(populated_db), sql, params) == ["C:/photos/vacation/img_0096.jpg", "C:/photos/work/img_0196.jpg"]
+
     def test_excluding_a_missing_key_keeps_the_other_keys(self, populated_db):
         sql, params = key_value_file_query("meta_info", _value_equals("photographer_4"), exclude_keys=["missing", "dpi", "absent"])
         assert _paths(FileSearchEngine(populated_db), sql, params) == [f"C:/photos/{'vacation' if i < 100 else 'work'}/img_{i:04d}.jpg" for i in range(9, 200, 15)]

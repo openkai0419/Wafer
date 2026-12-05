@@ -7,11 +7,15 @@ import time
 from pathlib import Path
 from collections.abc import Callable
 
-from ..common.atomic_file import discard_staged, staged_path
+from ..common.atomic_file import staged_path
 from ..common.paths import is_staging_file
 from ..logs import AppLogger
 
 TOUCH_INTERVAL_SECONDS = 3600.0
+
+
+class ProduceFailed(Exception):
+    pass
 
 
 class DiskCache:
@@ -44,10 +48,12 @@ class DiskCache:
                 _touch(target)
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
-        with staged_path(target) as staged:
-            if not produce(str(staged)):
-                discard_staged(staged)
-                return None
+        try:
+            with staged_path(target) as staged:
+                if not produce(str(staged)):
+                    raise ProduceFailed(key)
+        except ProduceFailed:
+            return None
         _touch(target)
         self._maybe_sweep()
         return target

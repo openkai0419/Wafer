@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from wafer.core.common import atomic_file
 from wafer.core.common.atomic_file import staging_path
 from wafer.core.files.disk_cache import TOUCH_INTERVAL_SECONDS, DiskCache
 
@@ -47,6 +48,35 @@ def test_failed_producer_returns_none_and_leaves_no_file(tmp_path, writes_partly
 
     assert cache.get_or_create("k", produce, ".bin") is None
     assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
+@pytest.mark.parametrize("blocked_by", ["open_handle", "refused_unlink"])
+def test_a_failed_producer_never_publishes_a_partial_file_it_cannot_delete(tmp_path, monkeypatch, blocked_by):
+    monkeypatch.setattr(atomic_file, "_IN_USE_TIMEOUT", 0.0)
+    if blocked_by == "refused_unlink":
+        def refuse(path, *args, **kwargs):
+            raise PermissionError("held by another program")
+
+        monkeypatch.setattr(atomic_file.os, "unlink", refuse)
+    cache = DiskCache(tmp_path, size_limit_bytes=1024)
+    handles = []
+
+    def produce(out_path: str) -> bool:
+        f = open(out_path, "wb")
+        f.write(b"half")
+        f.flush()
+        if blocked_by == "open_handle":
+            handles.append(f)
+        else:
+            f.close()
+        return False
+
+    try:
+        assert cache.get_or_create("k", produce, ".bin") is None
+        assert not cache.path_for("k", ".bin").exists()
+    finally:
+        for f in handles:
+            f.close()
 
 
 def test_sweep_evicts_over_size_cap(tmp_path):

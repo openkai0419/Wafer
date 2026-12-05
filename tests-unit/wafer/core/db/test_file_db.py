@@ -258,7 +258,7 @@ def test_table_signature_matches_expected(tmp_path):
     db.close()
 
 
-def test_upsert_basic_sources(tmp_path):
+def test_upsert_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -272,7 +272,7 @@ def test_upsert_basic_sources(tmp_path):
     db.close()
 
 
-def test_upsert_basic_sources_preserves_existing_aspect(tmp_path):
+def test_upsert_sources_preserves_existing_aspect(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -289,7 +289,7 @@ def test_upsert_basic_sources_preserves_existing_aspect(tmp_path):
     db.close()
 
 
-def test_upsert_collection_results(tmp_path):
+def test_upsert_results(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -314,7 +314,7 @@ def test_upsert_collection_results(tmp_path):
     db.close()
 
 
-def test_upsert_collection_results_skips_unregistered_entries_and_keeps_the_rest(tmp_path, monkeypatch):
+def test_upsert_results_skips_unregistered_entries_and_keeps_the_rest(tmp_path, monkeypatch):
     from wafer.core.db import file_db as file_db_module
 
     warnings = []
@@ -340,7 +340,7 @@ def test_upsert_collection_results_skips_unregistered_entries_and_keeps_the_rest
     db.close()
 
 
-def test_insert_pending_collection(tmp_path):
+def test_insert_pending(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -368,7 +368,7 @@ def test_pending_sources_carry_what_a_dispatch_batch_needs(tmp_path):
     db.close()
 
 
-def test_get_pending_sources_excludes_completed(tmp_path):
+def test_read_pending_sources_excludes_completed(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -626,7 +626,7 @@ def test_mark_dispatched_only_affects_pending(tmp_path):
     db.close()
 
 
-def test_reset_stale_dispatched(tmp_path):
+def test_reset_stale(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched(["src0", "src1"], "exif")
     reset = db.reset_stale(["exif"])
@@ -636,7 +636,7 @@ def test_reset_stale_dispatched(tmp_path):
     db.close()
 
 
-def test_reset_stale_dispatched_keeps_the_given_sources_dispatched(tmp_path):
+def test_reset_stale_keeps_the_given_sources_dispatched(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched(["src0", "src1"], "exif")
     reset = db.reset_stale(["exif"], keep={"exif": {"src0"}})
@@ -646,7 +646,7 @@ def test_reset_stale_dispatched_keeps_the_given_sources_dispatched(tmp_path):
     db.close()
 
 
-def test_reset_stale_dispatched_does_not_affect_ok(tmp_path):
+def test_reset_stale_does_not_affect_ok(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.conn.execute("UPDATE collection_status SET status='ok' WHERE source='src0'")
     db.conn.commit()
@@ -1089,7 +1089,7 @@ def test_backup_and_recreate_corrupt_db(tmp_path):
     db.close()
 
 
-def test_insert_pending_collection_skips_missing_sources(tmp_path):
+def test_insert_pending_skips_missing_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()

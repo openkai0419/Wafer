@@ -7,7 +7,7 @@ from ...plugin.settings import PluginSettings
 from ...plugin.installer import RestartScope, restart_scope_from_plugins
 from ...plugin import installer_queue
 from ...core.common.paths import get_plugin_dir
-from ...plugin.kinds import PLUGIN_KIND_COLLECTOR, PLUGIN_KIND_COMMAND, PLUGIN_KIND_PARSER
+from ...plugin.kinds import PLUGIN_KIND_COLLECTOR, PLUGIN_KIND_PARSER
 from ...plugin.panel.base import BasePanelPlugin
 from ...qt.theme import ThemeManager
 from ...qt.palette import rgba
@@ -205,8 +205,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
 
         registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
         saved_orders = {key: self._settings.priority_order(key) for key in REGISTRY_KEYS}
-        builtin_command_names = self._compute_builtin_command_names(registry_data)
-        self._order_tab = OrderTab(registry_data, saved_orders, builtin_command_names)
+        self._order_tab = OrderTab(registry_data, saved_orders)
 
         self._initial_enabled_overrides = dict(enabled_overrides)
         self._order_scroll = self._scrollable(self._order_tab)
@@ -341,19 +340,12 @@ class PluginManagerWidget(QtWidgets.QWidget):
             return
         self._ext_tab.revert(self._initial_enabled_overrides)
         registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
-        self._order_tab.revert(registry_data, self._compute_builtin_command_names(registry_data))
+        self._order_tab.revert(registry_data)
         self._collectors_tab.revert()
         c_names, d_names = self._collect_worker_names()
         heavy = self._ext_tab.heavy_collector_map()
         self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy))
         self._update_restart_label()
-
-    @staticmethod
-    def _compute_builtin_command_names(registry_data: dict) -> set[str]:
-        from ...plugin.loader import get_command_registry
-
-        ext_cmd_classes = set(registry_data.get(PLUGIN_KIND_COMMAND, []))
-        return {cls.NAME for cls in get_command_registry().list_all() if cls not in ext_cmd_classes and cls.NAME}
 
     def _sync_tabs(self):
         from .viewers_tab import REGISTRY_KEYS
@@ -361,10 +353,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
         self._refresh_with_scroll(
             self._order_scroll,
-            lambda: self._order_tab.refresh(
-                registry_data,
-                self._compute_builtin_command_names(registry_data),
-            ),
+            lambda: self._order_tab.refresh(registry_data),
         )
         c_names, d_names = self._collect_worker_names()
         heavy = self._ext_tab.heavy_collector_map()

@@ -2,7 +2,8 @@ from PySide6 import QtWidgets, QtCore
 from ...qt.common.dpi import dpix
 from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
-from ...plugin.kinds import ORDERABLE_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND, PRIORITY_PLUGIN_KIND_KEYS, plugin_kind_label
+from ...plugin.registry import order_plugins
+from ...plugin.kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, ORDERABLE_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND, PRIORITY_PLUGIN_KIND_KEYS, plugin_kind_label
 
 
 class _ReorderList(QtWidgets.QListWidget):
@@ -52,23 +53,16 @@ _PRIORITY_KEYS = PRIORITY_PLUGIN_KIND_KEYS
 
 class OrderTab(QtWidgets.QWidget):
     @staticmethod
-    def _dedup_by_name(plugins: list[type]) -> list[type]:
-        seen: dict[str, type] = {}
+    def _prepare_plugins(key: str, plugins: list[type]) -> list[type]:
+        if key != PLUGIN_KIND_COMMAND:
+            return plugins
+        first_by_name: dict[str, type] = {}
         for cls in plugins:
-            name = cls.NAME
-            if name not in seen or cls.PRIORITY > seen[name].PRIORITY:
-                seen[name] = cls
-        return list(seen.values())
+            first_by_name.setdefault(cls.NAME, cls)
+        return list(first_by_name.values())
 
-    def _prepare_plugins(self, key: str, plugins: list[type]) -> list[type]:
-        if key == PLUGIN_KIND_COMMAND:
-            deduped = self._dedup_by_name(plugins)
-            return [c for c in deduped if c.NAME not in self._builtin_command_names]
-        return plugins
-
-    def __init__(self, registry_data: dict[str, list[type]], saved_orders: dict[str, list[str]], builtin_command_names: set[str] | None = None, parent=None):
+    def __init__(self, registry_data: dict[str, list[type]], saved_orders: dict[str, list[str]], parent=None):
         super().__init__(parent)
-        self._builtin_command_names = builtin_command_names or set()
         self._lists: dict[str, _ReorderList] = {}
         self._labels: dict[str, QtWidgets.QLabel] = {}
         self._plugins: dict[str, list[type]] = {}
@@ -95,18 +89,11 @@ class OrderTab(QtWidgets.QWidget):
         self._lists[key] = reorder_list
         self._main_layout.addWidget(reorder_list, 1)
 
-    def _sorted_by_order(self, plugins: list[type], order: list[str]) -> list[type]:
-        if not order:
-            return list(plugins)
-        order_map = {name: i for i, name in enumerate(order)}
-        return sorted(
-            plugins,
-            key=lambda c: (0, order_map[c.NAME]) if c.NAME in order_map else (1, -c.PRIORITY),
-        )
+    @staticmethod
+    def _sorted_by_order(key: str, plugins: list[type], order: list[str]) -> list[type]:
+        return order_plugins(plugins, order, display_order=key in DISPLAY_ORDER_PLUGIN_KIND_KEYS, is_builtin=lambda cls: False)
 
-    def _show_plugins(self, registry_data: dict[str, list[type]], builtin_command_names: set[str] | None, orders: dict[str, list[str]]):
-        if builtin_command_names is not None:
-            self._builtin_command_names = builtin_command_names
+    def _show_plugins(self, registry_data: dict[str, list[type]], orders: dict[str, list[str]]):
         for key in REGISTRY_KEYS:
             plugins = self._prepare_plugins(key, registry_data.get(key, []))
             self._plugins[key] = plugins
@@ -118,20 +105,20 @@ class OrderTab(QtWidgets.QWidget):
                 continue
             reorder_list.show()
             self._labels[key].show()
-            reorder_list.set_plugins(self._sorted_by_order(plugins, orders.get(key, [])))
+            reorder_list.set_plugins(self._sorted_by_order(key, plugins, orders.get(key, [])))
 
-    def refresh(self, registry_data: dict[str, list[type]], builtin_command_names: set[str] | None = None):
+    def refresh(self, registry_data: dict[str, list[type]]):
         orders = {}
         for key in REGISTRY_KEYS:
             current = self._lists[key].get_order()
             orders[key] = current if current != self.saved_order(key) else self._saved_orders.get(key, [])
-        self._show_plugins(registry_data, builtin_command_names, orders)
+        self._show_plugins(registry_data, orders)
 
-    def revert(self, registry_data: dict[str, list[type]], builtin_command_names: set[str] | None = None):
-        self._show_plugins(registry_data, builtin_command_names, self._saved_orders)
+    def revert(self, registry_data: dict[str, list[type]]):
+        self._show_plugins(registry_data, self._saved_orders)
 
     def saved_order(self, key: str) -> list[str]:
-        return [c.NAME for c in self._sorted_by_order(self._plugins.get(key, []), self._saved_orders.get(key, []))]
+        return [c.NAME for c in self._sorted_by_order(key, self._plugins.get(key, []), self._saved_orders.get(key, []))]
 
     def get_orders(self) -> dict[str, list[str]]:
         return {key: lst.get_order() for key, lst in self._lists.items()}

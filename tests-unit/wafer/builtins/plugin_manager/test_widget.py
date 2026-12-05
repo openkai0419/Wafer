@@ -575,40 +575,73 @@ class TestOrderTab:
         assert tab.get_orders()["viewer"] == ["a"]
         assert tab.get_orders()["filter"] == []
 
-    def test_refresh_updates_builtin_command_names(self, qtbot):
+    def test_order_tab_display_kind_without_saved_order_keeps_card_order(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class LayoutA(BasePlugin):
+            NAME = "la"
+            PRIORITY = 10
+
+        class LayoutB(BasePlugin):
+            NAME = "lb"
+            PRIORITY = 20
+
+        tab = OrderTab({"layout": [LayoutA, LayoutB]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["layout"] == ["la", "lb"]
+
+    def test_order_tab_priority_kind_without_saved_order_sorts_by_priority(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class ViewerA(BasePlugin):
+            NAME = "va"
+            PRIORITY = 10
+
+        class ViewerB(BasePlugin):
+            NAME = "vb"
+            PRIORITY = 20
+
+        tab = OrderTab({"viewer": [ViewerA, ViewerB]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["viewer"] == ["vb", "va"]
+
+    def test_order_tab_lists_extension_command_group_sharing_builtin_folder_name(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab
         from wafer.qt.commands.command.menu import MenuGroup
 
-        class BuiltinCmd(MenuGroup):
-            NAME = "FileViewer"
-            PRIORITY = 0
+        class SelectionCmd(MenuGroup):
+            NAME = "Selection"
 
             @classmethod
             def commands(cls):
                 return []
 
-        class ExtCmd(MenuGroup):
-            NAME = "Video"
-            PRIORITY = 1000
-
-            @classmethod
-            def commands(cls):
-                return []
-
-        tab = OrderTab(
-            {"command": [ExtCmd]},
-            {},
-            builtin_command_names={"FileViewer", "Video"},
-        )
+        tab = OrderTab({"command": [SelectionCmd]}, {})
         qtbot.addWidget(tab)
-        assert tab.get_orders()["command"] == []
+        assert tab.get_orders()["command"] == ["Selection"]
 
-        tab.refresh(
-            {"command": [ExtCmd]},
-            builtin_command_names={"FileViewer"},
-        )
-        assert tab.get_orders()["command"] == ["Video"]
+    def test_order_tab_merges_command_groups_with_the_same_name(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+        from wafer.qt.commands.command.menu import MenuGroup
 
+        class First(MenuGroup):
+            NAME = "Widgets/X"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        class Second(MenuGroup):
+            NAME = "Widgets/X"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        tab = OrderTab({"command": [First, Second]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["command"] == ["Widgets/X"]
+        assert tab._plugins["command"] == [First]
 
     def test_saved_order_survives_revert_after_save(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab

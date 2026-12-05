@@ -236,6 +236,36 @@ class TestZoomFollowsWidth:
         gv.set_orientation(1)
         assert gv.base_height == 150
 
+    @pytest.mark.parametrize("orientation", [2, 3])
+    def test_orientation_restored_before_the_first_show_keeps_the_default_size(self, qtbot, orientation):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            default = view.base_height
+            view.set_orientation(orientation)
+            view.resize(1600, 1000)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            assert view.base_height == default
+            view.close()
+
+    def test_ratio_restored_after_the_orientation_applies_to_the_shown_size(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view.set_orientation(2)
+            view.zoom_ratio = 0.1
+            view.resize(1600, 1000)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            assert view.zoom_ratio == 0.1
+            assert view.base_height == min(view.max_height, max(view.min_height, round(0.1 * view.viewport().height())))
+            view.close()
+
 
 class TestOverlayCoordinateMapping:
     @pytest.fixture(autouse=True)

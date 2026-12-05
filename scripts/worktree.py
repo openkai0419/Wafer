@@ -162,7 +162,7 @@ def leftovers(root: Path) -> list[str]:
         if name in unfinished:
             continue
         if tree in creating:
-            problems.append(f"{name}: creation stopped partway. Run `worktree.py remove {name} --force`.")
+            problems.append(f"{name}: creation stopped partway. Make sure no other task is still creating it, then run `worktree.py remove {name} --force`.")
         elif not tree.exists():
             problems.append(f"{name}: the folder is gone. Run `worktree.py remove {name}`.")
         elif missing := missing_links(root, tree):
@@ -206,6 +206,8 @@ def remove(root: Path, name: str, force: bool = False):
             if tree.exists():
                 link_shared(root, tree)
             sys.exit(f"{error}\nThe links were put back. Close what uses {tree}, then run `worktree.py remove {name}` again (--force if it reports changes).")
+    elif tree is not None and force:
+        git("worktree", "remove", "--force", "--force", str(tree), cwd=root)
     elif tree is not None:
         git("worktree", "prune", cwd=root)
     elif not marker.exists():

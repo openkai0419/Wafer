@@ -116,15 +116,36 @@ def test_a_deleted_folder_is_reported_and_remove_cleans_it_up(root):
     assert worktree.leftovers(root) == [] and "task" not in worktree.task_worktrees(root)
 
 
-def test_an_unfinished_creation_is_reported_and_remove_force_cleans_it_up(root):
+UNFINISHED_CREATION = "task: creation stopped partway. Make sure no other task is still creating it, then run `worktree.py remove task --force`."
+
+
+def unfinished_creation(root):
     tree = root / worktree.WORKTREES_DIR / "task"
     run_git(root, "worktree", "add", "--no-checkout", "-b", "wt/task", str(tree), worktree.BASE_BRANCH)
     run_git(root, "worktree", "lock", "--reason", "initializing", str(tree))
     (root / ".git" / "worktrees" / "task" / "index.lock").touch()
-    assert worktree.leftovers(root) == ["task: creation stopped partway. Run `worktree.py remove task --force`."]
+    return tree
+
+
+def branch_exists(root, branch):
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=root, capture_output=True).returncode == 0
+
+
+def test_an_unfinished_creation_is_reported_and_remove_force_cleans_it_up(root):
+    tree = unfinished_creation(root)
+    assert worktree.leftovers(root) == [UNFINISHED_CREATION]
     worktree.remove(root, "task", force=True)
     assert not tree.exists() and worktree.leftovers(root) == [] and "task" not in worktree.task_worktrees(root)
-    assert shared_files_are_intact(root)
+    assert not branch_exists(root, "wt/task") and shared_files_are_intact(root)
+
+
+def test_an_unfinished_creation_whose_folder_is_gone_is_cleaned_up_by_remove_force(root):
+    tree = unfinished_creation(root)
+    worktree.delete_copy(tree)
+    assert worktree.leftovers(root) == [UNFINISHED_CREATION]
+    worktree.remove(root, "task", force=True)
+    assert worktree.leftovers(root) == [] and "task" not in worktree.task_worktrees(root)
+    assert not branch_exists(root, "wt/task") and shared_files_are_intact(root)
 
 
 def test_finish_fast_forwards_and_removes(root):

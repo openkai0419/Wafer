@@ -269,7 +269,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._apply_scrollbar_policy()
         self._reversed = orientation == 3
         self._width_ref = self._secondary_viewport_size()
-        self.base_height = height
+        if self.zoom_ratio is not None:
+            self.base_height = height
         self._setup_primary_scroll()
         self._recalc_layout()
 

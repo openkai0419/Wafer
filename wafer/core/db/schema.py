@@ -118,7 +118,7 @@ VIEWS = (
                h.file_hash, s.size, s.modified, s.created, s.collected
         FROM files f
         JOIN sources s ON s.id = f.source_id
-        JOIN hashes h ON h.id = s.hash_id""",
+        LEFT JOIN hashes h ON h.id = s.hash_id""",
     ),
 )
 

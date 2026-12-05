@@ -65,6 +65,17 @@ def test_files_full_joins_source_and_hash(tmp_path):
         conn.close()
 
 
+def test_files_full_listing_starts_from_files_and_skips_hashes(tmp_path):
+    conn = new_db(tmp_path / "new.db")
+    try:
+        fill_one_file(conn)
+        details = [row[3] for row in conn.execute("EXPLAIN QUERY PLAN SELECT path FROM files_full")]
+        assert details[0] == "SCAN f"
+        assert not any(" h " in f" {detail} " or "hashes" in detail for detail in details)
+    finally:
+        conn.close()
+
+
 def test_deleting_a_source_cascades_to_files_and_meta(tmp_path):
     conn = new_db(tmp_path / "new.db")
     try:

@@ -197,12 +197,11 @@ class _EventAccumulator:
     def on_moved(self, src, dst):
         self._pending.pop(src, None)
         self._notified.discard(src)
-        was_new = src in self._new
+        was_new = src in self._new or is_staging_file(src)
         self._ready.discard(src)
         self._new.discard(src)
         if was_new:
-            self._ready.add(dst)
-            self._new.add(dst)
+            self.on_created(dst)
         else:
             self._moved[src] = dst
 

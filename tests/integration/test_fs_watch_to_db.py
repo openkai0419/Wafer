@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 
 from wafer.app.indexer.watch import folder_watcher as folder_watcher_module
-from wafer.core.common.paths import normalize_path
+from wafer.core.common.paths import is_staging_file, normalize_path
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NoSort
@@ -59,6 +59,30 @@ def _sources(db):
     return [row[0] for row in rows]
 
 
+def _record_registered(monkeypatch, writer):
+    registered = []
+    upsert_sources = writer.upsert_sources
+
+    def recording_upsert_sources(source_entries, *args, **kwargs):
+        source_entries = list(source_entries)
+        registered.extend(entry[0] for entry in source_entries)
+        return upsert_sources(source_entries, *args, **kwargs)
+
+    monkeypatch.setattr(writer, "upsert_sources", recording_upsert_sources)
+    return registered
+
+
+def _announced(node, kind):
+    return {path for method, args, kw in node.sent if args[0] == "files.changed" for path in args[1][kind]}
+
+
+def _paste(src, dst):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    plan = PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst, conflict=False, suggested_dst=None)
+    return FileExecutor().execute_one(plan, None)
+
+
 def _build_watcher_stack(tmp_path):
     db_path = tmp_path / "test.db"
     collectors = collector_resolver.summary()
@@ -98,9 +122,7 @@ class TestFsWatchToDb:
             scheduler.stop()
             writer.close()
 
-    def test_a_pasted_folder_is_indexed_under_the_final_names_only(self, tmp_path):
-        from wafer.core.platform.file_operations import FileExecutor, PasteDecision
-
+    def test_a_pasted_folder_is_indexed_under_the_final_names_only(self, tmp_path, monkeypatch):
         img_dir = tmp_path / "watched"
         img_dir.mkdir()
         _create_test_image(img_dir / "initial.jpg")
@@ -111,17 +133,71 @@ class TestFsWatchToDb:
             _create_test_image(src / name, 400, 300)
 
         db_path, writer, scheduler, scanner, watcher = _build_watcher_stack(tmp_path)
+        registered = _record_registered(monkeypatch, writer)
         scheduler.start()
         scanner.start()
         try:
             watcher.start([str(img_dir)])
             assert _wait_for_condition(lambda: _source_count(writer) >= 1)
 
-            res = FileExecutor()._execute_item(src, img_dir / "album", "copy", PasteDecision(mode="create"))
+            res = _paste(src, img_dir / "album")
 
             assert res.status == "ok"
             expected = sorted([normalize_path(str(img_dir / "initial.jpg"))] + [normalize_path(str(img_dir / "album" / n)) for n in names])
             assert _wait_for_condition(lambda: _sources(writer) == expected, timeout=20.0), _sources(writer)
+            assert _wait_for_condition(lambda: scheduler_drained(scheduler))
+            assert not [path for path in registered if is_staging_file(path)]
+        finally:
+            watcher.stop()
+            scanner.stop()
+            scheduler.stop()
+            writer.close()
+
+    def test_a_file_whose_copy_outlasts_a_watcher_batch_is_announced_as_created(self, tmp_path, monkeypatch):
+        img_dir = tmp_path / "watched"
+        img_dir.mkdir()
+        _create_test_image(img_dir / "initial.jpg")
+        src = tmp_path / "slow.jpg"
+        _create_test_image(src, 400, 300)
+        target = img_dir / "slow.jpg"
+
+        db_path, writer, scheduler, scanner, watcher = _build_watcher_stack(tmp_path)
+        node = scanner._progress._node
+        registered = _record_registered(monkeypatch, writer)
+        flushed = set()
+        flush = watcher._flush
+
+        def recording_flush(changed, *args, **kwargs):
+            flushed.update(normalize_path(path) for path in changed)
+            return flush(changed, *args, **kwargs)
+
+        staging_flushed_before_publish = []
+        copy2 = shutil.copy2
+
+        def copy2_outlasting_a_batch(copy_src, copy_dst, *args, **kwargs):
+            copied = copy2(copy_src, copy_dst, *args, **kwargs)
+            staging_flushed_before_publish.append(_wait_for_condition(lambda: normalize_path(str(copy_dst)) in flushed))
+            return copied
+
+        monkeypatch.setattr(watcher, "_flush", recording_flush)
+        monkeypatch.setattr(shutil, "copy2", copy2_outlasting_a_batch)
+        scheduler.start()
+        scanner.start()
+        try:
+            watcher.start([str(img_dir)])
+            assert _wait_for_condition(lambda: _source_count(writer) >= 1)
+            assert _wait_for_condition(lambda: scheduler_drained(scheduler))
+
+            res = _paste(src, target)
+
+            assert res.status == "ok"
+            assert staging_flushed_before_publish == [True]
+            target_norm = normalize_path(str(target))
+            assert _wait_for_condition(lambda: target_norm in _announced(node, "created"), timeout=20.0), node.sent
+            assert _wait_for_condition(lambda: _sources(writer) == sorted([normalize_path(str(img_dir / "initial.jpg")), target_norm]), timeout=20.0), _sources(writer)
+            assert _wait_for_condition(lambda: scheduler_drained(scheduler))
+            assert _announced(node, "removed") == set()
+            assert not [path for path in registered if is_staging_file(path)]
         finally:
             watcher.stop()
             scanner.stop()

@@ -485,6 +485,33 @@ def test_an_unfinished_copy_is_not_announced_and_its_replace_updates_the_target(
     assert scanner.request_update.call_args_list[-1][0][0] == [normalize_path(str(target))]
 
 
+def test_a_copy_published_after_its_staging_file_was_flushed_is_a_new_file(tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import _EventAccumulator
+    from wafer.core.common.atomic_file import staging_path
+    from wafer.core.common.paths import normalize_path
+
+    root = tmp_path / "watched"
+    root.mkdir()
+    target = root / "a.png"
+    staged = staging_path(target)
+    staged.write_bytes(b"new")
+    wf, scheduler, writer, scanner, progress = _make_watcher()
+    _set_scope(wf, [root])
+    acc = _EventAccumulator()
+
+    acc.on_created(str(staged))
+    wf._flush(*acc.drain())
+    staged.rename(target)
+    acc.on_moved(str(staged), str(target))
+    changed, deleted, moved, folder_moved, created = acc.drain()
+    wf._flush(changed, deleted, moved, folder_moved, created)
+
+    assert (changed, moved, created) == ({str(target)}, {}, {str(target)})
+    assert not scheduler.submit.called
+    progress.send_files_changed.assert_called_once_with(created=[normalize_path(str(target))])
+    assert scanner.request_update.call_args_list[-1][0][0] == [str(target)]
+
+
 def test_is_in_scope_skips_normalize_when_no_ignore_pattern(monkeypatch):
     import wafer.app.indexer.watch.folder_watcher as folder_watcher_module
 

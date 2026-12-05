@@ -109,14 +109,22 @@ def apply_floating(
 ) -> FloatingWindow:
     win = FloatingWindow(name, widget, parent, closable=closable)
     if state:
-        rect = constrain_to_screens(QtCore.QRect(state.x, state.y, state.width, state.height))
-        win.setGeometry(rect)
+        show_floating(win, state)
     else:
         win.resize(*floating_size())
-    win.show()
+        win.show()
     return win
 
 
+def show_floating(window: QtWidgets.QWidget, state: FloatingState) -> None:
+    window.setGeometry(constrain_to_screens(QtCore.QRect(state.x, state.y, state.width, state.height)))
+    if state.maximized:
+        window.showMaximized()
+    else:
+        window.show()
+
+
 def capture_floating_state(widget: QtWidgets.QWidget) -> FloatingState:
-    geo = widget.geometry()
-    return FloatingState(geo.x(), geo.y(), geo.width(), geo.height())
+    maximized = widget.isMaximized()
+    geo = widget.normalGeometry() if maximized else widget.geometry()
+    return FloatingState(geo.x(), geo.y(), geo.width(), geo.height(), maximized)

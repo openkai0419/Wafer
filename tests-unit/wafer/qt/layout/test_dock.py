@@ -65,6 +65,20 @@ def test_adding_buttons_keeps_the_floating_geometry(qtbot, window):
     assert dock.geometry() == rect
 
 
+def test_dock_maximized_right_after_floating_stays_maximized(qtbot, window):
+    dock = create_dock("grid", QtWidgets.QWidget(), window)
+    qtbot.waitUntil(dock.isVisible)
+    dock.setFloating(True)
+    rect = QtCore.QRect(window.x() + 40, window.y() + 60, 333, 222)
+    dock.setGeometry(rect)
+    dock.showMaximized()
+
+    qtbot.waitUntil(lambda: _has_window_buttons(dock))
+
+    qtbot.waitUntil(dock.isMaximized)
+    assert dock.normalGeometry() == rect
+
+
 def test_dock_hidden_right_after_floating_stays_hidden(qtbot, window):
     dock = create_dock("grid", QtWidgets.QWidget(), window)
     qtbot.waitUntil(dock.isVisible)

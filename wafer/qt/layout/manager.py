@@ -8,7 +8,6 @@ from PySide6 import QtCore, QtWidgets
 
 from ...core.logs import AppLogger
 from ..common.dpi import dpix
-from ..common.geometry import constrain_to_screens
 from .dock import (
     FloatingWindow,
     PanelDockWidget,
@@ -16,6 +15,7 @@ from .dock import (
     capture_floating_state,
     create_dock,
     floating_size,
+    show_floating,
 )
 from .inference import infer_tree
 from .splitter import build_splitter, snapshot_sizes
@@ -262,7 +262,7 @@ class LayoutManager(QtCore.QObject):
         for name, entry in self._panels.items():
             if name not in active:
                 fs = entry.last_floating
-                dormant[name] = {"x": fs.x, "y": fs.y, "width": fs.width, "height": fs.height} if fs else None
+                dormant[name] = fs.to_dict() if fs else None
         if dormant:
             result["dormant"] = dormant
         return result
@@ -295,7 +295,7 @@ class LayoutManager(QtCore.QObject):
         for name, fs_dict in state.get("dormant", {}).items():
             entry = self._panels.get(name)
             if entry and fs_dict:
-                entry.last_floating = FloatingState(**fs_dict)
+                entry.last_floating = FloatingState.from_dict(fs_dict)
 
         for name in registered - saved_names - saved_dormant:
             entry = self._panels[name]
@@ -363,9 +363,10 @@ class LayoutManager(QtCore.QObject):
             cx, cy = self._cascade_origin(i)
             window = self._floating_window(entry)
             if window is not None:
-                geo = window.geometry()
-                fs = FloatingState(cx, cy, geo.width(), geo.height())
-                window.setGeometry(cx, cy, geo.width(), geo.height())
+                size = capture_floating_state(window)
+                fs = FloatingState(cx, cy, size.width, size.height)
+                window.showNormal()
+                window.setGeometry(cx, cy, size.width, size.height)
                 self._tree.floating[name] = fs
                 entry.last_floating = fs
             elif entry.last_floating is not None:
@@ -446,10 +447,8 @@ class LayoutManager(QtCore.QObject):
             entry = self._panels.get(name)
             if not entry or not entry.dock_widget or entry.dock_widget.isFloating():
                 continue
-            dock = entry.dock_widget
-            dock.setFloating(True)
-            dock.setGeometry(constrain_to_screens(QtCore.QRect(fs.x, fs.y, fs.width, fs.height)))
-            dock.show()
+            entry.dock_widget.setFloating(True)
+            show_floating(entry.dock_widget, fs)
 
     def _build_locked_layout(self):
         if self._tree.root is None:
@@ -637,18 +636,14 @@ class LayoutManager(QtCore.QObject):
             self._show_as_independent_window(entry, state)
 
     def _make_floating_dock(self, entry: PanelEntry, state: FloatingState | None = None):
-        if entry.dock_widget:
-            entry.dock_widget.setFloating(True)
-            if state:
-                entry.dock_widget.setGeometry(state.x, state.y, state.width, state.height)
-            return
-
-        dock = self._create_managed_dock(entry)
-        if entry.floating_window:
-            self._discard_floating_shell(entry)
+        dock = entry.dock_widget
+        if dock is None:
+            dock = self._create_managed_dock(entry)
+            if entry.floating_window:
+                self._discard_floating_shell(entry)
         dock.setFloating(True)
         if state:
-            dock.setGeometry(state.x, state.y, state.width, state.height)
+            show_floating(dock, state)
 
     def _show_as_independent_window(self, entry: PanelEntry, state: FloatingState | None = None):
         if entry.floating_window:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from enum import Enum, auto
 
 
@@ -41,6 +41,14 @@ class FloatingState:
     y: int
     width: int
     height: int
+    maximized: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> FloatingState:
+        return cls(data["x"], data["y"], data["width"], data["height"], data.get("maximized", False))
 
 
 @dataclass
@@ -62,16 +70,14 @@ class LayoutTree:
     def to_dict(self) -> dict:
         return {
             "root": _node_to_dict(self.root),
-            "floating": {k: {"x": v.x, "y": v.y, "width": v.width, "height": v.height} for k, v in self.floating.items()},
+            "floating": {k: v.to_dict() for k, v in self.floating.items()},
             "collapsed": sorted(self.collapsed),
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> LayoutTree:
         root = _node_from_dict(data.get("root"))
-        floating = {}
-        for k, v in data.get("floating", {}).items():
-            floating[k] = FloatingState(v["x"], v["y"], v["width"], v["height"])
+        floating = {k: FloatingState.from_dict(v) for k, v in data.get("floating", {}).items()}
         collapsed = set(data.get("collapsed", []))
         return cls(root=root, floating=floating, collapsed=collapsed)
 

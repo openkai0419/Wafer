@@ -82,6 +82,18 @@ class TestSerialization:
         assert (fs.x, fs.y, fs.width, fs.height) == (10, 20, 300, 400)
         assert restored.collapsed == {"b"}
 
+    def test_maximized_floating_round_trips(self):
+        tree = LayoutTree(root=LeafNode("a"), floating={"d": FloatingState(10, 20, 300, 400, maximized=True)})
+
+        restored = LayoutTree.from_dict(tree.to_dict())
+
+        assert restored.floating["d"] == FloatingState(10, 20, 300, 400, maximized=True)
+
+    def test_floating_saved_without_maximized_is_not_maximized(self):
+        data = {"root": None, "floating": {"d": {"x": 1, "y": 2, "width": 3, "height": 4}}}
+
+        assert LayoutTree.from_dict(data).floating["d"] == FloatingState(1, 2, 3, 4)
+
 
 class TestRemovePanel:
     def test_remove_from_none(self):

@@ -1752,6 +1752,76 @@ class TestEditModeFloatingButtons:
         assert dock.geometry() == QtCore.QRect(win.x() + 50, win.y() + 50, 300, 200)
 
 
+class TestMaximizedFloating:
+    def _maximize(self, qtbot, mgr, win, name, mode):
+        mgr.set_mode(mode)
+        _register_floating(mgr, name, _make_panel(name))
+        window = mgr._floating_window(mgr._panels[name])
+        normal = QtCore.QRect(win.x() + 40, win.y() + 60, 320, 240)
+        window.setGeometry(normal)
+        window.showMaximized()
+        qtbot.waitUntil(window.isMaximized)
+        return normal
+
+    def _assert_maximized(self, qtbot, mgr, name, normal):
+        window = mgr._floating_window(mgr._panels[name])
+        qtbot.waitUntil(lambda: window.isMaximized() and window.isVisible())
+        assert window.normalGeometry() == normal
+
+    @pytest.mark.parametrize("mode", [MODE_LOCKED, MODE_EDIT])
+    def test_save_keeps_the_normal_geometry_and_maximized(self, qtbot, layout_env, mode):
+        mgr, win, panels = layout_env
+        normal = self._maximize(qtbot, mgr, win, "extra", mode)
+
+        state = mgr.save_state()
+
+        assert state["tree"]["floating"]["extra"] == {"x": normal.x(), "y": normal.y(), "width": 320, "height": 240, "maximized": True}
+
+    @pytest.mark.parametrize("mode", [MODE_LOCKED, MODE_EDIT])
+    def test_restore_shows_the_panel_maximized(self, qtbot, layout_env, mode):
+        mgr, win, panels = layout_env
+        normal = self._maximize(qtbot, mgr, win, "extra", mode)
+        state = mgr.save_state()
+
+        mgr.restore_state(state)
+
+        self._assert_maximized(qtbot, mgr, "extra", normal)
+
+    @pytest.mark.parametrize(("start", "target"), [(MODE_EDIT, MODE_LOCKED), (MODE_LOCKED, MODE_EDIT)])
+    def test_mode_switch_keeps_the_panel_maximized(self, qtbot, layout_env, start, target):
+        mgr, win, panels = layout_env
+        normal = self._maximize(qtbot, mgr, win, "extra", start)
+
+        mgr.set_mode(target)
+
+        self._assert_maximized(qtbot, mgr, "extra", normal)
+
+    @pytest.mark.parametrize("mode", [MODE_LOCKED, MODE_EDIT])
+    def test_reopened_panel_comes_back_maximized(self, qtbot, layout_env, mode):
+        mgr, win, panels = layout_env
+        normal = self._maximize(qtbot, mgr, win, "extra", mode)
+        mgr.toggle_panel("extra")
+        state = mgr.save_state()
+        assert state["dormant"]["extra"]["maximized"] is True
+        mgr.restore_state(state)
+
+        mgr.toggle_panel("extra")
+
+        self._assert_maximized(qtbot, mgr, "extra", normal)
+
+    def test_reset_positions_restores_the_window_to_normal(self, qtbot, layout_env):
+        mgr, win, panels = layout_env
+        self._maximize(qtbot, mgr, win, "extra", MODE_LOCKED)
+
+        mgr.reset_floating_positions()
+
+        window = mgr._floating_window(mgr._panels["extra"])
+        qtbot.waitUntil(lambda: not window.isMaximized())
+        fs = mgr._tree.floating["extra"]
+        assert (fs.width, fs.height, fs.maximized) == (320, 240, False)
+        assert window.geometry() == QtCore.QRect(fs.x, fs.y, fs.width, fs.height)
+
+
 class TestRegister:
     def test_second_register_with_the_same_name_keeps_the_first(self, layout_env):
         mgr, win, panels = layout_env

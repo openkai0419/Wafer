@@ -1,7 +1,7 @@
 import math
 import random
 from collections import namedtuple
-from functools import lru_cache
+from functools import cache
 from operator import sub
 
 from wafer.core.logs import AppLogger
@@ -13,17 +13,15 @@ from ._geometry import edges, orient
 Tile = namedtuple("Tile", "width height")
 Slot = namedtuple("Slot", "col row width height")
 
-TILES = (Tile(2, 2), Tile(3, 2), Tile(2, 3), Tile(2, 1), Tile(1, 2))
-BAND_ROWS = 6
+TILES = (Tile(2, 2), Tile(3, 2), Tile(2, 3), Tile(3, 3))
+BAND_ROWS = 12
 MIN_COLUMNS = 2
-REGION_WIDTHS = (2, 3, 4)
-MAX_SMALL_SHARE = 1 / 3
-SMALL_TILE_AREA = 2
-CANDIDATES = 16
+REGION_WIDTHS = (2, 3, 4, 5)
+CANDIDATES = 8
 
 
-@lru_cache(maxsize=None)
-def tilings(width, rows, tiles, max_small_cells):
+@cache
+def tilings(width, rows, tiles):
     found = []
     full = (1 << (width * rows)) - 1
     shapes = []
@@ -32,34 +30,30 @@ def tilings(width, rows, tiles, max_small_cells):
         for dr in range(tile.height):
             for dc in range(tile.width):
                 bits |= 1 << (dr * width + dc)
-        small = tile.width * tile.height if tile.width * tile.height <= SMALL_TILE_AREA else 0
-        shapes.append((tile, bits, small))
+        shapes.append((tile, bits))
 
-    def place(mask, slots, small_cells):
+    def place(mask, slots):
         if mask == full:
             found.append(tuple(sorted(slots, key=lambda s: (s.row, s.col))))
             return
         cell = (~mask & (mask + 1)).bit_length() - 1
         row, col = divmod(cell, width)
-        for tile, bits, small in shapes:
-            if col + tile.width > width or row + tile.height > rows or small_cells + small > max_small_cells:
+        for tile, bits in shapes:
+            if col + tile.width > width or row + tile.height > rows:
                 continue
             placed = bits << cell
             if mask & placed:
                 continue
             slots.append(Slot(col, row, tile.width, tile.height))
-            place(mask | placed, slots, small_cells + small)
+            place(mask | placed, slots)
             slots.pop()
 
-    place(0, [], 0)
+    place(0, [])
     return tuple(found)
 
 
 def region_tilings(width):
-    if width in REGION_WIDTHS:
-        found = tilings(width, BAND_ROWS, TILES, int(width * BAND_ROWS * MAX_SMALL_SHARE))
-    else:
-        found = tilings(width, BAND_ROWS, TILES, width * BAND_ROWS)
+    found = tilings(width, BAND_ROWS, TILES)
     return found or ((Slot(0, 0, width, BAND_ROWS),),)
 
 
@@ -73,19 +67,9 @@ def mean_tile_side():
     return total / count
 
 
-def region_widths(cols, rng):
-    widths = []
-    remaining = cols
+def width_options(remaining):
     smallest = min(REGION_WIDTHS)
-    while remaining > 0:
-        if remaining < smallest:
-            widths.append(remaining)
-            break
-        options = [w for w in REGION_WIDTHS if w <= remaining and (w == remaining or remaining - w >= smallest)]
-        width = rng.choice(options or [w for w in REGION_WIDTHS if w <= remaining])
-        widths.append(width)
-        remaining -= width
-    return widths
+    return [w for w in REGION_WIDTHS if w == remaining or remaining - w >= smallest] or [remaining]
 
 
 class BentoCalculator(BaseLayoutCalculator):
@@ -121,11 +105,10 @@ class BentoCalculator(BaseLayoutCalculator):
 
         def scored_tilings(width):
             if width not in library:
-                library[width] = [(tiling, tuple(slot_log(slot) for slot in tiling)) for tiling in region_tilings(width)]
+                scored = [(tiling, tuple(slot_log(slot) for slot in tiling), len(tiling)) for tiling in region_tilings(width)]
+                random.Random(width).shuffle(scored)
+                library[width] = scored + scored[: CANDIDATES - 1]
             return library[width]
-
-        def crop(window, logs):
-            return sum(map(abs, map(sub, window, logs))) / min(len(window), len(logs))
 
         cells = []
         index = 0
@@ -136,13 +119,16 @@ class BentoCalculator(BaseLayoutCalculator):
             rng = random.Random(band)
             band_start = band * band_pitch
             col = 0
-            for width in region_widths(cols, rng):
-                if index >= n:
-                    break
-                choices = scored_tilings(width)
-                window = log_ar[index : index + BAND_ROWS * width]
-                candidates = rng.sample(choices, min(CANDIDATES, len(choices)))
-                tiling = min(candidates, key=lambda scored: crop(window, scored[1]))[0]
+            while col < cols and index < n:
+                best_crop = math.inf
+                for option in width_options(cols - col):
+                    choices = scored_tilings(option)
+                    window = log_ar[index : index + BAND_ROWS * option]
+                    start = rng.randrange(len(choices) - CANDIDATES + 1) if len(choices) > CANDIDATES else 0
+                    for candidate, logs, count in choices[start : start + CANDIDATES]:
+                        crop = sum(map(abs, map(sub, window, logs))) / min(count, len(window))
+                        if crop < best_crop:
+                            best_crop, width, tiling = crop, option, candidate
                 for slot in tiling[: n - index]:
                     sec = sec_edges[col + slot.col]
                     sec_size = sec_edges[col + slot.col + slot.width] - sec - spacing

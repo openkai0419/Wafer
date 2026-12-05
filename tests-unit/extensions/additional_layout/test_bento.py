@@ -2,7 +2,7 @@ import math
 import time
 
 from extensions.additional_layout import bento
-from extensions.additional_layout.bento import BentoCalculator, tilings
+from extensions.additional_layout.bento import BentoCalculator, region_tilings
 
 BASE = 200
 SPACING = 4
@@ -25,6 +25,15 @@ def mixed_aspects(n):
 
 def cell_size(rects):
     return min(min(r.width(), r.height()) for r in rects)
+
+
+def grid_pitch(rects, container=CONTAINER):
+    cols = round((container + SPACING) / ((cell_size(rects) + SPACING) / 2))
+    return (container + SPACING) / cols
+
+
+def tile_shape(rect, pitch):
+    return round((rect.width() + SPACING) / pitch), round((rect.height() + SPACING) / pitch)
 
 
 def assert_no_overlap_inside(rects, container, hz):
@@ -59,36 +68,33 @@ def test_no_overlap_inside_all_orientations():
         assert_no_overlap_inside(rects_of(aspects, orientation=orientation), CONTAINER, orientation < 2)
 
 
-def test_any_column_count_is_filled_without_small_squares():
+def test_any_column_count_is_filled_with_big_tiles_only():
+    shapes = {(tile.width, tile.height) for tile in bento.TILES}
     for container in range(70, 1200, 61):
         rects, extent = layout(mixed_aspects(400), container=container)
-        cell = cell_size(rects)
-        pitch = (container + SPACING) / round((container + SPACING) / (cell + SPACING))
+        pitch = grid_pitch(rects, container)
         cols = round((container + SPACING) / pitch)
         full_rows = int((extent - bento.BAND_ROWS * pitch) / pitch)
         for row in range(full_rows):
             for col in range(cols):
                 x, y = (col + 0.5) * pitch, (row + 0.5) * pitch
                 assert any(r.contains(int(x), int(y)) for r in rects), f"container={container}: hole at col {col} row {row}"
-        if cols > 1:
-            assert not any(r.width() < 1.5 * cell and r.height() < 1.5 * cell for r in rects), f"container={container}"
+        assert {tile_shape(r, pitch) for r in rects} <= shapes, f"container={container}"
 
 
 def test_tilings_cover_the_region():
-    for width in (2, 3, 4):
-        found = tilings(width, bento.BAND_ROWS, bento.TILES, int(width * bento.BAND_ROWS * bento.MAX_SMALL_SHARE))
-        assert found
+    shapes = {(tile.width, tile.height) for tile in bento.TILES}
+    for width in bento.REGION_WIDTHS:
+        found = region_tilings(width)
+        assert len(found) >= 10
         for tiling in found:
             cells = set()
-            small = 0
             for slot in tiling:
+                assert (slot.width, slot.height) in shapes
                 covered = {(slot.col + c, slot.row + r) for c in range(slot.width) for r in range(slot.height)}
                 assert not cells & covered
                 cells |= covered
-                if slot.width * slot.height <= bento.SMALL_TILE_AREA:
-                    small += slot.width * slot.height
             assert cells == {(c, r) for c in range(width) for r in range(bento.BAND_ROWS)}
-            assert small <= width * bento.BAND_ROWS / 3
 
 
 def test_same_input_gives_same_layout():
@@ -109,7 +115,7 @@ def test_landscape_images_prefer_wide_tiles():
 def test_sizes_vary():
     rects = rects_of(mixed_aspects(300))
     areas = sorted(r.width() * r.height() for r in rects)
-    assert areas[-1] >= 2.5 * areas[0]
+    assert areas[-1] >= 2.0 * areas[0]
 
 
 def test_images_match_the_scale():
@@ -132,13 +138,13 @@ def test_narrow_grid_keeps_landscape_images_out_of_tall_cells():
 
 def test_order_is_kept():
     rects, _ = layout(mixed_aspects(300))
-    cell = cell_size(rects)
-    band_pitch = bento.BAND_ROWS * (cell + SPACING)
+    pitch = grid_pitch(rects)
+    band_pitch = bento.BAND_ROWS * pitch
     bands = [math.floor((r.y() + 1) / band_pitch) for r in rects]
     for i in range(len(rects) - 1):
         assert bands[i] <= bands[i + 1]
         if bands[i] == bands[i + 1]:
-            assert rects[i + 1].x() >= rects[i].x() - 4 * (cell + SPACING)
+            assert rects[i + 1].x() >= rects[i].x() - max(bento.REGION_WIDTHS) * pitch
 
 
 def test_hundred_thousand_items_is_fast():

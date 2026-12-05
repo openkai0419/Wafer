@@ -7,5 +7,5 @@ Advanced grid layout algorithms.
 - **MultiSpan Tiling** — Cells span 1×1, 1×2 or 2×1
 - **Justified (Optimized)** — Rows balanced across the whole folder for even heights
 - **Partition (Aspect)** — Area split in halves, weighted by aspect ratio
-- **Bento** — Bands tiled with 2×2, 3×2, 2×3, 2×1 and 1×2 tiles
+- **Bento** — Bands tiled with 2×2, 3×2, 2×3 and 3×3 tiles
 - **Golden Spiral** — One golden-ratio spiral per page, long side across the grid; deeper at smaller scales

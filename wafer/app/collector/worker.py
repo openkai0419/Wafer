@@ -62,7 +62,7 @@ class CollectorWorker(PluginWorker):
 
     def _on_service_request(self, msg) -> bool:
         if not self._submit(self._request_executor, self._answer_request, msg):
-            self._node.enqueue(msg.reply({"error": "collector is stopping"}))
+            self._node.reply(msg, {"error": "collector is stopping"})
         return True
 
     def _answer_request(self, msg):
@@ -73,7 +73,7 @@ class CollectorWorker(PluginWorker):
         except Exception as e:
             AppLogger.warning(f"[Collector] on_request failed: {action}", exc=e)
             result = {"error": str(e)}
-        self._node.enqueue(msg.reply(result))
+        self._node.reply(msg, result)
 
 
 run_collector = CollectorWorker.run

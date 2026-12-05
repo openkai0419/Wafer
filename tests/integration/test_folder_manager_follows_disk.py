@@ -27,12 +27,10 @@ class LoopbackNode:
         self.handlers[topic] = handler
         return self
 
-    def send(self, topic, payload=None, *, dst="ALL", db=""):
+    def send(self, topic, payload=None, *, dst="ALL", db="", coalesce=False):
         handler = self.handlers.get(topic)
         if handler is not None and dst in ("ALL", self.role):
             handler(Message.build(topic, payload, dst=dst, db=db))
-
-    send_coalesced = send
 
 
 @pytest.fixture(autouse=True)

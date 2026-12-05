@@ -1,62 +1,105 @@
+import threading
+import time
+
+import pytest
+
+from wafer.core.ipc import node as node_module
 from wafer.core.ipc.broker import Broker
-from wafer.core.ipc.node import Node
-from wafer.core.ipc.transport import NODE_QUEUE_MAX, Priority
+from wafer.core.ipc.node import COALESCE_INTERVAL, Node
+from wafer.core.ipc.transport import NODE_QUEUE_MAX
 
 
-class TestUpdateDeliveryUnderLoad:
-    def _setup_pair(self):
-        broker = Broker()
-        broker.start()
-        sender = Node("indexer", db="photos")
-        sender.start(broker.port)
-        sender.wait_registered(timeout=3.0)
-        receiver = Node("viewer")
-        receiver.start(broker.port)
-        receiver.wait_registered(timeout=3.0)
-        return broker, sender, receiver
+def wait_until(predicate, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return predicate()
 
-    def _teardown(self, broker, *nodes):
-        for n in nodes:
-            n.stop()
-        broker.stop()
 
-    def test_update_after_progress_flood(self, flush_ipc):
-        broker, sender, receiver = self._setup_pair()
-        updates = []
-        receiver.subscribe("update", lambda m: updates.append(m.payload) or True)
-        try:
-            for i in range(NODE_QUEUE_MAX * 2):
-                sender.send_coalesced("progress", i, dst="viewer", db="photos")
-            sender.send("update", "final", dst="viewer", db="photos", priority=Priority.HIGH)
+@pytest.fixture
+def pair():
+    broker = Broker()
+    broker.start()
+    sender = Node("indexer", db="photos")
+    sender.start(broker.port)
+    receiver = Node("viewer")
+    received = {"progress": [], "update": []}
+    for topic, got in received.items():
+        receiver.subscribe(topic, lambda m, got=got: got.append(m.payload) or True)
+    receiver.start(broker.port)
+    assert sender.wait_registered(timeout=3.0) and receiver.wait_registered(timeout=3.0)
+    yield sender, received
+    receiver.stop()
+    sender.stop()
+    broker.stop()
 
-            flush_ipc(sender, receiver)
-            assert len(updates) >= 1, f"update message lost after {NODE_QUEUE_MAX * 2} progress messages. This demonstrates the try_put eviction issue."
-        finally:
-            self._teardown(broker, sender, receiver)
 
-    def test_coalesced_update_survives_flood(self, flush_ipc):
-        broker, sender, receiver = self._setup_pair()
-        updates = []
-        receiver.subscribe("update", lambda m: updates.append(m.payload) or True)
-        try:
-            for i in range(NODE_QUEUE_MAX * 2):
-                sender.send_coalesced("progress", i, dst="viewer", db="photos")
-            sender.send_coalesced("update", "final", dst="viewer", db="photos")
+@pytest.fixture
+def busy_python_thread():
+    stop = threading.Event()
 
-            flush_ipc(sender, receiver)
-            assert len(updates) >= 1, "coalesced update should survive progress flood via broker CoalescingQueue"
-        finally:
-            self._teardown(broker, sender, receiver)
+    def spin():
+        n = 0
+        while not stop.is_set():
+            n += 1
 
-    def test_rapid_burst_update_delivery(self, flush_ipc):
-        broker, sender, receiver = self._setup_pair()
-        updates = []
-        receiver.subscribe("update", lambda m: updates.append(m.payload) or True)
-        try:
-            for i in range(100):
-                sender.send("update", i, dst="viewer", db="photos", priority=Priority.HIGH)
+    thread = threading.Thread(target=spin, daemon=True)
+    thread.start()
+    yield
+    stop.set()
+    thread.join()
 
-            flush_ipc(sender, receiver)
-            assert len(updates) >= 50, f"only {len(updates)}/100 update messages delivered in rapid burst"
-        finally:
-            self._teardown(broker, sender, receiver)
+
+@pytest.mark.usefixtures("busy_python_thread")
+def test_a_coalesced_flood_neither_evicts_plain_messages_nor_loses_the_last_value(pair, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(node_module.AppLogger, "warning", lambda text, exc=None: warnings.append(text))
+    sender, received = pair
+    floods = NODE_QUEUE_MAX * 50
+
+    for i in range(floods):
+        sender.send("progress", i, dst="viewer", coalesce=True)
+        if i % (floods // 10) == 0:
+            sender.send("update", i, dst="viewer")
+
+    assert wait_until(lambda: len(received["update"]) == 10 and received["progress"][-1:] == [floods - 1])
+    assert received["update"] == list(range(0, floods, floods // 10))
+    assert warnings == []
+
+
+def test_coalesced_sends_go_out_at_most_once_per_interval_and_the_first_at_once(pair):
+    sender, received = pair
+    started = time.monotonic()
+    sender.send("progress", "first", dst="viewer", coalesce=True)
+    assert wait_until(lambda: received["progress"] == ["first"], timeout=COALESCE_INTERVAL * 0.9)
+
+    while time.monotonic() - started < COALESCE_INTERVAL * 5:
+        sender.send("progress", "later", dst="viewer", coalesce=True)
+        time.sleep(0.001)
+
+    assert wait_until(lambda: received["progress"][-1] == "later", timeout=COALESCE_INTERVAL * 3)
+    assert len(received["progress"]) <= 1 + 5 + 2
+
+
+def test_plain_sends_all_arrive_in_order(pair, flush_ipc):
+    sender, received = pair
+    for i in range(100):
+        sender.send("update", i, dst="viewer")
+    flush_ipc(sender)
+    assert wait_until(lambda: len(received["update"]) == 100)
+    assert received["update"] == list(range(100))
+
+
+def test_a_full_send_queue_warns_once_per_interval(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(node_module.AppLogger, "warning", lambda text, exc=None: warnings.append(text))
+    node = Node("indexer")
+
+    for i in range(NODE_QUEUE_MAX + 5):
+        node.send("update", i, lazy=True)
+
+    assert len(warnings) == 1
+    assert "dropped 1 unsent message(s)" in warnings[0]
+    node._waker.close()

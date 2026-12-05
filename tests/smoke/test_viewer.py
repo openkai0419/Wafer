@@ -135,9 +135,6 @@ class _StubNode:
     def send(self, *a, **kw):
         pass
 
-    def send_coalesced(self, *a, **kw):
-        pass
-
 
 class TestSmokeViewer:
     def test_mainwindow_boots_and_searches(self, smoke_env, qtbot, tmp_path):

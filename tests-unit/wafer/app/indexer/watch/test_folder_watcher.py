@@ -839,7 +839,7 @@ def test_watch_rename_and_remove_close_their_tickets(monkeypatch, tmp_path):
         wf._exec("cleanup")
 
         def finished():
-            values = [c.args[1] for c in node.send_coalesced.call_args_list if c.args[0] == "progress"]
+            values = [c.args[1] for c in node.send.call_args_list if c.args[0] == "progress"]
             return any(v["total"] == 3 and v["done"] == 3 for v in values) and progress.total == 0
 
         deadline = time.monotonic() + 5.0

@@ -42,8 +42,8 @@ def wait_for(predicate, timeout=5.0):
     return predicate()
 
 
-def enqueued_replies(node):
-    return [c.args[0] for c in node.enqueue.call_args_list]
+def sent_replies(node):
+    return [request.reply(payload) for request, payload in (c.args for c in node.reply.call_args_list)]
 
 
 def test_service_request_runs_off_the_io_thread(make_worker):
@@ -66,14 +66,14 @@ def test_service_request_runs_off_the_io_thread(make_worker):
     try:
         assert worker._on_service_request(service_request()) is True
         assert started.wait(5)
-        assert not worker._node.enqueue.called
+        assert not worker._node.reply.called
     finally:
         release.set()
 
-    assert wait_for(lambda: worker._node.enqueue.called)
+    assert wait_for(lambda: worker._node.reply.called)
     assert ran_on[0] is not threading.current_thread()
     assert ran_on[0].name.startswith("collector-request")
-    reply = enqueued_replies(worker._node)[0]
+    reply = sent_replies(worker._node)[0]
     assert reply.request_id == "r1"
     assert reply.payload == {"action": "preview"}
 
@@ -90,8 +90,8 @@ def test_service_request_error_is_replied(make_worker):
     worker._plugin.on_request = on_request
     worker._on_service_request(service_request())
 
-    assert wait_for(lambda: worker._node.enqueue.called)
-    assert enqueued_replies(worker._node)[0].payload == {"error": "model missing"}
+    assert wait_for(lambda: worker._node.reply.called)
+    assert sent_replies(worker._node)[0].payload == {"error": "model missing"}
 
 
 def test_service_requests_run_one_at_a_time(make_worker):
@@ -125,9 +125,9 @@ def test_service_requests_run_one_at_a_time(make_worker):
     finally:
         release.set()
 
-    assert wait_for(lambda: worker._node.enqueue.call_count == 2)
+    assert wait_for(lambda: worker._node.reply.call_count == 2)
     assert overlapped == [False, False]
-    assert [r.request_id for r in enqueued_replies(worker._node)] == ["r1", "r2"]
+    assert [r.request_id for r in sent_replies(worker._node)] == ["r1", "r2"]
 
 
 def test_stop_waits_for_inflight_request(make_worker):
@@ -164,8 +164,8 @@ def test_stop_waits_for_inflight_request(make_worker):
     assert time.monotonic() - begin < 5
     assert order == ["plugin shutdown", "request done"]
     calls = [c[0] for c in worker._node.mock_calls]
-    assert calls.index("enqueue") < calls.index("stop")
-    assert enqueued_replies(worker._node)[0].payload == {"error": "stopping"}
+    assert calls.index("reply") < calls.index("stop")
+    assert sent_replies(worker._node)[0].payload == {"error": "stopping"}
 
 
 def test_notify_applies_off_the_io_thread_while_a_request_is_in_flight(make_worker):

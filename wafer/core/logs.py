@@ -223,7 +223,7 @@ class AppLogger:
             if dst == AppLogger._role:
                 continue
             try:
-                node.send("dev.log", payload, dst=dst, priority=2)
+                node.send("dev.log", payload, dst=dst, lazy=True)
             except Exception:
                 pass  # IPC forward is best-effort; logging here risks recursion
 

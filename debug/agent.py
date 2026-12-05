@@ -112,7 +112,7 @@ class DebugAgent(QtCore.QObject):
             with self._pending_lock:
                 self._pending.pop(key, None)
             AppLogger.warning("[debug] could not hand a debug.call over to the GUI thread", exc=e)
-            self._node.enqueue(msg.reply({"ok": False, "result": None, "error": f"{type(e).__name__}: {e}"}))
+            self._node.reply(msg, {"ok": False, "result": None, "error": f"{type(e).__name__}: {e}"})
         return True
 
     @QtCore.Slot(int)
@@ -121,7 +121,7 @@ class DebugAgent(QtCore.QObject):
             msg, received = self._pending.pop(key)
         payload = msg.payload if isinstance(msg.payload, dict) else {}
         reply = self.call(str(payload.get("op", "")), payload.get("args", {}), received=received)
-        self._node.enqueue(msg.reply(reply))
+        self._node.reply(msg, reply)
 
 
 def attach(process_role: str) -> DebugAgent:

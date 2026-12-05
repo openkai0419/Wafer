@@ -113,7 +113,7 @@ def test_failed_hand_over_still_replies(agent, monkeypatch):
     replies = []
     monkeypatch.setattr(QtCore.QMetaObject, "invokeMethod", refuse)
     monkeypatch.setattr(AppLogger, "warning", lambda text, exc=None: warnings.append(exc))
-    monkeypatch.setattr(agent.node, "enqueue", replies.append)
+    monkeypatch.setattr(agent.node, "reply", lambda request, payload: replies.append(request.reply(payload)))
     request = Message.build(CALL_TOPIC, {"op": "ping", "args": {}}, src="debug-1", dst=agent.node.node_id, rid="r1")
     assert agent._on_call(request) is True
     assert len(replies) == 1 and replies[0].request_id == "r1"

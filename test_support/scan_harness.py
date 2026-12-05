@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 class _StubNode:
-    def send_coalesced(self, *a, **kw):
+    def send(self, *a, **kw):
         pass
 
 

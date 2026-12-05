@@ -3,6 +3,7 @@ import math
 import os
 import time
 import threading
+from collections import deque
 from pathlib import Path
 from queue import Empty, Queue
 from typing import Any
@@ -19,23 +20,27 @@ from .transport import (
     NODE_QUEUE_MAX,
     NODE_TIMEOUT,
     RECONNECT_FORCE_INTERVAL,
-    Priority,
+    ZMQ_SNDTIMEO_MS,
     Waker,
     close_socket,
     drain_queue,
     is_own_peer,
-    port_file_for,
     port_file_stamp,
-    read_broker_port,
+    port_file_for,
+    port_in,
     resolve_profile,
     try_put,
-    tune_socket,
 )
 from .message import Message
 from .outbox import OutboxStore, read_outbox_of, remove_outbox_batch_from, scan_all_outbox
 
 _OUTBOX_POLL = 30.0
-LOW_PRIORITY_WAKE_AT = NODE_QUEUE_MAX // 2
+LAZY_WAKE_AT = NODE_QUEUE_MAX // 2
+COALESCE_INTERVAL = 0.2
+DROP_WARN_INTERVAL = 10.0
+
+_Frames = tuple[bytes, bytes]
+_CoalesceKey = tuple[str, str, str]
 
 
 class Node:
@@ -58,7 +63,6 @@ class Node:
         self.node_id = f"{role}-{os.getpid()}"
         self.session_id: str = ""
         self._handlers: dict[str, Callable[[Message], bool]] = {}
-        self._viewer_id: int | None = None
 
         self._ctx = zmq.Context.instance()
         self._dealer: zmq.Socket | None = None
@@ -68,12 +72,17 @@ class Node:
         self._left_stamp: tuple[int, bytes] | None = None
         self._last_recv: float = 0.0
         self._last_connect_time: float = 0.0
-        self._timing_lock = threading.Lock()
 
         self._out_q: Queue = Queue(maxsize=NODE_QUEUE_MAX)
+        self._unsent: deque[_Frames] = deque()
+        self._coalesced: dict[_CoalesceKey, _Frames] = {}
+        self._coalesced_sent_at: dict[_CoalesceKey, float] = {}
+        self._coalesce_lock = threading.Lock()
+        self._dropped = 0
+        self._drop_warned_at: float | None = None
         self._waker = Waker()
         self._sentinel = object()
-        self._pending: dict[str, tuple[str, Queue]] = {}
+        self._pending: dict[str, Queue] = {}
         self._pending_lock = threading.Lock()
         self._stop = threading.Event()
         self._io_thread: threading.Thread | None = None
@@ -99,10 +108,6 @@ class Node:
         return self._registered.is_set()
 
     @property
-    def viewer_id(self) -> int | None:
-        return self._viewer_id
-
-    @property
     def default_db(self) -> str:
         if isinstance(self.db, list):
             return ""
@@ -125,7 +130,7 @@ class Node:
         if self._broker_lost_timeout is not None:
             self._unregistered_since = time.monotonic()
         stamp = None if port is not None else port_file_stamp(self._port_file)
-        target_port = port if port is not None else read_broker_port(port_file=self._port_file)
+        target_port = port if port is not None else port_in(stamp)
         if target_port:
             self._connect(target_port, stamp)
         else:
@@ -138,7 +143,7 @@ class Node:
     def stop(self):
         self._stop.set()
         self._outbox_event.set()
-        self._put_out(self._sentinel, "node.stop")
+        self._put_out(self._sentinel)
         if self._io_thread:
             self._io_thread.join(timeout=2.0)
         if not (self._io_thread and self._io_thread.is_alive()):
@@ -152,25 +157,44 @@ class Node:
     def wait_registered(self, timeout: float = 5.0) -> bool:
         return self._registered.wait(timeout)
 
-    def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", priority: int = Priority.MID):
-        msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, priority=priority)
-        self._put_out(msg.to_frames(), f"node.send:{topic}", wake=priority != Priority.LOW)
+    def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", coalesce: bool = False, lazy: bool = False):
+        """coalesce: per (topic, dst, db) only the latest is sent, at most every COALESCE_INTERVAL (progress, update notices).
+        lazy: do not wake the IO thread; the message leaves with the next wake or heartbeat (log forwarding)."""
+        db = db or self.default_db
+        frames = Message.build(topic, payload, src=self.node_id, dst=dst, db=db).to_frames()
+        if coalesce:
+            self._put_coalesced((topic, dst, db), frames)
+        else:
+            self._put_out(frames, wake=not lazy)
 
-    def enqueue(self, msg: Message):
-        self._put_out(msg.to_frames(), f"node.enqueue:{msg.topic}")
+    def reply(self, request: Message, payload: Any = None):
+        self._put_out(request.reply(payload).to_frames())
 
-    def send_coalesced(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = ""):
-        msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, coalesce=True)
-        self._put_out(msg.to_frames(), f"node.coalesced:{topic}")
-
-    def _put_out(self, item: Any, label: str, *, wake: bool = True):
-        try_put(self._out_q, item, label)
-        if wake or self._out_q.qsize() >= LOW_PRIORITY_WAKE_AT:
+    def _put_coalesced(self, key: _CoalesceKey, frames: _Frames):
+        with self._coalesce_lock:
+            first = key not in self._coalesced
+            self._coalesced[key] = frames
+        if first:
             self._waker.wake()
+
+    def _put_out(self, item: Any, *, wake: bool = True):
+        if try_put(self._out_q, item):
+            self._note_drop()
+        if wake or self._out_q.qsize() >= LAZY_WAKE_AT:
+            self._waker.wake()
+
+    def _note_drop(self):
+        self._dropped += 1
+        now = time.monotonic()
+        if self._drop_warned_at is not None and now - self._drop_warned_at < DROP_WARN_INTERVAL:
+            return
+        self._drop_warned_at = now
+        dropped, self._dropped = self._dropped, 0
+        AppLogger.warning(f"IPC: dropped {dropped} unsent message(s) of {self.node_id}; it sends faster than the broker takes them")
 
     def send_reliable(self, topic: str, payload: Any = None, *, dst: str, db: str = ""):
         self._open_outbox().push(topic, payload, dst, db)
-        self.send("outbox.notify", dst=dst, db=db, priority=Priority.HIGH)
+        self.send("outbox.notify", dst=dst, db=db)
 
     def _open_outbox(self) -> OutboxStore:
         with self._outbox_open_lock:
@@ -185,17 +209,17 @@ class Node:
         """
         if self._outbox is None or not self._outbox.has_pending(topic, dst):
             return False
-        self.send("outbox.notify", dst=dst, db=db, priority=Priority.HIGH)
+        self.send("outbox.notify", dst=dst, db=db)
         return True
 
     def request(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", timeout: float = 5.0) -> Message | None:
         rid = Message.make_request_id(f"{self.node_id}-")
         q: Queue = Queue(maxsize=1)
         with self._pending_lock:
-            self._pending[rid] = (topic, q)
+            self._pending[rid] = q
         try:
             msg = Message.build(topic, payload, src=self.node_id, dst=dst, db=db or self.default_db, rid=rid)
-            self._put_out(msg.to_frames(), f"node.request:{topic}")
+            self._put_out(msg.to_frames())
             try:
                 return q.get(timeout=timeout)
             except Empty:
@@ -256,19 +280,9 @@ class Node:
 
     def _create_socket(self) -> zmq.Socket:
         sock = self._ctx.socket(zmq.DEALER)
-        tune_socket(sock)
-        try:
-            sock.setsockopt(zmq.IMMEDIATE, 1)
-        except (zmq.ZMQError, AttributeError):
-            pass
-        try:
-            sock.setsockopt(zmq.TCP_NODELAY, 1)
-        except (zmq.ZMQError, AttributeError):
-            pass
-        try:
-            sock.setsockopt(zmq.RECONNECT_IVL_MAX, 1000)
-        except (zmq.ZMQError, AttributeError):
-            pass
+        sock.setsockopt(zmq.SNDTIMEO, ZMQ_SNDTIMEO_MS)
+        sock.setsockopt(zmq.IMMEDIATE, 1)
+        sock.setsockopt(zmq.RECONNECT_IVL_MAX, 1000)
         sock.setsockopt(zmq.IDENTITY, self.node_id.encode("utf-8"))
         return sock
 
@@ -280,22 +294,19 @@ class Node:
         self._current_port = port
         self._connected_stamp = stamp
         self._left_foreign_broker = False
-        with self._timing_lock:
-            self._last_recv = time.monotonic()
-            self._last_connect_time = time.monotonic()
+        self._last_recv = self._last_connect_time = time.monotonic()
         self._registered.clear()
 
     def _drain_inbound(self):
         dealer = self._dealer
         while dealer is not None and self._dealer is dealer:
             try:
-                frames = dealer.recv_multipart(flags=zmq.NOBLOCK, copy=False)
-            except (zmq.Again, zmq.ZMQError):
+                frames = dealer.recv_multipart(flags=zmq.NOBLOCK)
+            except zmq.ZMQError:
                 return
-            msg = Message.from_frames([bytes(f) for f in frames])
+            msg = Message.from_frames(frames)
             if msg:
-                with self._timing_lock:
-                    self._last_recv = time.monotonic()
+                self._last_recv = time.monotonic()
                 self._handle_received(msg)
 
     def _ensure_connection(self):
@@ -303,16 +314,15 @@ class Node:
         # Read them first: they prove the broker is alive, and reconnecting would destroy them unread.
         self._drain_inbound()
         if self._registered.is_set():
-            with self._timing_lock:
-                if time.monotonic() - self._last_recv < NODE_TIMEOUT:
-                    return
+            if time.monotonic() - self._last_recv < NODE_TIMEOUT:
+                return
             AppLogger.warning(f"broker timeout (port={self._current_port}), attempting reconnect")
             self._registered.clear()
 
         stamp = port_file_stamp(self._port_file)
         if self._left_foreign_broker and stamp == self._left_stamp:
             return
-        new_port = read_broker_port(timeout=0.3, port_file=self._port_file)
+        new_port = port_in(stamp)
         if not new_port:
             return
         if self._dealer is None:
@@ -321,12 +331,9 @@ class Node:
         elif new_port != self._current_port:
             AppLogger.debug(f"broker port changed: {self._current_port} -> {new_port}")
             self._connect(new_port, stamp)
-        else:
-            with self._timing_lock:
-                should_reconnect = time.monotonic() - self._last_connect_time > RECONNECT_FORCE_INTERVAL
-            if should_reconnect:
-                AppLogger.debug(f"forcing reconnect on same port {new_port}")
-                self._connect(new_port, stamp)
+        elif time.monotonic() - self._last_connect_time > RECONNECT_FORCE_INTERVAL:
+            AppLogger.debug(f"forcing reconnect on same port {new_port}")
+            self._connect(new_port, stamp)
 
     def _send_to_broker(self, topic: str, payload: Any = None) -> bool:
         dealer = self._dealer
@@ -334,9 +341,9 @@ class Node:
             return False
         msg = Message.build(topic, payload, src=self.node_id, dst="broker")
         try:
-            dealer.send_multipart(list(msg.to_frames()), copy=False)
+            dealer.send_multipart(msg.to_frames(), copy=False)
             return True
-        except Exception as e:
+        except zmq.ZMQError as e:
             AppLogger.debug(f"send_to_broker failed ({topic}): {e}")
             return False
 
@@ -364,10 +371,9 @@ class Node:
     def _handle_received(self, msg: Message):
         if msg.request_id:
             with self._pending_lock:
-                pending = self._pending.get(msg.request_id)
-            if pending:
-                _, q = pending
-                try_put(q, msg, f"node.reply:{msg.topic}")
+                waiting = self._pending.get(msg.request_id)
+            if waiting:
+                try_put(waiting, msg)
                 return
 
         if msg.topic in ("mgmt.registered", "mgmt.rejected"):
@@ -375,12 +381,11 @@ class Node:
             if msg.topic == "mgmt.rejected" or not is_own_peer(payload, self.profile):
                 self._leave_foreign_broker(payload)
                 return
-            self._viewer_id = payload.get("viewer_id")
             self._registered.set()
             self._unregistered_since = None
             self._register_warned = False
             self._foreign_broker_warned = False
-            AppLogger.debug(f"registered as {self.node_id}, viewer_id={self._viewer_id}")
+            AppLogger.debug(f"registered as {self.node_id}")
             return
 
         if msg.topic == "mgmt.not_registered":
@@ -424,23 +429,37 @@ class Node:
                 AppLogger.warning("broker_lost callback failed", exc=e)
         return True
 
-    def _poller_for(self, dealer: zmq.Socket | None) -> zmq.Poller:
+    def _poller_for(self, dealer: zmq.Socket | None, wants_out: bool) -> zmq.Poller:
         poller = zmq.Poller()
         self._waker.register_in(poller)
         if dealer is not None:
-            poller.register(dealer, zmq.POLLIN)
+            poller.register(dealer, zmq.POLLIN | (zmq.POLLOUT if wants_out else 0))
         return poller
 
-    def _poll(self, poller: zmq.Poller, next_tick: float) -> dict:
-        wait_ms = self._waker.poll_timeout(math.ceil(max(0.0, next_tick - time.monotonic()) * 1000))
+    def _poll(self, poller: zmq.Poller, deadline: float) -> dict:
+        wait_ms = self._waker.poll_timeout(math.ceil(max(0.0, deadline - time.monotonic()) * 1000))
         if poller.sockets:
             return dict(poller.poll(wait_ms))
         self._stop.wait(wait_ms / 1000)
         return {}
 
+    def _next_coalesced_due(self) -> float | None:
+        with self._coalesce_lock:
+            if not self._coalesced:
+                return None
+            return min(self._coalesced_sent_at.get(key, -math.inf) for key in self._coalesced) + COALESCE_INTERVAL
+
+    def _take_coalesced(self, now: float, *, all_of_them: bool = False) -> list[_Frames]:
+        with self._coalesce_lock:
+            due = [key for key in self._coalesced if all_of_them or now - self._coalesced_sent_at.get(key, -math.inf) >= COALESCE_INTERVAL]
+            for key in due:
+                self._coalesced_sent_at[key] = now
+            return [self._coalesced.pop(key) for key in due]
+
     def _io_loop(self):
         dealer: zmq.Socket | None = None
-        poller = self._poller_for(dealer)
+        poller: zmq.Poller | None = None
+        polled_for: tuple | None = None
         next_tick = 0.0
 
         while not self._stop.is_set():
@@ -453,62 +472,66 @@ class Node:
                 next_tick = now + HEARTBEAT_INTERVAL
                 if self._check_broker_lost(now):
                     break
-            if self._dealer is not dealer:
-                dealer = self._dealer
-                poller = self._poller_for(dealer)
+            dealer = self._dealer
+            sending = dealer is not None and self._registered.is_set()
+            if (dealer, sending and bool(self._unsent)) != polled_for or poller is None:
+                polled_for = (dealer, sending and bool(self._unsent))
+                poller = self._poller_for(*polled_for)
+            deadline = next_tick
+            if sending and not self._unsent:
+                due = self._next_coalesced_due()
+                if due is not None:
+                    deadline = min(deadline, due)
 
             try:
-                events = self._poll(poller, next_tick)
+                events = self._poll(poller, deadline)
             except zmq.ZMQError as e:
                 AppLogger.warning(f"node _io_loop poll error, exiting: {e}")
                 break
             if self._waker.clear():
-                poller = self._poller_for(dealer)
+                poller = None
             if dealer is None:
                 continue
 
-            if events.get(dealer) == zmq.POLLIN:
+            if events.get(dealer, 0) & zmq.POLLIN:
                 self._drain_inbound()
             if self._dealer is not dealer or not self._registered.is_set():
                 continue
-
-            batch, sentinel = drain_queue(self._out_q, self._sentinel)
-            for i, frames in enumerate(batch):
-                try:
-                    dealer.send_multipart(list(frames), copy=False)
-                except zmq.Again:
-                    for remaining in batch[i:]:
-                        self._put_out(remaining, "node.resend")
-                    break
-                except Exception as e:
-                    AppLogger.debug(f"node send error: {e}")
-            if sentinel:
+            if self._send_pending(dealer):
                 break
 
         self._leave_broker()
+
+    def _send_pending(self, dealer: zmq.Socket) -> bool:
+        """Send what is waiting; True once stop() asked to leave. A broker that takes no more keeps the rest for POLLOUT."""
+        if not self._flush_unsent(dealer):
+            return False
+        batch, stopping = drain_queue(self._out_q, self._sentinel)
+        self._unsent.extend(batch)
+        self._unsent.extend(self._take_coalesced(time.monotonic()))
+        self._flush_unsent(dealer)
+        return stopping
+
+    def _flush_unsent(self, dealer: zmq.Socket) -> bool:
+        while self._unsent:
+            try:
+                dealer.send_multipart(self._unsent[0], flags=zmq.NOBLOCK, copy=False)
+            except zmq.Again:
+                return False
+            except zmq.ZMQError as e:
+                AppLogger.debug(f"node send error, dropped one message: {e}")
+            self._unsent.popleft()
+        return True
 
     def _leave_broker(self):
         dealer = self._dealer
         if dealer is None:
             return
         if self._registered.is_set():
-            self._flush_out_q(dealer)
+            batch, _ = drain_queue(self._out_q, self._sentinel)
+            self._unsent.extend(batch)
+            self._unsent.extend(self._take_coalesced(time.monotonic(), all_of_them=True))
+            if not self._flush_unsent(dealer):
+                AppLogger.debug(f"node stopping with {len(self._unsent)} message(s) unsent, the broker is not taking them (node={self.node_id})")
         self._send_to_broker("mgmt.unregister")
         close_socket(dealer)
-
-    def _flush_out_q(self, dealer: zmq.Socket):
-        while True:
-            try:
-                frames = self._out_q.get_nowait()
-            except Empty:
-                return
-            if frames is self._sentinel:
-                continue
-            try:
-                dealer.send_multipart(list(frames), flags=zmq.NOBLOCK, copy=False)
-            except zmq.Again:
-                AppLogger.debug(f"node stopping with {self._out_q.qsize() + 1} message(s) unsent, the broker is not taking them (node={self.node_id})")
-                return
-            except zmq.ZMQError as e:
-                AppLogger.debug(f"node flush on stop failed (node={self.node_id}): {e}")
-                return

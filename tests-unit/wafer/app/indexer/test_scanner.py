@@ -659,7 +659,7 @@ def _real_progress(monkeypatch):
 
 
 def _progress_values(node):
-    return [c.args[1] for c in node.send_coalesced.call_args_list if c.args[0] == "progress"]
+    return [c.args[1] for c in node.send.call_args_list if c.args[0] == "progress"]
 
 
 def _wait_until(condition, timeout=5.0):

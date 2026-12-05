@@ -943,7 +943,7 @@ class TestDatabaseDetailBulkOperations:
 
         dlg._on_save()
 
-        mock_node.send_coalesced.assert_called_once_with("rescan")
+        mock_node.send.assert_called_once_with("rescan", coalesce=True)
 
     def test_save_no_rescan_without_node(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test_db.db")

@@ -71,9 +71,6 @@ def test_write_batched_returns_the_removed_children_of_every_chunk():
 
 
 class _Node:
-    def send_coalesced(self, *args, **kwargs):
-        pass
-
     def send(self, *args, **kwargs):
         pass
 

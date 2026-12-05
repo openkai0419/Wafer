@@ -33,9 +33,6 @@ class _FakeParserB(BaseParser):
 
 
 class _Node:
-    def send_coalesced(self, *args, **kwargs):
-        pass
-
     def send(self, *args, **kwargs):
         pass
 

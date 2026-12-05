@@ -30,11 +30,8 @@ class _StubNode:
     def __init__(self):
         self.sent = []
 
-    def send(self, *a, **kw):
-        self.sent.append(("send", a, kw))
-
-    def send_coalesced(self, *a, **kw):
-        self.sent.append(("send_coalesced", a, kw))
+    def send(self, *a, coalesce=False, **kw):
+        self.sent.append(("send_coalesced" if coalesce else "send", a, kw))
 
 
 def _create_test_image(path, width=100, height=80, fmt="JPEG"):
@@ -308,10 +305,7 @@ class _RecordingNode:
         self.progress = []
         self.batches = []
 
-    def send(self, *a, **kw):
-        pass
-
-    def send_coalesced(self, topic, value, **kw):
+    def send(self, topic, value=None, **kw):
         if topic == "progress":
             self.progress.append(dict(value))
 

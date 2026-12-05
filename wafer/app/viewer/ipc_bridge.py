@@ -20,7 +20,6 @@ class ViewerIpcBridge(QtCore.QObject):
         "folderchanged": "_on_folder_changed",
         "progress": "_on_progress",
         "show_toggle": "_on_show_toggle",
-        "slot.close": "_on_slot_close",
         "slot.restart": "_on_slot_restart",
         "slot.shutdown": "_on_slot_shutdown",
         "slot.renamed": "_on_slot_renamed",
@@ -40,7 +39,6 @@ class ViewerIpcBridge(QtCore.QObject):
     folder_changed = QtCore.Signal(str, list)
     progress_changed = QtCore.Signal(str, int, int)
     show_toggled = QtCore.Signal(str, bool)
-    slot_closed = QtCore.Signal(str)
     slot_restarted = QtCore.Signal(str)
     slot_shutdown = QtCore.Signal(str)
     slot_renamed = QtCore.Signal(str, str)
@@ -120,10 +118,6 @@ class ViewerIpcBridge(QtCore.QObject):
         self.show_toggled.emit(msg.db or "", bool(msg.payload))
         return True
 
-    def _on_slot_close(self, msg):
-        self.slot_closed.emit(str(msg.payload))
-        return True
-
     def _on_slot_restart(self, msg):
         self.slot_restarted.emit(str(msg.payload))
         return True
@@ -148,7 +142,7 @@ class ViewerIpcBridge(QtCore.QObject):
         if not isinstance(path, str) or not path:
             AppLogger.warning(f"[IPC] slot.open_path without a path: {msg.payload!r}")
             return True
-        self._node.enqueue(msg.reply({"ok": True}))
+        self._node.reply(msg, {"ok": True})
         self.open_path_requested.emit(path, str(p.get("database_name") or ""))
         return True
 

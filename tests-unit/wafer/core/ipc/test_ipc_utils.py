@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from wafer.core.ipc.transport import port_file_stamp, read_broker_port, remove_broker_port, write_broker_port, try_put
+from wafer.core.ipc import transport
+from wafer.core.ipc.transport import port_file_stamp, port_in, remove_broker_port, write_broker_port, try_put
 from wafer.core.logs import AppLogger
 
 
@@ -17,11 +18,17 @@ def test_write_and_read():
     assert _PORT_FILE.exists()
     data = json.loads(_PORT_FILE.read_text())
     assert data["port"] == 12345
-    assert read_broker_port(timeout=0.1) == 12345
+    assert port_in(port_file_stamp(transport._PORT_FILE)) == 12345
 
 
 def test_read_missing():
-    assert read_broker_port(timeout=0.1) is None
+    assert port_file_stamp(transport._PORT_FILE) is None
+    assert port_in(None) is None
+
+
+@pytest.mark.parametrize("content", [b"", b"{", b"{}", b'{"port": "x"}', b"[]"])
+def test_a_half_written_port_file_announces_nothing(content):
+    assert port_in((0, content)) is None
 
 
 def test_remove():
@@ -37,37 +44,17 @@ def test_remove_missing():
     remove_broker_port()
 
 
-def test_try_put_eviction_uses_non_recursive_log():
+def test_try_put_drops_the_oldest_when_full_and_says_so():
     q = Queue(maxsize=1)
     q.put_nowait("first")
-    with patch("wafer.core.ipc.transport.debug_non_recursive") as log:
-        try_put(q, "second", label="test.evict")
-        log.assert_called_once()
-        assert "test.evict" in log.call_args[0][0]
+    assert try_put(q, "second") is True
+    assert q.get_nowait() == "second"
 
 
-def test_try_put_no_eviction_no_log():
+def test_try_put_reports_no_drop_while_there_is_room():
     q = Queue(maxsize=2)
-    with patch("wafer.core.ipc.transport.debug_non_recursive") as log:
-        try_put(q, "item", label="test")
-        log.assert_not_called()
-
-
-def test_read_retries_while_the_file_is_being_replaced(monkeypatch):
-    write_broker_port(23456)
-    from pathlib import Path
-
-    real_read_text = Path.read_text
-    failures = iter([PermissionError("locked"), PermissionError("locked")])
-
-    def read_text(self, *args, **kwargs):
-        error = next(failures, None)
-        if error is not None:
-            raise error
-        return real_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", read_text)
-    assert read_broker_port(timeout=1.0) == 23456
+    assert try_put(q, "item") is False
+    assert q.get_nowait() == "item"
 
 
 def test_write_retries_while_a_reader_holds_the_file(monkeypatch):
@@ -118,13 +105,11 @@ def test_readers_treat_a_denied_port_file_as_not_available_yet(monkeypatch):
     monkeypatch.setattr(AppLogger, "debug", lambda text: logged.append(text))
 
     for _ in range(3):
-        assert port_file_stamp(_PORT_FILE) is None
-        assert read_broker_port(timeout=0.15) is None
+        assert port_file_stamp(transport._PORT_FILE) is None
     assert len([text for text in logged if str(_PORT_FILE) in text]) == 1
 
     denied.clear()
-    assert read_broker_port(timeout=0.1) == 12345
-    assert port_file_stamp(_PORT_FILE) is not None
+    assert port_in(port_file_stamp(transport._PORT_FILE)) == 12345
 
 
 def test_write_retries_a_replace_that_another_process_blocks(monkeypatch):

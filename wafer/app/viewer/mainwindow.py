@@ -326,7 +326,6 @@ class MainWindow(QtWidgets.QMainWindow):
         b.folder_changed.connect(self._on_folder_changed_ipc)
         b.progress_changed.connect(self.update_progress)
         b.show_toggled.connect(self.toggle_show)
-        b.slot_closed.connect(self._on_slot_closed)
         b.slot_restarted.connect(self._on_slot_restarted)
         b.slot_shutdown.connect(self._on_slot_shutdown)
         b.slot_renamed.connect(self._on_slot_renamed)
@@ -624,11 +623,6 @@ class MainWindow(QtWidgets.QMainWindow):
         else:
             self.window_state.minimize()
 
-    @QtCore.Slot()
-    def close_by_slot_delete(self):
-        self._close_reason = CloseReason.SLOT_DELETE
-        self.close()
-
     def _perform_system_restart(self, include_self=False):
         from ...core.platform.process import AppProcess
 
@@ -724,11 +718,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reload_folderlist()
 
     @QtCore.Slot(str)
-    def _on_slot_closed(self, slot_id: str):
-        if slot_id == self.slot_id:
-            self.close_by_slot_delete()
-
-    @QtCore.Slot(str)
     def _on_slot_restarted(self, slot_id: str):
         if slot_id == self.slot_id:
             self.close_by_restart()
@@ -800,7 +789,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.path_coord.restore(entry.path, on_complete=after_path)
 
     def _save_slot(self):
-        if self._close_reason == CloseReason.SLOT_DELETE or not self._slot_ready or not self.slot_id:
+        if not self._slot_ready or not self.slot_id:
             return
         entry = self._slot_entry or WindowSlot(slot_id=self.slot_id)
         entry.ui = self.ui_coord.capture()

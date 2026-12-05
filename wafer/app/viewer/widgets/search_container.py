@@ -17,6 +17,12 @@ from ....plugin.query.widgets import KeyStore
 from ....builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
 
 
+def merge_key_counts(catalog: list[tuple[str, int]], counts: list[tuple[str, int]]) -> list[tuple[str, int]]:
+    scoped = dict(counts)
+    merged = [(key, scoped.pop(key, 0)) for key, _ in catalog]
+    return merged + [(key, count) for key, count in counts if key in scoped]
+
+
 class FilterRow(QtWidgets.QWidget):
     changed = QtCore.Signal()
     remove_requested = QtCore.Signal(object)
@@ -153,6 +159,10 @@ class SearchContainer(QtWidgets.QWidget):
         self._dispatcher = Dispatcher(utility_pool)
         self._key_cancel = CancelSlot()
         self._key_store = KeyStore(self)
+        self._catalog_db: str | None = None
+        self._catalog: list[tuple[str, int]] = []
+        self._catalog_version = 0
+        self._catalog_version_loaded: int | None = None
         self._last_paths = object()
         self._key_waiters = []
         self._rows: list[FilterRow] = []
@@ -489,6 +499,12 @@ class SearchContainer(QtWidgets.QWidget):
 
     def invalidate_key_cache(self):
         self._last_paths = object()
+        self._catalog_version += 1
+
+    def current_catalog(self, dbname) -> list[tuple[str, int]] | None:
+        if self._catalog_db == str(dbname) and self._catalog_version_loaded == self._catalog_version:
+            return self._catalog
+        return None
 
     @profiler.profile
     def run_folder_worker(self, dbname, paths, include_subfolders=True, include_contained_files=True, on_complete=None):
@@ -505,31 +521,43 @@ class SearchContainer(QtWidgets.QWidget):
         cancel = self._key_cancel.renew()
         if on_complete:
             self._key_waiters.append(on_complete)
+        known_catalog = self.current_catalog(dbname)
+        version = self._catalog_version
 
-        def task():
+        def load(engine):
+            composer = SearchComposer()
+            catalog = known_catalog if known_catalog is not None else composer.list_all_keys(engine, [], sort_by_freq=True)
             entries = []
             if paths:
                 entries.append((DirectoryFilter, {"directories": paths, "include_subfolders": include_subfolders}, None))
             if not include_contained_files:
                 entries.append((ContainedFilesFilter, {"include": False}, None))
+            counts = composer.list_all_keys(engine, entries, sort_by_freq=True) if entries else catalog
+            return catalog, counts
+
+        def task():
             try:
-                results = run_search(dbname, lambda engine: SearchComposer().list_all_keys(engine, entries, sort_by_freq=True), cancel.is_cancelled)
+                results = run_search(dbname, load, cancel.is_cancelled)
             except Exception as exc:
                 AppLogger.error(f"Failed to load the filter keys of {dbname}", exc=exc)
                 results = None
             if not cancel.is_cancelled():
-                self._dispatcher.invoke(lambda: self._finish_key_load(cancel, key, results))
+                self._dispatcher.invoke(lambda: self._finish_key_load(cancel, key, results, dbname, version))
 
         self._dispatcher.post(task, priority=6, cancel=cancel)
 
-    def _finish_key_load(self, cancel, key, results):
+    def _finish_key_load(self, cancel, key, results, dbname, version):
         if cancel.is_cancelled():
             return
         if results is None:
             if self._last_paths == key:
                 self._last_paths = object()
         else:
-            self._key_store.set_data(results)
+            catalog, counts = results
+            self._catalog_db = str(dbname)
+            self._catalog = catalog
+            self._catalog_version_loaded = version
+            self._key_store.set_data(merge_key_counts(catalog, counts))
         waiters, self._key_waiters = self._key_waiters, []
         for on_complete in waiters:
             on_complete()

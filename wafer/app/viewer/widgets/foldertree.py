@@ -172,7 +172,7 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
                 action="cut",
                 dst_default=Path(dest_path),
                 conflict=conflict,
-                suggested_dst=Path(unique_path(parent_path, new_name)) if conflict else None,
+                suggested_dst=Path(unique_path(parent_path, new_name, folder=True)) if conflict else None,
             )
         ]
         parent_w = self.parent() or QtWidgets.QApplication.activeWindow()

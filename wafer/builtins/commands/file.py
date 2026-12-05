@@ -242,7 +242,7 @@ def make_new_folder_here(ctx, folder_name: str | None = None) -> str | None:
         return None
     parent_dir = containing_dir(path)
     name = folder_name or get_os_new_folder_name()
-    new_folder = unique_path(parent_dir, name)
+    new_folder = unique_path(parent_dir, name, folder=True)
     make_directory(new_folder)
     return new_folder
 

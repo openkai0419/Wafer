@@ -45,6 +45,10 @@ def _staging_path(dst: Path) -> Path:
     return Path(unique_path(dst.parent, f"{dst.name}{STAGING_SUFFIX}"))
 
 
+def _renamed(path: Path, *, folder: bool) -> Path:
+    return Path(unique_path(path.parent, path.name, folder=folder))
+
+
 def _replace_staged(staged: Path, dst: Path) -> None:
     retry_while_in_use(lambda: os.replace(staged, dst))
 
@@ -414,7 +418,7 @@ class FileExecutor:
                 self._advance()
                 return OperationResult(action="skip", src="", dst=str(final_dst), status="skipped")
             if answer == "rename" or final_dst.is_dir():
-                final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+                final_dst = _renamed(final_dst, folder=False)
         if _profile_refusal("save", [final_dst]):
             self._advance()
             return OperationResult(action="save", src="(remote)", dst=str(final_dst), status="error", error="refused by debug profile")
@@ -440,7 +444,7 @@ class FileExecutor:
             self._advance_item(src, dst, action)
             return OperationResult(action="skip", src=str(src), dst="", status="skipped")
 
-        final_dst = self._resolve_dst(dst, decision)
+        final_dst = self._resolve_dst(dst, decision, folder=is_dir)
         if _is_virtual_operation_path(final_dst):
             AppLogger.warning(f"[{op}] virtual destination rejected: {src} -> {final_dst} (file ops must target source files)")
             return OperationResult(action=op, src=str(src), dst=str(final_dst), status="skipped", error="virtual path rejected")
@@ -465,7 +469,7 @@ class FileExecutor:
                 except Exception as e:
                     self._advance()
                     return OperationResult(action="move", src=str(src), dst=str(final_dst), status="error", error=repr(e))
-            final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+            final_dst = _renamed(final_dst, folder=is_dir)
         if is_dir and conflict == "subpath":
             self._advance_item(src, final_dst, action)
             error = "cannot move into itself" if action == "cut" else "cannot copy into itself"
@@ -480,7 +484,7 @@ class FileExecutor:
                     self._advance_item(src, final_dst, action)
                     return OperationResult(action="skip", src=str(src), dst=str(final_dst), status="skipped")
                 if answer == "rename":
-                    final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+                    final_dst = _renamed(final_dst, folder=is_dir)
                     answer = None
             if answer is not None and is_dir and final_dst.is_dir() and not final_dst.is_symlink():
                 self._merge_dir(src, final_dst, action=action)
@@ -502,7 +506,7 @@ class FileExecutor:
 
     def _overwrite(self, src: Path, dst: Path, action: Literal["copy", "cut"]) -> Path:
         if src.is_dir() or dst.is_dir():
-            renamed = Path(unique_path(dst.parent, dst.name))
+            renamed = _renamed(dst, folder=src.is_dir())
             AppLogger.debug(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
             return self._copy_or_move(src, renamed, action)
         staged = _staging_path(dst)
@@ -524,7 +528,7 @@ class FileExecutor:
             AppLogger.error(f"[move] could not put {len(left)} item(s) back into {src}; they are kept in {staged}")
 
     @staticmethod
-    def _resolve_dst(dst: Path, decision: PasteDecision) -> Path:
+    def _resolve_dst(dst: Path, decision: PasteDecision, *, folder: bool = False) -> Path:
         if decision.mode != "rename":
             return dst
         if decision.new_name_or_path:
@@ -533,7 +537,7 @@ class FileExecutor:
         else:
             final = dst
         if os.path.lexists(final):
-            final = Path(unique_path(final.parent, final.name))
+            final = _renamed(final, folder=folder)
         return final
 
     def _merge_dir(self, src: Path, dst: Path, *, action: Literal["copy", "cut"]) -> None:
@@ -560,7 +564,7 @@ class FileExecutor:
                     self._advance()
                 continue
             if answer == "rename":
-                self._record(self._copy_or_move(source, Path(unique_path(d.parent, d.name)), action))
+                self._record(self._copy_or_move(source, _renamed(d, folder=source_is_dir), action))
             else:
                 self._record(self._overwrite(source, d, action))
 

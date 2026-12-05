@@ -246,6 +246,24 @@ def test_delete_to_trash_empty_list():
     assert delete_to_trash([]) == []
 
 
+@pytest.mark.parametrize("action", ["copy", "cut"])
+def test_keeping_both_folders_numbers_the_whole_dotted_name(tmp_path, action):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src" / "2024.01.01"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("x", encoding="utf-8")
+    dst_dir = tmp_path / "dst"
+    (dst_dir / "2024.01.01").mkdir(parents=True)
+
+    item = PastePlanItem(index=0, src=src, is_dir=True, action=action, dst_default=dst_dir / src.name, conflict=True, suggested_dst=None)
+    res = FileExecutor(ask_conflict=lambda conflict: "rename").execute_plans([item], {})
+
+    assert res[0].status == "ok"
+    assert Path(res[0].dst) == dst_dir / "2024.01.01 (2)"
+    assert (dst_dir / "2024.01.01 (2)" / "a.txt").read_text(encoding="utf-8") == "x"
+
+
 def test_file_executor_copy_dir_rename_on_conflict(tmp_path):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
     from wafer.core.platform.path_utils import unique_path
@@ -749,18 +767,16 @@ def test_remote_drop_failure_mid_download_leaves_no_partial_file(tmp_path, monke
 
 
 def _held_briefly_on_first_replace(monkeypatch, pick_held):
-    import threading
-
     from wafer.core.platform import file_operations
 
     real_replace = os.replace
     attempts = []
 
     def replace(src, dst):
-        if not attempts:
-            handle = open(pick_held(src, dst), "rb")
-            threading.Timer(0.1, handle.close).start()
         attempts.append(src)
+        if len(attempts) == 1:
+            with open(pick_held(src, dst), "rb"):
+                real_replace(src, dst)
         real_replace(src, dst)
 
     monkeypatch.setattr(file_operations.os, "replace", replace)
@@ -795,7 +811,7 @@ def test_an_overwrite_waits_while_another_program_reads_the_old_file(tmp_path, m
 
     res = FileExecutor(ask_conflict=_answers())._execute_item(src, dst, "copy", PasteDecision(mode="create"))
 
-    assert res.status == "ok"
+    assert res.status == "ok", (res.error, attempts)
     assert len(attempts) > 1
     assert [p.name for p in dst.parent.iterdir()] == ["a.txt"]
     assert dst.read_text(encoding="utf-8") == "new"

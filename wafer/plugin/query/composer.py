@@ -180,11 +180,10 @@ class SearchComposer:
         conditions = []
         for filter_cls, params, op in row_entries:
             sql, bind = filter_cls.build_file_query(params, engine._normalize_path)
-            if sql is None:
-                continue
-            if sql != ALL_FILES_SQL:
+            if sql is not None and sql != ALL_FILES_SQL:
                 sql, bind = filter_cls.build_file_condition(params, engine._normalize_path, files_alias)
-            conditions.append((sql, bind, op))
+            if sql is not None:
+                conditions.append((sql, bind, op))
         return SearchComposer._combine(conditions, SearchComposer._join_file_conditions)
 
     @staticmethod
@@ -218,9 +217,16 @@ class SearchComposer:
     @profiler.profile
     def _fetch_paths(engine, file_sql, params, sort_column, ascending):
         tables = "files AS i"
-        sort_table = "i" if sort_column in schema_columns("files") else "s"
-        if sort_column and sort_table == "s":
+        if sort_column in schema_columns("files"):
+            sort_table = "i"
+        elif sort_column in schema_columns("hashes"):
+            sort_table = "h"
+        else:
+            sort_table = "s"
+        if sort_column and sort_table != "i":
             tables += " JOIN sources AS s ON s.id = i.source_id"
+        if sort_column and sort_table == "h":
+            tables += " LEFT JOIN hashes AS h ON h.id = s.hash_id"
         if file_sql == ALL_FILES_SQL:
             sql, params = f"SELECT i.path, i.aspect_ratio FROM {tables}", []
         else:

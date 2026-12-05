@@ -691,6 +691,18 @@ class TestComposerFolderIntersection:
         expected = sorted(matched, key=lambda p: (rating[p], p)) if sort is RatingSort else sorted(matched)
         assert by_value == expected
 
+    def test_a_row_filter_without_a_file_condition_does_not_narrow_a_folder(self, engine, composer):
+        class QueryOnly(PathListFilter):
+            NAME = "query_only"
+
+            @classmethod
+            def build_file_condition(cls, params, normalize_path, files_alias="f"):
+                return None, []
+
+        in_folder, _, _ = composer.execute(engine, self.FOLDERS["one"], NaturalPathSort, True)
+        combined, _, _ = composer.execute(engine, [(QueryOnly, {"paths": ["C:/photos/vacation/img_0001.jpg"]}, None), *self.FOLDERS["one"]], NaturalPathSort, True)
+        assert combined == in_folder
+
     def test_row_filter_result_is_limited_to_folder(self, engine, composer):
         paths, _, _ = composer.execute(engine, [(PathListFilter, {"paths": ["C:/photos/vacation/img_0001.jpg", "C:/photos/work/img_0101.jpg"]}, None), *self.FOLDERS["one"]], NaturalPathSort, True)
         assert paths == ["C:/photos/vacation/img_0001.jpg"]
@@ -728,6 +740,16 @@ class TestComposerTieOrder:
         assert ascending == self.ASC
         assert descending == self.ASC[::-1]
         assert by_size == sorted(self.ASC)
+
+    @pytest.mark.parametrize("folder", [[], [(DirectoryFilter, {"directories": ["C:/t"]}, None)]])
+    def test_a_column_sort_on_file_hash_orders_by_hash(self, tied_engine, composer, folder):
+        class HashSort(BaseSortPlugin):
+            NAME = "hash_sort"
+            SORT_COLUMN = "file_hash"
+
+        by_hash = ["C:/t/b/x.jpg", "C:/t/other/z.jpg", "C:/t/a/y.jpg", "C:/t/c/x.jpg", "C:/t/a/x.jpg"]
+        assert composer.execute(tied_engine, folder, HashSort, True)[0] == by_hash
+        assert composer.execute(tied_engine, folder, HashSort, False)[0] == by_hash[::-1]
 
 
 class TestAllPathsFolding:

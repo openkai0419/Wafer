@@ -333,19 +333,19 @@ class MenuTree:
         picking = self.selection_callback is not None
         with_options = meta.has_options and (self.allow_options_with_selection or not picking)
         on_options = (lambda: self.show_options(menu, name)) if with_options else None
-        widget_action = self.add_row(menu, path, name, t(meta.display), self.hotkeys.get(name, ""), meta.icon or None, on_options, meta)
         if picking:
-            widget_action.triggered.connect(lambda checked=False: self.select(menu, name))
+            on_trigger = lambda checked=False: self.select(menu, name)
         else:
-            widget_action.triggered.connect(lambda checked=False: self.run_command(menu, name, checked if meta.checkable else None))
+            on_trigger = lambda checked=False: self.run_command(menu, name, checked if meta.checkable else None)
+        self.add_row(menu, path, name, t(meta.display), self.hotkeys.get(name, ""), meta.icon or None, on_options, meta, on_trigger)
 
     def add_action_row(self, menu: QtWidgets.QMenu, path: tuple[str, ...], action: MenuAction) -> None:
         raw_text = action.display or action.path
-        widget_action = self.add_row(menu, path, action.path, t(raw_text) if action.translate else raw_text, "", action.icon or None, None, action)
         if self.selection_callback is None:
-            widget_action.triggered.connect(lambda checked=False: self.run_action(menu, action, checked if action.checkable else None))
+            on_trigger = lambda checked=False: self.run_action(menu, action, checked if action.checkable else None)
         else:
-            widget_action.triggered.connect(lambda checked=False: self.select(menu, action.path))
+            on_trigger = lambda checked=False: self.select(menu, action.path)
+        self.add_row(menu, path, action.path, t(raw_text) if action.translate else raw_text, "", action.icon or None, None, action, on_trigger)
 
     @profiler.profile
     def add_row(
@@ -358,7 +358,8 @@ class MenuTree:
         icon: str | None,
         on_options: Callable[[], None] | None,
         source: CommandMeta | MenuAction,
-    ) -> QtWidgets.QWidgetAction:
+        on_trigger: Callable[[bool], None],
+    ) -> None:
         widget_action = QtWidgets.QWidgetAction(menu)
         widget_action.setData(key)
         row = self.builder._create_row_widget(menu, text, hotkey, icon, on_options)
@@ -379,8 +380,8 @@ class MenuTree:
                 widget_action.trigger()
 
         row._main.mouseReleaseEvent = trigger_on_left_release
+        widget_action.triggered.connect(on_trigger)
         menu.addAction(widget_action)
-        return widget_action
 
     def action_group(self, name: str) -> QtGui.QActionGroup:
         group = self.action_groups.get(name)

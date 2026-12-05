@@ -1,8 +1,20 @@
 import inspect
+import types
 
 from wafer.builtins.registration import import_builtin_modules, register_all
-from wafer.plugin.loader import discover_plugins
+from wafer.plugin.loader import discover_plugins, plugin_base_kinds
 from wafer.plugin.registry import PluginBase
+
+SHARED_INTERMEDIATE_BASES: set[str] = set()
+
+
+def unnamed_plugin_classes(module) -> list[str]:
+    bases = plugin_base_kinds()
+    return [
+        f"{module.__name__}.{cls.__qualname__}"
+        for _, cls in inspect.getmembers(module, inspect.isclass)
+        if cls.__module__ == module.__name__ and cls not in bases and issubclass(cls, tuple(bases)) and not getattr(cls, "NAME", "")
+    ]
 
 
 class TestBuiltinModuleDiscovery:
@@ -25,12 +37,25 @@ class TestBuiltinModuleDiscovery:
             for registry_key, cls in discover_plugins(mod):
                 assert issubclass(cls, PluginBase), f"{cls.__name__} is not PluginBase"
 
-    def test_discovered_builtins_have_name(self):
-        modules = import_builtin_modules()
-        for mod in modules:
-            for registry_key, cls in discover_plugins(mod):
-                if registry_key != "command":
-                    assert cls.NAME, f"{cls.__name__} has no NAME"
+    def test_every_builtin_plugin_class_has_a_name(self):
+        unnamed = [name for mod in import_builtin_modules() for name in unnamed_plugin_classes(mod) if name not in SHARED_INTERMEDIATE_BASES]
+        assert unnamed == [], "These classes are never registered. Give them a NAME, or list them in SHARED_INTERMEDIATE_BASES if they are shared bases."
+
+    def test_finds_a_plugin_class_that_discovery_drops(self):
+        module = types.ModuleType("fake_builtin")
+        exec(
+            "from wafer.plugin.query.base import BaseSortPlugin\n"
+            "class Named(BaseSortPlugin):\n"
+            '    NAME = "named"\n'
+            "class Unnamed(BaseSortPlugin):\n"
+            "    pass\n"
+            "class NotAPlugin:\n"
+            "    pass\n",
+            module.__dict__,
+        )
+
+        assert [cls.__name__ for _, cls in discover_plugins(module)] == ["Named"]
+        assert unnamed_plugin_classes(module) == ["fake_builtin.Unnamed"]
 
     def test_discovered_builtins_have_int_priority(self):
         modules = import_builtin_modules()

@@ -10,8 +10,8 @@ from functools import cache
 
 from ..core.common.paths import get_plugin_dir
 from ..core.logs import AppLogger
-from . import plugin_index
-from .installer import PACKAGES_DIR, has_been_installed, needs_setup
+from . import installer_queue, plugin_index
+from .installer import PACKAGES_DIR, has_been_installed, needs_install, needs_setup, python_changed_since_install
 from .plugin_index import ExtensionRecord, PluginEntry
 from .registry import RegistryBase, CommandGroupRegistry
 from .settings import PluginSettings
@@ -90,6 +90,14 @@ def _fingerprint_or_none(name: str, folder: str) -> str | None:
     except OSError as e:
         AppLogger.warning(f"[PluginLoader] Could not check the files of extension {name}, not using the plugin index for it ({e})", exc=e)
         return None
+
+
+def _outdated_setup_cause(folder: str) -> str:
+    if python_changed_since_install(folder):
+        return "Python was updated"
+    if needs_install(folder):
+        return "its dependencies changed"
+    return "its setup is not complete"
 
 
 _added_dll_directories: set[str] = set()
@@ -205,14 +213,21 @@ class PluginLoader:
             except Exception as e:
                 AppLogger.warning(f"[PluginLoader] configure failed: {plugin_cls.NAME} ({e})", exc=e)
 
-    @staticmethod
-    def _prepare(name: str, folder: str) -> bool:
+    def _prepare(self, name: str, folder: str) -> bool:
         if needs_setup(folder):
             if has_been_installed(folder):
-                AppLogger.warning(f"[PluginLoader] Extension {name} is not loaded: its dependencies changed since they were installed. Install it again in Plugin Manager.")
+                self._report_outdated_setup(name, folder)
             return False
         _setup_dll_directory(folder)
         return True
+
+    def _report_outdated_setup(self, name: str, folder: str) -> None:
+        if not self._record_index:
+            AppLogger.debug(f"[PluginLoader] Skipped {name}: it needs to be installed again")
+        elif name in installer_queue.queued_names(self._plugin_dir):
+            AppLogger.debug(f"[PluginLoader] Skipped {name}: it is waiting to be installed on the next start")
+        else:
+            AppLogger.warning(f"[PluginLoader] Extension {name} is not loaded: {_outdated_setup_cause(folder)}. Install it again in Plugin Manager.")
 
     def _load_whole_extension(self, name: str, folder: str) -> int:
         if not self._prepare(name, folder):

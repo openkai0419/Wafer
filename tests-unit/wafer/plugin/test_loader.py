@@ -8,14 +8,23 @@ from pathlib import Path
 import pytest
 
 from wafer.builtins import registration
-from wafer.plugin import loader as loader_module, plugin_index
+from wafer.plugin import installer_queue, loader as loader_module, plugin_index
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.imageloader.handler import image_loader_resolver
 from wafer.plugin.parser.handler import parser_resolver
 from wafer.plugin.plugin_index import ExtensionRecord, PluginEntry
 from wafer.plugin.registry import BasePlugin, PluginRegistry, FilePluginRegistry
 from wafer.plugin.loader import PluginLoader
-from wafer.plugin.installer import PACKAGES_DIR, _requirements_hash, _stamp_path, _write_install_stamp, write_post_install_stamp
+from wafer.plugin.installer import (
+    PACKAGES_DIR,
+    _PYTHON_VERSION_STAMP,
+    _STAMPS_DIR,
+    _python_version,
+    _requirements_hash,
+    _stamp_path,
+    _write_install_stamp,
+    write_post_install_stamp,
+)
 from wafer.plugin.settings import PluginSettings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -562,6 +571,14 @@ def _select_collectors(kind, name):
     return kind == "collector"
 
 
+def _load_all(loader):
+    return loader.load_all()
+
+
+def _load_selected_without_index(loader):
+    return loader.load_selected(_select_all, {})
+
+
 def _capture_warnings(monkeypatch):
     warnings = []
     monkeypatch.setattr(loader_module.AppLogger, "warning", lambda text, *, exc=None: warnings.append(text))
@@ -777,15 +794,70 @@ class TestRequirementsStamp:
         _mark_installed(req)
         req.write_bytes(b"some-package==2\n")
 
-        loaded = PluginLoader(str(plugin_dir), _registries()).load_all()
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
 
         assert loaded == []
-        assert len(warnings) == 1
-        assert "idx_req" in warnings[0] and "Plugin Manager" in warnings[0]
+        assert warnings == ["[PluginLoader] Extension idx_req is not loaded: its dependencies changed. Install it again in Plugin Manager."]
+
+    @pytest.mark.parametrize("record_index", [False, True], ids=["other_process", "tray"])
+    @pytest.mark.parametrize("load", [_load_all, _load_selected_without_index], ids=["load_all", "load_selected"])
+    def test_only_the_index_recording_process_warns_once_per_stale_extension(self, plugin_dir, monkeypatch, record_index, load):
+        warnings = _capture_warnings(monkeypatch)
+        for name in ("idx_req", "idx_req2"):
+            req = _write_requirements(plugin_dir, b"some-package\n", name=name)
+            _mark_installed(req)
+            req.write_bytes(b"some-package==2\n")
+
+        loaded = load(PluginLoader(str(plugin_dir), _registries(), record_index=record_index))
+
+        assert loaded == []
+        if record_index:
+            assert len(warnings) == 2
+            assert "idx_req " in warnings[0] and "idx_req2 " in warnings[1]
+        else:
+            assert warnings == []
+
+    @pytest.mark.parametrize(
+        ("make_stale", "cause"),
+        [
+            (lambda req: req.write_bytes(b"some-package==2\n"), "its dependencies changed"),
+            (lambda req: _write_python_version_stamp(req, "3.0.0"), "Python was updated"),
+            (lambda req: (req.parent / "setup.py").write_text('POST_INSTALL_VERSION = "2"\n'), "its setup is not complete"),
+            (lambda req: os.remove(_stamp_path(str(req.parent), ".post_installed")), "its setup is not complete"),
+        ],
+        ids=["requirements_changed", "python_changed", "post_install_version_rose", "post_install_failed"],
+    )
+    def test_warning_names_the_cause(self, plugin_dir, monkeypatch, make_stale, cause):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _write_python_version_stamp(req, None)
+        _mark_installed(req)
+        make_stale(req)
+
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
+
+        assert loaded == []
+        assert warnings == [f"[PluginLoader] Extension idx_req is not loaded: {cause}. Install it again in Plugin Manager."]
+
+    def test_extension_waiting_in_the_install_queue_is_skipped_silently(self, plugin_dir, monkeypatch):
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package==2\n")
+        installer_queue.enqueue(str(plugin_dir), "idx_req", str(req.parent))
+        warnings = _capture_warnings(monkeypatch)
+
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
+
+        assert loaded == []
+        assert warnings == []
 
 
-def _write_requirements(plugin_dir, content: bytes):
-    folder = _write_extension(plugin_dir, "idx_req", collector=_plugin("collector", "ReqCollector", "req"))
+def _write_python_version_stamp(req, version: str | None):
+    _write_install_stamp(str(req.parent.parent / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP), version or _python_version())
+
+
+def _write_requirements(plugin_dir, content: bytes, name: str = "idx_req"):
+    folder = _write_extension(plugin_dir, name, collector=_plugin("collector", "ReqCollector", "req"))
     req = folder / "requirements.txt"
     req.write_bytes(content)
     return req

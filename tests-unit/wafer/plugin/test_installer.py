@@ -19,6 +19,7 @@ from wafer.plugin.installer import (
     needs_install,
     needs_post_install,
     needs_setup,
+    python_changed_since_install,
     overrides_post_install,
     install_requirements_only,
     run_post_install,
@@ -278,6 +279,16 @@ class TestNeedsInstall:
         (stamps / _PYTHON_VERSION_STAMP).write_text("3.10.9", "utf-8")
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
         assert needs_install(str(plugin)) is True
+
+
+class TestPythonChangedSinceInstall:
+    @pytest.mark.parametrize(("stamp", "expected"), [(None, False), ("current", False), ("3.10.9", True)], ids=["no_stamp", "same", "changed"])
+    def test_compares_the_stamp_with_the_running_python(self, tmp_path, stamp, expected):
+        plugin = tmp_path / "extensions" / "plugin"
+        plugin.mkdir(parents=True)
+        if stamp is not None:
+            _write_install_stamp(str(tmp_path / "extensions" / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP), _python_version() if stamp == "current" else stamp)
+        assert python_changed_since_install(str(plugin)) is expected
 
 
 class TestNeedsPostInstall:

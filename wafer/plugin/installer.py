@@ -294,13 +294,16 @@ def _stamp_version_matches(stamp_path: str) -> bool:
     return _read_stamp(stamp_path) == _python_version()
 
 
+def python_changed_since_install(plugin_dir: str) -> bool:
+    ver_stamp = os.path.join(_stamps_dir(_extensions_dir_from_plugin(plugin_dir)), _PYTHON_VERSION_STAMP)
+    return os.path.isfile(ver_stamp) and not _stamp_version_matches(ver_stamp)
+
+
 def needs_install(plugin_dir: str) -> bool:
     req_file = os.path.join(plugin_dir, "requirements.txt")
     if not os.path.isfile(req_file):
         return False
-    extensions_dir = _extensions_dir_from_plugin(plugin_dir)
-    ver_stamp = os.path.join(_stamps_dir(extensions_dir), _PYTHON_VERSION_STAMP)
-    if os.path.isfile(ver_stamp) and not _stamp_version_matches(ver_stamp):
+    if python_changed_since_install(plugin_dir):
         return True
     stamp = _read_stamp(_stamp_path(plugin_dir, ".installed"))
     return stamp is None or stamp not in _requirements_hashes_any_line_ending(req_file)

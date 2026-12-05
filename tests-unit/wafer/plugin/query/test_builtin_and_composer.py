@@ -691,7 +691,7 @@ class TestComposerFolderIntersection:
         expected = sorted(matched, key=lambda p: (rating[p], p)) if sort is RatingSort else sorted(matched)
         assert by_value == expected
 
-    def test_a_row_filter_without_a_file_condition_does_not_narrow_a_folder(self, engine, composer):
+    def test_a_row_filter_without_a_file_condition_falls_back_to_its_file_query(self, engine, composer):
         class QueryOnly(PathListFilter):
             NAME = "query_only"
 
@@ -699,9 +699,12 @@ class TestComposerFolderIntersection:
             def build_file_condition(cls, params, normalize_path, files_alias="f"):
                 return None, []
 
+        entry = (QueryOnly, {"paths": ["C:/photos/vacation/img_0001.jpg", "C:/photos/vacation/img_0002.jpg", "C:/photos/work/img_0101.jpg"]}, None)
         in_folder, _, _ = composer.execute(engine, self.FOLDERS["one"], NaturalPathSort, True)
-        combined, _, _ = composer.execute(engine, [(QueryOnly, {"paths": ["C:/photos/vacation/img_0001.jpg"]}, None), *self.FOLDERS["one"]], NaturalPathSort, True)
-        assert combined == in_folder
+        matched, _, _ = composer.execute(engine, [entry], NaturalPathSort, True)
+        combined, _, _ = composer.execute(engine, [entry, *self.FOLDERS["one"]], NaturalPathSort, True)
+        assert combined == [p for p in matched if p in set(in_folder)]
+        assert combined == ["C:/photos/vacation/img_0001.jpg", "C:/photos/vacation/img_0002.jpg"]
 
     def test_row_filter_result_is_limited_to_folder(self, engine, composer):
         paths, _, _ = composer.execute(engine, [(PathListFilter, {"paths": ["C:/photos/vacation/img_0001.jpg", "C:/photos/work/img_0101.jpg"]}, None), *self.FOLDERS["one"]], NaturalPathSort, True)

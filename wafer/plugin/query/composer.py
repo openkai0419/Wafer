@@ -180,10 +180,12 @@ class SearchComposer:
         conditions = []
         for filter_cls, params, op in row_entries:
             sql, bind = filter_cls.build_file_query(params, engine._normalize_path)
-            if sql is not None and sql != ALL_FILES_SQL:
-                sql, bind = filter_cls.build_file_condition(params, engine._normalize_path, files_alias)
-            if sql is not None:
-                conditions.append((sql, bind, op))
+            if sql is None:
+                continue
+            if sql != ALL_FILES_SQL:
+                condition, condition_bind = filter_cls.build_file_condition(params, engine._normalize_path, files_alias)
+                sql, bind = (condition, condition_bind) if condition is not None else (f"{files_alias}.id IN ({sql})", bind)
+            conditions.append((sql, bind, op))
         return SearchComposer._combine(conditions, SearchComposer._join_file_conditions)
 
     @staticmethod

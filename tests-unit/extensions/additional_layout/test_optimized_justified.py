@@ -109,6 +109,22 @@ def test_optimized_justified_uniform_aspects_equal_row_heights():
         assert h == non_last_heights[0][1]
 
 
+def row_heights(layout):
+    rows = {}
+    for i in range(len(layout)):
+        rows.setdefault(layout[i].y(), layout[i].height())
+    return [h for _, h in sorted(rows.items())]
+
+
+def test_optimized_justified_rows_stay_near_base_for_uniform_aspects():
+    for aspect, width in ((1.0, 1600), (0.684, 1920), (1.5, 1600)):
+        for n in (3, 13, 20, 100, 4000):
+            calc = OptimizedJustifiedLayoutCalculator([aspect] * n, 200, 4, width, None, orientation=0)
+            calc.run()
+            heights = row_heights(calc._result)[:-1]
+            assert all(h <= 260 for h in heights), f"aspect={aspect} n={n}: rows {heights[:5]}"
+
+
 def test_optimized_justified_wide_item_does_not_collapse_rows():
     aspects = [1.0] * 20 + [20.0] + [1.0] * 20
     calc = OptimizedJustifiedLayoutCalculator(aspects, 100, 5, 500, None, orientation=0)

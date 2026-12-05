@@ -60,8 +60,6 @@ class OptimizedJustifiedLayoutCalculator(BaseLayoutCalculator):
                     dpi = dp[i]
                     if dpi == INF:
                         continue
-                    if dpi >= best:
-                        break
                     le = pj - prefix[cs + i]
                     if le <= 0:
                         continue

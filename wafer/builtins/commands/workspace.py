@@ -298,7 +298,6 @@ def new_workspace(ctx, w):
 
 class WorkspaceCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WORKSPACE
-    PRIORITY = 70
 
     @classmethod
     def commands(cls):

@@ -255,7 +255,6 @@ class MultiSpanCalculator(BaseLayoutCalculator):
 class MultiSpanLayout(BaseLayoutPlugin):
     NAME = "multiSpan"
     DISPLAY_NAME = "MultiSpan Grid"
-    PRIORITY = 86
     DEFAULT_ENABLED = True
 
     @classmethod
@@ -273,7 +272,6 @@ class MultiSpanLayout(BaseLayoutPlugin):
 class MultiSpanTilingLayout(BaseLayoutPlugin):
     NAME = "multiSpanTiling"
     DISPLAY_NAME = "MultiSpan Tiling"
-    PRIORITY = 84
     DEFAULT_ENABLED = True
 
     @classmethod

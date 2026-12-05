@@ -40,7 +40,6 @@ def set_cache_limit(ctx):
 
 class AnimatedViewerCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/Animated"
-    PRIORITY = 1200
     DEFAULT_ENABLED = True
 
     @classmethod

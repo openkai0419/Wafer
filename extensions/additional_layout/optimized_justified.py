@@ -116,7 +116,6 @@ class OptimizedJustifiedLayoutCalculator(BaseLayoutCalculator):
 class OptimizedJustifiedLayout(BaseLayoutPlugin):
     NAME = "optimizedJustified"
     DISPLAY_NAME = "Justified (Optimized)"
-    PRIORITY = 95
 
     @classmethod
     def create_calculator(cls, aspect_ratios, base_size, spacing, container_width, container_height, orientation):

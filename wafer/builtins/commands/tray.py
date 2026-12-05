@@ -48,7 +48,6 @@ def cleanup_optimize(ctx=None):
 class TrayViewerCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
     SCOPE = "tray"
-    PRIORITY = 70
 
     @classmethod
     def commands(cls):
@@ -60,7 +59,6 @@ class TrayViewerCommands(ActionKit.MenuBase):
 class TrayDatabaseCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WORKSPACE
     SCOPE = "tray"
-    PRIORITY = 72
 
     @classmethod
     def commands(cls):

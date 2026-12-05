@@ -96,7 +96,6 @@ def _autoscroll_checked():
 
 class GridViewCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.GRID_VIEW
-    PRIORITY = 40
 
     @staticmethod
     def get_view(ctx):

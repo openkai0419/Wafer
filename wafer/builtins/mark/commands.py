@@ -157,7 +157,6 @@ def _mark_name_choices() -> list[str]:
 class MarkCommands(MenuGroup):
     NAME = MenuPath.SELECTION
     DEFAULT_ENABLED = True
-    PRIORITY = 35
 
     @classmethod
     def commands(cls):

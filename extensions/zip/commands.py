@@ -24,7 +24,6 @@ def set_cache_limit(ctx):
 
 class ZipCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/Zip"
-    PRIORITY = 1300
     DEFAULT_ENABLED = True
 
     @classmethod

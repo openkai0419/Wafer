@@ -121,7 +121,6 @@ class GoldenSpiralCalculator(BaseLayoutCalculator):
 class GoldenSpiralLayout(BaseLayoutPlugin):
     NAME = "goldenSpiral"
     DISPLAY_NAME = "Golden Spiral"
-    PRIORITY = 82
     DEFAULT_ENABLED = True
 
     @classmethod

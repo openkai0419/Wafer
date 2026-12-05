@@ -163,7 +163,6 @@ def open_debug(ctx=None):
 
 class WindowPanelCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WINDOW
-    PRIORITY = 26
 
     @classmethod
     def commands(cls):
@@ -176,7 +175,6 @@ class WindowPanelCommands(ActionKit.MenuBase):
 
 class WindowRestartCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
-    PRIORITY = 82
     SCOPE = "*"
 
     @classmethod

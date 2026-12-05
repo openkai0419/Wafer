@@ -10,7 +10,6 @@ from .settings import palette_keys
 class ColorFilter(BaseFilterPlugin):
     NAME = "color"
     DISPLAY_NAME = "Color"
-    PRIORITY = 85
     DEFAULT_ENABLED = True
 
     @classmethod

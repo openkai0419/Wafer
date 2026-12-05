@@ -189,7 +189,6 @@ def open_settings(ctx=None):
 class WebUIBackendCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
     SCOPE = "webui"
-    PRIORITY = 84
 
     @classmethod
     def commands(cls):

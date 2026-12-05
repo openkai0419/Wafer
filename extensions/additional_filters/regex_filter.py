@@ -56,7 +56,6 @@ def _build_value_conditions(field, hints, pattern):
 class RegexFilter(BaseFilterPlugin):
     NAME = "regex"
     DISPLAY_NAME = "Regex"
-    PRIORITY = 95
     DEFAULT_ENABLED = True
 
     @classmethod

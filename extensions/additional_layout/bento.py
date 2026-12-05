@@ -149,7 +149,6 @@ class BentoCalculator(BaseLayoutCalculator):
 class BentoLayout(BaseLayoutPlugin):
     NAME = "bento"
     DISPLAY_NAME = "Bento"
-    PRIORITY = 83
     DEFAULT_ENABLED = True
 
     @classmethod

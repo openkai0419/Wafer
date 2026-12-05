@@ -23,7 +23,6 @@ from ..qt.theme import ThemeManager
 class NameSource(BaseRenameSourcePlugin):
     NAME = "name"
     DISPLAY = "Name"
-    PRIORITY = 100
 
     def evaluate(self, segment):
         return segment.stem
@@ -32,7 +31,6 @@ class NameSource(BaseRenameSourcePlugin):
 class FixedSource(BaseRenameSourcePlugin):
     NAME = "fixed"
     DISPLAY = "Fixed"
-    PRIORITY = 90
 
     def __init__(self, text: str = "_"):
         self.text = text
@@ -64,7 +62,6 @@ class FixedSource(BaseRenameSourcePlugin):
 class SequentialSource(BaseRenameSourcePlugin):
     NAME = "seq"
     DISPLAY = "Sequential"
-    PRIORITY = 80
 
     def __init__(self, start: int = 1, step: int = 1, padding: int = 3):
         self.start = start
@@ -123,7 +120,6 @@ class _SequentialConfigWidget(RenameConfigWidget):
 class DateSource(BaseRenameSourcePlugin):
     NAME = "datetime"
     DISPLAY = "Datetime"
-    PRIORITY = 70
 
     DEFAULT_FMT = "%Y%m%d_%H%M%S"
 
@@ -176,7 +172,6 @@ class DateSource(BaseRenameSourcePlugin):
 class MetaSource(BaseRenameSourcePlugin):
     NAME = "meta"
     DISPLAY = "Meta (Raw)"
-    PRIORITY = 60
 
     def __init__(self, key: str = ""):
         self.key = key
@@ -209,7 +204,6 @@ class MetaSource(BaseRenameSourcePlugin):
 class RandomSource(BaseRenameSourcePlugin):
     NAME = "random"
     DISPLAY = "Random"
-    PRIORITY = 50
 
     _POOLS = {
         "alphanum": string.ascii_lowercase + string.digits,
@@ -277,7 +271,6 @@ class RandomSource(BaseRenameSourcePlugin):
 class ExtSource(BaseRenameSourcePlugin):
     NAME = "ext"
     DISPLAY = ".ext"
-    PRIORITY = 0
 
     def __init__(self, mode: str = "keep", custom: str = ""):
         self.mode = mode

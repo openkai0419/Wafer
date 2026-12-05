@@ -91,7 +91,6 @@ def _resolve_preset_ref(ref_str: str) -> float:
 class DateRangeFilter(BaseFilterPlugin):
     NAME = "date_range"
     DISPLAY_NAME = "Datetime"
-    PRIORITY = 85
     DEFAULT_ENABLED = True
 
     @classmethod

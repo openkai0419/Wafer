@@ -30,12 +30,9 @@ class TestBuiltinFilterRegistration:
         names = set(filter_registry.names())
         assert self.BUILTIN_FILTERS.issubset(names)
 
-    def test_text_filter_higher_than_directory(self):
-        all_filters = filter_registry.list_all()
-        names = [f.NAME for f in all_filters]
-        text_idx = names.index("text")
-        dir_idx = names.index("directory")
-        assert text_idx < dir_idx
+    def test_builtin_filters_are_in_code_order(self):
+        names = [c.NAME for c in filter_registry.list_all() if filter_registry.is_builtin(c)]
+        assert names[:5] == ["text", "directory", "contained_files", "source_children", "mark"]
 
 
 class TestBuiltinSortRegistration:
@@ -45,10 +42,9 @@ class TestBuiltinSortRegistration:
         names = set(sort_registry.names())
         assert self.BUILTIN_SORTS.issubset(names)
 
-    def test_priority_ordering_consistent(self):
-        all_sorts = sort_registry.list_all()
-        for i in range(len(all_sorts) - 1):
-            assert all_sorts[i].PRIORITY >= all_sorts[i + 1].PRIORITY
+    def test_builtin_sorts_are_in_code_order(self):
+        names = [c.NAME for c in sort_registry.list_all() if sort_registry.is_builtin(c)]
+        assert names[:8] == ["none", "path", "name", "modified", "created", "size", "collected", "random"]
 
 
 class TestBuiltinLayoutRegistration:

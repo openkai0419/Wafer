@@ -11,7 +11,6 @@ class MarkFilter(BaseFilterPlugin):
     NAME = "mark"
     DISPLAY_NAME = "Mark"
     DEFAULT_ENABLED = True
-    PRIORITY = 80
 
     @classmethod
     def create_widget(cls, parent=None):

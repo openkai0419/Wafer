@@ -50,7 +50,6 @@ def collapse_all(ctx):
 class FolderManagerCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/Folder Manager"
     DEFAULT_ENABLED = True
-    PRIORITY = 120
     SCOPE = "*"
 
     @classmethod
@@ -66,7 +65,6 @@ class FolderManagerCommands(MenuGroup):
 class FolderManagerViewerCommands(MenuGroup):
     NAME = FolderManagerCommands.NAME
     DEFAULT_ENABLED = True
-    PRIORITY = 121
     SCOPE = "viewer"
 
     @classmethod

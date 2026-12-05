@@ -103,7 +103,6 @@ def remove_database(ctx, w):
 
 class DatabaseCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WORKSPACE
-    PRIORITY = 72
 
     @classmethod
     def commands(cls):

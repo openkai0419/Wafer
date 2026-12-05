@@ -34,7 +34,6 @@ def _keyword_conditions(column, keywords, keyword_mode, query_mode):
 class TextFilter(BaseFilterPlugin):
     NAME = "text"
     DISPLAY_NAME = "Text"
-    PRIORITY = 100
 
     @classmethod
     def create_widget(cls, parent=None):
@@ -83,7 +82,6 @@ class TextFilter(BaseFilterPlugin):
 
 class DirectoryFilter(BaseFilterPlugin):
     NAME = "directory"
-    PRIORITY = 90
     QUERY_SCOPE = "global"
 
     @classmethod
@@ -121,7 +119,6 @@ class DirectoryFilter(BaseFilterPlugin):
 class ContainedFilesFilter(BaseFilterPlugin):
     NAME = "contained_files"
     DISPLAY_NAME = "Contained Files"
-    PRIORITY = 89
     QUERY_SCOPE = "global"
     INTERNAL_FILTER = True
 
@@ -135,7 +132,6 @@ class ContainedFilesFilter(BaseFilterPlugin):
 
 class SourceChildrenFilter(BaseFilterPlugin):
     NAME = "source_children"
-    PRIORITY = 88
     INTERNAL_FILTER = True
 
     @classmethod

@@ -67,7 +67,6 @@ def toggle_explorer_menu(ctx):
 
 class SettingCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.SETTING
-    PRIORITY = 90
 
     @classmethod
     def commands(cls):

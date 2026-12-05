@@ -131,7 +131,6 @@ def _group_mode_checked() -> bool:
 
 class MappingGridCommands(MenuGroup):
     NAME = MenuPath.SELECTION
-    PRIORITY = 1000
     DEFAULT_ENABLED = True
 
     @classmethod
@@ -146,7 +145,6 @@ class MappingGridCommands(MenuGroup):
 
 class MappingViewCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/{PANEL_NAME}"
-    PRIORITY = 1001
     DEFAULT_ENABLED = True
 
     @classmethod

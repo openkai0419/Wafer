@@ -138,7 +138,6 @@ class OrganicPartitionCalculator(BaseLayoutCalculator):
 class OrganicPartitionLayout(BaseLayoutPlugin):
     NAME = "ratioPartition"
     DISPLAY_NAME = "Partition (Aspect)"
-    PRIORITY = 87
 
     @classmethod
     def create_calculator(cls, aspect_ratios, base_size, spacing, container_width, container_height, orientation):

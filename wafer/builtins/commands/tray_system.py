@@ -12,7 +12,6 @@ def quit_app(ctx=None):
 class TraySystemCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
     SCOPE = "tray"
-    PRIORITY = 100
 
     @classmethod
     def commands(cls):

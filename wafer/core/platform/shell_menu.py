@@ -88,7 +88,7 @@ def _ensure_iids():
     _iids_initialized = True
 
 
-def _ensure_argtypes():
+def ensure_shell_argtypes():
     global _argtypes_set
     if _argtypes_set:
         return
@@ -98,6 +98,9 @@ def _ensure_argtypes():
 
     shell32.SHParseDisplayName.argtypes = [c_wchar_p, c_void_p, POINTER(c_void_p), wt.DWORD, POINTER(wt.DWORD)]
     shell32.SHParseDisplayName.restype = HRESULT
+
+    shell32.SHOpenFolderAndSelectItems.argtypes = [c_void_p, c_uint, POINTER(c_void_p), wt.DWORD]
+    shell32.SHOpenFolderAndSelectItems.restype = HRESULT
 
     shell32.SHBindToParent.argtypes = [c_void_p, c_void_p, POINTER(c_void_p), POINTER(c_void_p)]
     shell32.SHBindToParent.restype = HRESULT
@@ -175,7 +178,7 @@ def show_shell_context_menu(paths: list[str], hwnd: int, x: int, y: int) -> bool
         return False
 
     _ensure_iids()
-    _ensure_argtypes()
+    ensure_shell_argtypes()
 
     abs_paths = [str(Path(p).resolve()) for p in paths]
 

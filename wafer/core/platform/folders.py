@@ -6,8 +6,6 @@ from ..logs import AppLogger
 from ..common.paths import containing_dir, profile_allows_file_write
 from ..common.virtual_paths import is_virtual_path
 
-_explorer_argtypes_set = False
-
 
 def _reject_virtual_path(path: str, operation: str) -> bool:
     if is_virtual_path(str(path)):
@@ -67,28 +65,14 @@ def _fallback_posix(path: str) -> None:
         AppLogger.warning(f"xdg-open failed: {path}", exc=e)
 
 
-def _setup_explorer_argtypes():
-    global _explorer_argtypes_set
-    if _explorer_argtypes_set:
-        return
-    import ctypes
-    from ctypes import wintypes
-
-    shell32 = ctypes.windll.shell32
-    HRESULT = ctypes.c_long
-    shell32.SHParseDisplayName.argtypes = [wintypes.LPCWSTR, wintypes.LPVOID, ctypes.POINTER(wintypes.LPVOID), wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-    shell32.SHParseDisplayName.restype = HRESULT
-    shell32.SHOpenFolderAndSelectItems.argtypes = [wintypes.LPVOID, wintypes.UINT, ctypes.POINTER(wintypes.LPVOID), wintypes.DWORD]
-    shell32.SHOpenFolderAndSelectItems.restype = HRESULT
-    _explorer_argtypes_set = True
-
-
 def _show_in_explorer_windows(path: str) -> bool:
     import ctypes
     from ctypes import wintypes
 
+    from .shell_menu import ensure_shell_argtypes
+
     try:
-        _setup_explorer_argtypes()
+        ensure_shell_argtypes()
         shell32 = ctypes.windll.shell32
         ole32 = ctypes.windll.ole32
         COINIT_APARTMENTTHREADED = 2

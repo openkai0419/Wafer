@@ -49,7 +49,7 @@ def com_spy(monkeypatch):
     monkeypatch.setattr(shell_menu, "_vt", vt)
     monkeypatch.setattr(shell_menu, "_query_interface", query_interface)
     monkeypatch.setattr(shell_menu, "_release", release)
-    shell_menu._ensure_argtypes()
+    shell_menu.ensure_shell_argtypes()
     monkeypatch.setattr(ctypes.windll.user32, "TrackPopupMenu", lambda *args: 0)
     return spy
 

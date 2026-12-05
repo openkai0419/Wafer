@@ -48,7 +48,7 @@ def source_path(path: str) -> str:
 
 
 def child_path(path: str) -> str | None:
-    parts = split_virtual_path(path) if is_virtual_path(path) else None
+    parts = split_virtual_path(path)
     return parts[1] if parts else None
 
 

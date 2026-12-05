@@ -58,23 +58,23 @@ def test_try_put_reports_no_drop_while_there_is_room():
 
 
 def test_write_retries_while_a_reader_holds_the_file(monkeypatch):
-    from pathlib import Path
+    import os
 
-    from wafer.core.ipc import transport
+    real_replace = os.replace
+    attempts = []
 
-    monkeypatch.setattr(transport, "PORT_FILE_REPLACE_RETRY_SEC", 0)
-    real_replace = Path.replace
-    failures = iter([PermissionError("in use"), PermissionError("in use")])
+    def held_twice(src, dst):
+        attempts.append(src)
+        if len(attempts) < 3:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real_replace(src, dst)
 
-    def replace(self, target):
-        error = next(failures, None)
-        if error is not None:
-            raise error
-        return real_replace(self, target)
-
-    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(os, "replace", held_twice)
     write_broker_port(34567)
+
+    assert len(attempts) == 3
     assert json.loads(transport._PORT_FILE.read_text())["port"] == 34567
+    assert os.listdir(transport._PORT_FILE.parent) == [transport._PORT_FILE.name]
 
 
 def deny_reads_of(monkeypatch, target, denied):
@@ -112,38 +112,20 @@ def test_readers_treat_a_denied_port_file_as_not_available_yet(monkeypatch):
     assert port_in(port_file_stamp(transport._PORT_FILE)) == 12345
 
 
-def test_write_retries_a_replace_that_another_process_blocks(monkeypatch):
-    from wafer.core.ipc.transport import _PORT_FILE
+def test_write_raises_once_the_file_stays_blocked_and_keeps_the_old_port(monkeypatch):
+    import os
 
-    real_replace = Path.replace
-    attempts = []
+    from wafer.core.common import atomic_file
 
-    def flaky_replace(self, target):
-        attempts.append(self)
-        if len(attempts) < 3:
-            raise PermissionError(13, "Access is denied", str(target))
-        return real_replace(self, target)
+    write_broker_port(12345)
+    monkeypatch.setattr(atomic_file, "_IN_USE_TIMEOUT", 0.0)
 
-    monkeypatch.setattr(Path, "replace", flaky_replace)
+    def blocked(src, dst):
+        raise PermissionError(13, "Access is denied", str(dst))
 
-    write_broker_port(23456)
-
-    assert len(attempts) == 3
-    assert json.loads(_PORT_FILE.read_text())["port"] == 23456
-
-
-def test_write_raises_once_every_retry_is_blocked(monkeypatch):
-    from wafer.core.ipc import transport
-
-    monkeypatch.setattr(transport, "PORT_FILE_REPLACE_RETRY_SEC", 0)
-    attempts = []
-
-    def blocked_replace(self, target):
-        attempts.append(self)
-        raise PermissionError(13, "Access is denied", str(target))
-
-    monkeypatch.setattr(Path, "replace", blocked_replace)
+    monkeypatch.setattr(os, "replace", blocked)
 
     with pytest.raises(PermissionError):
         write_broker_port(34567)
-    assert len(attempts) == transport.PORT_FILE_REPLACE_RETRIES + 1
+    assert json.loads(transport._PORT_FILE.read_text())["port"] == 12345
+    assert os.listdir(transport._PORT_FILE.parent) == [transport._PORT_FILE.name]

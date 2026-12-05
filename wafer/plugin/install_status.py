@@ -6,6 +6,7 @@ from collections import deque
 
 from ..constants import APP_DATA_DIR_NAME
 from ..core.logs import AppLogger
+from ..core.common.atomic_file import staged_path
 from ..core.common.paths import resolve_data_path
 
 
@@ -49,12 +50,10 @@ def clear_cancel() -> None:
         AppLogger.debug(f"[InstallStatus] cancel clear failed: {e}")
 
 
-def _atomic_write(path: str, data: dict) -> None:
-    tmp = f"{path}.tmp"
+def _write_status(path: str, data: dict) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(tmp, "w", encoding="utf-8") as f:
+    with staged_path(path) as staged, open(staged, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    os.replace(tmp, path)
 
 
 def read_status() -> dict | None:
@@ -117,7 +116,7 @@ class InstallStatusWriter:
 
     def _flush(self) -> None:
         try:
-            _atomic_write(
+            _write_status(
                 status_path(),
                 {
                     "phase": self._phase,

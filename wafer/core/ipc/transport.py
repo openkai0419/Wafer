@@ -3,7 +3,6 @@ import contextlib
 import json
 import socket
 import threading
-import time
 from pathlib import Path
 from queue import Empty, Full, Queue
 from typing import Any
@@ -11,6 +10,7 @@ from typing import Any
 import zmq
 
 from ..logs import AppLogger, debug_non_recursive
+from ..common.atomic_file import write_text_atomic
 from ..common.paths import profile_data_root, resolve_data_path
 from ..common.profile import current_profile, same_profile
 
@@ -28,8 +28,6 @@ NODE_QUEUE_MAX = 200
 RECONNECT_FORCE_INTERVAL = 5.0
 BROKER_LOST_TIMEOUT = 20
 ZMQ_SNDTIMEO_MS = 800
-PORT_FILE_REPLACE_RETRIES = 20
-PORT_FILE_REPLACE_RETRY_SEC = 0.05
 APP_ID = "wafer"
 
 _PORT_FILE = Path(resolve_data_path("ipc/broker.json"))
@@ -182,17 +180,7 @@ class Waker:
 
 
 def write_broker_port(port: int, *, port_file: Path | None = None):
-    path = port_file if port_file is not None else _PORT_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"port": port}))
-    for _ in range(PORT_FILE_REPLACE_RETRIES):
-        try:
-            tmp.replace(path)
-            return
-        except PermissionError:
-            time.sleep(PORT_FILE_REPLACE_RETRY_SEC)
-    tmp.replace(path)
+    write_text_atomic(port_file if port_file is not None else _PORT_FILE, json.dumps({"port": port}))
 
 
 _unreadable_port_files: set[Path] = set()

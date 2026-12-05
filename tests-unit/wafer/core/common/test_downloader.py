@@ -10,10 +10,15 @@ from unittest import mock
 import pytest
 
 from wafer.core.common import downloader as dl
+from wafer.core.common.paths import is_staging_file
 
 
 HELLO = b"hello world"
 HELLO_SHA = hashlib.sha256(HELLO).hexdigest()
+
+
+def _leftovers(folder):
+    return [p for p in folder.iterdir() if is_staging_file(p)]
 
 
 class TestValidateUrl:
@@ -45,7 +50,7 @@ class TestSafeDownload:
         dest = str(tmp_path / "out.bin")
         dl.safe_download("https://example.com/x", dest, allowed_hosts=("example.com",))
         assert open(dest, "rb").read() == HELLO
-        assert not os.path.exists(dest + ".tmp")
+        assert not _leftovers(tmp_path)
 
     def test_sha256_match(self, tmp_path, monkeypatch):
         self._patch_urlopen(monkeypatch, HELLO)
@@ -59,7 +64,7 @@ class TestSafeDownload:
         with pytest.raises(RuntimeError, match="SHA256 mismatch"):
             dl.safe_download("https://example.com/x", dest, allowed_hosts=("example.com",), expected_sha256="0" * 64)
         assert not os.path.exists(dest)
-        assert not os.path.exists(dest + ".tmp")
+        assert not _leftovers(tmp_path)
 
     def test_on_progress_reports_done_and_total(self, tmp_path, monkeypatch):
         self._patch_urlopen(monkeypatch, HELLO)
@@ -90,7 +95,7 @@ class TestSafeDownload:
         dest = str(tmp_path / "out.bin")
         with pytest.raises(IOError):
             dl.safe_download("https://example.com/x", dest, allowed_hosts=("example.com",))
-        assert not os.path.exists(dest + ".tmp")
+        assert not _leftovers(tmp_path)
 
     def test_disallowed_host_rejected(self, tmp_path, monkeypatch):
         called = []
@@ -146,7 +151,7 @@ class TestSafeDownload:
         with pytest.raises(RuntimeError, match="exceeds 999 bytes"):
             dl.safe_download("https://example.com/x", dest, allowed_hosts=("example.com",), max_bytes=999)
         assert not os.path.exists(dest)
-        assert not os.path.exists(dest + ".tmp")
+        assert not _leftovers(tmp_path)
 
     def test_max_bytes_exact_size_passes(self, tmp_path, monkeypatch):
         self._patch_urlopen(monkeypatch, b"x" * 1000)
@@ -190,7 +195,7 @@ class TestSafeDownloadOverHttp:
         with pytest.raises(ValueError, match="Untrusted host: localhost"):
             dl.safe_download(f"{local_server}/to-other-host", str(dest), allowed_hosts=("127.0.0.1",), check_redirects=True)
         assert not dest.exists()
-        assert not (tmp_path / "out.bin.tmp").exists()
+        assert not _leftovers(tmp_path)
 
     def test_redirect_to_other_host_is_followed_by_default(self, tmp_path, local_server):
         dest = tmp_path / "out.bin"
@@ -207,7 +212,7 @@ class TestSafeDownloadOverHttp:
         with pytest.raises(RuntimeError, match="exceeds 999 bytes"):
             dl.safe_download(f"{local_server}/data", str(dest), allowed_hosts=("127.0.0.1",), check_redirects=True, max_bytes=999)
         assert not dest.exists()
-        assert not (tmp_path / "out.bin.tmp").exists()
+        assert not _leftovers(tmp_path)
 
 
 class _FakeResp:

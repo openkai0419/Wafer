@@ -5,6 +5,7 @@ import time
 
 import pytest
 
+from wafer.core.common.atomic_file import staging_path
 from wafer.core.files.disk_cache import TOUCH_INTERVAL_SECONDS, DiskCache
 
 
@@ -34,12 +35,18 @@ def test_get_or_create_writes_and_reuses(tmp_path):
     assert calls["n"] == 1
 
 
-def test_failed_producer_returns_none_and_no_file(tmp_path):
+@pytest.mark.parametrize("writes_partly", [False, True])
+def test_failed_producer_returns_none_and_leaves_no_file(tmp_path, writes_partly):
     cache = DiskCache(tmp_path, size_limit_bytes=1024)
-    result = cache.get_or_create("k", lambda _p: False, ".bin")
-    assert result is None
-    assert not cache.path_for("k", ".bin").exists()
-    assert not any(tmp_path.rglob("*.tmp"))
+
+    def produce(out_path: str) -> bool:
+        if writes_partly:
+            with open(out_path, "wb") as f:
+                f.write(b"half")
+        return False
+
+    assert cache.get_or_create("k", produce, ".bin") is None
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
 
 
 def test_sweep_evicts_over_size_cap(tmp_path):
@@ -65,7 +72,7 @@ def test_sweep_evicts_the_least_recently_used_first(tmp_path):
 def test_sweep_keeps_everything_under_the_cap_and_ignores_unfinished_files(tmp_path):
     cache = DiskCache(tmp_path, size_limit_bytes=10 * 1024)
     path = cache.get_or_create("k", _writer(b"data"), ".bin")
-    unfinished = path.parent / "x.tmp"
+    unfinished = staging_path(path)
     unfinished.write_bytes(b"y" * 20 * 1024)
     assert cache.sweep() == 0
     assert path.exists() and unfinished.exists()

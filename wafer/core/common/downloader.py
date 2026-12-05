@@ -6,6 +6,7 @@ import tempfile
 import urllib.request
 from urllib.parse import urlparse
 
+from wafer.core.common.atomic_file import staged_path
 from wafer.core.common.hashes import verify_sha256
 from wafer.core.logs import AppLogger
 from wafer.core.platform.process import run_external
@@ -78,8 +79,7 @@ def safe_download(
         raise ValueError("check_redirects needs allowed_hosts")
     if allowed_hosts:
         validate_url(url, allowed_hosts)
-    tmp_dest = dest + ".tmp"
-    try:
+    with staged_path(dest) as tmp_dest:
         headers = {"User-Agent": user_agent} if user_agent else {}
         req = urllib.request.Request(url, headers=headers)
         if check_redirects:
@@ -102,13 +102,6 @@ def safe_download(
         if expected_sha256 is not None:
             if not verify_sha256(tmp_dest, expected_sha256):
                 raise RuntimeError(f"SHA256 mismatch for {os.path.basename(dest)}: expected {expected_sha256.lower()}")
-        shutil.move(tmp_dest, dest)
-    finally:
-        if os.path.isfile(tmp_dest):
-            try:
-                os.remove(tmp_dest)
-            except OSError:
-                pass
 
 
 def fetch_text(url: str, *, allowed_hosts: tuple[str, ...], max_bytes: int, user_agent: str, timeout: int = 30, extra_headers: dict[str, str] | None = None) -> str:

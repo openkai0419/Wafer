@@ -98,6 +98,36 @@ class TestFsWatchToDb:
             scheduler.stop()
             writer.close()
 
+    def test_a_pasted_folder_is_indexed_under_the_final_names_only(self, tmp_path):
+        from wafer.core.platform.file_operations import FileExecutor, PasteDecision
+
+        img_dir = tmp_path / "watched"
+        img_dir.mkdir()
+        _create_test_image(img_dir / "initial.jpg")
+        src = tmp_path / "album"
+        (src / "sub").mkdir(parents=True)
+        names = [f"p{i}.jpg" for i in range(10)] + [f"sub/q{i}.jpg" for i in range(10)]
+        for name in names:
+            _create_test_image(src / name, 400, 300)
+
+        db_path, writer, scheduler, scanner, watcher = _build_watcher_stack(tmp_path)
+        scheduler.start()
+        scanner.start()
+        try:
+            watcher.start([str(img_dir)])
+            assert _wait_for_condition(lambda: _source_count(writer.db) >= 1)
+
+            res = FileExecutor()._execute_item(src, img_dir / "album", "copy", PasteDecision(mode="create"))
+
+            assert res.status == "ok"
+            expected = sorted([normalize_path(str(img_dir / "initial.jpg"))] + [normalize_path(str(img_dir / "album" / n)) for n in names])
+            assert _wait_for_condition(lambda: _sources(writer.db) == expected, timeout=20.0), _sources(writer.db)
+        finally:
+            watcher.stop()
+            scanner.stop()
+            scheduler.stop()
+            writer.close()
+
     def test_file_deletion_detected(self, tmp_path):
         img_dir = tmp_path / "watched"
         img_dir.mkdir()

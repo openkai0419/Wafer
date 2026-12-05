@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 import threading
 import time
 from pathlib import Path
 from collections.abc import Callable
 
+from ..common.atomic_file import discard_staged, staged_path
+from ..common.paths import is_staging_file
 from ..logs import AppLogger
 
 TOUCH_INTERVAL_SECONDS = 3600.0
@@ -43,19 +44,10 @@ class DiskCache:
                 _touch(target)
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
-        os.close(fd)
-        try:
-            if not produce(tmp):
+        with staged_path(target) as staged:
+            if not produce(str(staged)):
+                discard_staged(staged)
                 return None
-            os.replace(tmp, target)
-            tmp = ""
-        finally:
-            if tmp and os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError as e:
-                    AppLogger.warning(f"[disk_cache] temp cleanup failed: {tmp} ({e})")
         _touch(target)
         self._maybe_sweep()
         return target
@@ -93,7 +85,7 @@ class DiskCache:
                     for entry in it:
                         if entry.is_dir(follow_symlinks=False):
                             pending.append(entry.path)
-                        elif not entry.name.endswith(".tmp"):
+                        elif not is_staging_file(entry.name):
                             try:
                                 st = entry.stat(follow_symlinks=False)
                             except OSError as e:

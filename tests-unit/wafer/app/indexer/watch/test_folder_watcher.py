@@ -462,12 +462,13 @@ def test_is_in_scope_respects_ignore_pattern(tmp_path):
 
 
 def test_an_unfinished_copy_is_not_announced_and_its_replace_updates_the_target(tmp_path):
+    from wafer.core.common.atomic_file import staging_path
     from wafer.core.common.paths import normalize_path
 
     root = tmp_path / "watched"
     root.mkdir()
     target = root / "a.png"
-    staged = root / "a.png.wafer-partial"
+    staged = staging_path(target)
     staged.write_bytes(b"new")
     wf, scheduler, writer, scanner, progress = _make_watcher()
     _set_scope(wf, [root])

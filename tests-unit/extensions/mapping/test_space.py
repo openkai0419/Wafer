@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -138,8 +141,8 @@ def test_save_leaves_no_temp_files_and_keeps_status(tmp_path):
 
 def test_save_writes_the_arrays_last_so_readers_never_see_them_without_the_state(tmp_path, monkeypatch):
     replaced = []
-    original = space.os.replace
-    monkeypatch.setattr(space.os, "replace", lambda source, target: replaced.append(target.name) or original(source, target))
+    original = os.replace
+    monkeypatch.setattr(os, "replace", lambda source, target: replaced.append(Path(target).name) or original(source, target))
     SpaceModel.fit(preset(1), tag_values()).save(tmp_path)
     assert replaced == ["model-v1.pkl", "model-v1.npz"]
 

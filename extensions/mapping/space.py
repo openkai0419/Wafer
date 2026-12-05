@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import pickle
 import threading
 import time
@@ -13,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from wafer.core.common.atomic_file import staged_path, write_bytes_atomic, write_text_atomic
 from wafer.core.common.paths import resolve_cache_path, setting_db_path
 from wafer.core.db.db_utils import open_readonly
 from wafer.core.db.path_values import PathValue
@@ -112,15 +112,8 @@ def read_status(directory: Path) -> SpaceStatus:
         return SpaceStatus("none", 0)
 
 
-def write_atomic(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_bytes(data)
-    os.replace(temp, path)
-
-
 def write_status(directory: Path, status: SpaceStatus) -> None:
-    write_atomic(directory / STATUS_FILE, json.dumps(asdict(status)).encode("utf-8"))
+    write_text_atomic(directory / STATUS_FILE, json.dumps(asdict(status)))
 
 
 def encode_paths(paths: list[str]) -> np.ndarray:
@@ -333,11 +326,9 @@ class SpaceModel:
         directory.mkdir(parents=True, exist_ok=True)
         stem = f"model-v{self.version}"
         state = {"preset": self.preset.to_dict(), "encoders": self.encoders, "reducers": self.reducers, "scales": self.scales, "built_at": self.built_at}
-        write_atomic(directory / f"{stem}.pkl", pickle.dumps(state))
-        arrays = directory / f"{stem}.npz.tmp"
-        with open(arrays, "wb") as handle:
+        write_bytes_atomic(directory / f"{stem}.pkl", pickle.dumps(state))
+        with staged_path(directory / f"{stem}.npz") as arrays, open(arrays, "wb") as handle:
             np.savez(handle, paths=encode_paths(self.paths), matrix=self.matrix, coords=self.coords)
-        os.replace(arrays, directory / f"{stem}.npz")
         for stale in directory.glob("model-v*.*"):
             if stale.name.startswith(stem + "."):
                 continue

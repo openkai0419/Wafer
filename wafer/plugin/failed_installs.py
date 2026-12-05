@@ -3,6 +3,7 @@ import os
 import threading
 import time
 
+from ..core.common.atomic_file import write_text_atomic
 from ..core.logs import AppLogger
 
 
@@ -29,12 +30,7 @@ def _read(extensions_dir: str) -> dict:
 
 
 def _write(extensions_dir: str, data: dict) -> None:
-    path = _failed_path(extensions_dir)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    write_text_atomic(_failed_path(extensions_dir), json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def mark_failed(extensions_dir: str, name: str, reason: str = "") -> None:

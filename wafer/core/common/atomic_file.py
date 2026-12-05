@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import os
-import threading
+import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TypeVar
+
+from ..logs import AppLogger
+from .paths import STAGING_SUFFIX
 
 _IN_USE_TIMEOUT = 1.0
 _IN_USE_RETRY = 0.01
@@ -24,17 +28,45 @@ def retry_while_in_use(fn: Callable[[], T]) -> T:
             time.sleep(_IN_USE_RETRY)
 
 
-def write_text_atomic(path: str | Path, text: str) -> None:
-    path = os.fspath(path)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    temp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+def staging_path(path: str | Path) -> Path:
+    target = Path(path)
+    return target.with_name(f"{target.name}.{secrets.token_hex(4)}{STAGING_SUFFIX}")
+
+
+def discard_staged(staged: str | Path) -> None:
+    if not os.path.lexists(staged):
+        return
     try:
-        with open(temp, "w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        retry_while_in_use(lambda: os.replace(temp, path))
+        retry_while_in_use(lambda: os.unlink(staged))
+    except OSError as e:
+        AppLogger.warning(f"an unfinished file is left at {staged}; delete it once the other program releases it", exc=e)
+
+
+@contextmanager
+def staged_path(path: str | Path, *, overwrite: bool = True) -> Iterator[Path]:
+    target = Path(path)
+    staged = staging_path(target)
+    publish = os.replace if overwrite else os.rename
+    try:
+        yield staged
+        if os.path.lexists(staged):
+            retry_while_in_use(lambda: publish(staged, target))
     except BaseException:
-        if os.path.exists(temp):
-            os.remove(temp)
+        discard_staged(staged)
         raise
+
+
+def write_bytes_atomic(path: str | Path, data: bytes) -> None:
+    _write_atomic(path, data, "wb")
+
+
+def write_text_atomic(path: str | Path, text: str) -> None:
+    _write_atomic(path, text, "w", encoding="utf-8")
+
+
+def _write_atomic(path: str | Path, data: str | bytes, mode: str, **open_kwargs) -> None:
+    os.makedirs(os.path.dirname(os.fspath(path)) or ".", exist_ok=True)
+    with staged_path(path) as staged, open(staged, mode, **open_kwargs) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())

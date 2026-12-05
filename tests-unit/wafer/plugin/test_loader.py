@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.imageloader.handler import image_loader_resolver
 from wafer.plugin.parser.handler import parser_resolver
 from wafer.plugin.plugin_index import ExtensionRecord, PluginEntry
-from wafer.plugin.registry import BasePlugin, PluginRegistry, FilePluginRegistry
+from wafer.plugin.registry import BasePlugin, PluginBase, PluginRegistry, FilePluginRegistry
 from wafer.plugin.loader import PluginLoader
 from wafer.plugin.installer import (
     PACKAGES_DIR,
@@ -283,6 +284,13 @@ class TestDiscoverExtension:
         PluginLoader.discover_extension(str(folder), failed)
 
         assert failed == ["_plugins_idx_a.broken"]
+
+
+def test_discover_plugins_keeps_definition_order():
+    module = types.ModuleType("_discover_order_probe")
+    exec("from wafer.plugin.registry import PluginBase\nclass Zeta(PluginBase):\n    NAME = 'zeta'\nclass Alpha(PluginBase):\n    NAME = 'alpha'\n", module.__dict__)
+    found = loader_module.discover_plugins(module, {PluginBase: "probe"})
+    assert [cls.__name__ for _, cls in found] == ["Zeta", "Alpha"]
 
 
 class TestSetupPackagesDllDirectories:

@@ -261,29 +261,16 @@ class MenuMaker:
         return [self._flatten_for_use(n, s) for n in names]
 
     def all_roots(self) -> MenuPlan:
-        root_priority: dict[str, int] = {}
-        for cls, items in self._hub._menu_items.items():
-            priority = getattr(cls, "PRIORITY", 0)
-            for s in items:
+        found: dict[str, None] = {}
+        for cls in self._hub.ordered_menu_classes():
+            for s in self._hub._menu_items[cls]:
                 if not isinstance(s, str) or not s or s.startswith(MENU_SECTION_PREFIX):
                     continue
                 parts = split_menu_path(s)
-                if len(parts) < 2:
-                    continue
-                r = parts[0]
-                if r not in root_priority or priority < root_priority[r]:
-                    root_priority[r] = priority
-        if not root_priority:
+                if len(parts) >= 2:
+                    found.setdefault(parts[0])
+        if not found:
             raise ValueError("No top-level menus registered")
         root_index = {name: i for i, name in enumerate(MenuPath.ROOTS)}
-        order_map = {name: i for i, name in enumerate(self._hub._menu_order)}
-
-        def root_key(r: str) -> tuple[int, int]:
-            if r in root_index:
-                return (0, root_index[r])
-            if r in order_map:
-                return (2, order_map[r])
-            return (1, root_priority[r])
-
-        roots = sorted(root_priority, key=root_key)
+        roots = sorted(found, key=lambda r: (0, root_index[r]) if r in root_index else (1, 0))
         return self.menu(roots)

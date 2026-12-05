@@ -228,6 +228,16 @@ def test_filters_exclude_internal(client):
     assert "source_children" not in names
 
 
+def test_filters_list_the_builtin_text_filter_first(client):
+    from wafer.app.webui.backend.session import QueryService
+    from wafer.plugin.query.handler import filter_registry
+
+    QueryService()
+    resp, body = client.get("/api/filters")
+    assert jbody(body)["filters"][0]["name"] == "text"
+    assert filter_registry.is_builtin(filter_registry.get("text"))
+
+
 def test_keys(client):
     resp, body = client.get("/api/keys", params={"db": DB})
     assert resp.status == 200

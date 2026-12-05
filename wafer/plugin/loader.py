@@ -68,8 +68,8 @@ def discover_plugins(module, base_kinds: dict[type, str] | None = None) -> list[
     base_kinds = base_kinds or plugin_base_kinds()
     return [
         (kind, obj)
-        for _, obj in inspect.getmembers(module, inspect.isclass)
-        if obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
+        for obj in vars(module).values()
+        if inspect.isclass(obj) and obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
         for base, kind in base_kinds.items()
         if issubclass(obj, base) and obj is not base
     ]

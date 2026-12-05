@@ -95,7 +95,7 @@ def _unique_roots_from_tokens(tokens):
     return roots
 
 
-class TestAllRootsPriority:
+class TestAllRootsOrder:
     @pytest.fixture(autouse=True)
     def _clean_hub(self):
         hub = MenuHub.instance()
@@ -106,7 +106,7 @@ class TestAllRootsPriority:
             dict(hub._folder_blocks),
             set(hub._folder_set),
             dict(hub._folder_prefix_map),
-            list(hub._menu_order),
+            hub._block_sort,
         )
         hub._all_paths.clear()
         hub._by_menu.clear()
@@ -114,10 +114,10 @@ class TestAllRootsPriority:
         hub._folder_blocks.clear()
         hub._folder_set.clear()
         hub._folder_prefix_map.clear()
-        hub._menu_order = []
+        hub._block_sort = None
         hub._index_dirty = True
         yield
-        hub._all_paths, hub._by_menu, hub._menu_items, hub._folder_blocks, hub._folder_set, hub._folder_prefix_map, hub._menu_order = saved
+        hub._all_paths, hub._by_menu, hub._menu_items, hub._folder_blocks, hub._folder_set, hub._folder_prefix_map, hub._block_sort = saved
         hub._index_dirty = True
 
     @staticmethod
@@ -130,7 +130,7 @@ class TestAllRootsPriority:
         for cls, cmd_paths, items in groups:
             hub.register_paths(cls, cmd_paths, items)
 
-    def test_roots_sorted_by_priority(self):
+    def test_roots_follow_registration_order_not_priority(self):
         hub = MenuHub.instance()
         groups = [
             self._make_group("Bravo", 20, ["Bravo/b.cmd"], {"b.cmd": "Bravo/b.cmd"}),
@@ -138,69 +138,32 @@ class TestAllRootsPriority:
             self._make_group("Charlie", 30, ["Charlie/c.cmd"], {"c.cmd": "Charlie/c.cmd"}),
         ]
         self._register(hub, groups)
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Alpha", "Bravo", "Charlie"]
+        assert _unique_roots_from_tokens(plan_tokens(MenuMaker().all_roots())) == ["Bravo", "Alpha", "Charlie"]
 
-    def test_same_priority_preserves_insertion_order(self):
+    def test_roots_follow_the_block_order(self):
+        from wafer.plugin.registry import CommandGroupRegistry
+
         hub = MenuHub.instance()
-        groups = [
-            self._make_group("Zulu", 0, ["Zulu/z.cmd"], {"z.cmd": "Zulu/z.cmd"}),
-            self._make_group("Alpha", 0, ["Alpha/a.cmd"], {"a.cmd": "Alpha/a.cmd"}),
-            self._make_group("Mid", 0, ["Mid/m.cmd"], {"m.cmd": "Mid/m.cmd"}),
-        ]
-        self._register(hub, groups)
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Zulu", "Alpha", "Mid"]
+        ext_a = self._make_group("ExtA", 1000, ["ExtA/a.cmd"], {"a.cmd": "ExtA/a.cmd"})
+        core = self._make_group("Core", 10, ["Core/c.cmd"], {"c.cmd": "Core/c.cmd"})
+        ext_b = self._make_group("ExtB", 2000, ["ExtB/b.cmd"], {"b.cmd": "ExtB/b.cmd"})
+        self._register(hub, [ext_a, core, ext_b])
+        registry = CommandGroupRegistry()
+        registry.register_builtin(core[0])
+        registry.register(ext_a[0])
+        registry.register(ext_b[0])
+        registry.set_order(["ExtB", "ExtA"])
+        assert _unique_roots_from_tokens(plan_tokens(MenuMaker().all_roots())) == ["Core", "ExtB", "ExtA"]
 
-    def test_high_priority_at_bottom(self):
-        hub = MenuHub.instance()
-        groups = [
-            self._make_group("Ext", 1000, ["Ext/x.cmd"], {"x.cmd": "Ext/x.cmd"}),
-            self._make_group("Core", 10, ["Core/c.cmd"], {"c.cmd": "Core/c.cmd"}),
-        ]
-        self._register(hub, groups)
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Core", "Ext"]
-
-    def test_menu_order_overrides_priority(self):
-        hub = MenuHub.instance()
-        groups = [
-            self._make_group("Ext", 1000, ["Ext/x.cmd"], {"x.cmd": "Ext/x.cmd"}),
-            self._make_group("Core", 10, ["Core/c.cmd"], {"c.cmd": "Core/c.cmd"}),
-        ]
-        self._register(hub, groups)
-        hub.set_menu_order(["Ext", "Core"])
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Ext", "Core"]
-
-    def test_ordered_items_placed_after_unordered(self):
-        hub = MenuHub.instance()
-        groups = [
-            self._make_group("ExtA", 1000, ["ExtA/a.cmd"], {"a.cmd": "ExtA/a.cmd"}),
-            self._make_group("Core", 10, ["Core/c.cmd"], {"c.cmd": "Core/c.cmd"}),
-            self._make_group("ExtB", 2000, ["ExtB/b.cmd"], {"b.cmd": "ExtB/b.cmd"}),
-        ]
-        self._register(hub, groups)
-        hub.set_menu_order(["ExtB", "ExtA"])
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["Core", "ExtB", "ExtA"]
-
-    def test_same_name_uses_min_priority(self):
+    def test_a_root_of_several_groups_takes_the_place_of_its_first_group(self):
         hub = MenuHub.instance()
         groups = [
             self._make_group("View", 55, ["View/a.cmd"], {"a.cmd": "View/a.cmd"}),
-            self._make_group("View", 1200, ["View/b.cmd"], {"b.cmd": "View/b.cmd"}),
             self._make_group("Other", 100, ["Other/o.cmd"], {"o.cmd": "Other/o.cmd"}),
+            self._make_group("View", 1200, ["View/b.cmd"], {"b.cmd": "View/b.cmd"}),
         ]
         self._register(hub, groups)
-        maker = MenuMaker()
-        plan = maker.all_roots()
-        assert _unique_roots_from_tokens(plan_tokens(plan)) == ["View", "Other"]
+        assert _unique_roots_from_tokens(plan_tokens(MenuMaker().all_roots())) == ["View", "Other"]
 
 
 def test_unfound_command_returns_an_unfound_item():

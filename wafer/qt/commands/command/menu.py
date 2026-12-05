@@ -1,4 +1,5 @@
 from __future__ import annotations
+from collections.abc import Callable, Iterable
 from typing import Any
 from ....core.profiling import profiler
 from .core import register_command_defs, CommandMeta
@@ -193,24 +194,20 @@ class MenuHub:
             inst._folder_blocks = {}
             inst._folder_set = set()
             inst._folder_prefix_map = {}
-            inst._menu_order = []
+            inst._block_sort = None
             inst._placed_only = set()
             inst._index_dirty = False
             cls._instance = inst
         return cls._instance
 
-    def set_menu_order(self, order: list[str]):
-        self._menu_order = list(order)
+    def set_block_order(self, sort: Callable[[Iterable[type]], list[type]]) -> None:
+        self._block_sort = sort
         self._index_dirty = True
 
     def ordered_menu_classes(self) -> list[type]:
-        order_map = {name: i for i, name in enumerate(self._menu_order)}
-
-        def block_key(cls: type) -> tuple[int, int]:
-            name = getattr(cls, "NAME", "")
-            return (1, order_map[name]) if name in order_map else (0, 0)
-
-        return sorted(self._menu_items, key=block_key)
+        if self._block_sort is None:
+            return list(self._menu_items)
+        return self._block_sort(self._menu_items)
 
     @profiler.profile
     def register_paths(self, menu_cls: type, cmd_paths: dict[str, str], items: list[str] | None = None, *, placed_ids: set[str] | frozenset[str] = frozenset()):

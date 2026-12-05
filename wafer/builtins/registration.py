@@ -65,4 +65,4 @@ def _register(found: list[tuple[str, type]], registries) -> None:
     for registry_key, cls in found:
         registry = registries.get(registry_key)
         if registry is not None:
-            registry.register(cls)
+            registry.register_builtin(cls)

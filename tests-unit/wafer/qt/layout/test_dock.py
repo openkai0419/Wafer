@@ -1,6 +1,10 @@
+import ctypes
+import sys
+
 import pytest
 
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6.QtTest import QTest
 
 from wafer.qt.layout.dock import create_dock
 
@@ -88,6 +92,86 @@ def test_dock_hidden_right_after_floating_stays_hidden(qtbot, window):
     qtbot.wait(50)
 
     assert not dock.isVisible()
+
+
+def _os_mouse_capture() -> int | None:
+    user32 = ctypes.windll.user32
+    user32.GetCapture.restype = ctypes.c_void_p
+    return user32.GetCapture()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="checks the Win32 mouse capture")
+def test_dragging_a_dock_out_keeps_the_mouse_until_release(qtbot, window):
+    left = create_dock("left", QtWidgets.QLabel("left"), window)
+    right = create_dock("right", QtWidgets.QLabel("right"), window)
+    window.splitDockWidget(left, right, Qt.Horizontal)
+    qtbot.waitUntil(left.isVisible)
+    title = QtCore.QPoint(left.width() // 2, 8)
+    outside = left.mapToGlobal(title) + QtCore.QPoint(40, 30)
+
+    QTest.mousePress(left, Qt.LeftButton, Qt.NoModifier, title)
+    QTest.mouseMove(left, left.mapFromGlobal(outside))
+    qtbot.waitUntil(left.isFloating)
+    qtbot.wait(100)
+
+    assert _os_mouse_capture() == int(left.winId())
+    assert not _has_window_buttons(left)
+
+    QTest.mouseRelease(left, Qt.LeftButton, Qt.NoModifier, left.mapFromGlobal(outside))
+    qtbot.waitUntil(lambda: _has_window_buttons(left))
+    assert left.isFloating() and left.isVisible()
+
+
+def _dock_by_title_double_click(qtbot, dock):
+    title = dock.frameGeometry().topLeft() + QtCore.QPoint(100, 10)
+    event = QtGui.QMouseEvent(
+        QtCore.QEvent.NonClientAreaMouseButtonDblClick,
+        QtCore.QPointF(dock.mapFromGlobal(title)),
+        QtCore.QPointF(title),
+        Qt.LeftButton,
+        Qt.LeftButton,
+        Qt.NoModifier,
+    )
+    QtWidgets.QApplication.sendEvent(dock, event)
+    qtbot.waitUntil(lambda: not dock.isFloating())
+
+
+def _float_by_button(qtbot, dock):
+    dock.findChild(QtWidgets.QAbstractButton, "qt_dockwidget_floatbutton").click()
+    qtbot.waitUntil(lambda: _has_window_buttons(dock))
+
+
+def test_a_dock_docked_while_maximized_floats_again_at_its_normal_size(qtbot, window):
+    dock = create_dock("grid", QtWidgets.QWidget(), window)
+    _float(qtbot, dock)
+    rect = QtCore.QRect(window.x() + 40, window.y() + 60, 333, 222)
+    dock.setGeometry(rect)
+    dock.showMaximized()
+    qtbot.waitUntil(lambda: dock.isMaximized() and dock.width() > rect.width())
+
+    _dock_by_title_double_click(qtbot, dock)
+    _float_by_button(qtbot, dock)
+
+    assert not dock.isMaximized()
+    assert dock.geometry() == rect
+
+
+def test_a_dock_restored_before_docking_floats_again_at_its_latest_size(qtbot, window):
+    dock = create_dock("grid", QtWidgets.QWidget(), window)
+    _float(qtbot, dock)
+    before = QtCore.QRect(window.x() + 50, window.y() + 70, 321, 234)
+    dock.setGeometry(before)
+    dock.showMaximized()
+    qtbot.waitUntil(lambda: dock.isMaximized() and dock.width() > before.width())
+    dock.showNormal()
+    qtbot.waitUntil(lambda: not dock.isMaximized() and dock.geometry() == before)
+    dock.resize(377, 255)
+    qtbot.waitUntil(lambda: dock.size() == QtCore.QSize(377, 255))
+
+    _dock_by_title_double_click(qtbot, dock)
+    _float_by_button(qtbot, dock)
+
+    assert dock.size() == QtCore.QSize(377, 255)
 
 
 @pytest.mark.parametrize("closable", [True, False])

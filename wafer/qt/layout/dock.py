@@ -7,6 +7,7 @@ from ..common.geometry import constrain_to_screens
 from .tree import FloatingState
 
 FLOATING_SIZE = (400, 300)
+DRAG_POLL_MS = 50
 
 
 def floating_size() -> tuple[int, int]:
@@ -26,10 +27,22 @@ class PanelDockWidget(QtWidgets.QDockWidget):
             features |= QtWidgets.QDockWidget.DockWidgetClosable
         self.setFeatures(features)
         self.setAllowedAreas(QtCore.Qt.LeftDockWidgetArea | QtCore.Qt.RightDockWidgetArea | QtCore.Qt.TopDockWidgetArea | QtCore.Qt.BottomDockWidgetArea)
+        self.geometry_before_maximized: QtCore.QRect | None = None
+        self.topLevelChanged.connect(self._float_at_size_before_maximized)
 
     def closeEvent(self, event):
         self.closed.emit(self.panel_name)
         event.accept()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QtCore.QEvent.WindowStateChange and self.isFloating():
+            self.geometry_before_maximized = self.normalGeometry() if self.isMaximized() else None
+
+    def _float_at_size_before_maximized(self, floating: bool):
+        if floating and self.geometry_before_maximized is not None:
+            geometry, self.geometry_before_maximized = self.geometry_before_maximized, None
+            self.setGeometry(constrain_to_screens(geometry))
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -41,6 +54,9 @@ class PanelDockWidget(QtWidgets.QDockWidget):
 
     def _add_window_buttons(self):
         if not self.isVisible() or not self._lacks_window_buttons():
+            return
+        if QtWidgets.QWidget.mouseGrabber() is self:
+            QtCore.QTimer.singleShot(DRAG_POLL_MS, self, self._add_window_buttons)
             return
         flags = QtCore.Qt.Window | QtCore.Qt.CustomizeWindowHint | QtCore.Qt.WindowTitleHint | QtCore.Qt.WindowSystemMenuHint | QtCore.Qt.WindowMinMaxButtonsHint
         if self.features() & QtWidgets.QDockWidget.DockWidgetClosable:

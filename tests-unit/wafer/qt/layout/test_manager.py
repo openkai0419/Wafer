@@ -1809,6 +1809,20 @@ class TestMaximizedFloating:
 
         self._assert_maximized(qtbot, mgr, "extra", normal)
 
+    def test_docking_while_maximized_then_floating_saves_the_normal_size(self, qtbot, layout_env):
+        mgr, win, panels = layout_env
+        normal = self._maximize(qtbot, mgr, win, "extra", MODE_EDIT)
+        dock = mgr._panels["extra"].dock_widget
+        qtbot.waitUntil(lambda: dock.width() > normal.width())
+
+        dock.setFloating(False)
+        qtbot.waitUntil(lambda: not dock.isFloating())
+        dock.setFloating(True)
+        qtbot.waitUntil(dock.isFloating)
+
+        state = mgr.save_state()
+        assert state["tree"]["floating"]["extra"] == {"x": normal.x(), "y": normal.y(), "width": 320, "height": 240, "maximized": False}
+
     def test_reset_positions_restores_the_window_to_normal(self, qtbot, layout_env):
         mgr, win, panels = layout_env
         self._maximize(qtbot, mgr, win, "extra", MODE_LOCKED)

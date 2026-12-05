@@ -170,6 +170,7 @@ class VolumePopup(QWidget):
 class VideoControlBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
         self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
         self.setAutoFillBackground(True)
         self.setMouseTracking(True)
@@ -274,6 +275,7 @@ class VideoViewerWidget(QWidget, ActionKit.UIMixin):
         self._seek_pending = False
 
         self._player_area = QWidget(self)
+        self._player_area.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
         self._player_area.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
         self._player_area.setMouseTracking(True)
         pa_palette = self._player_area.palette()

@@ -1,6 +1,7 @@
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+from wafer.qt.commands.binding.manager import BindingManager
 from wafer.qt.commands.binding.mixins import CommandBindingMixin
 from wafer.qt.commands.binding.mouse.types import ClickType, MouseActionKey, MouseButton
 from wafer.qt.commands.binding.mouse.store import MouseBindingStore
@@ -46,6 +47,7 @@ def test_drag_enter_is_rejected_without_drop_acceptor(qtbot):
         w.init_command_binding("GridView", enable_drops=True)
         key = MouseActionKey(MouseButton.NONE, ClickType.DROP, (), ())
         store.set_all({key: {"GridView": CommandPayload("__test__.drop_no_acceptor")}})
+        BindingManager.instance().apply_registered()
 
         mime = QtCore.QMimeData()
         mime.setUrls([QtCore.QUrl.fromLocalFile(__file__)])
@@ -87,6 +89,7 @@ def test_drag_enter_is_accepted_with_drop_acceptor(qtbot):
         w.init_command_binding("GridView", enable_drops=True)
         key = MouseActionKey(MouseButton.NONE, ClickType.DROP, (), ())
         store.set_all({key: {"GridView": CommandPayload("__test__.drop_with_acceptor")}})
+        BindingManager.instance().apply_registered()
 
         mime = QtCore.QMimeData()
         mime.setUrls([QtCore.QUrl.fromLocalFile(__file__)])

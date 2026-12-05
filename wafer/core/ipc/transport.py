@@ -3,22 +3,16 @@ import contextlib
 import json
 import socket
 import threading
-import time
 from pathlib import Path
 from queue import Empty, Full, Queue
 from typing import Any
 
 import zmq
 
-from ..logs import debug_non_recursive
+from ..logs import AppLogger, debug_non_recursive
+from ..common.atomic_file import write_text_atomic
 from ..common.paths import profile_data_root, resolve_data_path
 from ..common.profile import current_profile, same_profile
-
-
-class Priority:
-    HIGH = 0
-    MID = 1
-    LOW = 2
 
 
 HEARTBEAT_INTERVAL = 1
@@ -34,9 +28,6 @@ NODE_QUEUE_MAX = 200
 RECONNECT_FORCE_INTERVAL = 5.0
 BROKER_LOST_TIMEOUT = 20
 ZMQ_SNDTIMEO_MS = 800
-ZMQ_RCVTIMEO_MS = 800
-PORT_FILE_REPLACE_RETRIES = 20
-PORT_FILE_REPLACE_RETRY_SEC = 0.05
 APP_ID = "wafer"
 
 _PORT_FILE = Path(resolve_data_path("ipc/broker.json"))
@@ -47,15 +38,9 @@ def resolve_profile(profile: str | None | object) -> str | None:
     return current_profile() if profile is CURRENT_PROFILE else profile
 
 
-def peer_identity(payload: dict) -> tuple[Any, Any]:
-    if "app" not in payload:
-        return APP_ID, ""
-    return payload.get("app"), payload.get("profile")
-
-
 def is_own_peer(payload: dict, profile: str | None) -> bool:
-    app, peer_profile = peer_identity(payload)
-    return app == APP_ID and isinstance(peer_profile, str) and same_profile(peer_profile, profile)
+    peer_profile = payload.get("profile")
+    return payload.get("app") == APP_ID and isinstance(peer_profile, str) and same_profile(peer_profile, profile)
 
 
 def port_file_for(profile: str | None) -> Path:
@@ -64,42 +49,24 @@ def port_file_for(profile: str | None) -> Path:
     return profile_data_root(profile) / "ipc" / "broker.json"
 
 
-def tune_socket(sock: zmq.Socket) -> None:
-    for opt, val in ((zmq.SNDTIMEO, ZMQ_SNDTIMEO_MS), (zmq.RCVTIMEO, ZMQ_RCVTIMEO_MS)):
-        try:
-            sock.setsockopt(opt, val)
-        except Exception as e:
-            from ..logs import AppLogger
-
-            AppLogger.debug(f"tune_socket setsockopt failed: {e}")
-
-
-def close_socket(sock: zmq.Socket) -> None:
+def close_socket(sock: zmq.Socket, *, linger_ms: int = 0) -> None:
     try:
-        sock.setsockopt(zmq.LINGER, 0)
-    except Exception as e:
-        from ..logs import AppLogger
-
-        AppLogger.debug(f"close_socket LINGER failed: {e}")
-    try:
-        sock.close()
-    except Exception as e:
-        from ..logs import AppLogger
-
-        AppLogger.debug(f"close_socket close failed: {e}")
+        sock.close(linger=linger_ms)
+    except zmq.ZMQError as e:
+        AppLogger.debug(f"close_socket failed: {e}")
 
 
-def try_put(q: Queue, item: Any, label: str = "") -> None:
+def try_put(q: Queue, item: Any) -> bool:
+    """Put without blocking; a full queue drops its oldest item. True when something was dropped."""
     try:
         q.put_nowait(item)
+        return False
     except Full:
         with contextlib.suppress(Empty):
             q.get_nowait()
-        try:
+        with contextlib.suppress(Full):
             q.put_nowait(item)
-        except Full:
-            return
-        debug_non_recursive(f"zmq queue eviction: {label} (size={q.maxsize})")
+        return True
 
 
 def drain_queue(q: Queue, sentinel: object) -> tuple[list[Any], bool]:
@@ -197,8 +164,6 @@ class Waker:
 
     @staticmethod
     def _report_broken(reason: str, renew_error: OSError | None, first: bool) -> None:
-        from ..logs import AppLogger
-
         if renew_error is not None:
             AppLogger.warning(f"IPC wake-up channel broke ({reason}) and could not be recreated ({renew_error}); this process now checks for messages to send every {WAKER_FALLBACK_POLL_MS} ms")
         elif first:
@@ -215,17 +180,7 @@ class Waker:
 
 
 def write_broker_port(port: int, *, port_file: Path | None = None):
-    path = port_file if port_file is not None else _PORT_FILE
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"port": port}))
-    for _ in range(PORT_FILE_REPLACE_RETRIES):
-        try:
-            tmp.replace(path)
-            return
-        except PermissionError:
-            time.sleep(PORT_FILE_REPLACE_RETRY_SEC)
-    tmp.replace(path)
+    write_text_atomic(port_file if port_file is not None else _PORT_FILE, json.dumps({"port": port}))
 
 
 _unreadable_port_files: set[Path] = set()
@@ -235,8 +190,6 @@ def _note_unreadable(path: Path, error: OSError) -> None:
     if path in _unreadable_port_files:
         return
     _unreadable_port_files.add(path)
-    from ..logs import AppLogger
-
     AppLogger.debug(f"{path} cannot be read yet, so the broker port is not available yet: {error}")
 
 
@@ -244,22 +197,13 @@ def _note_readable(path: Path) -> None:
     _unreadable_port_files.discard(path)
 
 
-def read_broker_port(timeout: float = 5.0, *, port_file: Path | None = None) -> int | None:
-    path = port_file if port_file is not None else _PORT_FILE
-    end = time.time() + timeout
-    while True:
-        try:
-            data = json.loads(path.read_text())
-            port = int(data["port"])
-            _note_readable(path)
-            return port
-        except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError):
-            pass
-        except OSError as e:
-            _note_unreadable(path, e)
-        if time.time() > end:
-            return None
-        time.sleep(0.1)
+def port_in(stamp: tuple[int, bytes] | None) -> int | None:
+    if stamp is None:
+        return None
+    try:
+        return int(json.loads(stamp[1])["port"])
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def port_file_stamp(port_file: Path) -> tuple[int, bytes] | None:
@@ -278,7 +222,5 @@ def remove_broker_port(*, port_file: Path | None = None):
     path = port_file if port_file is not None else _PORT_FILE
     try:
         path.unlink(missing_ok=True)
-    except Exception as e:
-        from ..logs import AppLogger
-
+    except OSError as e:
         AppLogger.debug(f"remove_broker_port failed: {e}")

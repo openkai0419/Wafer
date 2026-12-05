@@ -1,21 +1,24 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
 
 from ...core.logs import AppLogger
-from ..common.geometry import constrain_to_screens
+from ..common.dpi import dpix
 from .dock import (
     FloatingWindow,
     PanelDockWidget,
     apply_floating,
     capture_floating_state,
     create_dock,
+    floating_size,
+    show_floating,
 )
 from .inference import infer_tree
-from .splitter import build_splitter, collect_splitters, snapshot_sizes
+from .splitter import build_splitter, snapshot_sizes
 from .tree import (
     FloatingState,
     LayoutTree,
@@ -24,7 +27,6 @@ from .tree import (
     SplitNode,
     flatten,
     normalize_sizes,
-    reinsert_from_blueprint,
     remove_panel,
 )
 
@@ -60,9 +62,8 @@ class LayoutManager(QtCore.QObject):
         self._central_container: QtWidgets.QWidget | None = None
         self._central_placeholder = QtWidgets.QWidget()
         self._central_placeholder.setMaximumSize(0, 0)
-        self._pending_state: dict | None = None
-        self._pending_tree: LayoutTree | None = None
         self._margin = 0
+        self._rebuilding = False
         self._window.setDockOptions(QtWidgets.QMainWindow.AnimatedDocks | QtWidgets.QMainWindow.AllowNestedDocks)
 
     @property
@@ -81,12 +82,11 @@ class LayoutManager(QtCore.QObject):
         shows_notices: bool = True,
     ) -> PanelEntry:
         if name in self._panels:
-            self.unregister(name)
+            AppLogger.warning(f"Panel '{name}' is already registered; the second one is ignored")
+            return self._panels[name]
         entry = PanelEntry(name=name, factory=factory, closable=closable, shows_notices=shows_notices)
         self._panels[name] = entry
         self._register_toggle_command(name)
-        if self._pending_state is not None:
-            self._apply_pending_for(name, entry)
         return entry
 
     def _ensure_widget(self, entry: PanelEntry) -> QtWidgets.QWidget:
@@ -96,25 +96,23 @@ class LayoutManager(QtCore.QObject):
         entry.widget.setProperty("shows_notices", entry.shows_notices)
         return entry.widget
 
-    def unregister(self, name: str):
-        entry = self._panels.pop(name, None)
-        if entry is None:
-            return
-        self._unregister_toggle_command(name)
-        self._cleanup_entry(entry)
-        self._tree.root = remove_panel(self._tree.root, name)
-        self._tree.floating.pop(name, None)
-        self._tree.collapsed.discard(name)
-        self._rebuild()
+    @contextmanager
+    def _rebuilding_layout(self) -> Iterator[None]:
+        self._rebuilding = True
+        try:
+            yield
+        finally:
+            self._rebuilding = False
 
     def set_mode(self, mode: str):
-        if mode == self._mode:
+        if mode == self._mode or self._rebuilding:
             return
-        if mode == MODE_EDIT:
-            self._to_edit_mode()
-        elif mode == MODE_LOCKED:
-            self._to_locked_mode()
-        self._mode = mode
+        with self._rebuilding_layout():
+            if mode == MODE_EDIT:
+                self._to_edit_mode()
+            elif mode == MODE_LOCKED:
+                self._to_locked_mode()
+            self._mode = mode
         self.mode_changed.emit(mode)
 
     def toggle_mode(self):
@@ -122,7 +120,7 @@ class LayoutManager(QtCore.QObject):
 
     def toggle_panel(self, name: str):
         entry = self._panels.get(name)
-        if entry is None:
+        if entry is None or self._rebuilding:
             return
 
         if name not in self._tree.all_names():
@@ -163,6 +161,8 @@ class LayoutManager(QtCore.QObject):
         self._apply_collapse_state()
 
     def solo_panel(self, name: str) -> bool:
+        if self._rebuilding:
+            return False
         entry = self._panels.get(name)
         if entry is None:
             AppLogger.warning(f"Panel solo failed: unknown panel '{name}'")
@@ -262,16 +262,22 @@ class LayoutManager(QtCore.QObject):
         for name, entry in self._panels.items():
             if name not in active:
                 fs = entry.last_floating
-                dormant[name] = {"x": fs.x, "y": fs.y, "width": fs.width, "height": fs.height} if fs else None
+                dormant[name] = fs.to_dict() if fs else None
         if dormant:
             result["dormant"] = dormant
         return result
 
     def restore_state(self, state: dict):
-        self._pending_state = state
-        self._pending_tree = None
+        if self._rebuilding:
+            QtCore.QTimer.singleShot(0, self, lambda: self.restore_state(state))
+            return
         old_mode = self._mode
+        with self._rebuilding_layout():
+            self._restore(state)
+        if old_mode != self._mode:
+            self.mode_changed.emit(self._mode)
 
+    def _restore(self, state: dict):
         tree_data = state.get("tree")
         if tree_data:
             self._tree = LayoutTree.from_dict(tree_data)
@@ -289,7 +295,7 @@ class LayoutManager(QtCore.QObject):
         for name, fs_dict in state.get("dormant", {}).items():
             entry = self._panels.get(name)
             if entry and fs_dict:
-                entry.last_floating = FloatingState(**fs_dict)
+                entry.last_floating = FloatingState.from_dict(fs_dict)
 
         for name in registered - saved_names - saved_dormant:
             entry = self._panels[name]
@@ -328,6 +334,8 @@ class LayoutManager(QtCore.QObject):
                         self._show_as_independent_window(entry, fs)
         finally:
             self._window.setUpdatesEnabled(True)
+        if target_mode == MODE_EDIT:
+            self._show_floating_docks()
 
         for win in old_floating:
             win.force_close()
@@ -344,9 +352,6 @@ class LayoutManager(QtCore.QObject):
             old_splitter.setParent(None)
             old_splitter.deleteLater()
 
-        if old_mode != target_mode:
-            self.mode_changed.emit(target_mode)
-
     def reset_to_default(self, default_state: dict):
         for entry in self._panels.values():
             entry.last_floating = None
@@ -358,9 +363,10 @@ class LayoutManager(QtCore.QObject):
             cx, cy = self._cascade_origin(i)
             window = self._floating_window(entry)
             if window is not None:
-                geo = window.geometry()
-                fs = FloatingState(cx, cy, geo.width(), geo.height())
-                window.setGeometry(cx, cy, geo.width(), geo.height())
+                size = capture_floating_state(window)
+                fs = FloatingState(cx, cy, size.width, size.height)
+                window.showNormal()
+                window.setGeometry(cx, cy, size.width, size.height)
                 self._tree.floating[name] = fs
                 entry.last_floating = fs
             elif entry.last_floating is not None:
@@ -378,7 +384,7 @@ class LayoutManager(QtCore.QObject):
 
         self._window.setUpdatesEnabled(False)
         try:
-            self._build_edit_layout(self._tree.floating)
+            self._build_edit_layout()
 
             for entry in self._panels.values():
                 if entry.floating_window:
@@ -393,6 +399,7 @@ class LayoutManager(QtCore.QObject):
                 old_splitter.deleteLater()
         finally:
             self._window.setUpdatesEnabled(True)
+        self._show_floating_docks()
 
     def _to_locked_mode(self):
         self._sync_tree_from_current()
@@ -422,23 +429,26 @@ class LayoutManager(QtCore.QObject):
         finally:
             self._window.setUpdatesEnabled(True)
 
-    def _build_edit_layout(self, floating_overrides: dict[str, FloatingState] | None = None):
+    def _build_edit_layout(self):
         self._ensure_central_placeholder()
-        floating_names = set(self._tree.floating.keys())
 
         for name in list(self._tree.all_names()):
             entry = self._panels.get(name)
             if not entry:
                 continue
             dock = self._create_managed_dock(entry)
-            if name in floating_names:
-                fs = (floating_overrides or {}).get(name) or self._tree.floating.get(name)
-                dock.setFloating(True)
-                if fs:
-                    rect = constrain_to_screens(QtCore.QRect(fs.x, fs.y, fs.width, fs.height))
-                    dock.setGeometry(rect)
+            if name in self._tree.floating:
+                dock.hide()
 
         self._arrange_docks_from_tree()
+
+    def _show_floating_docks(self):
+        for name, fs in self._tree.floating.items():
+            entry = self._panels.get(name)
+            if not entry or not entry.dock_widget or entry.dock_widget.isFloating():
+                continue
+            entry.dock_widget.setFloating(True)
+            show_floating(entry.dock_widget, fs)
 
     def _build_locked_layout(self):
         if self._tree.root is None:
@@ -469,47 +479,17 @@ class LayoutManager(QtCore.QObject):
             if was_enabled:
                 self._window.setUpdatesEnabled(True)
 
-    def _rebuild(self):
-        if self._mode == MODE_LOCKED:
-            old_splitter = self._root_splitter
-            old_container = self._central_container
-            self._root_splitter = None
-            self._central_container = None
-            self._window.setUpdatesEnabled(False)
-            try:
-                self._build_locked_layout()
-                self._rescue_orphaned_widgets(old_container, old_splitter)
-                if old_container:
-                    old_container.setParent(None)
-                    old_container.deleteLater()
-                elif old_splitter:
-                    old_splitter.setParent(None)
-                    old_splitter.deleteLater()
-            finally:
-                self._window.setUpdatesEnabled(True)
-        elif self._mode == MODE_EDIT:
-            for name in self._tree.docked_names():
-                entry = self._panels.get(name)
-                if entry and not entry.dock_widget:
-                    self._create_managed_dock(entry)
-            self._arrange_docks_from_tree()
-
     def _sync_tree_from_current(self):
         if self._mode == MODE_LOCKED and self._root_splitter:
-            splitters = collect_splitters(self._root_splitter)
-            if self._tree.root and isinstance(self._tree.root, SplitNode):
-                snapshot_sizes(self._tree.root, splitters, [0])
+            if isinstance(self._tree.root, SplitNode):
+                snapshot_sizes(self._tree.root, self._root_splitter)
         elif self._mode == MODE_EDIT:
-            docked_docks: dict[str, PanelDockWidget] = {}
-            for name, entry in self._panels.items():
-                if entry.dock_widget and not entry.dock_widget.isFloating():
-                    docked_docks[name] = entry.dock_widget
-            if docked_docks:
-                inferred_root, _ = infer_tree(docked_docks, self._window)
-                if inferred_root is not None:
-                    self._tree.root = flatten(inferred_root)
-                    if isinstance(self._tree.root, SplitNode):
-                        self._snapshot_dock_sizes(self._tree.root, docked_docks)
+            docks = {name: entry.dock_widget for name, entry in self._panels.items() if entry.dock_widget}
+            inferred_root = infer_tree(docks)
+            if inferred_root is not None:
+                self._tree.root = flatten(inferred_root)
+                if isinstance(self._tree.root, SplitNode):
+                    self._snapshot_dock_sizes(self._tree.root, docks)
 
         for name, entry in self._panels.items():
             if entry.floating_window:
@@ -640,14 +620,12 @@ class LayoutManager(QtCore.QObject):
 
     def _cascade_origin(self, step_index: int) -> tuple[int, int]:
         geo = self._window.geometry()
-        step = step_index % self._CASCADE_MAX_STEPS
-        cx = geo.x() + geo.width() // 2 - 200 + step * self._CASCADE_OFFSET
-        cy = geo.y() + geo.height() // 2 - 150 + step * self._CASCADE_OFFSET
-        return cx, cy
+        width, height = floating_size()
+        offset = step_index % self._CASCADE_MAX_STEPS * dpix(self._CASCADE_OFFSET)
+        return geo.x() + geo.width() // 2 - width // 2 + offset, geo.y() + geo.height() // 2 - height // 2 + offset
 
     def _next_floating_position(self) -> FloatingState:
-        cx, cy = self._cascade_origin(len(self._tree.floating))
-        return FloatingState(cx, cy, 400, 300)
+        return FloatingState(*self._cascade_origin(len(self._tree.floating)), *floating_size())
 
     def _make_floating(self, entry: PanelEntry, state: FloatingState | None = None):
         if self._is_floating(entry):
@@ -658,18 +636,14 @@ class LayoutManager(QtCore.QObject):
             self._show_as_independent_window(entry, state)
 
     def _make_floating_dock(self, entry: PanelEntry, state: FloatingState | None = None):
-        if entry.dock_widget:
-            entry.dock_widget.setFloating(True)
-            if state:
-                entry.dock_widget.setGeometry(state.x, state.y, state.width, state.height)
-            return
-
-        dock = self._create_managed_dock(entry)
-        if entry.floating_window:
-            self._discard_floating_shell(entry)
+        dock = entry.dock_widget
+        if dock is None:
+            dock = self._create_managed_dock(entry)
+            if entry.floating_window:
+                self._discard_floating_shell(entry)
         dock.setFloating(True)
         if state:
-            dock.setGeometry(state.x, state.y, state.width, state.height)
+            show_floating(dock, state)
 
     def _show_as_independent_window(self, entry: PanelEntry, state: FloatingState | None = None):
         if entry.floating_window:
@@ -887,44 +861,3 @@ class LayoutManager(QtCore.QObject):
                 ),
             ]
         )
-
-    def _unregister_toggle_command(self, name: str):
-        from ..commands.command.core import CommandRegistry
-
-        cmd_id = self._command_id(name)
-        registry = CommandRegistry.instance()
-        registry._commands.pop(cmd_id, None)
-
-    def _apply_pending_for(self, name: str, entry: PanelEntry):
-        state = self._pending_state
-        if state is None:
-            return
-
-        if self._pending_tree is None:
-            tree_data = state.get("tree", {})
-            self._pending_tree = LayoutTree.from_dict(tree_data)
-        original_tree = self._pending_tree
-        dormant_data = state.get("dormant", {})
-
-        if name in original_tree.floating:
-            fs = original_tree.floating[name]
-            self._tree.floating[name] = fs
-            if self._mode == MODE_EDIT:
-                self._make_floating_dock(entry, fs)
-            else:
-                self._show_as_independent_window(entry, fs)
-            return
-
-        if name in dormant_data:
-            fs_dict = dormant_data[name]
-            if fs_dict:
-                entry.last_floating = FloatingState(**fs_dict)
-            return
-
-        if name in set(original_tree.docked_names()):
-            saved_root = original_tree.root
-            self._tree.root = reinsert_from_blueprint(self._tree.root, saved_root, name)
-            if name in original_tree.collapsed:
-                self._tree.collapsed.add(name)
-            self._rebuild()
-            return

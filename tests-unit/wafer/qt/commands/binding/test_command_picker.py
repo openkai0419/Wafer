@@ -1,6 +1,5 @@
 import pytest
-from unittest.mock import MagicMock
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.commands.command.core import (
     CommandMeta,
@@ -16,7 +15,6 @@ from wafer.qt.commands.binding.editors_common import (
     popup_command_picker,
     ScopedPayloadSectionBase,
 )
-from wafer.qt.commands.binding.common import WidgetRef
 
 
 PREFIX = "_test_picker_"
@@ -24,6 +22,33 @@ PREFIX = "_test_picker_"
 
 def _make_id(name):
     return f"{PREFIX}{name}"
+
+
+def close_next_popup():
+    def close_popup():
+        popup = QtWidgets.QApplication.activePopupWidget()
+        if popup is None:
+            QtCore.QTimer.singleShot(0, close_popup)
+            return
+        popup.close()
+
+    QtCore.QTimer.singleShot(0, close_popup)
+
+
+def open_menu(show):
+    close_next_popup()
+    show()
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+
+def menu_objects(widget):
+    return {kind.__name__: len(widget.findChildren(kind)) for kind in (QtWidgets.QMenu, QtWidgets.QWidgetAction, QtWidgets.QWidget)}
+
+
+def objects_after_opening(widget, show, times):
+    for _ in range(times):
+        open_menu(show)
+    return menu_objects(widget)
 
 
 def _cleanup_registry():
@@ -59,11 +84,9 @@ def _reset_singletons(tmp_path):
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path / "command_options.json")
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     _cleanup_registry()
     yield
     CommandMenuBuilder._menu_cache.clear()
-    CommandMenuBuilder._action_groups.clear()
     _cleanup_registry()
     CommandOptionStore._instance = prev_instance
     CommandOptionStore._default_path = prev_default
@@ -116,6 +139,7 @@ def _find_command_actions(menu):
             result.append(a)
         sub = a.menu()
         if sub is not None:
+            sub.aboutToShow.emit()
             result.extend(_find_command_actions(sub))
     return result
 
@@ -174,18 +198,17 @@ class TestScopeCallbackIsolation:
 
 
 class TestScopedPayloadSectionPickCmd:
-    def _make_section(self, qtbot, widgets):
+    def _make_section(self, qtbot, scopes):
         section = ScopedPayloadSectionBase(
             None,
-            widgets,
+            scopes,
             header_button_text="Command",
         )
         qtbot.addWidget(section)
         return section
 
     def test_pick_cmd_global_uses_global_edit(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
         section._payloads["*"] = CommandPayload("old_cmd", {})
         section.global_edit.setText("old_cmd")
 
@@ -195,8 +218,7 @@ class TestScopedPayloadSectionPickCmd:
         assert "new_cmd" in section.global_edit.text()
 
     def test_pick_cmd_override_does_not_modify_global(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
         section._payloads["*"] = CommandPayload("global_cmd", {})
         section.global_edit.setText("global_cmd")
         section._add_override("GridView")
@@ -208,8 +230,7 @@ class TestScopedPayloadSectionPickCmd:
         assert "global_cmd" in section.global_edit.text()
 
     def test_none_unset_on_global_clears_global(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
         section._payloads["*"] = CommandPayload("cmd", {})
         section.global_edit.setText("cmd")
 
@@ -219,8 +240,7 @@ class TestScopedPayloadSectionPickCmd:
         assert section.global_edit.text() == ""
 
     def test_none_unset_on_override_removes_override_row(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
         section._add_override("GridView")
         section._payloads["GridView"] = CommandPayload("override_cmd", {})
 
@@ -230,8 +250,7 @@ class TestScopedPayloadSectionPickCmd:
         assert "GridView" not in section.override_edits
 
     def test_collect_scopes_matches_payloads(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
         section._payloads["*"] = CommandPayload("global_cmd", {})
         section.global_edit.setText("global_cmd")
         section._add_override("GridView")
@@ -242,9 +261,7 @@ class TestScopedPayloadSectionPickCmd:
         assert scopes["GridView"].id == "override_cmd"
 
     def test_override_menu_excludes_existing_overrides(self, qtbot):
-        wref1 = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        wref2 = WidgetRef(name="ImageView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref1, wref2])
+        section = self._make_section(qtbot, ["GridView", "ImageView"])
 
         section._add_override("GridView")
         section._refresh_overrides_menu()
@@ -254,8 +271,7 @@ class TestScopedPayloadSectionPickCmd:
         assert "ImageView" in menu_texts
 
     def test_override_menu_shows_no_more_when_all_added(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        section = self._make_section(qtbot, [wref])
+        section = self._make_section(qtbot, ["GridView"])
 
         section._add_override("GridView")
         section._refresh_overrides_menu()
@@ -266,10 +282,9 @@ class TestScopedPayloadSectionPickCmd:
 
 class TestMultipleScopedSectionsIndependence:
     def test_two_sections_do_not_share_state(self, qtbot):
-        wref = WidgetRef(name="GridView", widget=MagicMock(spec=QtWidgets.QWidget))
-        widgets = [wref]
-        s1 = ScopedPayloadSectionBase(None, widgets, header_button_text="Cmd")
-        s2 = ScopedPayloadSectionBase(None, widgets, header_button_text="Cmd")
+        scopes = ["GridView"]
+        s1 = ScopedPayloadSectionBase(None, scopes, header_button_text="Cmd")
+        s2 = ScopedPayloadSectionBase(None, scopes, header_button_text="Cmd")
         qtbot.addWidget(s1)
         qtbot.addWidget(s2)
 
@@ -278,3 +293,10 @@ class TestMultipleScopedSectionsIndependence:
 
         assert s1._payloads["*"].id == "cmd_a"
         assert s2._payloads["*"].id == "cmd_b"
+
+
+def test_opening_the_override_menu_again_adds_nothing(qtbot):
+    section = ScopedPayloadSectionBase(None, ["GridView"], header_button_text="Command")
+    qtbot.addWidget(section)
+    first = objects_after_opening(section, section._show_overrides_menu, 1)
+    assert objects_after_opening(section, section._show_overrides_menu, 10) == first

@@ -268,6 +268,7 @@ def test_rule_names_never_reach_translation(qtbot, tmp_path, monkeypatch, text_f
 
     assert menu is not None
     submenu = next(action.menu() for action in menu.actions() if action.menu() is not None)
+    submenu.aboutToShow.emit()
     labels = [label.text() for action in submenu.actions() if isinstance(action, QtWidgets.QWidgetAction) for label in action.defaultWidget().findChildren(QtWidgets.QLabel)]
     assert "Secret Rule Name (matches)" in labels
     assert translated
@@ -793,6 +794,20 @@ def test_row_filter_hides_the_arrow_of_kept_folders_that_are_not_ancestors(qtbot
     view.apply_row_filter({root, path_of(root, "a")}, {root})
     view.apply_row_filter(None)
     assert not placeholder_hidden(view, path_of(root, "a"))
+
+
+def test_row_filter_hides_the_arrow_a_new_subfolder_gives_a_kept_folder(qtbot, tmp_path):
+    view, root = make_view(qtbot, tmp_path)
+    view.expand_folders([root])
+    qtbot.waitUntil(lambda: path_of(root, "d") in view.model_.path_item_map)
+    view.apply_row_filter({root, path_of(root, "d")}, {root})
+    (tmp_path / "root" / "d" / "new").mkdir()
+
+    done = []
+    view.refresh_children_async([path_of(root, "d")], on_complete=lambda: done.append(True))
+    qtbot.waitUntil(lambda: bool(done), timeout=3000)
+
+    assert placeholder_hidden(view, path_of(root, "d"))
 
 
 def test_stopping_one_expand_channel_keeps_the_other_running(qtbot, tmp_path):

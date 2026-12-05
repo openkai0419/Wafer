@@ -7,7 +7,6 @@ from unittest.mock import patch, MagicMock
 
 import psutil
 
-from wafer.core.ipc.transport import Priority
 from wafer.core.ipc.message import Message
 from wafer.core.ipc.node import Node
 from wafer.core.ipc.outbox import (
@@ -17,11 +16,16 @@ from wafer.core.ipc.outbox import (
     owner_alive,
     _extract_pid,
     _delete_db_files,
+    _read_records,
     scan_all_outbox,
     read_outbox_of,
     remove_outbox_batch_from,
     cleanup_dead_outbox_files,
 )
+
+
+def pending(store: OutboxStore):
+    return _read_records(store._path, None, None)
 
 
 class TestOutboxStore:
@@ -34,28 +38,11 @@ class TestOutboxStore:
             store = self._make_store(tmp)
             rid = store.push("tag.add", {"hash": "abc", "tag": "x"}, "indexer")
             assert rid > 0
-            records = store.pending()
+            records = pending(store)
             assert len(records) == 1
             assert records[0].topic == "tag.add"
             assert records[0].payload == {"hash": "abc", "tag": "x"}
             assert records[0].dst == "indexer"
-            store.close()
-
-    def test_remove(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = self._make_store(tmp)
-            rid = store.push("tag.add", "data", "indexer")
-            store.remove(rid)
-            assert store.pending() == []
-            store.close()
-
-    def test_remove_batch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = self._make_store(tmp)
-            ids = [store.push("t", i, "indexer") for i in range(5)]
-            store.remove_batch(ids[:3])
-            remaining = store.pending()
-            assert len(remaining) == 2
             store.close()
 
     def test_read_outbox_of_reads_only_the_named_senders(self):
@@ -144,7 +131,7 @@ class TestOutboxStore:
                 remove_outbox_batch_from(db_path, ids[:2])
 
                 store2 = OutboxStore("node-y")
-                assert len(store2.pending()) == 2
+                assert len(pending(store2)) == 2
                 store2.close()
 
     def test_a_push_that_hit_a_lock_does_not_break_later_pushes(self):
@@ -169,7 +156,7 @@ class TestOutboxStore:
                     remove_outbox_batch_from(store._path, ids)
                     assert not store.has_pending("parse.batch", "parser-a")
                     store.push("parse.batch", "after", "parser-b")
-                    assert [r.payload for r in store.pending()] == ["after"]
+                    assert [r.payload for r in pending(store)] == ["after"]
                 finally:
                     store.close()
 
@@ -178,7 +165,7 @@ class TestOutboxStore:
             store = self._make_store(tmp)
             for val in [42, 3.14, True, None, [1, 2], {"a": "b"}, "text"]:
                 store.push("test", val, "indexer")
-            records = store.pending()
+            records = pending(store)
             payloads = [r.payload for r in records]
             assert payloads == [42, 3.14, True, None, [1, 2], {"a": "b"}, "text"]
             store.close()
@@ -491,7 +478,6 @@ class TestConsumeOutbox:
                 node.subscribe("tag.add", lambda msg: captured.append(msg) or True)
                 node._process_outbox()
 
-                assert captured[0].priority == Priority.MID
                 assert captured[0].topic == "tag.add"
                 assert captured[0].payload == "data"
 
@@ -552,7 +538,7 @@ class TestOpeningTheOutbox:
                 try:
                     assert errors == []
                     assert len(opened) == 1
-                    assert sorted(r.payload for r in node._outbox.pending()) == ["worker-0", "worker-1"]
+                    assert sorted(r.payload for r in pending(node._outbox)) == ["worker-0", "worker-1"]
                 finally:
                     node._outbox.close()
 

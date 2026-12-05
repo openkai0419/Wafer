@@ -21,8 +21,7 @@ def _current_db(ctx) -> str | None:
 
 
 def _folder_prefixes(ctx) -> list[str]:
-    get = ctx.get if hasattr(ctx, "get") else lambda *_: None
-    raw = get("sources") or get("paths") or ([get("path")] if get("path") else [])
+    raw = ctx.get("sources") or ctx.paths()
     folders = (normalize_path(containing_dir(p)) for p in raw if p and not is_virtual_path(str(p)))
     return list(dict.fromkeys(folders))
 

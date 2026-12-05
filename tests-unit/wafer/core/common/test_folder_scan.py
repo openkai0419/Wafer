@@ -40,6 +40,11 @@ def test_scan_children_of_a_missing_folder_is_empty():
     assert scan_children("/nonexistent/path/that/does/not/exist", set()) == []
 
 
+def test_scan_children_raises_when_asked_instead_of_returning_empty(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        scan_children(str(tmp_path / "gone"), set(), raise_errors=True)
+
+
 def test_has_subfolders_ignores_hidden_children(tmp_path):
     base = make_dirs(tmp_path, "cache", "only/x")
     assert has_subfolders(base, {f"{base}/only"}, compile_ignore_patterns(["*cache*"])) is False

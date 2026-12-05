@@ -1,4 +1,5 @@
 from extensions.additional_layout.multispan import (
+    MultiSpanLayout,
     MultiSpanTilingLayout,
     MultiSpanCalculator,
 )
@@ -289,6 +290,23 @@ def test_two_pass_deferred_items_fill_gaps():
     for i in range(20):
         for j in range(i + 1, 20):
             assert not layout[i].intersects(layout[j])
+
+
+def test_no_image_gets_a_cell_of_the_opposite_orientation():
+    pool = [0.5, 0.56, 0.67, 0.75, 1.0, 1.33, 1.5, 1.78, 2.0, 3.0, 0.3]
+    aspects = [pool[(i * 7 + i // 5) % len(pool)] for i in range(3000)]
+    for layout_cls in (MultiSpanLayout, MultiSpanTilingLayout):
+        for orientation in range(4):
+            calc = layout_cls.create_calculator(aspects, 200, 4, 1600, 900, orientation)
+            calc.run()
+            layout = calc._result
+            flipped = []
+            for i in range(len(layout)):
+                a = aspects[i]
+                cell_ar = layout[i].width() / layout[i].height()
+                if (a > 1.1 and cell_ar < 0.9) or (a < 0.9 and cell_ar > 1.1):
+                    flipped.append(i)
+            assert not flipped, f"{layout_cls.NAME} ori={orientation}: {len(flipped)} items in a cell of the opposite orientation"
 
 
 def _cell_gap_ratio(aspects, base_size, spacing, container, orientation=0):

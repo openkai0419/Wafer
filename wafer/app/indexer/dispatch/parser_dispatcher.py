@@ -10,9 +10,6 @@ class ParserDispatcher(PluginDispatcher):
     BATCH_TOPIC = "parse.batch"
     resolver = parser_resolver
 
-    def status_name(self, plugin: str) -> str:
-        return self.resolver.status_name(plugin)
-
     def _build_batch(self, plugin: str, status_name: str, rows: list[tuple]) -> dict | None:
         batch = super()._build_batch(plugin, status_name, rows)
         trigger_keys = self.resolver.trigger_keys(plugin)
@@ -20,7 +17,7 @@ class ParserDispatcher(PluginDispatcher):
             batch["metadata"] = {}
             return batch
         paths = batch["paths"]
-        metadata = self._writer.db.get_trigger_metadata(paths, trigger_keys)
+        metadata = self._writer.get_trigger_metadata(paths, trigger_keys)
         untriggered = [p for p in paths if p not in metadata]
         if untriggered:
             # Marked here, not through the scheduler: a mark that runs later would overwrite

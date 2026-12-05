@@ -3,7 +3,11 @@ import threading
 
 from PySide6 import QtWidgets
 
+import pytest
+
+from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import Menu
+from wafer.qt.commands.command.context import CommandContext, Lazy
 from wafer.qt.commands.command.core import CommandRegistry
 from wafer.core.common.paths import normalize_path
 from wafer.builtins.commands import foldertree as foldertree_module
@@ -44,35 +48,26 @@ def test_foldertree_commands_register_paths(qtbot):
     assert m.actions()
 
 
-class _FakeCtx:
-    def __init__(self, path=None, paths=None, widget=None):
-        self._path = path
-        self._paths = paths
-        self._widget = widget
+@pytest.fixture(autouse=True)
+def _no_registered_instances(monkeypatch):
+    monkeypatch.setattr(InstanceRegistry, "_instance", InstanceRegistry())
 
-    def get(self, key):
-        if key == "path":
-            return self._path
-        if key == "paths":
-            return self._paths
-        if key == "widget":
-            return self._widget
-        return None
 
-    def get_instance(self, name):
-        return None
+def _ctx(path=None, paths=None, widget=None, **extras):
+    values = {"path": path, "paths": paths, "widget": widget, **extras}
+    return CommandContext.create(None, "*", extras={k: v for k, v in values.items() if v is not None})
 
 
 def test_ctx_normalized_path_returns_path_for_nonexistent_folder(tmp_path):
     missing = str(tmp_path / "nonexistent")
-    ctx = _FakeCtx(path=missing)
+    ctx = _ctx(path=missing)
     result = _ctx_normalized_path(ctx)
     assert result is not None
     assert "nonexistent" in result
 
 
 def test_ctx_normalized_path_returns_path_for_existing_folder(tmp_path):
-    ctx = _FakeCtx(path=str(tmp_path))
+    ctx = _ctx(path=str(tmp_path))
     result = _ctx_normalized_path(ctx)
     assert result == normalize_path(str(tmp_path))
 
@@ -127,7 +122,7 @@ def test_remove_from_view_nonexistent_root(tmp_path, qtbot, monkeypatch):
         "wafer.builtins.commands.foldertree.ConfirmDialog.ask",
         staticmethod(lambda *a, **kw: "Remove"),
     )
-    ctx = _FakeCtx(path=str(tmp_path / "gone"), widget=tree)
+    ctx = _ctx(path=str(tmp_path / "gone"), widget=tree)
     remove_from_view(ctx)
     assert missing in tree._removed
     assert missing in tree._root.setting_db.removed
@@ -142,7 +137,7 @@ def test_ignore_folder_nonexistent(tmp_path, qtbot, monkeypatch):
         "wafer.builtins.commands.foldertree.ConfirmDialog.ask",
         staticmethod(lambda *a, **kw: "Ignore"),
     )
-    ctx = _FakeCtx(path=str(tmp_path / "sub" / "gone"), widget=tree)
+    ctx = _ctx(path=str(tmp_path / "sub" / "gone"), widget=tree)
     ignore_folder(ctx)
     assert missing in tree._added_excluded
     assert missing in tree._root.setting_db.ignored
@@ -158,7 +153,7 @@ def test_ignore_folder_multiple_paths(tmp_path, qtbot, monkeypatch):
         "wafer.builtins.commands.foldertree.ConfirmDialog.ask",
         staticmethod(lambda *a, **kw: "Ignore"),
     )
-    ctx = _FakeCtx(
+    ctx = _ctx(
         path=str(tmp_path / "a"),
         paths=[str(tmp_path / "a"), str(tmp_path / "b")],
         widget=tree,
@@ -179,7 +174,7 @@ def test_ignore_folder_multiple_skips_roots(tmp_path, qtbot, monkeypatch):
         "wafer.builtins.commands.foldertree.ConfirmDialog.ask",
         staticmethod(lambda *a, **kw: "Ignore"),
     )
-    ctx = _FakeCtx(
+    ctx = _ctx(
         path=str(tmp_path),
         paths=[str(tmp_path), str(tmp_path / "a")],
         widget=tree,
@@ -192,7 +187,7 @@ def test_ignore_folder_multiple_skips_roots(tmp_path, qtbot, monkeypatch):
 def test_ctx_normalized_paths_from_paths(tmp_path):
     p1 = str(tmp_path / "a")
     p2 = str(tmp_path / "b")
-    ctx = _FakeCtx(paths=[p1, p2])
+    ctx = _ctx(paths=[p1, p2])
     result = _ctx_normalized_paths(ctx)
     assert len(result) == 2
     assert normalize_path(os.path.abspath(p1)) in result
@@ -201,10 +196,27 @@ def test_ctx_normalized_paths_from_paths(tmp_path):
 
 def test_ctx_normalized_paths_fallback_to_single(tmp_path):
     p = str(tmp_path / "single")
-    ctx = _FakeCtx(path=p)
+    ctx = _ctx(path=p)
     result = _ctx_normalized_paths(ctx)
     assert len(result) == 1
     assert normalize_path(os.path.abspath(p)) == result[0]
+
+
+@pytest.mark.parametrize(
+    ("extras", "expected"),
+    [
+        ({"paths": ["C:/d/a", "C:/d/b", "C:/d/a"], "path": "C:/d/z"}, ["C:/d/a", "C:/d/b"]),
+        ({"paths": ["C:/d/a", None, ""]}, ["C:/d/a"]),
+        ({"paths": [], "path": "C:/d/z"}, ["C:/d/z"]),
+        ({"paths": [None], "path": "C:/d/z"}, []),
+        ({"paths": Lazy(lambda: ["C:/d/a"]), "path": "C:/d/z"}, ["C:/d/a"]),
+        ({"path": "C:/d/z"}, ["C:/d/z"]),
+        ({}, []),
+    ],
+)
+def test_folder_commands_take_the_paths_from_the_context(extras, expected):
+    ctx = CommandContext.create(None, "*", extras=dict(extras))
+    assert _ctx_normalized_paths(ctx) == [normalize_path(os.path.abspath(p)) for p in expected]
 
 
 def test_navigation_command_delegates_search_emit_to_tree(qtbot):
@@ -230,7 +242,7 @@ def test_navigation_command_delegates_search_emit_to_tree(qtbot):
 
     tree = FakeTree()
     qtbot.addWidget(tree)
-    ctx = _FakeCtx(widget=tree)
+    ctx = _ctx(widget=tree)
 
     assert next_folder(ctx, trigger_search=True) == "selected"
     assert tree.trigger_search is True
@@ -254,20 +266,15 @@ def test_parent_folder_command_passes_collapse_flag(qtbot):
 
     tree = FakeTree()
     qtbot.addWidget(tree)
-    ctx = _FakeCtx(widget=tree)
+    ctx = _ctx(widget=tree)
 
     assert parent_folder(ctx, trigger_search=True, collapse=True) == "parent"
     assert tree.trigger_search is True
     assert tree.collapse is True
 
 
-class _FilesCtx(_FakeCtx):
-    def __init__(self, paths, instances=None):
-        super().__init__(path=paths[0] if paths else None, paths=paths)
-        self._instances = instances if instances is not None else {}
-
-    def get_instance(self, name):
-        return self._instances.get(name)
+def _files_ctx(paths, **extras):
+    return _ctx(path=paths[0] if paths else None, paths=paths, **extras)
 
 
 def _capture(monkeypatch, sources):
@@ -317,9 +324,9 @@ def test_files_in_folder_takes_every_file_on_disk_without_a_database(qtbot, monk
         (tmp_path / name).write_bytes(b"x")
     root = normalize_path(str(tmp_path))
 
-    cut_all_files(_FilesCtx([str(tmp_path)]))
+    cut_all_files(_files_ctx([str(tmp_path)]))
     qtbot.waitUntil(lambda: len(invoked) == 1, timeout=3000)
-    copy_direct_files(_FilesCtx([str(tmp_path)]))
+    copy_direct_files(_files_ctx([str(tmp_path)]))
     qtbot.waitUntil(lambda: len(invoked) == 2, timeout=3000)
     every = sorted(f"{root}/{name}" for name in ("a.png", "notes.txt", "excluded/b.png", "sub/deep/c.png"))
     assert invoked[0][0] == "file.cut" and sorted(invoked[0][1]["sources"]) == every
@@ -329,7 +336,7 @@ def test_files_in_folder_takes_every_file_on_disk_without_a_database(qtbot, monk
 
 def test_cut_all_invokes_file_cut_with_disk_files(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, ["a.png", "b.png"])
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.cut", True)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.cut", True)
     qtbot.waitUntil(lambda: bool(calls["invoke"]), timeout=3000)
     assert calls["invoke"] == [("file.cut", {"sources": ["a.png", "b.png"], "paths": ["a.png", "b.png"]})]
     assert calls["sources"] == [([normalize_path(str(tmp_path))], True)]
@@ -337,7 +344,7 @@ def test_cut_all_invokes_file_cut_with_disk_files(qtbot, monkeypatch, tmp_path):
 
 def test_direct_passes_recursive_false(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, ["a.png"])
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.copy", False)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.copy", False)
     qtbot.waitUntil(lambda: bool(calls["invoke"]), timeout=3000)
     assert calls["sources"][0][1] is False
     assert calls["invoke"][0][0] == "file.copy"
@@ -346,7 +353,7 @@ def test_direct_passes_recursive_false(qtbot, monkeypatch, tmp_path):
 def test_folder_files_are_collected_off_the_main_thread(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, [])
     threads = []
-    run_on_folder_files(_FilesCtx([str(tmp_path)]), "file.cut", lambda folders, cancel: threads.append((threading.current_thread(), folders)) or ["x.png"])
+    run_on_folder_files(_files_ctx([str(tmp_path)]), "file.cut", lambda folders, cancel: threads.append((threading.current_thread(), folders)) or ["x.png"])
     qtbot.waitUntil(lambda: bool(calls["invoke"]), timeout=3000)
     assert threads[0][0] is not threading.main_thread()
     assert threads[0][1] == [normalize_path(str(tmp_path))]
@@ -365,9 +372,9 @@ def test_a_new_request_cancels_the_one_still_collecting(qtbot, monkeypatch, tmp_
         release.wait(5)
         return ["old.png"]
 
-    run_on_folder_files(_FilesCtx([str(tmp_path)]), "file.cut", slow)
+    run_on_folder_files(_files_ctx([str(tmp_path)]), "file.cut", slow)
     assert started.wait(5)
-    run_on_folder_files(_FilesCtx([str(tmp_path)]), "file.copy", lambda folders, cancel: ["new.png"])
+    run_on_folder_files(_files_ctx([str(tmp_path)]), "file.copy", lambda folders, cancel: ["new.png"])
     qtbot.waitUntil(lambda: bool(calls["invoke"]), timeout=3000)
     assert tokens[0].is_cancelled()
     timers[0][1]()
@@ -382,14 +389,14 @@ def test_disk_requests_hand_their_cancel_token_to_the_walk(qtbot, monkeypatch, t
     seen = []
     monkeypatch.setattr(foldertree_module, "disk_files", lambda folders, recursive, cancel=None: seen.append(cancel) or [])
     monkeypatch.setattr(foldertree_module.Notifier, "info", lambda text, source=None: None)
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.cut", True)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.cut", True)
     qtbot.waitUntil(lambda: bool(seen), timeout=3000)
     assert callable(getattr(seen[0], "is_cancelled", None)) and not seen[0].is_cancelled()
 
 
 def test_no_files_shows_notice_and_skips_command(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, [])
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.cut", True)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.cut", True)
     qtbot.waitUntil(lambda: bool(calls["notices"]), timeout=3000)
     assert calls["notices"] == ["No files"]
     assert calls["invoke"] == []
@@ -397,7 +404,7 @@ def test_no_files_shows_notice_and_skips_command(qtbot, monkeypatch, tmp_path):
 
 def test_no_folders_does_nothing(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, ["a.png"])
-    run_on_disk_files(_FilesCtx([]), "file.cut", True)
+    run_on_disk_files(_files_ctx([]), "file.cut", True)
     assert calls["sources"] == []
     assert calls["invoke"] == []
 
@@ -415,7 +422,7 @@ def test_slow_collection_tells_the_user_it_is_collecting(qtbot, monkeypatch, tmp
     real_sources = foldertree_module.disk_files
     monkeypatch.setattr(foldertree_module, "disk_files", lambda *args: release.wait(5) and real_sources(*args))
 
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.cut", True)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.cut", True)
     assert [ms for ms, _callback in timers] == [foldertree_module.COLLECTING_NOTICE_MS]
     timers[0][1]()
     assert calls["notices"] == ["Collecting files…"]
@@ -426,7 +433,7 @@ def test_slow_collection_tells_the_user_it_is_collecting(qtbot, monkeypatch, tmp
 def test_quick_collection_shows_no_collecting_notice(qtbot, monkeypatch, tmp_path):
     calls = _capture(monkeypatch, ["a.png"])
     timers = capture_notice_timer(monkeypatch)
-    run_on_disk_files(_FilesCtx([str(tmp_path)]), "file.copy", False)
+    run_on_disk_files(_files_ctx([str(tmp_path)]), "file.copy", False)
     qtbot.waitUntil(lambda: bool(calls["invoke"]), timeout=3000)
     timers[0][1]()
     assert calls["notices"] == []
@@ -459,7 +466,7 @@ def capture_folder_menu(qtbot, monkeypatch, path, roots):
     monkeypatch.setattr(foldertree_module.Menu, "from_context", lambda ctx: FakeSession())
     tree = _FakeTree(roots=roots)
     qtbot.addWidget(tree)
-    show_context_menu(_FakeCtx(path=path, widget=tree))
+    show_context_menu(_ctx(path=path, widget=tree))
     return seen["items"]
 
 
@@ -488,13 +495,7 @@ def test_files_in_folder_tells_the_panel_that_asked(qtbot, monkeypatch, tmp_path
     monkeypatch.setattr(foldertree_module, "disk_files", lambda *args: release.wait(5) and real_sources(*args))
     told = []
 
-    class PanelCtx(_FilesCtx):
-        def get(self, key):
-            if key == "notify":
-                return told.append
-            return super().get(key)
-
-    run_on_disk_files(PanelCtx([str(tmp_path)]), "file.cut", True)
+    run_on_disk_files(_files_ctx([str(tmp_path)], notify=told.append), "file.cut", True)
     timers[0][1]()
     release.set()
 

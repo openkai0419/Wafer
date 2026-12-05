@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6 import QtGui, QtWidgets
+from PySide6 import QtCore, QtGui, QtWidgets
 
-from .binding.common import WidgetRef
 from .binding.manager import BindingManager
-from .binding.presets import get_key_preset, get_mouse_preset, set_presets
 from .command.core import CommandRegistry
 from .command.menu_session import MenuSession
 from .command.state import CommandOptionStore
@@ -20,134 +18,43 @@ class ActionKit:
     from .command.menu import MenuGroup as MenuBase
     from .command.menu import DragMenuGroup as DragMenuBase
     from .command.menu import MenuPath
-    from .command.payload import ScopedPayloads
     from .command.menu_builder import CommandMenuBuilder
-    from .binding.key.sequence import Key as Key
-    from .binding.mouse.types import MouseActionKey as Mouse
 
 
 class Settings:
-    _instance: Settings | None = None
-    _configured: bool = False
-
-    def __init__(
-        self,
-        *,
-        mouse_bindings: str | Path,
-        key_bindings: str | Path,
-        command_options: str | Path,
-        key_scope_mode: str | None = None,
-    ):
-        self.mouse_bindings = str(mouse_bindings)
-        self.key_bindings = str(key_bindings)
-        self.command_options = str(command_options)
-        self._key_scope_mode = str(key_scope_mode).strip().lower() if key_scope_mode is not None else None
-        BindingManager.configure(self.mouse_bindings, self.key_bindings)
-        CommandOptionStore.configure(self.command_options)
-        if self._key_scope_mode is not None:
-            from .binding.key.shortcutmanager import ShortcutManager
-
-            ShortcutManager.set_scope_mode(self._key_scope_mode)
+    @classmethod
+    def configure(cls, *, mouse_bindings: str | Path, key_bindings: str | Path, command_options: str | Path) -> None:
+        BindingManager.configure(mouse_bindings, key_bindings)
+        CommandOptionStore.configure(command_options)
 
     @classmethod
-    def configure(
-        cls,
-        *,
-        mouse_bindings: str | Path,
-        key_bindings: str | Path,
-        command_options: str | Path,
-        key_scope_mode: str | None = None,
-    ) -> Settings:
-        if cls._configured:
-            raise RuntimeError("bridge is already configured")
-        inst = cls(
-            mouse_bindings=mouse_bindings,
-            key_bindings=key_bindings,
-            command_options=command_options,
-            key_scope_mode=key_scope_mode,
-        )
-        cls._instance = inst
-        cls._configured = True
-        return inst
-
-    @classmethod
-    def set_key_scope_mode(cls, mode: str) -> None:
-        from .binding.key.shortcutmanager import ShortcutManager
-
-        ShortcutManager.set_scope_mode(mode)
-        if cls._instance is not None:
-            cls._instance._key_scope_mode = str(mode).strip().lower()
-
-    @classmethod
-    def key_scope_mode(cls) -> str:
-        from .binding.key.shortcutmanager import ShortcutManager
-
-        return ShortcutManager.scope_mode()
-
-    @classmethod
-    def instance(cls) -> Settings:
-        if cls._instance is None:
-            raise RuntimeError("bridge is not configured")
-        return cls._instance
-
-    @classmethod
-    def mouse_preset(cls) -> str:
-        return get_mouse_preset()
-
-    @classmethod
-    def key_preset(cls) -> str:
-        return get_key_preset()
-
-    @classmethod
-    def activate(cls, *, mouse_preset: str | None = None, key_preset: str | None = None) -> BindingManager:
-        return cls.instance()._activate(mouse_preset=mouse_preset, key_preset=key_preset)
+    def activate(cls) -> BindingManager:
+        return BindingManager.activate()
 
     @classmethod
     def commit(cls) -> None:
-        cls.instance()._commit()
-
-    def _activate(self, *, mouse_preset: str | None = None, key_preset: str | None = None) -> BindingManager:
-        set_presets(mouse=mouse_preset, key=key_preset)
-        return BindingManager.activate()
-
-    def _commit(self) -> None:
         BindingManager.instance().save()
         CommandOptionStore.instance().commit()
 
 
 class UI:
     @staticmethod
-    def collect_bindable_instances() -> list[WidgetRef]:
-        out: list[WidgetRef] = []
-        for tl in QtWidgets.QApplication.topLevelWidgets():
-            for w in tl.findChildren(QtWidgets.QWidget):
-                if not hasattr(w, "set_mouse_bindings"):
-                    continue
-                name = getattr(w, "name", "") or None
-                if name:
-                    out.append(WidgetRef(name, w))
-        return out
-
-    @staticmethod
     def open_mouse_binding_editor(parent: QtWidgets.QWidget | None = None) -> None:
-        ws = UI.collect_bindable_instances()
-        if not ws:
+        scopes = BindingManager.instance().scopes()
+        if not scopes:
             return
         from .binding.mouse.editors import MouseBindingEditor
 
-        dlg = MouseBindingEditor(ws, parent=parent)
-        dlg.exec()
+        MouseBindingEditor(scopes, parent=parent).exec()
 
     @staticmethod
     def open_shortcut_binding_editor(parent: QtWidgets.QWidget | None = None) -> None:
-        ws = UI.collect_bindable_instances()
-        if not ws:
+        scopes = BindingManager.instance().scopes()
+        if not scopes:
             return
-        from .binding.key.editors import ShortcutBindingEditor
+        from .binding.key.editors import KeyBindingEditor
 
-        cmds = list(Command._registry().get_all_commands().keys())
-        dlg = ShortcutBindingEditor(ws, cmds, parent=parent)
-        dlg.exec()
+        KeyBindingEditor(scopes, parent=parent).exec()
 
     @staticmethod
     def set_block_parent(widget):
@@ -175,10 +82,10 @@ class Command:
 
     @staticmethod
     def get_checked(command_id: str) -> bool:
-        cmd_class = Command._registry().get_command(str(command_id))
-        if cmd_class is None:
+        command = Command._registry().get_command(str(command_id))
+        if command is None:
             return False
-        return ActionKit.CommandMenuBuilder.instance()._get_checked(cmd_class.meta)
+        return ActionKit.CommandMenuBuilder.instance()._get_checked(command.meta)
 
     @staticmethod
     def register_commands(defs) -> None:
@@ -192,13 +99,13 @@ class Command:
         from ..common.notifier import Notifier
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         validated = dict(args or {})
-        validate_command_args(cmd_class.meta, validated, require_all=True)
+        validate_command_args(command.meta, validated, require_all=True)
         ctx = Context.create_context(None, "*", source="run", extras=extras)
         return reg.execute(str(command_id), ctx=ctx, **validated)
 
@@ -207,26 +114,26 @@ class Command:
         from ..common.notifier import Notifier
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         store = CommandOptionStore.instance()
         stored = store.get(str(command_id))
         saved = stored.args if isinstance(stored.args, dict) else {}
-        args = {p.name: saved.get(p.name, p.default) for p in (cmd_class.meta.params or [])}
+        args = {p.name: saved.get(p.name, p.default) for p in (command.meta.params or [])}
         args.update(kwargs)
-        missing_required = [p for p in (cmd_class.meta.params or []) if p.required and not p.is_value_satisfied(args.get(p.name))]
+        missing_required = [p for p in (command.meta.params or []) if p.required and not p.is_value_satisfied(args.get(p.name))]
         if missing_required:
-            Command._show_options_for_required(str(command_id), cmd_class, extras, ctx=ctx, parent=parent)
+            Command._show_options_for_required(str(command_id), command, extras, ctx=ctx, parent=parent)
             return None
         if ctx is None:
             ctx = Context.create_context(None, "*", source="invoke", extras=extras)
         return reg.execute(str(command_id), ctx=ctx, **args)
 
     @staticmethod
-    def _show_options_for_required(command_id: str, cmd_class, extras: dict | None, *, ctx=None, parent=None):
+    def _show_options_for_required(command_id: str, command, extras: dict | None, *, ctx=None, parent=None):
         from PySide6 import QtWidgets
         from .command.option_dialog import CommandOptionsDialog
 
@@ -234,8 +141,8 @@ class Command:
             parent = QtWidgets.QApplication.activeWindow()
         reg = Command._registry()
         store = CommandOptionStore.instance()
-        saved = (store.get(str(command_id)).args or {}) if cmd_class.meta.params else {}
-        stale = [p.name for p in (cmd_class.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
+        saved = (store.get(str(command_id)).args or {}) if command.meta.params else {}
+        stale = [p.name for p in (command.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
         if stale:
             AppLogger.debug(f"[{command_id}] stale stored values cleared: {stale}")
             store.set(str(command_id), {k: v for k, v in saved.items() if k not in stale})
@@ -246,31 +153,31 @@ class Command:
             exec_ctx = ctx if ctx is not None else Context.create_context(None, "*", source="invoke", extras=extras)
             reg.execute(command_id, ctx=exec_ctx, **opts)
 
-        dialog = CommandOptionsDialog(cmd_class, parent, execute_callback=_exec, auto_required=True)
+        dialog = CommandOptionsDialog(command, parent, execute_callback=_exec, auto_required=True)
         dialog.exec()
 
     @staticmethod
     def get_args(command_id: str) -> dict:
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             raise ValueError(f"Command not found: {command_id}")
         stored = CommandOptionStore.instance().get(str(command_id))
         saved = stored.args if isinstance(stored.args, dict) else {}
-        return {p.name: saved.get(p.name, p.default) for p in (cmd_class.meta.params or [])}
+        return {p.name: saved.get(p.name, p.default) for p in (command.meta.params or [])}
 
     @staticmethod
     def set_args(command_id: str, args: dict, *, commit: bool = True) -> None:
         from .command.core import persistent_args, validate_command_args
 
         reg = Command._registry()
-        cmd_class = reg.get_command(str(command_id))
-        if cmd_class is None:
+        command = reg.get_command(str(command_id))
+        if command is None:
             raise ValueError(f"Command not found: {command_id}")
-        validate_command_args(cmd_class.meta, args)
+        validate_command_args(command.meta, args)
         store = CommandOptionStore.instance()
         current = store.get(str(command_id))
-        merged = persistent_args(cmd_class.meta, {**(current.args or {}), **args})
+        merged = persistent_args(command.meta, {**(current.args or {}), **args})
         store.set(str(command_id), merged)
         if commit:
             store.commit()
@@ -288,18 +195,23 @@ class Menu:
         parent: QtWidgets.QWidget | None = None,
         *,
         seed_ctx=None,
-        maker=None,
         pos=None,
     ) -> MenuSession:
-        return MenuSession(parent, seed_ctx=seed_ctx, maker=maker, pos=pos)
+        return MenuSession(parent, seed_ctx=seed_ctx, pos=pos)
 
     @staticmethod
-    def from_context(ctx=None, *, maker=None) -> MenuSession | None:
+    def from_context(ctx=None) -> MenuSession | None:
         target, pos = Context.prepare_context_menu(ctx)
         if not target:
             return None
         seed = ctx if ctx is not None and hasattr(ctx, "get") else None
-        return Menu.session(target, seed_ctx=seed, maker=maker, pos=pos)
+        return Menu.session(target, seed_ctx=seed, pos=pos)
+
+    @staticmethod
+    def exec_built(menu: QtWidgets.QMenu, pos: QtCore.QPoint) -> QtGui.QAction | None:
+        from .command.menu_builder import CommandMenuBuilder
+
+        return CommandMenuBuilder.exec_and_release(menu, pos)
 
     @staticmethod
     def exec_menu(folder: str | list[str], ctx) -> None:

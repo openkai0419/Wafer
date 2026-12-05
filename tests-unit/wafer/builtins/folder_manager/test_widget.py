@@ -131,12 +131,10 @@ class LoopbackNode:
         self.handlers[topic] = handler
         return self
 
-    def send(self, topic, payload=None, *, dst="ALL", db=""):
+    def send(self, topic, payload=None, *, dst="ALL", db="", coalesce=False):
         handler = self.handlers.get(topic)
         if handler is not None and dst in ("ALL", self.role):
             assert handler(Message.build(topic, payload, dst=dst, db=db)) is True
-
-    send_coalesced = send
 
 
 def indexer_notices(monkeypatch, role="viewer") -> ProgressAggregator:
@@ -1004,6 +1002,41 @@ def test_a_folder_moved_in_the_panel_updates_both_parents_from_the_watcher_notic
     assert disk.values(f"{root}/a") == FolderValues(0, 0, 0, 0)
     assert disk.values(f"{root}/d") == FolderValues(1, 3, 1, 1)
     assert disk.totals == fresh_totals(disk)
+
+
+def test_folder_notices_add_and_remove_rows_and_keep_open_folders(qtbot, tmp_path, monkeypatch, query_calls, immediate_flush):
+    root = make_folders(tmp_path / "root", {"a/inner": 1, "b": 1})
+    notices = indexer_notices(monkeypatch)
+    panel = make_panel(qtbot)
+    bind(qtbot, panel, [root])
+    panel.view.expand_folders([root, f"{root}/a"])
+    qtbot.waitUntil(lambda: f"{root}/a/inner" in panel.model.path_item_map and panel.view.isExpanded(panel.view.item_index(f"{root}/a")), timeout=5000)
+    make_folders(tmp_path / "root" / "new", {"": 1})
+    shutil.rmtree(tmp_path / "root" / "b")
+
+    notices.send_folders_changed([f"{root}/new", f"{root}/b"])
+
+    qtbot.waitUntil(lambda: f"{root}/new" in panel.model.path_item_map, timeout=5000)
+    assert f"{root}/b" not in panel.model.path_item_map
+    assert panel.view.isExpanded(panel.view.item_index(f"{root}/a"))
+
+
+def test_a_hidden_panel_updates_its_rows_when_shown(qtbot, tmp_path, monkeypatch, query_calls, immediate_flush):
+    root = make_folders(tmp_path / "root", {"a": 1})
+    notices = indexer_notices(monkeypatch)
+    panel = make_panel(qtbot)
+    bind(qtbot, panel, [root])
+    panel.view.expand_folders([root])
+    qtbot.waitUntil(lambda: f"{root}/a" in panel.model.path_item_map, timeout=5000)
+    panel.hide()
+    make_folders(tmp_path / "root" / "new", {"": 1})
+
+    notices.send_folders_changed([f"{root}/new"])
+    wait_notices(qtbot)
+    assert f"{root}/new" not in panel.model.path_item_map
+
+    panel.show()
+    qtbot.waitUntil(lambda: f"{root}/new" in panel.model.path_item_map, timeout=5000)
 
 
 def test_a_folder_notice_without_paths_reads_the_settings_and_rescans_everything(qtbot, tmp_path, monkeypatch, query_calls, immediate_flush, served_folders):

@@ -5,13 +5,12 @@ from PIL import Image
 
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.hashes import fast_signature_hash
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
-from wafer.app.indexer.db_writer import DatabaseWriter
 from test_support.scan_harness import ScanHarness
 
 
@@ -31,7 +30,7 @@ def _file_info(path):
 
 
 def _run_collector(db, plugin_cls, collector_name):
-    pending = db.get_pending_sources(collector_name)
+    pending = read_pending_sources(db.read_conn, collector_name, 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -49,7 +48,7 @@ def _run_collector(db, plugin_cls, collector_name):
 
 def _write_results(db, results):
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -68,7 +67,7 @@ class TestCollectorPrefixAutoApply:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             plugin_cls = _get_exif_plugin()
             results = _run_collector(h.db, plugin_cls, "exiftool")
@@ -89,7 +88,7 @@ class TestCollectorPrefixAutoApply:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             plugin_cls = _get_exif_plugin()
             results = _run_collector(h.db, plugin_cls, "exiftool")
@@ -114,7 +113,7 @@ class TestCollectorToSearch:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             plugin_cls = _get_exif_plugin()
             results = _run_collector(h.db, plugin_cls, "exiftool")
@@ -138,7 +137,7 @@ class TestCollectorToSearch:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=3)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 3)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 3)
 
             plugin_cls = _get_exif_plugin()
             results = _run_collector(h.db, plugin_cls, "exiftool")

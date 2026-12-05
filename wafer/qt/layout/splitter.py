@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from ..common.dpi import dpix
@@ -74,27 +76,18 @@ def build_splitter(
     return splitter
 
 
-def snapshot_sizes(
-    node: SplitNode | LeafNode,
-    splitter_stack: list[QtWidgets.QSplitter],
-    index: list[int],
-) -> None:
-    it = iter(splitter_stack[index[0] :])
-    _snapshot_sizes_iter(node, it)
-    index[0] = len(splitter_stack) - sum(1 for _ in it)
+def snapshot_sizes(node: SplitNode | LeafNode, root: QtWidgets.QSplitter) -> None:
+    _copy_sizes(node, iter(collect_splitters(root)))
 
 
-def _snapshot_sizes_iter(
-    node: SplitNode | LeafNode,
-    it: iter,
-) -> None:
+def _copy_sizes(node: SplitNode | LeafNode, splitters: Iterator[QtWidgets.QSplitter]) -> None:
     if isinstance(node, LeafNode):
         return
-    splitter = next(it, None)
+    splitter = next(splitters, None)
     if splitter is not None:
-        node.sizes = list(splitter.sizes())
+        node.sizes = splitter.sizes()
     for child in node.children:
-        _snapshot_sizes_iter(child, it)
+        _copy_sizes(child, splitters)
 
 
 def collect_splitters(widget: QtWidgets.QWidget) -> list[QtWidgets.QSplitter]:

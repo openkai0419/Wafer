@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 
 from wafer._version import __version__
+from wafer.core.common.atomic_file import write_text_atomic
 from wafer.core.common.json_io import read_json_file
 from wafer.core.common.paths import resolve_cache_path
 from wafer.core.logs import AppLogger
@@ -112,15 +113,9 @@ def write_index(records: dict[str, ExtensionRecord], path: str | None = None) ->
         pass
     except (OSError, UnicodeDecodeError) as exc:
         AppLogger.warning(f"Plugin index unreadable, rewriting: {path}", exc=exc)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    temp = f"{path}.{os.getpid()}.tmp"
     try:
-        with open(temp, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(temp, path)
+        write_text_atomic(path, text)
     except OSError as exc:
         AppLogger.warning(f"Plugin index write failed: {path}", exc=exc)
-        if os.path.exists(temp):
-            os.remove(temp)
         return False
     return True

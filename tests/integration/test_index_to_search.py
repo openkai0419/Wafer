@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.filters import DirectoryFilter, TextFilter
 from wafer.builtins.sorts import NaturalNameSort, NoSort
@@ -24,7 +24,7 @@ def _create_test_file(path, content=b"dummy"):
 
 
 def _run_collector_for_pending(db, plugin, collector_name):
-    pending = db.get_pending_sources(collector_name)
+    pending = read_pending_sources(db.read_conn, collector_name, 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -41,7 +41,7 @@ def _run_collector_for_pending(db, plugin, collector_name):
 
 def _write_results_to_db(db, results):
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -67,7 +67,7 @@ def _build_populated_db(tmp_path, images):
 
     with ScanHarness(db_path, collectors=collectors) as harness:
         harness.scan_and_wait(img_dir, expected=len(images))
-        assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= len(images))
+        assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= len(images))
         plugin = _get_exif_plugin()()
         results = _run_collector_for_pending(harness.db, plugin, "exiftool")
 
@@ -124,7 +124,7 @@ class TestIndexToSearch:
 
         with ScanHarness(db_path, collectors=collectors) as harness:
             harness.scan_and_wait(img_dir, expected=1)
-            assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= 1)
+            assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= 1)
             plugin = _get_exif_plugin()()
             results = _run_collector_for_pending(harness.db, plugin, "exiftool")
             _write_results_to_db(harness.db, results)
@@ -220,7 +220,7 @@ class TestIndexToSearch:
 
         with ScanHarness(db_path, collectors=collectors) as harness:
             harness.scan_and_wait(img_dir, expected=1)
-            assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= 1)
+            assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= 1)
             plugin = _get_exif_plugin()()
             results = _run_collector_for_pending(harness.db, plugin, "exiftool")
             _write_results_to_db(harness.db, results)
@@ -236,7 +236,7 @@ class TestIndexToSearch:
 
         with ScanHarness(db_path, collectors=collectors) as harness:
             harness.scan(img_dir)
-            assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= 1)
+            assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= 1)
             plugin = _get_exif_plugin()()
             results = _run_collector_for_pending(harness.db, plugin, "exiftool")
             _write_results_to_db(harness.db, results)

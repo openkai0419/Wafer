@@ -62,7 +62,7 @@ def build_thumbnail(path: str, size: int, out_path: str) -> bool:
 
     img = image_loader_resolver.load_pil(path, size)
     if img is None:
-        AppLogger.warning(f"WebUI thumbnail failed for {path}: no image loader could decode it")
+        AppLogger.debug(f"WebUI thumbnail failed for {path}: no image loader could decode it")
         return False
     try:
         img.thumbnail((size, size))

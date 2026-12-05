@@ -54,10 +54,37 @@ def file_lock(lock_path: str, timeout: float = _FILE_LOCK_TIMEOUT):
             pass
 
 
+def _lock_path(name):
+    return resolve_data_path(f".temp/{name}.lock")
+
+
+def _read_lock_info(lock_file):
+    with open(lock_file) as f:
+        content = f.read().strip()
+    if not content:
+        return None
+    data = json.loads(content)
+    if not isinstance(data, dict):
+        return None
+    pid = data.get("pid")
+    create_time = data.get("create_time")
+    if not isinstance(pid, int):
+        return None
+    if create_time is not None and not isinstance(create_time, (int, float)):
+        return None
+    result = {"pid": pid, "create_time": float(create_time) if create_time is not None else None}
+    parent_pid = data.get("parent_pid")
+    if isinstance(parent_pid, int):
+        parent_ct = data.get("parent_create_time")
+        result["parent_pid"] = parent_pid
+        result["parent_create_time"] = float(parent_ct) if isinstance(parent_ct, (int, float)) else None
+    return result
+
+
 class SafeProcessLock:
     def __init__(self, name, parent_pid=None):
         self.name = name
-        self.lock_file = resolve_data_path(f".temp/{name}.lock")
+        self.lock_file = _lock_path(name)
         self.pid = os.getpid()
         self.create_time = self._get_create_time(self.pid)
         self.parent_pid = parent_pid
@@ -71,60 +98,29 @@ class SafeProcessLock:
         except psutil.Error:
             return None
 
+    @staticmethod
+    def _owner_info(name):
+        lock_file = _lock_path(name)
+        try:
+            return _read_lock_info(lock_file)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            AppLogger.warning(f"SafeProcessLock: unreadable lock file {lock_file}", exc=exc)
+            return None
+
     @classmethod
     def is_held(cls, name) -> bool:
-        lock = cls(name)
-        if not os.path.exists(lock.lock_file):
-            return False
-        try:
-            info = lock._load_lock_info()
-        except (OSError, ValueError) as exc:
-            AppLogger.warning(f"SafeProcessLock: unreadable lock file {lock.lock_file}", exc=exc)
-            return False
+        info = cls._owner_info(name)
         return info is not None and cls._is_process_alive(info["pid"], info["create_time"])
 
     @classmethod
     def read_owner_pid(cls, name):
-        lock_file = resolve_data_path(f".temp/{name}.lock")
-        try:
-            with open(lock_file) as f:
-                content = f.read().strip()
-        except OSError:
-            return None
-        if not content:
-            return None
-        if content.isdigit():
-            return int(content)
-        try:
-            data = json.loads(content)
-        except json.JSONDecodeError:
-            return None
-        pid = data.get("pid") if isinstance(data, dict) else None
-        return pid if isinstance(pid, int) else None
+        info = cls._owner_info(name)
+        return info["pid"] if info else None
 
     def _load_lock_info(self):
-        with open(self.lock_file) as f:
-            content = f.read().strip()
-        if not content:
-            return None
-        if content.isdigit():
-            return {"pid": int(content), "create_time": None}
-        data = json.loads(content)
-        if not isinstance(data, dict):
-            return None
-        pid = data.get("pid")
-        create_time = data.get("create_time")
-        if not isinstance(pid, int):
-            return None
-        if create_time is not None and not isinstance(create_time, (int, float)):
-            return None
-        result = {"pid": pid, "create_time": float(create_time) if create_time is not None else None}
-        parent_pid = data.get("parent_pid")
-        if isinstance(parent_pid, int):
-            parent_ct = data.get("parent_create_time")
-            result["parent_pid"] = parent_pid
-            result["parent_create_time"] = float(parent_ct) if isinstance(parent_ct, (int, float)) else None
-        return result
+        return _read_lock_info(self.lock_file)
 
     @staticmethod
     def _is_process_alive(pid, create_time):

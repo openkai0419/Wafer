@@ -5,12 +5,12 @@ import hashlib
 import os
 import re
 import shutil
-import tempfile
 import threading
 import time
 from pathlib import Path, PurePosixPath
 
 from wafer.core.logs import AppLogger
+from wafer.core.common.atomic_file import staged_path
 from wafer.core.common.paths import normalize_path, resolve_cache_path
 from wafer.core.common.virtual_paths import child_path, display_name, source_path
 
@@ -57,21 +57,10 @@ class ZipCache:
                 self._touch(target)
                 return normalize_path(target)
             target.parent.mkdir(parents=True, exist_ok=True)
-            tmp_name = None
-            try:
-                with open_zip_member_record(source, member) as src, tempfile.NamedTemporaryFile("wb", delete=False, dir=target.parent, suffix=".tmp") as tmp:
-                    tmp_name = tmp.name
-                    shutil.copyfileobj(src, tmp, length=1024 * 1024)
-                os.replace(tmp_name, target)
-                tmp_name = None
-                self._touch(target)
-                return normalize_path(target)
-            finally:
-                if tmp_name:
-                    try:
-                        os.remove(tmp_name)
-                    except FileNotFoundError:
-                        pass
+            with open_zip_member_record(source, member) as src, staged_path(target) as staged, open(staged, "wb") as out:
+                shutil.copyfileobj(src, out, length=1024 * 1024)
+            self._touch(target)
+            return normalize_path(target)
 
     @staticmethod
     def _touch(path: Path) -> None:

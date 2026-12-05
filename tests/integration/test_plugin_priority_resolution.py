@@ -26,7 +26,7 @@ class TestGridPriorityResolution:
         assert "video" not in names
 
     def test_highest_priority_wins_in_resolve(self):
-        resolved = grid_resolver.resolve("test.mp4")
+        resolved = grid_resolver.registry.resolve("test.mp4")
         chain = grid_resolver.resolve_merged_chain("test.mp4")
         widget_chain = [p for p, kind in chain if kind == WIDGET]
         assert widget_chain

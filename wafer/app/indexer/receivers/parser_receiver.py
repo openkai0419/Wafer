@@ -8,8 +8,8 @@ from ....core.logs import AppLogger
 from ....core.profiling import profiler
 from ....plugin.parser.handler import parser_resolver
 from ....plugin.key_filter import KeyFilter
-from ._batch_utils import BATCH_SIZE, FLUSH_DELAY, ResultBuffer, run_after, try_float
-from ..db_writer import DatabaseWriter
+from ._batch_utils import FLUSH_DELAY, ResultBuffer, run_after, try_float
+from ....core.db.file_db import FileDB
 from ..runtime.progress_aggregator import ProgressAggregator
 from ..runtime.scheduler import TaskScheduler
 from ..runtime.task import Task, TaskPriority
@@ -17,51 +17,20 @@ from ..runtime.task import Task, TaskPriority
 _UNSET = object()
 
 
-def trigger_parser_pending(
-    source_keys: dict[str, set[str]],
-    writer: DatabaseWriter,
-    request_dispatch=None,
-    exclude: Collection[tuple[str, str]] = frozenset(),
-):
+def parser_pending(source_keys: dict[str, set[str]], exclude: Collection[tuple[str, str]] = frozenset()) -> dict[str, list[str]]:
     if not source_keys:
-        return
-    all_keys = set().union(*source_keys.values())
-    matched = parser_resolver.parsers_for_keys(all_keys)
-    if not matched:
-        return
-    dispatched = False
-    for name in matched:
+        return {}
+    pending: dict[str, list[str]] = {}
+    for name in parser_resolver.parsers_for_keys(set().union(*source_keys.values())):
         trigger = set(parser_resolver.trigger_keys(name))
-        filtered = [s for s, keys in source_keys.items() if keys & trigger and (s, name) not in exclude]
-        if not filtered:
-            continue
-        status_name = parser_resolver.status_name(name)
-        writer.insert_pending(filtered, [status_name])
-        dispatched = True
-    if dispatched and request_dispatch:
-        request_dispatch()
-
-
-def _write_batched(writer: DatabaseWriter, data: dict[str, Any]):
-    cs = data["collector_status"]
-    meta = data["meta_info_entries"]
-    tags = data["tag_entries"]
-    delete = data["delete_entries"]
-    total = max(len(cs), len(meta), len(tags))
-    if total <= BATCH_SIZE:
-        writer.upsert_parser_results(meta, tags, cs, delete)
-        return
-    for i in range(0, total, BATCH_SIZE):
-        writer.upsert_parser_results(
-            meta[i : i + BATCH_SIZE],
-            tags[i : i + BATCH_SIZE],
-            cs[i : i + BATCH_SIZE],
-            delete[i : i + BATCH_SIZE] if i < len(delete) else [],
-        )
+        sources = [s for s, keys in source_keys.items() if keys & trigger and (s, name) not in exclude]
+        if sources:
+            pending[name] = sources
+    return pending
 
 
 class ParserReceiver:
-    def __init__(self, scheduler: TaskScheduler, writer: DatabaseWriter, progress: ProgressAggregator, on_batch_done=None):
+    def __init__(self, scheduler: TaskScheduler, writer: FileDB, progress: ProgressAggregator, on_batch_done=None):
         self._scheduler = scheduler
         self._on_batch_done = on_batch_done
         self._writer = writer
@@ -117,25 +86,33 @@ class ParserReceiver:
     def _flush(self):
         messages, count, tickets = self._buffer.drain()
         try:
-            if not count:
-                return
-            data = self._buffer.parse(messages)
-            changed_sources = self._writer.update_source_hashes(data["hash_updates"])
-            _write_batched(self._writer, data)
-            self._progress.send_event("meta.updated")
-            AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
-
-            source_keys = data["source_keys"]
-            hash_writers = {source: parser for source, _, parser, _ in data["hash_updates"]}
-            for source in changed_sources:
-                source_keys.setdefault(source, set()).add("file_hash")
-            trigger_parser_pending(source_keys, self._writer, self._request_dispatch, exclude={(source, hash_writers[source]) for source in changed_sources})
+            if count:
+                self._write(messages)
+                AppLogger.debug(f"[ParserReceiver] Flushed {count} results")
         finally:
             for ticket in tickets:
                 ticket.close()
 
         if self._buffer.has_pending():
             self._schedule_flush()
+
+    def _write(self, messages: list[list[dict]]):
+        file_hash_parsers = parser_resolver.parsers_for_keys({"file_hash"})
+        written = triggered = False
+        try:
+            for data in self._buffer.parse(messages):
+                changed_sources = self._writer.update_source_hashes(data["hash_updates"], file_hash_parsers=file_hash_parsers)
+                triggered = triggered or bool(changed_sources and file_hash_parsers)
+                hash_writers = {source: parser for source, _, parser, _ in data["hash_updates"]}
+                pending = parser_pending(data["source_keys"], exclude={(source, hash_writers[source]) for source in changed_sources})
+                self._writer.upsert_results([], data["meta_info_entries"], data["tag_entries"], data["collector_status"], data["delete_entries"], cleanup=False, pending=pending)
+                written = True
+                triggered = triggered or bool(pending)
+        finally:
+            if written:
+                self._progress.send_event("meta.updated")
+            if triggered and self._request_dispatch:
+                self._request_dispatch()
 
 
 def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:

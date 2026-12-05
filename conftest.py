@@ -130,6 +130,17 @@ def _restore_app_logger_state():
     AppLogger._node, AppLogger._role, AppLogger._db, logs._logger, logs._role = saved
 
 
+@pytest.fixture
+def app_logs():
+    records: list[tuple[str, str]] = []
+    handlers = {level: (lambda text, level=level: records.append((level, text))) for level in ("error", "warning", "info")}
+    for level, handler in handlers.items():
+        getattr(AppLogger, f"on_{level}").connect(handler)
+    yield records
+    for level, handler in handlers.items():
+        getattr(AppLogger, f"on_{level}").disconnect(handler)
+
+
 def pytest_collection_finish(session):
     gc.collect()
     gc.freeze()

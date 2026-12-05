@@ -18,15 +18,14 @@ COLLECTING_NOTICE_MS = 400
 
 
 def _ctx_tree(ctx):
-    w = ctx.get("widget") if hasattr(ctx, "get") else None
+    w = ctx.get("widget")
     if w is not None and hasattr(w, "get_selected_paths"):
         return w
-    t = ctx.get_instance("FolderTree") if hasattr(ctx, "get_instance") else None
-    return t
+    return ctx.get_instance("FolderTree")
 
 
 def _ctx_path(ctx) -> str | None:
-    p = ctx.get("path") if hasattr(ctx, "get") else None
+    p = ctx.get("path")
     return str(p) if p else None
 
 
@@ -67,11 +66,7 @@ def remove_from_view(ctx):
 
 
 def _ctx_normalized_paths(ctx) -> list[str]:
-    raw = ctx.get("paths") if hasattr(ctx, "get") else None
-    if not raw:
-        single = _ctx_normalized_path(ctx)
-        return [single] if single else []
-    return [normalize_path(os.path.abspath(str(p))) for p in raw if p]
+    return [normalize_path(os.path.abspath(p)) for p in ctx.paths()]
 
 
 def ignore_folder(ctx):

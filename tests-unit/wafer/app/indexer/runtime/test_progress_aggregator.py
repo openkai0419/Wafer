@@ -11,11 +11,8 @@ class _StubNode:
     def __init__(self):
         self.sent = []
 
-    def send(self, *a, **kw):
-        self.sent.append(("send", a, kw))
-
-    def send_coalesced(self, *a, **kw):
-        self.sent.append(("send_coalesced", a, kw))
+    def send(self, *a, coalesce=False, **kw):
+        self.sent.append(("send_coalesced" if coalesce else "send", a, {"dst": "ALL", **kw}))
 
 
 def _progress_sent(node):

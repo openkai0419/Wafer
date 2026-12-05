@@ -157,7 +157,7 @@ def test_resolve_static_png_to_imageloader(tmp_path):
 
     png_path = tmp_path / "static.png"
     PILImage.new("RGB", (10, 10)).save(str(png_path))
-    plugin_cls = image_loader_resolver.resolve(str(png_path))
+    plugin_cls = image_loader_resolver.registry.resolve(str(png_path))
     assert plugin_cls is not None
     assert plugin_cls.NAME == "image"
 
@@ -168,7 +168,7 @@ def test_resolve_animated_gif_to_animated(tmp_path):
     gif_path = tmp_path / "anim.gif"
     frames = [PILImage.new("RGB", (10, 10), c) for c in ["red", "blue"]]
     frames[0].save(str(gif_path), save_all=True, append_images=frames[1:], duration=100, loop=0)
-    plugin = grid_resolver.resolve(str(gif_path))
+    plugin = grid_resolver.registry.resolve(str(gif_path))
     assert plugin is not None
     assert plugin.NAME == "animated"
 
@@ -418,24 +418,6 @@ def test_merged_chain_includes_all_candidates():
     assert names.index("animated") < names.index("image")
 
 
-def test_all_classes_returns_name_cls_tuples():
-    from wafer.plugin.registry import FilePluginRegistry
-
-    class P1(BaseGridPlugin):
-        NAME = "p1"
-        EXTENSIONS = (".p1",)
-
-    class P2(BaseGridPlugin):
-        NAME = "p2"
-        EXTENSIONS = (".p2",)
-
-    reg = FilePluginRegistry()
-    reg.register(P1)
-    reg.register(P2)
-    result = reg.all_classes()
-    assert ("p1", P1) in result
-    assert ("p2", P2) in result
-    assert len(result) == 2
 
 
 def test_merged_chain_keeps_user_order_between_widgets(monkeypatch):

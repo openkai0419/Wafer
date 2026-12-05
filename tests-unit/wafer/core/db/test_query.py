@@ -28,8 +28,8 @@ def populated_db(db_path):
         fhash = f"hash_{i:04d}"
         mtime = float(1700000000 + i)
         fsize = 1000 + i
-        sources.append((source, fhash, fsize, mtime))
-        images.append((path, source, 1.5))
+        sources.append((source, fhash, fsize, mtime, None, None))
+        images.append((path, source, None, 1.5, None))
         metas.append((path, "dpi", f"{72 + (i % 4) * 24}", None))
         metas.append((path, "Comment", f"photo number {i}", None))
         if i % 3 == 0:
@@ -37,8 +37,8 @@ def populated_db(db_path):
         tags.append((source, "rating", f"{(i % 5) + 1}", float((i % 5) + 1)))
         if i % 2 == 0:
             tags.append((source, "category", "landscape" if i < 100 else "office", None))
-    db.upsert_basic_sources(sources, images, metas)
-    db.upsert_collection_results([], [], tags, [])
+    db.upsert_sources(sources, images, metas)
+    db.upsert_results([], [], tags, [])
     db.conn.execute("ANALYZE")
     db.conn.commit()
     db.close()
@@ -115,12 +115,12 @@ class TestEngineLookupMethods:
         db.initialize_database()
         source = "C:/data/archive.zip"
         child = build_virtual_path(source, "folder/image.png")
-        db.upsert_basic_sources(
-            [(source, "hash_zip", 100, 1.0)],
-            [(source, source, 1.0), (child, source, 1.5)],
+        db.upsert_sources(
+            [(source, "hash_zip", 100, 1.0, None, None)],
+            [(source, source, None, 1.0, None), (child, source, None, 1.5, None)],
             [(child, "name", "image.png", None)],
         )
-        db.upsert_collection_results([], [], [(source, "rating", "5", 5.0)], [])
+        db.upsert_results([], [], [(source, "rating", "5", 5.0)], [])
         db.close()
         engine = FileSearchEngine(db_path)
         source_rec, file_rec, file_hash, tags_with_lock, meta = engine.get_all_metadata_with_locks(child)
@@ -147,9 +147,9 @@ class TestEngineLookupMethods:
     def test_get_collection_status_ok(self, populated_db):
         db = FileDB(populated_db)
         db.start()
-        db.insert_pending_collection([SAMPLE_PATH], ["exif"])
+        db.insert_pending([SAMPLE_PATH], ["exif"])
         db.mark_dispatched([SAMPLE_PATH], "exif")
-        db.upsert_collection_results([], [], [], [(SAMPLE_PATH, "exif", "ok", time.time())])
+        db.upsert_results([], [], [], [(SAMPLE_PATH, "exif", "ok", time.time())])
         db.close()
         engine = FileSearchEngine(populated_db)
         result = engine.get_collection_status(SAMPLE_PATH)
@@ -159,9 +159,9 @@ class TestEngineLookupMethods:
     def test_get_collection_status_fail(self, populated_db):
         db = FileDB(populated_db)
         db.start()
-        db.insert_pending_collection([SAMPLE_PATH], ["exif"])
+        db.insert_pending([SAMPLE_PATH], ["exif"])
         db.mark_dispatched([SAMPLE_PATH], "exif")
-        db.upsert_collection_results([], [], [], [(SAMPLE_PATH, "exif", "fail", time.time())])
+        db.upsert_results([], [], [], [(SAMPLE_PATH, "exif", "fail", time.time())])
         db.close()
         engine = FileSearchEngine(populated_db)
         result = engine.get_collection_status(SAMPLE_PATH)
@@ -171,7 +171,7 @@ class TestEngineLookupMethods:
     def test_get_collection_status_pending_hidden(self, populated_db):
         db = FileDB(populated_db)
         db.start()
-        db.insert_pending_collection([SAMPLE_PATH], ["exif"])
+        db.insert_pending([SAMPLE_PATH], ["exif"])
         db.close()
         engine = FileSearchEngine(populated_db)
         assert engine.get_collection_status(SAMPLE_PATH) == []
@@ -179,8 +179,8 @@ class TestEngineLookupMethods:
     def test_get_collection_status_stale_ok_hidden(self, populated_db):
         db = FileDB(populated_db)
         db.start()
-        db.insert_pending_collection([SAMPLE_PATH], ["exif"])
-        db.upsert_collection_results([], [], [], [(SAMPLE_PATH, "exif", "ok", 1000.0)])
+        db.insert_pending([SAMPLE_PATH], ["exif"])
+        db.upsert_results([], [], [], [(SAMPLE_PATH, "exif", "ok", 1000.0)])
         db.close()
         engine = FileSearchEngine(populated_db)
         assert engine.get_collection_status(SAMPLE_PATH) == []
@@ -215,8 +215,8 @@ class TestGetKvKeysByPrefix:
         for i in range(5):
             path = f"C:/m/img_{i}.jpg"
             fhash = f"h{i}"
-            sources.append((path, fhash, 100, 1.0))
-            images.append((path, path, 1.0))
+            sources.append((path, fhash, 100, 1.0, None, None))
+            images.append((path, path, None, 1.0, None))
             metas.append((path, "name", f"img_{i}.jpg", None))
         tags.append(("C:/m/img_0.jpg", "mark.red", "1", None))
         tags.append(("C:/m/img_0.jpg", "mark.blue", "1", None))
@@ -224,8 +224,8 @@ class TestGetKvKeysByPrefix:
         tags.append(("C:/m/img_3.jpg", "rating", "5", 5.0))
         metas.append(("C:/m/img_1.jpg", "mark.red", "1", None))
         metas.append(("C:/m/img_4.jpg", "mark.blue", "1", None))
-        db.upsert_basic_sources(sources, images, metas)
-        db.upsert_collection_results([], [], tags, [])
+        db.upsert_sources(sources, images, metas)
+        db.upsert_results([], [], tags, [])
         db.close()
         return db_path
 
@@ -273,8 +273,8 @@ class TestGetKvKeysByPrefix:
         db.start()
         db.initialize_database()
         path = "C:/m/a.jpg"
-        db.upsert_basic_sources([(path, "h", 100, 1.0)], [(path, path, 1.0)])
-        db.upsert_collection_results([], [], [(path, "my_tag.a", "1", None), (path, "myXtag.b", "1", None), (path, "MY_TAG.c", "1", None), (path, "my%tag.d", "1", None)], [])
+        db.upsert_sources([(path, "h", 100, 1.0, None, None)], [(path, path, None, 1.0, None)])
+        db.upsert_results([], [], [(path, "my_tag.a", "1", None), (path, "myXtag.b", "1", None), (path, "MY_TAG.c", "1", None), (path, "my%tag.d", "1", None)], [])
         db.close()
         engine = FileSearchEngine(db_path)
         assert engine.get_kv_keys_by_prefix("tag", "my_tag.") == {np(path): ["a"]}

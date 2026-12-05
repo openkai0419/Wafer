@@ -22,6 +22,9 @@ class FullHashParser(BaseParserPlugin):
         except PermissionError as e:
             AppLogger.warning(f"[full_hash] File is in use; collected again later: {path}", exc=e)
             return self.retry_later(path, pause_after=5)
+        except FileNotFoundError:
+            AppLogger.warning(f"[full_hash] File not found: {path}")
+            return ParserResult(source=path, status=False)
         except (OSError, ValueError) as e:
             AppLogger.warning(f"[full_hash] Cannot read the file: {path}", exc=e)
             return ParserResult(source=path, status=False)

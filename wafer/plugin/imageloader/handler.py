@@ -18,9 +18,6 @@ class ImageLoaderResolver:
     def __init__(self):
         self.registry = FilePluginRegistry()
 
-    def resolve(self, path: str) -> type[BaseImageLoader] | None:
-        return self.registry.resolve(path)
-
     def preload(self) -> None:
         for plugin_cls in self.registry.list_all():
             try:

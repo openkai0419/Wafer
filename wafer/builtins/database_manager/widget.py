@@ -353,7 +353,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
 
         node = InstanceRegistry.instance().resolve_node()
         if node and changed:
-            node.send_coalesced("rescan")
+            node.send("rescan", coalesce=True)
         self._snapshot_all()
         self._detail_widget.reset(self._initial_paths)
         current = self._db_list.currentItem()

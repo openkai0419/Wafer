@@ -5,12 +5,9 @@ from wafer.qt.commands.command.core import (
     CommandMeta,
     CommandParam,
     CommandRegistry,
-    CommandBase,
     DropAcceptRegistry,
-    create_command_from_meta,
     register_command_defs,
     validate_command_args,
-    _build_args,
     call_with_matching_args,
 )
 from wafer.qt.commands.command.context import CommandContext
@@ -98,6 +95,19 @@ class TestDropAcceptRegistry:
     def test_register_non_callable_raises(self):
         with pytest.raises(ValueError, match="acceptor must be callable"):
             DropAcceptRegistry.instance().register("GridView", "not callable")
+
+    def test_resolve_puts_the_scope_first_then_the_global_ones_without_repeats(self):
+        a, b, c = (lambda event: True), (lambda event: True), (lambda event: True)
+        dar = DropAcceptRegistry.instance()
+        dar.register("GridView", a)
+        dar.register("GridView", b)
+        dar.register("*", c)
+        dar.register("*", a)
+        assert dar.resolve("GridView") == (a, b, c)
+        assert dar.resolve("Other") == (c, a)
+        assert dar.resolve("*") == (c, a)
+        assert dar.resolve("") == (c, a)
+        assert dar.resolve(None) == (c, a)
 
     def test_no_duplicates_in_merged_result(self):
         a = lambda event: True
@@ -225,84 +235,68 @@ class TestCallWithMatchingArgs:
         assert call_with_matching_args(lambda: 42, None) == 42
 
 
-class TestBuildArgs:
-    def test_basic(self):
-        meta = CommandMeta(id="test.cmd", params=[CommandParam(name="step", value=1)])
+class TestExecuteArgs:
+    @staticmethod
+    def _register_step(value, got):
+        register_command_defs([CommandMeta(id="test.cmd", params=[CommandParam(name="step", value=value)], func=lambda ctx, step: got.append((ctx, step)))])
+
+    def test_given_params_and_ctx_reach_the_func(self):
+        got = []
+        self._register_step(1, got)
         ctx = MagicMock()
-        result = _build_args(meta, {"step": 5, "ctx": ctx})
-        assert result["step"] == 5
-        assert result["ctx"] is ctx
+        CommandRegistry.instance().execute("test.cmd", ctx=ctx, step=5)
+        assert got == [(ctx, 5)]
 
     def test_defaults_used_for_missing(self):
-        meta = CommandMeta(id="test.cmd", params=[CommandParam(name="step", value=10)])
+        got = []
+        self._register_step(10, got)
         ctx = MagicMock()
-        result = _build_args(meta, {"ctx": ctx})
-        assert result["step"] == 10
+        CommandRegistry.instance().execute("test.cmd", ctx=ctx)
+        assert got == [(ctx, 10)]
 
     def test_missing_ctx_raises(self):
-        meta = CommandMeta(id="test.cmd", params=[])
+        self._register_step(1, [])
         with pytest.raises(ValueError, match="ctx is required"):
-            _build_args(meta, {})
+            CommandRegistry.instance().execute("test.cmd", step=5)
 
 
-class TestCreateCommandFromMeta:
-    def test_func_creates_executable_command(self):
-        results = []
-        meta = CommandMeta(id="test.f", display="F", func=lambda ctx: results.append("called"))
-        cls = create_command_from_meta(meta)
-        assert issubclass(cls, CommandBase)
-        cmd = cls()
-        cmd.execute(ctx=MagicMock())
-        assert results == ["called"]
-
-    def test_drag_callbacks_dispatched(self):
-        results = []
-        meta = CommandMeta(
-            id="test.drag_cb",
-            display="Drag",
-            category="drag",
-            drag_callbacks={"start": lambda ctx: results.append("start")},
-        )
-        cls = create_command_from_meta(meta)
-        cmd = cls()
+class TestPhaseCallbacks:
+    @staticmethod
+    def _ctx(phase):
         ctx = MagicMock()
-        ctx.get.return_value = "start"
-        cmd.execute(ctx=ctx)
+        ctx.get.return_value = phase
+        return ctx
+
+    def _register_drag(self, results):
+        register_command_defs([CommandMeta(id="test.drag_cb", display="Drag", category="drag", drag_callbacks={"start": lambda ctx: results.append("start") or "started"})])
+
+    def test_the_callback_of_the_phase_runs(self):
+        results = []
+        self._register_drag(results)
+        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx("start")) == "started"
         assert results == ["start"]
 
-    def test_drag_callbacks_unknown_phase(self):
-        meta = CommandMeta(
-            id="test.drag_unk",
-            display="Drag",
-            category="drag",
-            drag_callbacks={"start": lambda ctx: None},
-        )
-        cls = create_command_from_meta(meta)
-        cmd = cls()
-        ctx = MagicMock()
-        ctx.get.return_value = "unknown_phase"
-        result = cmd.execute(ctx=ctx)
-        assert result is None
+    def test_an_unknown_phase_runs_nothing(self):
+        results = []
+        self._register_drag(results)
+        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx("unknown_phase")) is None
+        assert results == []
 
-    def test_drag_callbacks_no_phase(self):
-        meta = CommandMeta(
-            id="test.drag_nophase",
-            display="Drag",
-            category="drag",
-            drag_callbacks={"start": lambda ctx: None},
-        )
-        cls = create_command_from_meta(meta)
-        cmd = cls()
-        ctx = MagicMock()
-        ctx.get.return_value = None
-        result = cmd.execute(ctx=ctx)
-        assert result is None
+    def test_no_phase_runs_nothing(self):
+        results = []
+        self._register_drag(results)
+        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx(None)) is None
+        assert results == []
 
 
 class TestCommandMetaValidation:
-    def test_hotkey_raises(self):
-        with pytest.raises(ValueError, match="hotkey must not be set"):
+    def test_hotkey_is_not_accepted(self):
+        with pytest.raises(TypeError, match="hotkey"):
             CommandMeta(id="test.hk", hotkey="Ctrl+C")
+
+    def test_has_options_is_not_an_argument(self):
+        with pytest.raises(TypeError, match="has_options"):
+            CommandMeta(id="test.hk", has_options=True)
 
     def test_has_options_true_when_params(self):
         meta = CommandMeta(id="test.opts", params=[CommandParam(name="x", value=1)])
@@ -317,7 +311,7 @@ class TestCommandRegistryCategories:
     def test_get_commands_by_category_excludes_other_categories(self):
         reg = CommandRegistry.instance()
         for cid, category in (("test.c1", "edit"), ("test.c2", "view"), ("test.c3", "edit")):
-            reg.register(create_command_from_meta(CommandMeta(id=cid, category=category, func=lambda ctx: None)))
+            reg.register(CommandMeta(id=cid, category=category, func=lambda ctx: None))
         result = reg.get_commands_by_category("edit")
         assert "test.c1" in result
         assert "test.c3" in result
@@ -326,21 +320,21 @@ class TestCommandRegistryCategories:
     def test_get_commands_by_category_includes_dot_ids(self):
         reg = CommandRegistry.instance()
         reg._commands = {}
-        reg.register(create_command_from_meta(CommandMeta(id="filerunner.start", display="Base", category="drop", target_widgets=["GridView"])))
+        reg.register(CommandMeta(id="filerunner.start", display="Base", category="drop", target_widgets=["GridView"]))
         out = reg.get_commands_by_category("drop", widget_scope="GridView")
         assert "filerunner.start" in out
 
     def test_get_commands_by_category_with_target(self):
         reg = CommandRegistry.instance()
         m = CommandMeta(id="test.targeted", category="tools", func=lambda ctx: None, target_widgets=["GridView"])
-        reg.register(create_command_from_meta(m))
+        reg.register(m)
         result = reg.get_commands_by_category("tools", widget_scope="GridView")
         assert "test.targeted" in result
 
     def test_get_commands_by_category_wrong_scope(self):
         reg = CommandRegistry.instance()
         m = CommandMeta(id="test.wrong_scope", category="tools", func=lambda ctx: None, target_widgets=["GridView"])
-        reg.register(create_command_from_meta(m))
+        reg.register(m)
         result = reg.get_commands_by_category("tools", widget_scope="ImageView")
         assert "test.wrong_scope" not in result
 
@@ -498,7 +492,7 @@ class TestCommandRegistryExecute:
         reg = CommandRegistry.instance()
         results = []
         meta = CommandMeta(id="test.exec_ok", display="OK", func=lambda ctx: results.append("run"))
-        reg.register(create_command_from_meta(meta))
+        reg.register(meta)
         ctx = CommandContext.build()
         reg.execute("test.exec_ok", ctx=ctx)
         assert results == ["run"]
@@ -518,7 +512,7 @@ class TestCommandRegistryExecute:
     def test_execute_no_ctx_raises(self):
         reg = CommandRegistry.instance()
         meta = CommandMeta(id="test.exec_noctx", display="NoCTX", func=lambda ctx: None)
-        reg.register(create_command_from_meta(meta))
+        reg.register(meta)
         with pytest.raises(ValueError, match="ctx is required"):
             reg.execute("test.exec_noctx")
 
@@ -530,7 +524,7 @@ class TestCommandRegistryExecute:
             category="drag",
             drag_callbacks={"start": lambda ctx: None},
         )
-        reg.register(create_command_from_meta(meta))
+        reg.register(meta)
         ctx = CommandContext.build()
         ctx.event = None
         with pytest.raises(ValueError, match="requires event"):
@@ -544,7 +538,7 @@ class TestCommandRegistryExecute:
             category="drop",
             drop_callbacks={"drop": lambda ctx: None},
         )
-        reg.register(create_command_from_meta(meta))
+        reg.register(meta)
         ctx = CommandContext.build()
         ctx.event = None
         with pytest.raises(ValueError, match="requires event"):
@@ -555,9 +549,8 @@ class TestCommandRegistryAccessors:
     def test_get_command_existing(self):
         reg = CommandRegistry.instance()
         meta = CommandMeta(id="test.accessor1", display="A1", func=lambda ctx: None)
-        cls = create_command_from_meta(meta)
-        reg.register(cls)
-        assert reg.get_command("test.accessor1") is cls
+        reg.register(meta)
+        assert reg.get_command("test.accessor1").meta is meta
 
     def test_get_command_missing(self):
         reg = CommandRegistry.instance()
@@ -570,63 +563,15 @@ class TestCommandRegistryAccessors:
         assert "injected" not in reg._commands
 
 
-class TestCommandBaseDispatch:
-    def test_dispatch_with_meta(self):
-        results = []
-        meta = CommandMeta(id="test.disp", params=[CommandParam(name="step", value=1)])
-
-        class TestCmd(CommandBase):
-            pass
-
-        TestCmd.meta = meta
-
-        def _execute(self, **kwargs):
-            results.append(kwargs.get("step"))
-            return kwargs.get("step")
-
-        TestCmd.execute = _execute
-
-        cmd = TestCmd()
-        ctx = MagicMock()
-        result = cmd.dispatch(step=5, ctx=ctx)
-        assert results == [5]
-        assert result == 5
-        assert cmd._last_kwargs["step"] == 5
-
-    def test_dispatch_without_meta(self):
-        class TestCmd(CommandBase):
-            meta = None
-
-            def execute(self, **kwargs):
-                return kwargs.get("val")
-
-        cmd = TestCmd()
-        result = cmd.dispatch(val=42)
-        assert result == 42
-        assert cmd._last_kwargs == {"val": 42}
-
-
 class TestCommandRegistryRegister:
     def test_register_without_id_raises(self):
-        class BadCmd(CommandBase):
-            meta = CommandMeta(id="")
-
         with pytest.raises(ValueError, match="Command id is required"):
-            CommandRegistry.instance().register(BadCmd)
-
-    def test_register_without_meta_raises(self):
-        class BadCmd(CommandBase):
-            meta = None
-
-        with pytest.raises(ValueError, match="Command id is required"):
-            CommandRegistry.instance().register(BadCmd)
+            CommandRegistry.instance().register(CommandMeta(id=""))
 
     def test_override_replaces_command(self):
         reg = CommandRegistry.instance()
         m1 = CommandMeta(id="test.override", display="V1", func=lambda ctx: "v1")
         m2 = CommandMeta(id="test.override", display="V2", func=lambda ctx: "v2")
-        cls1 = create_command_from_meta(m1)
-        cls2 = create_command_from_meta(m2)
-        reg.register(cls1)
-        reg.register(cls2)
-        assert reg.get_command("test.override") is cls2
+        reg.register(m1)
+        reg.register(m2)
+        assert reg.get_command("test.override").meta is m2

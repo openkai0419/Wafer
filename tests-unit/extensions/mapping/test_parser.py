@@ -23,8 +23,8 @@ def env(tmp_path, monkeypatch):
     db.start()
     db.initialize_database()
     rows = [(f"c:/{i}.png", f"h{i}", 100, 1.0, 1.0, 1.0) for i in range(30)]
-    db.upsert_basic_sources(rows, [(f"c:/{i}.png", f"c:/{i}.png", f"{i}.png", 1.0, None) for i in range(30)])
-    db.upsert_collection_results([], [], [(f"c:/{i}.png", "wd14.tags", "cat, sky" if i < 15 else "dog, sea", None) for i in range(30)], [])
+    db.upsert_sources(rows, [(f"c:/{i}.png", f"c:/{i}.png", f"{i}.png", 1.0, None) for i in range(30)])
+    db.upsert_results([], [], [(f"c:/{i}.png", "wd14.tags", "cat, sky" if i < 15 else "dog, sea", None) for i in range(30)], [])
     settings = lambda name: str(tmp_path / f"{name}.settings.db")
     monkeypatch.setattr(paths, "data_db_path", lambda name: str(db_path))
     monkeypatch.setattr(paths, "setting_db_path", settings)
@@ -61,8 +61,8 @@ def test_first_call_trains_and_writes_training_coordinates(env):
 def test_new_file_is_placed_near_similar_files(env):
     plugin, db, _tmp = env
     run(plugin, "c:/0.png")
-    db.upsert_basic_sources([("c:/new.png", "hn", 1, 1.0, 1.0, 1.0)], [("c:/new.png", "c:/new.png", "new.png", 1.0, None)])
-    db.upsert_collection_results([], [], [("c:/new.png", "wd14.tags", "cat, sky", None)], [])
+    db.upsert_sources([("c:/new.png", "hn", 1, 1.0, 1.0, 1.0)], [("c:/new.png", "c:/new.png", "new.png", 1.0, None)])
+    db.upsert_results([], [], [("c:/new.png", "wd14.tags", "cat, sky", None)], [])
     placed = run(plugin, "c:/new.png").meta_info
     cat, dog = run(plugin, "c:/1.png").meta_info, run(plugin, "c:/20.png").meta_info
     point = lambda m: coordinate_values(m["2d"], 2)
@@ -71,7 +71,7 @@ def test_new_file_is_placed_near_similar_files(env):
 
 def test_file_without_values_clears_coordinates(env):
     plugin, db, _tmp = env
-    db.upsert_basic_sources([("c:/empty.png", "he", 1, 1.0, 1.0, 1.0)], [("c:/empty.png", "c:/empty.png", "empty.png", 1.0, None)])
+    db.upsert_sources([("c:/empty.png", "he", 1, 1.0, 1.0, 1.0)], [("c:/empty.png", "c:/empty.png", "empty.png", 1.0, None)])
     result = run(plugin, "c:/empty.png")
     assert result.status and result.delete_meta_keys == ["mapping.2d", "mapping.group", "mapping.model"]
 
@@ -150,7 +150,7 @@ def test_current_version_file_is_placed_by_neighbours(env):
     plugin, db, _tmp = env
     run(plugin, "c:/0.png")
     trained = plugin.model.coords_for("c:/0.png")[:2]
-    db.upsert_collection_results([], [("c:/0.png", "mapping.model", "1", None)], [("c:/0.png", "wd14.tags", "dog, sea", None)], [])
+    db.upsert_results([], [("c:/0.png", "mapping.model", "1", None)], [("c:/0.png", "wd14.tags", "dog, sea", None)], [])
     meta = run(plugin, "c:/0.png").meta_info
     point = coordinate_values(meta["2d"], 2)
     dog = np.array(plugin.model.coords_for("c:/20.png"))[:2]
@@ -234,8 +234,8 @@ def test_new_files_are_placed_through_the_shared_reader(env, monkeypatch):
 
     plugin, db, _tmp = env
     run(plugin, "c:/0.png")
-    db.upsert_basic_sources([(f"c:/new{i}.png", f"n{i}", 100, 1.0, 1.0, 1.0) for i in range(3)], [(f"c:/new{i}.png", f"c:/new{i}.png", f"new{i}.png", 1.0, None) for i in range(3)])
-    db.upsert_collection_results([], [], [(f"c:/new{i}.png", "wd14.tags", "cat, sky", None) for i in range(3)], [])
+    db.upsert_sources([(f"c:/new{i}.png", f"n{i}", 100, 1.0, 1.0, 1.0) for i in range(3)], [(f"c:/new{i}.png", f"c:/new{i}.png", f"new{i}.png", 1.0, None) for i in range(3)])
+    db.upsert_results([], [], [(f"c:/new{i}.png", "wd14.tags", "cat, sky", None) for i in range(3)], [])
     opened = []
     original = path_values.open_readonly
     monkeypatch.setattr(path_values, "open_readonly", lambda db_path: opened.append(db_path) or original(db_path))
@@ -300,16 +300,16 @@ def batch(plugin, paths):
 
 
 def add_new(db, names, tags="cat, sky"):
-    db.upsert_basic_sources([(f"c:/{n}.png", f"n{n}", 100, 1.0, 1.0, 1.0) for n in names], [(f"c:/{n}.png", f"c:/{n}.png", f"{n}.png", 1.0, None) for n in names])
-    db.upsert_collection_results([], [], [(f"c:/{n}.png", "wd14.tags", tags, None) for n in names], [])
+    db.upsert_sources([(f"c:/{n}.png", f"n{n}", 100, 1.0, 1.0, 1.0) for n in names], [(f"c:/{n}.png", f"c:/{n}.png", f"{n}.png", 1.0, None) for n in names])
+    db.upsert_results([], [], [(f"c:/{n}.png", "wd14.tags", tags, None) for n in names], [])
 
 
 def test_batch_matches_one_by_one(env):
     plugin, db, _tmp = env
     run(plugin, "c:/0.png")
     add_new(db, ["n0", "n1"])
-    db.upsert_basic_sources([("c:/empty.png", "he", 1, 1.0, 1.0, 1.0)], [("c:/empty.png", "c:/empty.png", "empty.png", 1.0, None)])
-    db.upsert_collection_results([], [("c:/2.png", "mapping.model", "1", None)], [], [])
+    db.upsert_sources([("c:/empty.png", "he", 1, 1.0, 1.0, 1.0)], [("c:/empty.png", "c:/empty.png", "empty.png", 1.0, None)])
+    db.upsert_results([], [("c:/2.png", "mapping.model", "1", None)], [], [])
     paths = ["c:/1.png", "c:/2.png", "c:/n0.png", "c:/empty.png", "c:/missing.png", "c:/n1.png"]
     together = batch(plugin, paths)
     alone = [run(plugin, p) for p in paths]

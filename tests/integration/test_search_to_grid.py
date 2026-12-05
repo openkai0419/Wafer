@@ -8,7 +8,7 @@ from PySide6 import QtCore, QtWidgets
 from unittest.mock import MagicMock
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NaturalNameSort, NoSort
@@ -35,7 +35,7 @@ def _process_events_until(predicate, timeout_ms=10000):
 
 def _write_results_to_db(db, results):
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -54,9 +54,9 @@ def _build_populated_db(tmp_path, images):
 
     with ScanHarness(db_path, collectors=collectors) as harness:
         harness.scan_and_wait(img_dir, expected=len(images))
-        assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= len(images))
+        assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= len(images))
         plugin = collector_resolver.registry.get("exiftool")()
-        pending = harness.db.get_pending_sources("exiftool")
+        pending = read_pending_sources(harness.db.read_conn, "exiftool", 5000)
         if pending:
             paths = [row[0] for row in pending]
             file_info_map = {row[0]: (row[1], row[2]) for row in pending}
@@ -76,13 +76,12 @@ def _build_populated_db(tmp_path, images):
 def _configure_command_store(tmp_path_factory):
     from wafer.qt.commands.command.state import CommandOptionStore
 
-    prev = CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path
+    prev = CommandOptionStore._instance, CommandOptionStore._default_path
     CommandOptionStore._instance = None
-    CommandOptionStore._initialized = False
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path_factory.mktemp("search_grid") / "cmd.json")
     yield
-    CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path = prev
+    CommandOptionStore._instance, CommandOptionStore._default_path = prev
 
 
 class TestSearchToGrid:

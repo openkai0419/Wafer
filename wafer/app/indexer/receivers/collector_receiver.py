@@ -6,8 +6,9 @@ from typing import Any
 from ....plugin.key_filter import KeyFilter
 from ....core.logs import AppLogger
 from ....core.profiling import profiler
-from ._batch_utils import BATCH_SIZE, FLUSH_DELAY, ResultBuffer, run_after, try_float
-from ..db_writer import DatabaseWriter
+from ._batch_utils import FLUSH_DELAY, ResultBuffer, run_after, try_float
+from .parser_receiver import parser_pending
+from ....core.db.file_db import FileDB
 from ..runtime.progress_aggregator import ProgressAggregator
 from ..runtime.scheduler import TaskScheduler
 from ..runtime.task import Task, TaskPriority
@@ -15,38 +16,17 @@ from ..runtime.task import Task, TaskPriority
 _UNSET = object()
 
 
-def _write_batched(writer: DatabaseWriter, data: dict[str, Any]) -> int:
-    cs = data["collector_status"]
-    img = data["image_entries"]
-    meta = data["meta_info_entries"]
-    tags = data["tag_entries"]
-    total = max(len(cs), len(img), len(meta), len(tags))
-    if total <= BATCH_SIZE:
-        return writer.upsert_results(img, meta, tags, cs)
-    for i in range(0, total, BATCH_SIZE):
-        writer.upsert_results(
-            img[i : i + BATCH_SIZE],
-            meta[i : i + BATCH_SIZE],
-            tags[i : i + BATCH_SIZE],
-            cs[i : i + BATCH_SIZE],
-            cleanup=False,
-        )
-    return writer.cleanup_source_extensions(img, cs)
-
-
 class CollectorReceiver:
-    def __init__(self, scheduler: TaskScheduler, writer: DatabaseWriter, progress: ProgressAggregator, on_batch_done=None):
+    def __init__(self, scheduler: TaskScheduler, writer: FileDB, progress: ProgressAggregator, on_batch_done=None):
         self._scheduler = scheduler
         self._on_batch_done = on_batch_done
         self._writer = writer
         self._progress = progress
         self._buffer = ResultBuffer(_parse_batch, "collector")
         self._parser_request_dispatch = None
-        self._parser_writer = None
 
-    def set_parser_dispatch(self, request_dispatch, writer):
+    def set_parser_dispatch(self, request_dispatch):
         self._parser_request_dispatch = request_dispatch
-        self._parser_writer = writer
 
     def handle_result(self, msg) -> bool:
         payload = msg.payload
@@ -89,23 +69,31 @@ class CollectorReceiver:
     def _flush(self):
         messages, count, tickets = self._buffer.drain()
         try:
-            if not count:
-                return
-            data = self._buffer.parse(messages)
-            removed_children = _write_batched(self._writer, data)
-            if removed_children or any(source_extension for *_, source_extension in data["image_entries"]):
-                self._progress.send_event("files.updated")
-            self._progress.send_event("meta.updated")
-            AppLogger.debug(f"[Receiver] Flushed {count} results")
-            if self._parser_writer:
-                from .parser_receiver import trigger_parser_pending
-
-                trigger_parser_pending(data["source_keys"], self._parser_writer, self._parser_request_dispatch)
+            if count:
+                self._write(messages)
+                AppLogger.debug(f"[Receiver] Flushed {count} results")
         finally:
             for ticket in tickets:
                 ticket.close()
         if self._buffer.has_pending():
             self._schedule_flush()
+
+    def _write(self, messages: list[list[dict]]):
+        written = files_updated = triggered = False
+        try:
+            for data in self._buffer.parse(messages):
+                pending = parser_pending(data["source_keys"]) if self._parser_request_dispatch else {}
+                removed_children = self._writer.upsert_results(data["image_entries"], data["meta_info_entries"], data["tag_entries"], data["collector_status"], pending=pending)
+                written = True
+                files_updated = files_updated or bool(removed_children) or any(source_extension for *_, source_extension in data["image_entries"])
+                triggered = triggered or bool(pending)
+        finally:
+            if files_updated:
+                self._progress.send_event("files.updated")
+            if written:
+                self._progress.send_event("meta.updated")
+            if triggered:
+                self._parser_request_dispatch()
 
 
 def _parse_batch(results: list[dict[str, Any]]) -> dict[str, Any]:

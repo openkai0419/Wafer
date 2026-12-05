@@ -140,7 +140,7 @@ class PanelCommands(ActionKit.MenuBase):
             ":Edit",
             ActionKit.Command(
                 path="win.toggle_layout_mode",
-                display="Edit Mode (might have visual issues)",
+                display="Edit Mode",
                 func=toggle_layout_mode,
                 checked=_is_layout_edit,
             ),

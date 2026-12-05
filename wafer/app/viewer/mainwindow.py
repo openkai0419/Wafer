@@ -326,7 +326,6 @@ class MainWindow(QtWidgets.QMainWindow):
         b.folder_changed.connect(self._on_folder_changed_ipc)
         b.progress_changed.connect(self.update_progress)
         b.show_toggled.connect(self.toggle_show)
-        b.slot_closed.connect(self._on_slot_closed)
         b.slot_restarted.connect(self._on_slot_restarted)
         b.slot_shutdown.connect(self._on_slot_shutdown)
         b.slot_renamed.connect(self._on_slot_renamed)
@@ -492,7 +491,7 @@ class MainWindow(QtWidgets.QMainWindow):
         from ...plugin.grid.base import WidgetGridPlugin as _WGP
         from .grid.grid_view import grid_resolver
 
-        for name, _cls in grid_resolver.registry.all_classes():
+        for name in grid_resolver.registry.names():
             inst = grid_resolver.registry.instance(name)
             if inst is not None and isinstance(inst, _WGP):
                 p = inst
@@ -510,7 +509,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _save_grid(self):
         return {
-            "zoom": self.grid_view.base_height,
+            "zoom_ratio": self.grid_view.zoom_ratio,
             "orientation": self.grid_view.orientation,
             "layout_mode": self.grid_view.layout_mode,
             "scroll_index": self.grid_view.get_center_image_index(),
@@ -519,11 +518,10 @@ class MainWindow(QtWidgets.QMainWindow):
         }
 
     def _restore_grid(self, state):
-        if "zoom" in state:
-            self.grid_view.base_height = state["zoom"]
-            self.grid_view._zoom_restore_guard = True
         if "orientation" in state:
             self.grid_view.set_orientation(state["orientation"])
+        if state.get("zoom_ratio") is not None:
+            self.grid_view.zoom_ratio = state["zoom_ratio"]
         if "layout_mode" in state:
             self.grid_view.set_layout_mode(state["layout_mode"])
         if state.get("scroll_index") is not None:
@@ -538,11 +536,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("center")
         if "keep_mode" in state:
             self.grid_view.set_keep_mode(state["keep_mode"])
-        if "zoom" in state:
-            self.grid_view.layout_ready.connect(self._clear_zoom_restore_guard, QtCore.Qt.SingleShotConnection)
-
-    def _clear_zoom_restore_guard(self):
-        self.grid_view._zoom_restore_guard = False
 
     def sync_service_from_ui(self):
         dirs = self.folder_view.get_selected_paths()
@@ -629,11 +622,6 @@ class MainWindow(QtWidgets.QMainWindow):
             self.window_state.restore_or_activate()
         else:
             self.window_state.minimize()
-
-    @QtCore.Slot()
-    def close_by_slot_delete(self):
-        self._close_reason = CloseReason.SLOT_DELETE
-        self.close()
 
     def _perform_system_restart(self, include_self=False):
         from ...core.platform.process import AppProcess
@@ -730,11 +718,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self.reload_folderlist()
 
     @QtCore.Slot(str)
-    def _on_slot_closed(self, slot_id: str):
-        if slot_id == self.slot_id:
-            self.close_by_slot_delete()
-
-    @QtCore.Slot(str)
     def _on_slot_restarted(self, slot_id: str):
         if slot_id == self.slot_id:
             self.close_by_restart()
@@ -806,7 +789,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.path_coord.restore(entry.path, on_complete=after_path)
 
     def _save_slot(self):
-        if self._close_reason == CloseReason.SLOT_DELETE or not self._slot_ready or not self.slot_id:
+        if not self._slot_ready or not self.slot_id:
             return
         entry = self._slot_entry or WindowSlot(slot_id=self.slot_id)
         entry.ui = self.ui_coord.capture()

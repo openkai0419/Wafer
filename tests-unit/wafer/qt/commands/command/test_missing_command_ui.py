@@ -5,8 +5,6 @@ from PySide6 import QtWidgets
 from wafer.qt.commands.command.core import (
     CommandRegistry,
     CommandMeta,
-    create_command_from_meta,
-    CommandBase,
 )
 from wafer.qt.commands.command.context import CommandContext
 from wafer.qt.commands.command.payload import CommandPayload
@@ -22,23 +20,22 @@ def clean_registry():
 
 
 class TestMenuBuilderSkipsMissing:
-    def test_build_into_skips_unknown_command(self, qtbot, clean_registry):
+    def test_build_names_skips_unknown_command(self, qtbot, clean_registry):
         from wafer.core.logs import AppLogger
-        from wafer.qt.commands.command.menu_builder import CommandMenuBuilder
+        from wafer.qt.commands.command.maker import MenuMaker
+        from wafer.qt.commands.command.menu_builder import MenuBuilder
 
         meta = CommandMeta(id="known_cmd", display="Known", func=lambda ctx: None)
-        clean_registry.register(create_command_from_meta(meta))
+        clean_registry.register(meta)
 
-        builder = CommandMenuBuilder.instance()
         w = QtWidgets.QWidget()
         qtbot.addWidget(w)
-        menu = QtWidgets.QMenu(w)
 
         with patch.object(AppLogger, "warning") as mock_warn:
-            builder.build_into(menu, w, ["known_cmd", "missing_cmd"])
+            menu = MenuBuilder(MenuMaker(), w).build_names(["known_cmd", "missing_cmd"])
             assert any("missing_cmd" in str(c) for c in mock_warn.call_args_list)
 
-        assert menu.actions()
+        assert [action.data() for action in menu.actions()] == ["known_cmd"]
 
 
 class TestMenuSpecExecNone:

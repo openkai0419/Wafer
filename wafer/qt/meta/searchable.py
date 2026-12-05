@@ -786,7 +786,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             return
         display_key = self._display_key(key)
         value = self._full_value(key)
-        self._build_context_menu(index.row(), key, display_key, value).exec(self._list_view.viewport().mapToGlobal(pos))
+        Menu.exec_built(self._build_context_menu(index.row(), key, display_key, value), self._list_view.viewport().mapToGlobal(pos))
 
     def _build_context_menu(self, row: int, key: str, display_key: str, value: str) -> QtWidgets.QMenu:
         clipboard = QtWidgets.QApplication.clipboard()

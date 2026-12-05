@@ -151,13 +151,13 @@ def database(tmp_path, monkeypatch):
     db.start()
     db.initialize_database()
     count = 12
-    db.upsert_basic_sources([(f"c:/{i}.png", f"h{i}", 100, 1.0, 1.0, 1.0) for i in range(count)], [(f"c:/{i}.png", f"c:/{i}.png", f"{i}.png", 1.0, None) for i in range(count)])
+    db.upsert_sources([(f"c:/{i}.png", f"h{i}", 100, 1.0, 1.0, 1.0) for i in range(count)], [(f"c:/{i}.png", f"c:/{i}.png", f"{i}.png", 1.0, None) for i in range(count)])
     meta = []
     for i in range(count - 2):
         meta.append((f"c:/{i}.png", "mapping.model", "1", 1.0))
         meta.append((f"c:/{i}.png", "mapping.2d", coordinate_text([float(i), float(i % 3)]), None))
         meta.append((f"c:/{i}.png", "mapping.group", coordinate_text([float(i), float(i % 3)] + [0.0] * (GROUPING_DIMS - 2)), None))
-    db.upsert_collection_results([], meta, [(f"c:/{i}.png", "wd14.tags", "cat, sky", None) for i in range(count)], [])
+    db.upsert_results([], meta, [(f"c:/{i}.png", "wd14.tags", "cat, sky", None) for i in range(count)], [])
     settings = lambda name: str(tmp_path / f"{name}.settings.db")
     monkeypatch.setattr(space_panel, "data_db_path", lambda name: str(db_path))
     monkeypatch.setattr(space_panel, "setting_db_path", settings)
@@ -225,8 +225,8 @@ def test_refresh_loads_preview_and_key_catalog_in_background(qtbot, database):
 
 def add_sparse_files(db):
     paths = [f"c:/sparse/{i}.png" for i in range(20)]
-    db.upsert_basic_sources([(path, f"s{i}", 100 + i, 1.0, 1.0, 1.0) for i, path in enumerate(paths)], [(path, path, f"{i}.png", 1.0, None) for i, path in enumerate(paths)])
-    db.upsert_collection_results([], [(path, "sparse.score", str(i), float(i)) for i, path in enumerate(paths[-4:])], [(path, "sparse.tags", "cat, sky, sea", None) for path in paths[-4:]], [])
+    db.upsert_sources([(path, f"s{i}", 100 + i, 1.0, 1.0, 1.0) for i, path in enumerate(paths)], [(path, path, f"{i}.png", 1.0, None) for i, path in enumerate(paths)])
+    db.upsert_results([], [(path, "sparse.score", str(i), float(i)) for i, path in enumerate(paths[-4:])], [(path, "sparse.tags", "cat, sky, sea", None) for path in paths[-4:]], [])
 
 
 def test_detect_samples_files_that_have_the_key(database, monkeypatch):
@@ -265,7 +265,7 @@ def test_unknown_key_keeps_the_provisional_encoder(widget, database, qtbot):
 
 
 def test_snapshot_counts_waiting_from_mapping_collection_status(database):
-    database.upsert_collection_results(
+    database.upsert_results(
         [], [], [], [("c:/0.png", "mapping", "pending", None), ("c:/1.png", "mapping", "dispatched", None), ("c:/2.png", "mapping", "done", 1.0), ("c:/3.png", "wd14", "pending", None)]
     )
     assert read_snapshot("map", ViewParams()).waiting == 2
@@ -546,7 +546,7 @@ def test_showing_the_settings_tab_again_keeps_the_whole_map(qtbot, database, mon
 
 
 def test_key_catalog_hides_every_mapping_key(database):
-    database.upsert_collection_results([], [("c:/0.png", "mapping.x", "1", 1.0), ("c:/0.png", "mapping.y", "2", 2.0)], [], [])
+    database.upsert_results([], [("c:/0.png", "mapping.x", "1", 1.0), ("c:/0.png", "mapping.y", "2", 2.0)], [], [])
     keys = [key for key, _count in space_panel.read_key_catalog("map")]
     assert "wd14.tags" in keys and not [key for key in keys if key.startswith("mapping.")]
 
@@ -691,6 +691,6 @@ def test_refresh_reads_nothing_while_the_parser_is_off(qtbot, monkeypatch):
 
 
 def test_the_module_exposes_no_plugin_class_defined_elsewhere():
-    from wafer.plugin.loader import _discover_plugins
+    from wafer.plugin.loader import discover_plugins
 
-    assert [cls for _, cls in _discover_plugins(space_panel) if cls.__module__ != space_panel.__name__] == []
+    assert [cls for _, cls in discover_plugins(space_panel) if cls.__module__ != space_panel.__name__] == []

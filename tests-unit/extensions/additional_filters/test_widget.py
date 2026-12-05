@@ -49,6 +49,26 @@ class TestSectionCombo:
         assert not model.item(2).isEnabled()
         assert model.item(3).isEnabled()
 
+    def test_section_header_state(self, qtbot):
+        combo = _SectionCombo()
+        qtbot.addWidget(combo)
+        combo.rebuild([("modified", 10)], [("size", 10)])
+        header = combo.model().item(0)
+        assert header.data(QtCore.Qt.UserRole) == "__section__"
+        assert header.font().italic()
+        assert not combo.model().item(1).font().italic()
+        assert combo.itemData(1) == "modified"
+        assert combo._section_rows == {0, 2}
+        assert combo.currentIndex() == 1
+
+    def test_rebuild_leaves_no_live_wrapper_of_a_removed_row(self, qtbot):
+        combo = _SectionCombo()
+        qtbot.addWidget(combo)
+        combo.rebuild([("modified", 10)], [("size", 10)])
+        wrappers = [combo.model().item(i) for i in sorted(combo._section_rows)]
+        combo.rebuild([("modified", 10)], [("size", 10)])
+        assert not any(shiboken6.isValid(item) for item in wrappers)
+
 
 class TestDateInput:
     def test_default_state_today(self, qtbot):

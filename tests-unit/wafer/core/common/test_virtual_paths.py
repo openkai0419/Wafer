@@ -5,7 +5,6 @@ from wafer.core.common.virtual_paths import (
     display_name,
     escape_member_path,
     is_virtual_path,
-    leaf_extension,
     owner_extension,
     source_path,
     unescape_member_path,
@@ -20,7 +19,6 @@ def test_virtual_path_build_parse_and_extensions():
     assert source_path(path) == "C:/data/archive.zip"
     assert child_path(path) == "folder/image.png"
     assert owner_extension(path) == ".zip"
-    assert leaf_extension(path) == ".png"
     assert display_name(path) == "image.png"
 
 

@@ -11,7 +11,6 @@ class MenuSession:
         parent: QtWidgets.QWidget | None = None,
         *,
         seed_ctx=None,
-        maker=None,
         pos=None,
     ):
         from .maker import MenuMaker
@@ -20,7 +19,7 @@ class MenuSession:
         self.parent = parent
         self.seed_ctx = seed_ctx
         self.pos = pos
-        self.maker = maker if maker is not None else MenuMaker()
+        self.maker = MenuMaker()
         self.builder = MenuBuilder(self.maker, parent, seed_ctx=seed_ctx)
 
     def menu(self, items: list[str]):
@@ -116,5 +115,7 @@ class MenuSpec:
         )
         if m is None:
             return None
+        from .menu_builder import CommandMenuBuilder
+
         p = pos if pos is not None else (self._session.pos if self._session.pos is not None else QtGui.QCursor.pos())
-        return m.exec(p)
+        return CommandMenuBuilder.exec_and_release(m, p)

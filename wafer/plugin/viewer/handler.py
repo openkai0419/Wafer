@@ -9,9 +9,6 @@ class ViewerResolver:
     def __init__(self):
         self.registry = FilePluginRegistry()
 
-    def resolve(self, path: str) -> type[WidgetViewerPlugin] | None:
-        return self.registry.resolve(path)
-
     @profiler.profile
     def resolve_plan(self, path: str, context: ResolveContext | None = None) -> RenderPlan[WidgetViewerPlugin]:
         context = context or ResolveContext.create(path, surface=SURFACE_VIEWER, resolver=self.resolve_plan)

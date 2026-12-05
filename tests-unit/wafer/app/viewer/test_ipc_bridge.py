@@ -89,12 +89,12 @@ class TestIpcHandlers:
             return Message.build("slot.open_path", payload, src="launcher-9", dst="viewer", rid="r1")
 
         assert bridge._on_slot_open_path(request("s2")) is True
-        mock_node.enqueue.assert_not_called()
+        mock_node.reply.assert_not_called()
 
         with qtbot.waitSignal(bridge.open_path_requested, timeout=1000):
             assert bridge._on_slot_open_path(request("s1")) is True
-        reply = mock_node.enqueue.call_args.args[0]
-        assert (reply.request_id, reply.destination, reply.payload) == ("r1", "launcher-9", {"ok": True})
+        request_msg, payload = mock_node.reply.call_args.args
+        assert (request_msg.request_id, request_msg.source, payload) == ("r1", "launcher-9", {"ok": True})
         assert received == [("C:/a.png", "db")]
 
     def test_open_path_ignores_malformed_payload(self, bridge, mock_node):
@@ -105,7 +105,7 @@ class TestIpcHandlers:
         bridge.open_path_requested.connect(lambda path, db: received.append((path, db)))
         for payload in ("oops", {"slot_id": "s1"}, {"slot_id": "s1", "path": 3}):
             assert bridge._on_slot_open_path(Message.build("slot.open_path", payload, rid="r")) is True
-        mock_node.enqueue.assert_not_called()
+        mock_node.reply.assert_not_called()
         assert received == []
 
     def test_open_path_round_trip_through_the_broker(self, qtbot, tmp_path, monkeypatch):

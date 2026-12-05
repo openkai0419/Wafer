@@ -4,6 +4,10 @@ from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.menu import MenuHub, MenuPath
 
 
+def plan_tokens(plan):
+    return [item.token for item in plan.items]
+
+
 @pytest.mark.parametrize(
     "command_id, path",
     [
@@ -35,19 +39,19 @@ def test_builtin_commands_sit_in_their_menu(command_id, path):
 
 
 def test_show_file_is_also_placed_in_the_grid_view_menu():
-    assert "show_file" in " ".join(MenuMaker().from_folder(MenuPath.GRID_VIEW).resolve_tokens())
+    assert "show_file" in " ".join(plan_tokens(MenuMaker().from_folder(MenuPath.GRID_VIEW)))
     assert MenuHub.instance().get_path_by_command_id("file.show_file") == "Selection/file.show_file"
 
 
 def test_allmenu_is_bindable_but_not_listed():
-    tokens = MenuMaker().from_folder(MenuPath.MENUS).resolve_tokens()
+    tokens = plan_tokens(MenuMaker().from_folder(MenuPath.MENUS))
     assert "showfilemenu" in tokens
     assert "allmenu" not in tokens
 
 
 def test_viewer_top_level_menus_are_the_fixed_roots():
     roots = []
-    for token in MenuMaker().all_roots().resolve_tokens():
+    for token in plan_tokens(MenuMaker().all_roots()):
         root = token.split("/")[0]
         if root not in roots:
             roots.append(root)
@@ -57,7 +61,7 @@ def test_viewer_top_level_menus_are_the_fixed_roots():
 
 def test_widgets_lists_general_folders_before_the_panel_folders():
     submenus = []
-    for token in MenuMaker().from_folder(MenuPath.WIDGETS).resolve_tokens():
+    for token in plan_tokens(MenuMaker().from_folder(MenuPath.WIDGETS)):
         parts = token.split("/")
         if len(parts) > 1 and parts[0] not in submenus:
             submenus.append(parts[0])

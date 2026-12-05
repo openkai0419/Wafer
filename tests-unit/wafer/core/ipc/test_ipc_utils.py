@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from wafer.core.ipc.transport import port_file_stamp, read_broker_port, remove_broker_port, write_broker_port, try_put
+from wafer.core.ipc import transport
+from wafer.core.ipc.transport import port_file_stamp, port_in, remove_broker_port, write_broker_port, try_put
 from wafer.core.logs import AppLogger
 
 
@@ -17,11 +18,17 @@ def test_write_and_read():
     assert _PORT_FILE.exists()
     data = json.loads(_PORT_FILE.read_text())
     assert data["port"] == 12345
-    assert read_broker_port(timeout=0.1) == 12345
+    assert port_in(port_file_stamp(transport._PORT_FILE)) == 12345
 
 
 def test_read_missing():
-    assert read_broker_port(timeout=0.1) is None
+    assert port_file_stamp(transport._PORT_FILE) is None
+    assert port_in(None) is None
+
+
+@pytest.mark.parametrize("content", [b"", b"{", b"{}", b'{"port": "x"}', b"[]"])
+def test_a_half_written_port_file_announces_nothing(content):
+    assert port_in((0, content)) is None
 
 
 def test_remove():
@@ -37,57 +44,37 @@ def test_remove_missing():
     remove_broker_port()
 
 
-def test_try_put_eviction_uses_non_recursive_log():
+def test_try_put_drops_the_oldest_when_full_and_says_so():
     q = Queue(maxsize=1)
     q.put_nowait("first")
-    with patch("wafer.core.ipc.transport.debug_non_recursive") as log:
-        try_put(q, "second", label="test.evict")
-        log.assert_called_once()
-        assert "test.evict" in log.call_args[0][0]
+    assert try_put(q, "second") is True
+    assert q.get_nowait() == "second"
 
 
-def test_try_put_no_eviction_no_log():
+def test_try_put_reports_no_drop_while_there_is_room():
     q = Queue(maxsize=2)
-    with patch("wafer.core.ipc.transport.debug_non_recursive") as log:
-        try_put(q, "item", label="test")
-        log.assert_not_called()
-
-
-def test_read_retries_while_the_file_is_being_replaced(monkeypatch):
-    write_broker_port(23456)
-    from pathlib import Path
-
-    real_read_text = Path.read_text
-    failures = iter([PermissionError("locked"), PermissionError("locked")])
-
-    def read_text(self, *args, **kwargs):
-        error = next(failures, None)
-        if error is not None:
-            raise error
-        return real_read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", read_text)
-    assert read_broker_port(timeout=1.0) == 23456
+    assert try_put(q, "item") is False
+    assert q.get_nowait() == "item"
 
 
 def test_write_retries_while_a_reader_holds_the_file(monkeypatch):
-    from pathlib import Path
+    import os
 
-    from wafer.core.ipc import transport
+    real_replace = os.replace
+    attempts = []
 
-    monkeypatch.setattr(transport, "PORT_FILE_REPLACE_RETRY_SEC", 0)
-    real_replace = Path.replace
-    failures = iter([PermissionError("in use"), PermissionError("in use")])
+    def held_twice(src, dst):
+        attempts.append(src)
+        if len(attempts) < 3:
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real_replace(src, dst)
 
-    def replace(self, target):
-        error = next(failures, None)
-        if error is not None:
-            raise error
-        return real_replace(self, target)
-
-    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(os, "replace", held_twice)
     write_broker_port(34567)
+
+    assert len(attempts) == 3
     assert json.loads(transport._PORT_FILE.read_text())["port"] == 34567
+    assert os.listdir(transport._PORT_FILE.parent) == [transport._PORT_FILE.name]
 
 
 def deny_reads_of(monkeypatch, target, denied):
@@ -118,47 +105,27 @@ def test_readers_treat_a_denied_port_file_as_not_available_yet(monkeypatch):
     monkeypatch.setattr(AppLogger, "debug", lambda text: logged.append(text))
 
     for _ in range(3):
-        assert port_file_stamp(_PORT_FILE) is None
-        assert read_broker_port(timeout=0.15) is None
+        assert port_file_stamp(transport._PORT_FILE) is None
     assert len([text for text in logged if str(_PORT_FILE) in text]) == 1
 
     denied.clear()
-    assert read_broker_port(timeout=0.1) == 12345
-    assert port_file_stamp(_PORT_FILE) is not None
+    assert port_in(port_file_stamp(transport._PORT_FILE)) == 12345
 
 
-def test_write_retries_a_replace_that_another_process_blocks(monkeypatch):
-    from wafer.core.ipc.transport import _PORT_FILE
+def test_write_raises_once_the_file_stays_blocked_and_keeps_the_old_port(monkeypatch):
+    import os
 
-    real_replace = Path.replace
-    attempts = []
+    from wafer.core.common import atomic_file
 
-    def flaky_replace(self, target):
-        attempts.append(self)
-        if len(attempts) < 3:
-            raise PermissionError(13, "Access is denied", str(target))
-        return real_replace(self, target)
+    write_broker_port(12345)
+    monkeypatch.setattr(atomic_file, "_IN_USE_TIMEOUT", 0.0)
 
-    monkeypatch.setattr(Path, "replace", flaky_replace)
+    def blocked(src, dst):
+        raise PermissionError(13, "Access is denied", str(dst))
 
-    write_broker_port(23456)
-
-    assert len(attempts) == 3
-    assert json.loads(_PORT_FILE.read_text())["port"] == 23456
-
-
-def test_write_raises_once_every_retry_is_blocked(monkeypatch):
-    from wafer.core.ipc import transport
-
-    monkeypatch.setattr(transport, "PORT_FILE_REPLACE_RETRY_SEC", 0)
-    attempts = []
-
-    def blocked_replace(self, target):
-        attempts.append(self)
-        raise PermissionError(13, "Access is denied", str(target))
-
-    monkeypatch.setattr(Path, "replace", blocked_replace)
+    monkeypatch.setattr(os, "replace", blocked)
 
     with pytest.raises(PermissionError):
         write_broker_port(34567)
-    assert len(attempts) == transport.PORT_FILE_REPLACE_RETRIES + 1
+    assert json.loads(transport._PORT_FILE.read_text())["port"] == 12345
+    assert os.listdir(transport._PORT_FILE.parent) == [transport._PORT_FILE.name]

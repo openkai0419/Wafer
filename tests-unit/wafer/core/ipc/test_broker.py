@@ -1,3 +1,5 @@
+import math
+import threading
 import time
 
 import pytest
@@ -90,10 +92,8 @@ def prune(broker: Broker, peer: Peer, *, pruned_ago=0.0):
     assert peer.ident not in broker._peers
 
 
-def settle_restore_debounce(broker: Broker):
-    pending = broker._restore_debounce
-    if pending is not None:
-        pending.join(timeout=2.0)
+def settle_workspace(broker: Broker):
+    broker._record_workspace(math.inf)
 
 
 def test_window_is_the_node_broker_lost_timeout():
@@ -171,44 +171,63 @@ def test_expired_pruned_peer_is_forgotten_by_the_reaper(broker, monkeypatch):
         broker._prune_stale_peers(time.monotonic())
 
     assert worker.ident not in broker._pruned
-    assert worker.ident not in broker._viewer_ids
 
 
-def test_revived_viewer_keeps_its_viewer_id(broker):
+def test_revived_viewer_is_recorded_as_open_again(broker):
     store = broker.store()
     first = broker.connect("viewer-1")
     second = broker.connect("viewer-2")
-    assert first.register("viewer", session_id="s-a")["viewer_id"] == 1
-    assert second.register("viewer", session_id="s-b")["viewer_id"] == 2
+    first.register("viewer", session_id="s-a")
+    second.register("viewer", session_id="s-b")
     assert wait_until(lambda: {"s-a", "s-b"} <= set(store.get_active_slot_ids()))
 
     prune(broker, first)
-    settle_restore_debounce(broker)
+    settle_workspace(broker)
     assert "s-a" not in store.get_active_slot_ids()
-    newcomer = broker.connect("viewer-3")
-    assert newcomer.register("viewer")["viewer_id"] == 3
 
     first.send("mgmt.heartbeat")
     first.receive("mgmt.pong")
 
-    assert broker._viewer_ids[first.ident] == 1
-    assert sorted(broker._viewer_ids.values()) == [1, 2, 3]
     assert broker.active_viewer_slot_ids().count("s-a") == 1
     assert wait_until(lambda: "s-a" in store.get_active_slot_ids() and "s-a" in store.get_restore_slot_ids())
 
-    assert first.register("viewer", session_id="s-a")["viewer_id"] == 1
-    assert broker.peer_counts()["viewer"] == 3
+    first.register("viewer", session_id="s-a")
+    assert broker.peer_counts()["viewer"] == 2
     assert broker.active_viewer_slot_ids().count("s-a") == 1
 
 
-def test_pruned_viewer_registering_again_gets_its_viewer_id_back(broker):
+def test_pruned_viewer_registering_again_leaves_the_pruned_list(broker):
     first = broker.connect("viewer-1")
-    assert first.register("viewer", session_id="s-a")["viewer_id"] == 1
+    first.register("viewer", session_id="s-a")
     prune(broker, first)
-    newcomer = broker.connect("viewer-2")
-    assert newcomer.register("viewer")["viewer_id"] == 2
 
-    assert first.register("viewer", session_id="s-a")["viewer_id"] == 1
+    first.register("viewer", session_id="s-a")
 
     assert first.ident not in broker._pruned
-    assert broker.peer_counts()["viewer"] == 2
+    assert broker.peer_counts()["viewer"] == 1
+
+
+def test_workspace_writes_never_hold_up_routing(broker, monkeypatch):
+    store = broker.store()
+    writing = threading.Event()
+    release = threading.Event()
+    real_set = WorkspaceStore.set_active_slot_ids
+
+    def slow_set(self, ids):
+        writing.set()
+        release.wait(5.0)
+        real_set(self, ids)
+
+    monkeypatch.setattr(WorkspaceStore, "set_active_slot_ids", slow_set)
+    sender = broker.connect("indexer-1")
+    sender.register("indexer")
+    viewer = broker.connect("viewer-1")
+    viewer.register("viewer", session_id="s-a")
+    assert writing.wait(3.0)
+
+    sender.send("files.updated", {"n": 1}, dst="viewer")
+    try:
+        assert viewer.receive("files.updated", timeout=1.0).payload == {"n": 1}
+    finally:
+        release.set()
+    assert wait_until(lambda: "s-a" in store.get_active_slot_ids())

@@ -73,3 +73,10 @@ def test_locked_file_is_collected_again(image):
         finally:
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, size)
+
+
+def test_missing_file_fails_with_one_warning_line(tmp_path, app_logs):
+    path = str(tmp_path / "gone.bin")
+
+    assert FullHashParser().process(path, (1.0, 100, "fast"), {}).status is False
+    assert [(level, text.count("\n")) for level, text in app_logs if path in text] == [("warning", 0)]

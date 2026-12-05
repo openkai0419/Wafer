@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Literal
 from collections.abc import Callable, Iterable
 
 from ..logs import AppLogger
-from ..common.atomic_file import retry_while_in_use
-from ..common.paths import STAGING_SUFFIX, profile_allows_file_write, safe_exists, safe_is_dir
+from ..common.atomic_file import retry_while_in_use, staged_path, staging_path
+from ..common.paths import profile_allows_file_write, safe_exists, safe_is_dir
 from ..common.profile import current_profile
 from ..common.virtual_paths import is_virtual_path
 from .path_utils import check_copy_conflict, is_http_url, unique_path
@@ -41,21 +41,8 @@ def _rmtree_onerror(func, path, exc_info):
         AppLogger.warning(f"rmtree fallback failed: {path} ({e})")
 
 
-def _staging_path(dst: Path) -> Path:
-    return Path(unique_path(dst.parent, f"{dst.name}{STAGING_SUFFIX}"))
-
-
-def _replace_staged(staged: Path, dst: Path) -> None:
-    retry_while_in_use(lambda: os.replace(staged, dst))
-
-
-def _remove_staged(staged: Path) -> None:
-    if not os.path.lexists(staged):
-        return
-    try:
-        retry_while_in_use(lambda: os.unlink(staged))
-    except OSError as e:
-        AppLogger.warning(f"an unfinished copy is left at {staged}; delete it once the other program releases it", exc=e)
+def _renamed(path: Path, *, folder: bool) -> Path:
+    return Path(unique_path(path.parent, path.name, folder=folder))
 
 
 def _put_back(staged: Path, original: Path) -> list[Path]:
@@ -93,23 +80,26 @@ def _drop_staged_duplicate(staged: Path, original: Path) -> list[Path]:
         return [staged]
 
 
-def _write_replacing(target: Path, chunks) -> None:
-    partial = _staging_path(target)
-    try:
-        with open(partial, "wb") as f:
-            for chunk in chunks:
-                if chunk:
-                    f.write(chunk)
-        _replace_staged(partial, target)
-    except BaseException:
-        _remove_staged(partial)
-        raise
+def _write_staged(target: Path, chunks, *, overwrite: bool) -> None:
+    with staged_path(target, overwrite=overwrite) as partial, open(partial, "wb") as f:
+        for chunk in chunks:
+            if chunk:
+                f.write(chunk)
 
 
-def _copy_file(src: Path, dst: Path, follow_symlinks: bool = True, progress_callback: ProgressCallback | None = None, cancel_check: CancelCheck | None = None) -> Path:
+def _copy_file(
+    src: Path,
+    dst: Path,
+    follow_symlinks: bool = True,
+    progress_callback: ProgressCallback | None = None,
+    cancel_check: CancelCheck | None = None,
+    *,
+    overwrite: bool = False,
+) -> Path:
     _check_cancel(cancel_check)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dst, follow_symlinks=follow_symlinks)
+    with staged_path(dst, overwrite=overwrite) as partial:
+        shutil.copy2(src, partial, follow_symlinks=follow_symlinks)
     _advance(progress_callback)
     return dst
 
@@ -217,7 +207,7 @@ def count_operation_units(src: Path, dst: Path, action: Literal["copy", "cut"], 
     return max(1, total)
 
 
-def _save_remote_item(item: ParsedItem, target_path: str) -> OperationResult:
+def _save_remote_item(item: ParsedItem, target_path: str, *, overwrite: bool = False) -> OperationResult:
     src_info = str(getattr(item, "source", ""))
     if _is_virtual_operation_path(target_path):
         AppLogger.warning(f"[save] virtual destination rejected: {target_path} (file ops must target source files)")
@@ -227,7 +217,7 @@ def _save_remote_item(item: ParsedItem, target_path: str) -> OperationResult:
     if getattr(item, "is_binary", False) and isinstance(getattr(item, "source", None), (bytes, bytearray)):
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            _write_replacing(target, [item.source])
+            _write_staged(target, [item.source], overwrite=overwrite)
             AppLogger.debug(f"Saved binary data to {target_path}")
             return OperationResult(action="save", src="(binary)", dst=target_path, status="ok")
         except Exception as e:
@@ -244,7 +234,7 @@ def _save_remote_item(item: ParsedItem, target_path: str) -> OperationResult:
             with session.get(src_info, timeout=10, stream=True) as resp:
                 if resp.status_code != 200:
                     raise ValueError(f"HTTP {resp.status_code}")
-                _write_replacing(target, resp.iter_content(chunk_size=1024 * 256))
+                _write_staged(target, resp.iter_content(chunk_size=1024 * 256), overwrite=overwrite)
             AppLogger.debug(f"Downloaded: {src_info} -> {target_path}")
             return OperationResult(action="download", src=src_info, dst=target_path, status="ok")
         except Exception as e:
@@ -402,6 +392,7 @@ class FileExecutor:
             self._advance()
             return OperationResult(action="skip", src="", dst="", status="skipped")
         final_dst = self._resolve_dst(plan.dst_default, decision)
+        overwrite = False
         if os.path.lexists(final_dst):
             item = plan.parsed_item
             src_bytes = item.source if getattr(item, "is_binary", False) and isinstance(getattr(item, "source", None), (bytes, bytearray)) else None
@@ -414,11 +405,13 @@ class FileExecutor:
                 self._advance()
                 return OperationResult(action="skip", src="", dst=str(final_dst), status="skipped")
             if answer == "rename" or final_dst.is_dir():
-                final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+                final_dst = _renamed(final_dst, folder=False)
+            else:
+                overwrite = True
         if _profile_refusal("save", [final_dst]):
             self._advance()
             return OperationResult(action="save", src="(remote)", dst=str(final_dst), status="error", error="refused by debug profile")
-        result = _save_remote_item(plan.parsed_item, str(final_dst))
+        result = _save_remote_item(plan.parsed_item, str(final_dst), overwrite=overwrite)
         if result.status == "ok":
             self._record(final_dst)
         self._advance()
@@ -440,7 +433,7 @@ class FileExecutor:
             self._advance_item(src, dst, action)
             return OperationResult(action="skip", src=str(src), dst="", status="skipped")
 
-        final_dst = self._resolve_dst(dst, decision)
+        final_dst = self._resolve_dst(dst, decision, folder=is_dir)
         if _is_virtual_operation_path(final_dst):
             AppLogger.warning(f"[{op}] virtual destination rejected: {src} -> {final_dst} (file ops must target source files)")
             return OperationResult(action=op, src=str(src), dst=str(final_dst), status="skipped", error="virtual path rejected")
@@ -465,7 +458,7 @@ class FileExecutor:
                 except Exception as e:
                     self._advance()
                     return OperationResult(action="move", src=str(src), dst=str(final_dst), status="error", error=repr(e))
-            final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+            final_dst = _renamed(final_dst, folder=is_dir)
         if is_dir and conflict == "subpath":
             self._advance_item(src, final_dst, action)
             error = "cannot move into itself" if action == "cut" else "cannot copy into itself"
@@ -480,7 +473,7 @@ class FileExecutor:
                     self._advance_item(src, final_dst, action)
                     return OperationResult(action="skip", src=str(src), dst=str(final_dst), status="skipped")
                 if answer == "rename":
-                    final_dst = Path(unique_path(final_dst.parent, final_dst.name))
+                    final_dst = _renamed(final_dst, folder=is_dir)
                     answer = None
             if answer is not None and is_dir and final_dst.is_dir() and not final_dst.is_symlink():
                 self._merge_dir(src, final_dst, action=action)
@@ -502,29 +495,24 @@ class FileExecutor:
 
     def _overwrite(self, src: Path, dst: Path, action: Literal["copy", "cut"]) -> Path:
         if src.is_dir() or dst.is_dir():
-            renamed = Path(unique_path(dst.parent, dst.name))
+            renamed = _renamed(dst, folder=src.is_dir())
             AppLogger.debug(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
             return self._copy_or_move(src, renamed, action)
-        staged = _staging_path(dst)
+        if action == "copy":
+            return _copy_file(src, dst, self._follow_symlinks, self._progress_callback, self._cancel_check, overwrite=True)
+        staged = staging_path(dst)
         try:
             self._copy_or_move(src, staged, action)
-            _replace_staged(staged, dst)
+            retry_while_in_use(lambda: os.replace(staged, dst))
         except BaseException:
-            self._undo_staging(src, staged, action)
+            left = _put_back(staged, src)
+            if left:
+                AppLogger.error(f"[move] could not put {len(left)} item(s) back into {src}; they are kept in {staged}")
             raise
         return dst
 
     @staticmethod
-    def _undo_staging(src: Path, staged: Path, action: Literal["copy", "cut"]) -> None:
-        if action != "cut":
-            _remove_staged(staged)
-            return
-        left = _put_back(staged, src)
-        if left:
-            AppLogger.error(f"[move] could not put {len(left)} item(s) back into {src}; they are kept in {staged}")
-
-    @staticmethod
-    def _resolve_dst(dst: Path, decision: PasteDecision) -> Path:
+    def _resolve_dst(dst: Path, decision: PasteDecision, *, folder: bool = False) -> Path:
         if decision.mode != "rename":
             return dst
         if decision.new_name_or_path:
@@ -533,7 +521,7 @@ class FileExecutor:
         else:
             final = dst
         if os.path.lexists(final):
-            final = Path(unique_path(final.parent, final.name))
+            final = _renamed(final, folder=folder)
         return final
 
     def _merge_dir(self, src: Path, dst: Path, *, action: Literal["copy", "cut"]) -> None:
@@ -560,7 +548,7 @@ class FileExecutor:
                     self._advance()
                 continue
             if answer == "rename":
-                self._record(self._copy_or_move(source, Path(unique_path(d.parent, d.name)), action))
+                self._record(self._copy_or_move(source, _renamed(d, folder=source_is_dir), action))
             else:
                 self._record(self._overwrite(source, d, action))
 

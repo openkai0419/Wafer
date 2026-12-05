@@ -1,14 +1,21 @@
+import asyncio
 import json
 import shutil
+import subprocess
+import sys
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import psutil
 import pytest
 
 from scripts import update_e2e
 from scripts.make_local_update import write_update_source
+from wafer.app.webui.backend import server
+from wafer.core.logs import AppLogger
 from wafer.core.platform import explorer_menu
+from wafer.core.platform.process import AppProcess
 
 ROOT = Path(__file__).resolve().parents[2]
 MENU_MODULE = "wafer/core/platform/explorer_menu.py"
@@ -195,3 +202,24 @@ def test_a_driver_that_hangs_is_reported_as_an_e2e_failure(tmp_path, monkeypatch
     monkeypatch.setattr(update_e2e.subprocess, "run", hang)
     with pytest.raises(update_e2e.E2EFailure, match="staging did not finish"):
         update_e2e.run_driver(tmp_path, {}, "pass", "staging")
+
+
+@pytest.fixture
+def release_log(monkeypatch, app_logs):
+    monkeypatch.setattr(AppLogger, "debug_enabled", False)
+    return app_logs
+
+
+def test_a_release_build_records_the_webui_shutdown_line_the_e2e_looks_for(release_log):
+    asyncio.run(server.on_shutdown(server.create_app(with_events=False)))
+    assert any(update_e2e.WEBUI_SHUTDOWN_LOG in text for _level, text in release_log)
+
+
+def test_a_release_build_records_the_force_kill_line_the_e2e_looks_for(release_log):
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        AppProcess.wait_procs_then_kill([psutil.Process(proc.pid)], wait=0.2, kill_timeout=2)
+    finally:
+        proc.kill()
+        proc.wait(timeout=5)
+    assert any(update_e2e.FORCE_KILL_LOG in text for _level, text in release_log)

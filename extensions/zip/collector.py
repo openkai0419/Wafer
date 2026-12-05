@@ -34,6 +34,9 @@ class ZipCollectorPlugin(BaseSingletonCollector):
         except PermissionError as e:
             AppLogger.warning(f"[zip] Archive is in use; collected again later: {path}", exc=e)
             return self.retry_later(path, pause_after=10)
+        except FileNotFoundError:
+            AppLogger.warning(f"[zip] File not found: {path}")
+            return [CollectorResult(source=path, status=False)]
         except (OSError, UnicodeDecodeError, zipfile.BadZipFile) as e:
             AppLogger.warning(f"[zip] Failed to enumerate archive: {path}", exc=e)
             return [CollectorResult(source=path, status=False)]
@@ -65,6 +68,9 @@ class ZipCollectorPlugin(BaseSingletonCollector):
         try:
             with closing(open_member(entry.record)) as src, Image.open(src) as image:
                 width, height = image.size
+        except FileNotFoundError:
+            AppLogger.warning(f"[zip] File not found: {logical_path}")
+            return 1.0
         except Exception as e:
             AppLogger.warning(f"[zip] Aspect probe failed: {logical_path} ({e})", exc=e)
             return 1.0

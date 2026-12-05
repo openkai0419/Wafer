@@ -31,10 +31,10 @@ class CommandPayload:
 def _ordered_arg_values(cid: str, args: dict[str, Any]) -> list[str]:
     from .core import CommandRegistry
 
-    cls = CommandRegistry.instance().get_command(cid)
-    if not cls:
+    command = CommandRegistry.instance().get_command(cid)
+    if not command:
         return [str(v) for v in args.values()]
-    meta = cls.meta
+    meta = command.meta
     out: list[str] = []
     seen: dict[str, None] = {}
     params = meta.params if meta else None
@@ -64,9 +64,9 @@ def format_payload_display(data: Any) -> str:
     args = dict(p.args or {})
     from .core import CommandRegistry
 
-    cls = CommandRegistry.instance().get_command(cid)
+    command = CommandRegistry.instance().get_command(cid)
     name = cid
-    meta = cls.meta if cls else None
+    meta = command.meta if command else None
     if meta is not None:
         try:
             name = str(meta.display or cid)

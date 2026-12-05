@@ -856,7 +856,20 @@ def test_players_only_open_local_media():
     assert "protocol_whitelist=[file," in MPV_LOCAL_ONLY_OPTIONS["demuxer_lavf_o"]
 
 
-def test_libmpv_accepts_the_local_only_options(monkeypatch):
+@pytest.fixture
+def faulthandler_off(request):
+    import faulthandler
+    import sys
+    from _pytest.faulthandler import fault_handler_stderr_fd_key
+
+    was_enabled = faulthandler.is_enabled()
+    faulthandler.disable()
+    yield
+    if was_enabled:
+        faulthandler.enable(file=request.config.stash.get(fault_handler_stderr_fd_key, sys.__stderr__))
+
+
+def test_libmpv_accepts_the_local_only_options(monkeypatch, faulthandler_off):
     import importlib
     import sys
 

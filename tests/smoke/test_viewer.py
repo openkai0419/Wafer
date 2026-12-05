@@ -8,7 +8,7 @@ from unittest.mock import patch, MagicMock
 pytestmark = pytest.mark.unstable
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.setting_db import SettingDB
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
@@ -29,7 +29,7 @@ def _create_test_image(path, width=200, height=150, fmt="JPEG"):
 
 def _write_results_to_db(db, results):
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -49,9 +49,9 @@ def _build_populated_db(tmp_path, images):
 
     with ScanHarness(str(db_path), collectors=collectors) as harness:
         harness.scan_and_wait(img_dir, expected=len(images))
-        assert harness.wait_for(lambda: len(harness.db.get_pending_sources("exiftool")) >= len(images))
+        assert harness.wait_for(lambda: len(read_pending_sources(harness.db.read_conn, "exiftool", 5000)) >= len(images))
         plugin = collector_resolver.registry.get("exiftool")()
-        pending = harness.db.get_pending_sources("exiftool")
+        pending = read_pending_sources(harness.db.read_conn, "exiftool", 5000)
         if pending:
             paths = [row[0] for row in pending]
             file_info_map = {row[0]: (row[1], row[2]) for row in pending}
@@ -94,13 +94,12 @@ def _disable_mpv():
 def _configure_command_store(tmp_path_factory):
     from wafer.qt.commands.command.state import CommandOptionStore
 
-    prev = CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path
+    prev = CommandOptionStore._instance, CommandOptionStore._default_path
     CommandOptionStore._instance = None
-    CommandOptionStore._initialized = False
     CommandOptionStore._default_path = None
     CommandOptionStore.configure(tmp_path_factory.mktemp("smoke_viewer") / "cmd.json")
     yield
-    CommandOptionStore._instance, CommandOptionStore._initialized, CommandOptionStore._default_path = prev
+    CommandOptionStore._instance, CommandOptionStore._default_path = prev
 
 
 @pytest.fixture()
@@ -134,9 +133,6 @@ class _StubNode:
         pass
 
     def send(self, *a, **kw):
-        pass
-
-    def send_coalesced(self, *a, **kw):
         pass
 
 
@@ -202,13 +198,13 @@ class TestSmokeViewer:
             WorkspaceStore._instance = prev_instance
 
     def test_mainwindow_handles_empty_db(self, qtbot, tmp_path):
-        from wafer.app.indexer.db_writer import DatabaseWriter
+        from wafer.core.db.file_db import FileDB
 
         db_path = str(tmp_path / "data" / "empty.db")
         (tmp_path / "data").mkdir(parents=True, exist_ok=True)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         writer.close()
 
         from wafer.core.store.workspace import WorkspaceStore

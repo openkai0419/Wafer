@@ -13,14 +13,6 @@ from . import dialogs
 from .registry import MarkRegistry
 
 
-def _ctx_paths(ctx) -> list[str]:
-    paths = ctx.get("paths")
-    if isinstance(paths, list) and paths:
-        return [str(p) for p in paths if p]
-    p = ctx.get("path")
-    return [str(p)] if p else []
-
-
 def _resolve_id(name: str) -> str | None:
     if not name:
         return None
@@ -49,7 +41,7 @@ def _send_batch(ctx, paths, upserts, deletes, *, w, scope: str):
 
 
 def add_mark(ctx, name: str = ""):
-    paths = _ctx_paths(ctx)
+    paths = ctx.paths()
     mark_id = _resolve_id(name)
     if not paths or mark_id is None:
         if name and mark_id is None:
@@ -60,7 +52,7 @@ def add_mark(ctx, name: str = ""):
 
 
 def remove_mark(ctx, name: str = ""):
-    paths = _ctx_paths(ctx)
+    paths = ctx.paths()
     mark_id = _resolve_id(name)
     if not paths or mark_id is None:
         if name and mark_id is None:
@@ -70,7 +62,7 @@ def remove_mark(ctx, name: str = ""):
 
 
 def toggle_mark(ctx, name: str = ""):
-    paths = _ctx_paths(ctx)
+    paths = ctx.paths()
     mark_id = _resolve_id(name)
     if not paths or mark_id is None:
         if name and mark_id is None:
@@ -89,7 +81,7 @@ def toggle_mark(ctx, name: str = ""):
 
 
 def clear_marks(ctx):
-    paths = _ctx_paths(ctx)
+    paths = ctx.paths()
     if not paths:
         return
     keys = [MarkRegistry.key(mid) for mid in MarkRegistry.instance().ids()]

@@ -1,77 +1,54 @@
-from unittest.mock import patch
-
 import pytest
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtGui
 
-from wafer.qt.commands.binding.mixins import CommandBindingMixin
-from wafer.qt.commands.binding.mouse.manager import MouseStateManager
-from wafer.qt.commands.binding.mouse.types import ClickType, MouseActionKey, MouseButton
+from wafer.qt.commands.binding.mouse.manager import MouseStateManager, click_key, wheel_click_type
+from wafer.qt.commands.binding.mouse.types import ClickType, ModifierKey, MouseButton
 
 LMB = QtCore.Qt.MouseButton.LeftButton
 RMB = QtCore.Qt.MouseButton.RightButton
 NO_BTN = QtCore.Qt.MouseButton.NoButton
 NO_MOD = QtCore.Qt.KeyboardModifier.NoModifier
+CTRL = QtCore.Qt.KeyboardModifier.ControlModifier
 
 
-class _W(QtWidgets.QWidget, CommandBindingMixin):
-    pass
+def _release(button, buttons=NO_BTN, mods=NO_MOD):
+    p = QtCore.QPointF(5, 5)
+    return QtGui.QMouseEvent(QtCore.QEvent.Type.MouseButtonRelease, p, p, button, buttons, mods)
 
 
-@pytest.fixture(autouse=True)
-def _reset_state():
-    MouseStateManager._instance = None
-    yield
-    MouseStateManager._instance = None
+def _wheel(angle_y=0, pixel_y=0):
+    p = QtCore.QPointF(5, 5)
+    return QtGui.QWheelEvent(p, p, QtCore.QPoint(0, pixel_y), QtCore.QPoint(0, angle_y), NO_BTN, NO_MOD, QtCore.Qt.ScrollPhase.NoScrollPhase, False)
 
 
-def _event(kind, button, buttons, pos):
-    p = QtCore.QPointF(*pos)
-    return QtGui.QMouseEvent(kind, p, p, p, button, buttons, NO_MOD)
+class TestClickKey:
+    def test_single(self):
+        key = click_key(_release(LMB), False)
+        assert (key.button, key.click_type, key.held_buttons, key.modifiers) == (MouseButton.LEFT, ClickType.SINGLE, frozenset(), frozenset())
+
+    def test_double_with_a_held_button_and_a_modifier(self):
+        key = click_key(_release(LMB, RMB, CTRL), True)
+        assert (key.button, key.click_type, key.held_buttons, key.modifiers) == (MouseButton.LEFT, ClickType.DOUBLE, {MouseButton.RIGHT}, {ModifierKey.CTRL})
 
 
-def _send(w, kind, button, buttons, pos=(50, 50)):
-    d = w._mouse_dispatcher
-    d._state._processed_events.clear()
-    d.eventFilter(w, _event(kind, button, buttons, pos))
+@pytest.mark.parametrize(
+    ("angle_y", "pixel_y", "expected"),
+    [
+        (120, 0, ClickType.WHEEL_UP),
+        (-120, 0, ClickType.WHEEL_DOWN),
+        (0, 30, ClickType.WHEEL_UP),
+        (0, -30, ClickType.WHEEL_DOWN),
+        (-120, 30, ClickType.WHEEL_DOWN),
+        (0, 0, None),
+    ],
+)
+def test_wheel_click_type_follows_the_angle_then_the_pixel_delta(angle_y, pixel_y, expected):
+    assert wheel_click_type(_wheel(angle_y, pixel_y)) is expected
 
 
-@pytest.fixture
-def widget(qtbot):
-    w = _W()
-    qtbot.addWidget(w)
-    w.resize(200, 200)
-    w.init_command_binding("TestScope", use_existing_events=True)
-    w._mouse_manager.clear()
-    runs = []
-    for button in (MouseButton.LEFT, MouseButton.RIGHT):
-        w._mouse_manager.bind(MouseActionKey(button, ClickType.SINGLE), lambda event=None, b=button: runs.append(b) or True)
-    return w, runs
-
-
-def test_click_fires_on_release(widget):
-    w, runs = widget
-    with patch.object(w._mouse_dispatcher, "_find_target_widget", return_value=w):
-        _send(w, QtCore.QEvent.Type.MouseButtonPress, LMB, LMB)
-        _send(w, QtCore.QEvent.Type.MouseButtonRelease, LMB, NO_BTN)
-    assert runs == [MouseButton.LEFT]
-
-
-def test_release_after_a_drag_without_a_drag_binding_is_not_a_click(widget):
-    w, runs = widget
-    with patch.object(w._mouse_dispatcher, "_find_target_widget", return_value=w):
-        _send(w, QtCore.QEvent.Type.MouseButtonPress, LMB, LMB)
-        _send(w, QtCore.QEvent.Type.MouseMove, NO_BTN, LMB, (120, 120))
-        _send(w, QtCore.QEvent.Type.MouseButtonRelease, LMB, NO_BTN, (120, 120))
-    assert runs == []
-
-
-def test_release_outside_any_binding_widget_uses_up_the_suppressed_click(widget):
-    w, runs = widget
-    MouseStateManager.instance().add_suppress_group([MouseButton.RIGHT])
-    with patch.object(w._mouse_dispatcher, "_find_target_widget", return_value=None):
-        _send(w, QtCore.QEvent.Type.MouseButtonPress, RMB, RMB)
-        _send(w, QtCore.QEvent.Type.MouseButtonRelease, RMB, NO_BTN)
-    with patch.object(w._mouse_dispatcher, "_find_target_widget", return_value=w):
-        _send(w, QtCore.QEvent.Type.MouseButtonPress, RMB, RMB)
-        _send(w, QtCore.QEvent.Type.MouseButtonRelease, RMB, NO_BTN)
-    assert runs == [MouseButton.RIGHT]
+def test_each_suppressed_button_skips_one_click():
+    state = MouseStateManager()
+    state.add_suppress_group((MouseButton.LEFT, MouseButton.RIGHT))
+    assert state.should_suppress_single(MouseButton.LEFT) is True
+    assert state.should_suppress_single(MouseButton.RIGHT) is True
+    assert state.should_suppress_single(MouseButton.LEFT) is False

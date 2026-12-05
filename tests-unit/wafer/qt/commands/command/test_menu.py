@@ -10,6 +10,7 @@ from wafer.qt.commands.command.menu import (
     prefixed_path,
     prefixed_item_token,
     normalize_command_meta,
+    DragMenuGroup,
     MenuGroup,
     MenuHub,
 )
@@ -158,7 +159,7 @@ class TestMenuHub:
         hub._all_paths = prev_paths
         hub._by_menu = prev_by_menu
         hub._menu_items = prev_items
-        hub._rebuild_folder_caches()
+        hub._index_dirty = True
 
     def test_register_and_get_path(self):
         hub = MenuHub.instance()
@@ -285,3 +286,66 @@ class TestNestedMenuGroups:
             ]
         finally:
             hub.set_menu_order(prev)
+
+
+class TestMenuGroupRegister:
+    def test_register_reads_the_commands_once_per_class(self):
+        calls = []
+
+        def commands(cls):
+            calls.append(cls)
+            return [CommandMeta(path="__tonce_cmd__", display="O", func=_noop)]
+
+        group = type("_TOnce", (MenuGroup,), {"NAME": "__TOnce__", "PRIORITY": 10, "commands": classmethod(commands)})
+        group.register()
+        group.register()
+        assert calls == [group]
+        assert MenuHub.instance().get_path_by_command_id("__tonce_cmd__") == "__TOnce__/__tonce_cmd__"
+        assert CommandRegistry.instance().get_command("__tonce_cmd__").meta.path == "__TOnce__/__tonce_cmd__"
+
+    def test_a_subclass_can_wrap_register(self):
+        class Gated(MenuGroup):
+            NAME = "__TGated__"
+            PRIORITY = 10
+            enabled = False
+
+            @classmethod
+            def commands(cls):
+                return [CommandMeta(path="__tgated_cmd__", display="G", func=_noop)]
+
+            @classmethod
+            def register(cls):
+                if not cls.enabled:
+                    return
+                super().register()
+
+        Gated.register()
+        assert not CommandRegistry.instance().has_command("__tgated_cmd__")
+        Gated.enabled = True
+        Gated.register()
+        assert CommandRegistry.instance().has_command("__tgated_cmd__")
+        assert MenuHub.instance().collect_items_by_folder("__TGated__") == ["__TGated__/__tgated_cmd__"]
+
+    def test_a_drag_group_registers_its_commands_without_menu_items(self):
+        meta = CommandMeta(path="__tdrag_cmd__", display="D", category="drag", drag_callbacks={"start": _noop})
+        type("_TDrag", (DragMenuGroup,), {"NAME": "__TDrag__", "PRIORITY": 10, "commands": classmethod(lambda cls: [meta])}).register()
+        hub = MenuHub.instance()
+        assert CommandRegistry.instance().get_command("__tdrag_cmd__").meta is meta
+        assert meta.path == "__TDrag__/__tdrag_cmd__"
+        assert hub.get_path_by_command_id("__tdrag_cmd__") == ""
+        assert not hub.has_folder("__TDrag__")
+
+    def test_a_drag_group_takes_only_command_metas(self):
+        group = type("_TDragBad", (DragMenuGroup,), {"NAME": "__TDragBad__", "PRIORITY": 10, "commands": classmethod(lambda cls: ["-"])})
+        with pytest.raises(ValueError, match="list\\[CommandMeta\\]"):
+            group.register()
+
+    def test_a_folder_read_between_registrations_shows_the_later_ones(self):
+        hub = MenuHub.instance()
+        _group("__TLate__", 10, [CommandMeta(path="__tlate_a__", display="A", func=_noop)]).register()
+        assert hub.collect_items_by_folder("__TLate__") == ["__TLate__/__tlate_a__"]
+        assert hub.find_folder_prefixes("__TLateSub__") == []
+        _group("__TLate__/__TLateSub__", 20, [CommandMeta(path="__tlate_b__", display="B", func=_noop)]).register()
+        assert hub.collect_items_by_folder("__TLate__") == ["__TLate__/__tlate_a__", "__TLate__/-", "__TLate__/__TLateSub__/__tlate_b__"]
+        assert hub.has_folder("__TLate__/__TLateSub__")
+        assert hub.find_folder_prefixes("__TLateSub__") == ["__TLate__/__TLateSub__"]

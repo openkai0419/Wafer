@@ -28,7 +28,7 @@ def _start_viewer(port: int, received: list) -> Node:
         if msg.payload.get("slot_id") != SLOT_ID:
             return True
         received.append(msg.payload["path"])
-        viewer.enqueue(msg.reply({"ok": True}))
+        viewer.reply(msg, {"ok": True})
         return True
 
     viewer.subscribe("slot.open_path", on_open_path)

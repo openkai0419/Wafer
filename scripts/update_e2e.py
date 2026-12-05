@@ -34,6 +34,7 @@ MARKERS = (LIB_MARKER, PACKAGES_MARKER, USER_EXTENSION_MARKER)
 # explorer_menu.sync() rewrites it to the Wafer.exe it runs from, which here is deleted afterwards.
 E2E_MENU_KEY = r"Software\Wafer-update-e2e\explorer-menu"
 WEBUI_SHUTDOWN_LOG = "WebUI shutting down."
+FORCE_KILL_LOG = "wait_procs_then_kill: force-killed"
 
 _FALLBACK_RE = re.compile(r'(FALLBACK_VERSION\s*=\s*["\'])(.+?)(["\'])')
 _FORCE_RE = re.compile(r"^FORCE_UPDATE_ENABLED = False$", re.MULTILINE)
@@ -337,7 +338,7 @@ def verify_update(work: Path, app_root: Path, new_version: str, slot_id: str) ->
         raise E2EFailure(f"app root still has v{read_fallback_version(app_root)}")
     if missing := missing_markers(app_root):
         raise E2EFailure(f"lost across the update: {missing}")
-    if logs_contain(old_version_logs(work), "wait_procs_then_kill: force-killed"):
+    if logs_contain(old_version_logs(work), FORCE_KILL_LOG):
         raise E2EFailure(f"the old Viewer or WebUI did not close by itself on shutdown and had to be killed (logs: {old_version_logs(work)})")
     print(f"[update-e2e] New version running:\n{describe(processes_under(app_root))}")
 

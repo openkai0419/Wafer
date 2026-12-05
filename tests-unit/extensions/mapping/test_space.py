@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -138,8 +141,8 @@ def test_save_leaves_no_temp_files_and_keeps_status(tmp_path):
 
 def test_save_writes_the_arrays_last_so_readers_never_see_them_without_the_state(tmp_path, monkeypatch):
     replaced = []
-    original = space.os.replace
-    monkeypatch.setattr(space.os, "replace", lambda source, target: replaced.append(target.name) or original(source, target))
+    original = os.replace
+    monkeypatch.setattr(os, "replace", lambda source, target: replaced.append(Path(target).name) or original(source, target))
     SpaceModel.fit(preset(1), tag_values()).save(tmp_path)
     assert replaced == ["model-v1.pkl", "model-v1.npz"]
 
@@ -499,9 +502,9 @@ def test_count_placed_counts_files_mapped_by_the_preset_version(tmp_path):
     db.start()
     db.initialize_database()
     paths = [f"c:/{i}.png" for i in range(5)]
-    db.upsert_basic_sources([(p, f"h{i}", 1, 1.0) for i, p in enumerate(paths)], [(p, p, 1.0) for p in paths])
+    db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(paths)], [(p, p, None, 1.0, None) for p in paths])
     versions = ["3", "3", "3", "2", "30"]
-    db.upsert_collection_results([], [(p, KEY_MODEL, v, try_float(v)) for p, v in zip(paths, versions)], [], [])
+    db.upsert_results([], [(p, KEY_MODEL, v, try_float(v)) for p, v in zip(paths, versions)], [], [])
     db.conn.commit()
     db.close()
     assert space.count_placed(db_path, preset(3)) == 3

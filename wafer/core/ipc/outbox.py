@@ -112,34 +112,6 @@ class OutboxStore:
             )
             return cur.lastrowid
 
-    def remove(self, record_id: int):
-        with self._lock, self._conn:
-            self._conn.execute("DELETE FROM outbox WHERE id = ?", (record_id,))
-
-    def remove_batch(self, record_ids: list[int]):
-        if not record_ids:
-            return
-        with self._lock, self._conn:
-            self._conn.executemany("DELETE FROM outbox WHERE id = ?", [(rid,) for rid in record_ids])
-
-    def pending(self) -> list[OutboxRecord]:
-        with self._lock:
-            rows = self._conn.execute(
-                "SELECT id, topic, payload, dst, db, created_at FROM outbox ORDER BY id",
-            ).fetchall()
-        return [
-            OutboxRecord(
-                id=r[0],
-                topic=r[1],
-                payload=msgpack.unpackb(r[2], raw=False),
-                dst=r[3],
-                db=r[4],
-                created_at=r[5],
-                source_db=self._path,
-            )
-            for r in rows
-        ]
-
     def has_pending(self, topic: str, dst: str) -> bool:
         with self._lock:
             row = self._conn.execute("SELECT 1 FROM outbox WHERE topic = ? AND dst = ? LIMIT 1", (topic, dst)).fetchone()

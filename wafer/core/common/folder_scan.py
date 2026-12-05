@@ -60,7 +60,7 @@ def visible_roots(roots, excluded, ignore_pattern_re=None):
     return tuple(sorted(visible, key=FOLDER_SORT_KEY))
 
 
-def scan_child_paths(path, excluded, ignore_pattern_re=None, roots=()):
+def scan_child_paths(path, excluded, ignore_pattern_re=None, roots=(), *, raise_errors=False):
     children = []
     junctions = JunctionFilter(roots)
     try:
@@ -72,6 +72,8 @@ def scan_child_paths(path, excluded, ignore_pattern_re=None, roots=()):
                 if not is_hidden_folder(full, excluded, ignore_pattern_re) and not junctions.skips(entry):
                     children.append(full)
     except OSError as e:
+        if raise_errors:
+            raise
         AppLogger.warning(f"Cannot list the folders in {path}: {e}")
     return tuple(sorted(children, key=FOLDER_SORT_KEY))
 
@@ -91,8 +93,8 @@ def has_subfolders(path, excluded, ignore_pattern_re=None, roots=()):
         return False
 
 
-def scan_children(path, excluded, ignore_pattern_re=None, roots=()):
-    return [(child, has_subfolders(child, excluded, ignore_pattern_re, roots)) for child in scan_child_paths(path, excluded, ignore_pattern_re, roots)]
+def scan_children(path, excluded, ignore_pattern_re=None, roots=(), *, raise_errors=False):
+    return [(child, has_subfolders(child, excluded, ignore_pattern_re, roots)) for child in scan_child_paths(path, excluded, ignore_pattern_re, roots, raise_errors=raise_errors)]
 
 
 def scan_roots(roots, excluded, ignore_pattern_re=None):

@@ -1,6 +1,5 @@
 from __future__ import annotations
 from typing import Any
-from collections.abc import Sequence
 from ....core.profiling import profiler
 from .core import register_command_defs, CommandMeta
 from ....core.logs import AppLogger
@@ -101,27 +100,18 @@ def normalize_command_meta(base_parts: list[str], meta: CommandMeta) -> CommandM
 class MenuGroup(PluginBase):
     SCOPE: str = "viewer"
     _flags: dict[type, bool] = {}
-    _items: dict[type, list[str]] = {}
-    _cmd_paths: dict[type, dict[str, str]] = {}
-
-    def __init__(self):
-        self._ensure_registered()
-
-    @classmethod
-    def register(cls) -> None:
-        cls()
 
     @classmethod
     def commands(cls) -> list:
         return []
 
+    @classmethod
     @profiler.profile
-    def _ensure_registered(self):
-        t = type(self)
-        if self._flags.get(t, False):
+    def register(cls) -> None:
+        if cls._flags.get(cls, False):
             return
-        res = t.commands()
-        base_parts = split_menu_path(t.NAME) if t.NAME else []
+        res = cls.commands()
+        base_parts = split_menu_path(cls.NAME) if cls.NAME else []
         defs: list[CommandMeta] = []
         items: list[str] = []
         cmd_paths: dict[str, str] = {}
@@ -145,7 +135,7 @@ class MenuGroup(PluginBase):
             if not cid or not path:
                 continue
             if cid in cmd_paths and cmd_paths[cid] != path:
-                raise ValueError(f"Duplicate command id in {t.__name__}: {cid}")
+                raise ValueError(f"Duplicate command id in {cls.__name__}: {cid}")
             cmd_paths[cid] = path
         for s in items:
             if not isinstance(s, str) or not s or is_section_token(s) or is_sep_token(s):
@@ -156,31 +146,27 @@ class MenuGroup(PluginBase):
             cid = parts[-1]
             if cid in cmd_paths:
                 if cmd_paths[cid] != s:
-                    raise ValueError(f"Duplicate command id in {t.__name__}: {cid}")
+                    raise ValueError(f"Duplicate command id in {cls.__name__}: {cid}")
                 continue
             cmd_paths[cid] = s
             placed_ids.add(cid)
         if defs:
             register_command_defs(defs)
-        if items:
-            self._items[t] = items
-        if cmd_paths:
-            self._cmd_paths[t] = cmd_paths
         try:
-            MenuHub.instance().register_paths(t, cmd_paths, items, placed_ids=placed_ids)
+            MenuHub.instance().register_paths(cls, cmd_paths, items, placed_ids=placed_ids)
         except Exception as e:
-            AppLogger.warning(f"MenuHub.register_paths failed: {t.__name__}", exc=e)
-        self._flags[t] = True
+            AppLogger.warning(f"MenuHub.register_paths failed: {cls.__name__}", exc=e)
+        cls._flags[cls] = True
 
 
 class DragMenuGroup(MenuGroup):
+    @classmethod
     @profiler.profile
-    def _ensure_registered(self):
-        t = type(self)
-        if self._flags.get(t, False):
+    def register(cls) -> None:
+        if cls._flags.get(cls, False):
             return
-        res = t.commands()
-        base_parts = split_menu_path(t.NAME) if t.NAME else []
+        res = cls.commands()
+        base_parts = split_menu_path(cls.NAME) if cls.NAME else []
         defs: list[CommandMeta] = []
         if not isinstance(res, list):
             raise ValueError("commands() must return list[CommandMeta]")
@@ -191,17 +177,7 @@ class DragMenuGroup(MenuGroup):
             raise ValueError("commands() must return list[CommandMeta]")
         if defs:
             register_command_defs(defs)
-        self._flags[t] = True
-
-
-def register_menu_classes(menu_classes: Sequence[type[MenuGroup]]) -> None:
-    for cls in list(menu_classes or []):
-        if cls is None:
-            continue
-        try:
-            cls.register()
-        except Exception as e:
-            AppLogger.warning(f"register_menu_classes failed: {getattr(cls, '__name__', str(cls))}", exc=e)
+        cls._flags[cls] = True
 
 
 class MenuHub:
@@ -219,12 +195,13 @@ class MenuHub:
             inst._folder_prefix_map = {}
             inst._menu_order = []
             inst._placed_only = set()
+            inst._index_dirty = False
             cls._instance = inst
         return cls._instance
 
     def set_menu_order(self, order: list[str]):
         self._menu_order = list(order)
-        self._reindex_folder_blocks()
+        self._index_dirty = True
 
     def ordered_menu_classes(self) -> list[type]:
         order_map = {name: i for i, name in enumerate(self._menu_order)}
@@ -253,22 +230,27 @@ class MenuHub:
                 self._placed_only.discard(k)
         if items is not None:
             self._menu_items[menu_cls] = list(items)
-            self._reindex_folder_blocks()
-        self._rebuild_folder_caches()
+        self._index_dirty = True
 
-    def _reindex_folder_blocks(self):
+    def ensure_index(self) -> None:
+        if not self._index_dirty:
+            return
+        self._rebuild_folder_caches()
         self._folder_blocks.clear()
         for cls in self.ordered_menu_classes():
             self._index_folder_blocks(self._menu_items[cls])
+        self._index_dirty = False
 
     def get_path_by_command_id(self, command_id: str) -> str:
         return self._all_paths.get(command_id, "")
 
     def has_folder(self, folder: str) -> bool:
+        self.ensure_index()
         f = folder.strip("/")
         return f in self._folder_set if f else False
 
     def find_folder_prefixes(self, name: str) -> list[str]:
+        self.ensure_index()
         n = name.strip("/")
         return self._folder_prefix_map.get(n, []) if n else []
 
@@ -291,6 +273,7 @@ class MenuHub:
 
     @profiler.profile
     def collect_items_by_folder(self, folder: str, rebase_to: str | None = None) -> list[str]:
+        self.ensure_index()
         f = folder.strip("/")
         fparts = split_menu_path(f)
         filtered: list[list[str]] = self._folder_blocks.get(f, [])

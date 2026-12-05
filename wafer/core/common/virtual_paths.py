@@ -48,18 +48,12 @@ def source_path(path: str) -> str:
 
 
 def child_path(path: str) -> str | None:
-    parts = split_virtual_path(path) if is_virtual_path(path) else None
+    parts = split_virtual_path(path)
     return parts[1] if parts else None
 
 
 def owner_extension(path: str) -> str:
     return os.path.splitext(source_path(path))[1].lower()
-
-
-def leaf_extension(path: str) -> str:
-    child = child_path(path)
-    target = child if child is not None else path
-    return os.path.splitext(target)[1].lower()
 
 
 def display_name(path: str) -> str:

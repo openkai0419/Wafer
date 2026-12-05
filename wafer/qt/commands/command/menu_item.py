@@ -39,7 +39,6 @@ class CommandMenuRow(QtWidgets.QWidget):
         self._text = text
         self._has_options = bool(has_options)
         self._menu_ref = menu
-        self._on_main_click: Callable[[], None] | None = None
         self._on_options_callback: Callable[[], None] | None = None
 
         px = self._ensure_px()
@@ -147,20 +146,6 @@ class CommandMenuRow(QtWidgets.QWidget):
                         AppLogger.warning("CommandMenuRow options callback connect failed", exc=e)
             except Exception as e:
                 AppLogger.warning("CommandMenuRow options button setup failed", exc=e)
-
-        if self._on_main_click is not None:
-            try:
-
-                def _row_click(event):
-                    if event.button() == QtCore.Qt.LeftButton:
-                        try:
-                            self._on_main_click()
-                        except Exception as e:
-                            AppLogger.warning("CommandMenuRow on_main_click failed", exc=e)
-
-                self._main.mouseReleaseEvent = _row_click
-            except Exception as e:
-                AppLogger.warning("CommandMenuRow mouseReleaseEvent hook failed", exc=e)
 
         self._inited = True
 

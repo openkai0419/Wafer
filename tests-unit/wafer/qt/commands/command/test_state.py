@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from wafer.qt.commands.command.state import (
@@ -92,6 +94,16 @@ class TestCommandOptionStore:
         assert p.args.get("val") == 99
 
         CommandOptionStore._instance = prev_inst
+
+
+    def test_saved_entries_are_read_back_with_their_args(self, tmp_path):
+        path = tmp_path / "saved.json"
+        path.write_text(json.dumps({"cmd.a": {"id": "cmd.a", "args": {"n": 1}}, "cmd.b": {"id": "cmd.b", "args": "bad"}}), encoding="utf-8")
+        CommandOptionStore._instance = None
+        CommandOptionStore.configure(path)
+        store = CommandOptionStore.instance()
+        assert (store.get("cmd.a").id, store.get("cmd.a").args) == ("cmd.a", {"n": 1})
+        assert (store.get("cmd.b").id, store.get("cmd.b").args) == ("cmd.b", {})
 
 
 class TestStoresSharingAFile:

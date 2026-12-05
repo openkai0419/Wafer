@@ -1,13 +1,15 @@
-from unittest.mock import ANY, MagicMock, call, patch
+import sqlite3
+from unittest.mock import ANY, MagicMock, call
 
 import pytest
 
 from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
+from wafer.app.indexer.receivers._batch_utils import ROWS_PER_WRITE
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.parser_receiver import (
     ParserReceiver,
-    trigger_parser_pending,
+    parser_pending,
     _parse_batch,
 )
 from wafer.plugin.parser.handler import parser_resolver
@@ -33,9 +35,6 @@ class _FakeParserB(BaseParser):
 
 
 class _Node:
-    def send_coalesced(self, *args, **kwargs):
-        pass
-
     def send(self, *args, **kwargs):
         pass
 
@@ -69,57 +68,31 @@ def _register():
     parser_resolver.registry._instances.update(prev_instances)
 
 
-def test_trigger_empty_source_keys():
-    writer = MagicMock()
-    trigger_parser_pending({}, writer)
-    writer.insert_pending.assert_not_called()
+def test_parser_pending_of_no_sources_is_empty():
+    assert parser_pending({}) == {}
 
 
-def test_trigger_filters_sources_by_key():
-    writer = MagicMock()
+def test_parser_pending_filters_sources_by_key():
     source_keys = {
         "/a.png": {"exif.Comment", "exif.Width"},
         "/b.png": {"exif.Width"},
         "/c.png": {"exif.Comment"},
     }
-    trigger_parser_pending(source_keys, writer)
-    args = writer.insert_pending.call_args[0]
-    sources = sorted(args[0])
-    assert sources == ["/a.png", "/c.png"]
-    assert args[1] == ["_test_det_a"]
+    assert parser_pending(source_keys) == {"_test_det_a": ["/a.png", "/c.png"]}
 
 
-def test_trigger_multiple_parsers():
-    writer = MagicMock()
+def test_parser_pending_of_multiple_parsers():
     source_keys = {
         "/a.png": {"exif.Comment"},
         "/b.png": {"wd14.general"},
         "/c.png": {"exif.Comment", "wd14.general"},
     }
-    trigger_parser_pending(source_keys, writer)
-    assert writer.insert_pending.call_count == 2
-    calls = writer.insert_pending.call_args_list
-    det_a_call = [c for c in calls if c[0][1] == ["_test_det_a"]][0]
-    det_b_call = [c for c in calls if c[0][1] == ["_test_det_b"]][0]
-    assert sorted(det_a_call[0][0]) == ["/a.png", "/c.png"]
-    assert sorted(det_b_call[0][0]) == ["/b.png", "/c.png"]
+    assert parser_pending(source_keys) == {"_test_det_a": ["/a.png", "/c.png"], "_test_det_b": ["/b.png", "/c.png"]}
 
 
-def test_trigger_calls_request_dispatch():
-    writer = MagicMock()
-    dispatch = MagicMock()
-    source_keys = {"/a.png": {"exif.Comment"}}
-    trigger_parser_pending(source_keys, writer, request_dispatch=dispatch)
-    dispatch.assert_called_once()
-
-
-def test_trigger_no_dispatch_when_no_match():
-    writer = MagicMock()
-    dispatch = MagicMock()
-    source_keys = {"/a.png": {"unrelated.key"}, "/b.png": {"exif.Width", "exif.Height"}}
-    trigger_parser_pending(source_keys, writer, request_dispatch=dispatch)
-    writer.insert_pending.assert_not_called()
-    dispatch.assert_not_called()
+def test_parser_pending_skips_excluded_pairs():
+    source_keys = {"/a.png": {"exif.Comment"}, "/b.png": {"exif.Comment"}}
+    assert parser_pending(source_keys, exclude={("/a.png", "_test_det_a")}) == {"_test_det_a": ["/b.png"]}
 
 
 def test_parse_batch_source_keys_from_meta_info():
@@ -195,13 +168,11 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
     writer.update_source_hashes.return_value = ["/a.png"]
     receiver = ParserReceiver(MagicMock(), writer, MagicMock())
     receiver._buffer.append([{"source": "/a.png", "update_hash": "full1", "status": True, "parser": "_test_det_a"}])
-    with patch("wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending") as trigger:
-        receiver._flush()
+    receiver._flush()
 
     hash_updates = [("/a.png", "full1", "_test_det_a", None)]
-    writer.update_source_hashes.assert_called_once_with(hash_updates)
-    assert writer.mock_calls.index(call.update_source_hashes(hash_updates)) < writer.mock_calls.index(call.upsert_parser_results([], [], [("/a.png", "_test_det_a", "ok", ANY)], []))
-    assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
+    hash_update = call.update_source_hashes(hash_updates, file_hash_parsers=[])
+    assert writer.mock_calls.index(hash_update) < writer.mock_calls.index(call.upsert_results([], [], [], [("/a.png", "_test_det_a", "ok", ANY)], [], cleanup=False, pending={}))
 
 
 def test_flush_notifies_a_metadata_update():
@@ -210,8 +181,7 @@ def test_flush_notifies_a_metadata_update():
     progress = MagicMock()
     receiver = ParserReceiver(MagicMock(), MagicMock(), progress)
     receiver._buffer.append([{"source": "/a.png", "status": True, "parser": "_test_det_a"}])
-    with patch("wafer.app.indexer.receivers.parser_receiver.trigger_parser_pending"):
-        receiver._flush()
+    receiver._flush()
 
     progress.send_event.assert_called_once_with("meta.updated")
 
@@ -228,22 +198,58 @@ class _FakeHashReader(_FakeHashWriter):
     NAME = "_test_hash_reader"
 
 
-def test_hash_change_requeues_other_file_hash_parsers_but_not_the_writer():
+def test_hash_change_requeues_other_file_hash_parsers_but_not_the_writer(collection_db):
+    from types import SimpleNamespace
+
     parser_resolver.registry.register(_FakeHashWriter)
     parser_resolver.registry.register(_FakeHashReader)
-    writer = MagicMock()
-    writer.update_source_hashes.return_value = ["/a.png"]
-    receiver = ParserReceiver(MagicMock(), writer, MagicMock())
-    receiver._buffer.append(
-        [
-            {"source": "/a.png", "update_hash": "full1", "status": True, "parser": _FakeHashWriter.NAME},
-            {"source": "/b.png", "status": True, "parser": _FakeHashWriter.NAME},
-        ]
-    )
+    for source in ("/a.png", "/b.png"):
+        collection_db.add_source(source, "p1")
+        collection_db.dispatch(source, _FakeHashWriter.NAME)
+    sent = SentBatch(sent_at=0.0, deadline=0.0, ticket=None, file_hashes={"/a.png": "p1", "/b.png": "p1"})
+    request_dispatch = MagicMock()
+    receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock(), on_batch_done=lambda *a: sent)
+    receiver.set_request_dispatch(request_dispatch)
 
+    results = [{"source": "/a.png", "update_hash": "f" * 64, "status": True}, {"source": "/b.png", "status": True}]
+    receiver.handle_result(SimpleNamespace(payload={"parser": _FakeHashWriter.NAME, "batch": "b1", "results": results}))
     receiver._flush()
 
-    assert writer.insert_pending.call_args_list == [call(["/a.png"], [_FakeHashReader.NAME])]
+    assert [collection_db.status("/a.png", name) for name in (_FakeHashWriter.NAME, _FakeHashReader.NAME)] == ["ok", "pending"]
+    assert [collection_db.status("/b.png", name) for name in (_FakeHashWriter.NAME, _FakeHashReader.NAME)] == ["ok", None]
+    request_dispatch.assert_called_once_with()
+
+
+def _result_filling_a_chunk(source):
+    return {"source": source, "parser": "exif", "status": True, "meta_info": {"Comment": "c", **{f"k{i}": i for i in range(ROWS_PER_WRITE - 2)}}}
+
+
+def test_a_failed_chunk_keeps_the_parser_triggers_and_notices_of_the_chunks_written_before_it(collection_db, monkeypatch):
+    for source in ("/a.png", "/b.png"):
+        collection_db.add_source(source, f"h{source}")
+        collection_db.dispatch(source, "exif")
+    upsert_results = collection_db.writer.upsert_results
+    writes = []
+
+    def fail_the_second_write(*args, **kwargs):
+        writes.append(args)
+        if len(writes) == 2:
+            raise sqlite3.OperationalError("disk I/O error")
+        return upsert_results(*args, **kwargs)
+
+    monkeypatch.setattr(collection_db.writer, "upsert_results", fail_the_second_write)
+    progress, request_dispatch = MagicMock(), MagicMock()
+    receiver = ParserReceiver(MagicMock(), collection_db.writer, progress)
+    receiver.set_request_dispatch(request_dispatch)
+    receiver._buffer.append([_result_filling_a_chunk("/a.png"), _result_filling_a_chunk("/b.png")])
+
+    with pytest.raises(sqlite3.OperationalError):
+        receiver._flush()
+
+    assert [collection_db.status("/a.png", name) for name in ("exif", "_test_det_a")] == ["ok", "pending"]
+    assert [collection_db.status("/b.png", name) for name in ("exif", "_test_det_a")] == ["dispatched", None]
+    progress.send_event.assert_called_once_with("meta.updated")
+    request_dispatch.assert_called_once_with()
 
 
 def test_flush_writes_only_the_later_result_for_the_same_source(collection_db, monkeypatch):
@@ -288,9 +294,8 @@ def test_each_result_message_ends_one_batch_of_its_parser():
 
 
 def _write(collection_db, *results: ParserResult):
-    from wafer.app.indexer.receivers.parser_receiver import _write_batched
-
-    _write_batched(collection_db.writer, _parse_batch([{**r.to_dict(), "parser": "_test_det_a"} for r in results]))
+    data = _parse_batch([{**r.to_dict(), "parser": "_test_det_a"} for r in results])
+    collection_db.writer.upsert_results([], data["meta_info_entries"], data["tag_entries"], data["collector_status"], data["delete_entries"], cleanup=False)
 
 
 def test_result_to_dict_keeps_status_none():
@@ -317,7 +322,7 @@ def test_status_none_writes_another_source_without_touching_its_status(collectio
     collection_db.add_source("/b.png", "h1")
     collection_db.add_source("/c.png", "h2")
     collection_db.dispatch("/a.png", "_test_det_a")
-    collection_db.writer.upsert_parser_results([], [], [("/b.png", "_test_det_a", "ok", 1.0)])
+    collection_db.writer.upsert_results([], [], [], [("/b.png", "_test_det_a", "ok", 1.0)], cleanup=False)
 
     _write(
         collection_db,
@@ -396,7 +401,7 @@ def test_many_results_from_one_path_count_once(aggregator):
 
 def test_ticket_closes_when_the_write_raises(aggregator):
     writer = MagicMock()
-    writer.upsert_parser_results.side_effect = RuntimeError("boom")
+    writer.upsert_results.side_effect = RuntimeError("boom")
     receiver, ticket = _parser_receiver(aggregator, writer)
     receiver.handle_result(_StubMsg({"parser": "p", "results": _results(1)}))
     with pytest.raises(RuntimeError):
@@ -434,7 +439,7 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
 
     receiver._flush()
 
-    _, _, collector_status, _ = writer.upsert_parser_results.call_args[0]
+    _, _, _, collector_status, _ = writer.upsert_results.call_args[0]
     assert [cs[:3] for cs in collector_status] == [("a", "p", "ok")]
     assert good_ticket.closed and bad_ticket.closed
     assert "malformed" in caplog.text
@@ -465,7 +470,7 @@ def test_hash_is_written_only_over_the_hash_the_batch_was_sent_with(collection_d
     collection_db.add_source("/a.png", "p1")
     collection_db.dispatch("/a.png", _FakeHashWriter.NAME)
     collection_db.add_source("/a.png", "p2")
-    collection_db.writer.upsert_parser_results([], [("/a.png", "_test_det_a.t", "x", None)], [])
+    collection_db.writer.upsert_results([], [], [("/a.png", "_test_det_a.t", "x", None)], [], cleanup=False)
     sent = SentBatch(sent_at=0.0, deadline=0.0, ticket=None, file_hashes={"/a.png": sent_hash})
     receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock(), on_batch_done=lambda *a: sent)
 

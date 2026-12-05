@@ -25,39 +25,32 @@ _file_cmd_pool = SimpleThreadPool("file_cmd")
 _file_cmd_dispatcher = Dispatcher(_file_cmd_pool)
 
 
-def _ctx_paths(ctx) -> list[str]:
-    paths = ctx.get("paths")
-    if isinstance(paths, list) and paths:
-        return [str(p) for p in paths if p]
-    p = ctx.get("path")
-    return [str(p)] if p else []
-
-
 def _ctx_path(ctx) -> str | None:
     p = ctx.get("path")
     if p:
         return str(p)
-    ps = _ctx_paths(ctx)
+    ps = ctx.paths()
     return ps[0] if ps else None
 
 
 def _ctx_sources(ctx) -> list[str]:
-    sources = ctx.get("sources")
-    if isinstance(sources, list) and sources:
-        raw = list(dict.fromkeys(str(p) for p in sources if p))
-        physical = [p for p in raw if not is_virtual_path(p)]
-        if len(physical) != len(raw):
-            AppLogger.warning(f"[file_cmd] virtual sources rejected: {len(raw) - len(physical)} entries (file ops must target source files)")
-        return physical
-    source = ctx.get("source")
-    if source:
-        source = str(source)
-        if is_virtual_path(source):
-            AppLogger.warning(f"[file_cmd] virtual source rejected: {source} (file ops must target source files)")
-            return []
-        return [source]
-    AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
-    return []
+    raw = ctx.sources()
+    if not raw:
+        listed = ctx.get("sources")
+        if not (isinstance(listed, list) and listed):
+            AppLogger.warning("[file_cmd] context did not provide 'source'/'sources'; file operation skipped. UI must populate source via extend_context().")
+        return []
+    rejected = [p for p in raw if is_virtual_path(p)]
+    if rejected:
+        AppLogger.warning(f"[file_cmd] {_virtual_rejected(rejected)} (file ops must target source files)")
+    return [p for p in raw if not is_virtual_path(p)]
+
+
+def _virtual_rejected(rejected: list[str], shown: int = 3) -> str:
+    if len(rejected) == 1:
+        return f"virtual source rejected: {rejected[0]}"
+    more = f" and {len(rejected) - shown} more" if len(rejected) > shown else ""
+    return f"virtual sources rejected: {', '.join(rejected[:shown])}{more}"
 
 
 def _ctx_source(ctx) -> str | None:
@@ -249,7 +242,7 @@ def make_new_folder_here(ctx, folder_name: str | None = None) -> str | None:
         return None
     parent_dir = containing_dir(path)
     name = folder_name or get_os_new_folder_name()
-    new_folder = unique_path(parent_dir, name)
+    new_folder = unique_path(parent_dir, name, folder=True)
     make_directory(new_folder)
     return new_folder
 

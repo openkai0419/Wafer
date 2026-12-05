@@ -1,3 +1,4 @@
+import sqlite3
 from unittest.mock import MagicMock
 
 import pytest
@@ -9,11 +10,12 @@ from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.collector_receiver import (
     CollectorReceiver,
     _parse_batch,
-    _write_batched,
 )
-from wafer.app.indexer.receivers._batch_utils import BATCH_SIZE
+from wafer.app.indexer.receivers._batch_utils import ROWS_PER_WRITE
 from wafer.core.common.virtual_paths import build_virtual_path
 from wafer.plugin.collector.base import CollectorResult
+from wafer.plugin.parser.base import BaseParser, ParserResult
+from wafer.plugin.parser.handler import parser_resolver
 
 
 class _StubMsg:
@@ -30,7 +32,6 @@ def _make_receiver():
     scheduler = MagicMock()
     writer = MagicMock()
     writer.upsert_results.return_value = 0
-    writer.cleanup_source_extensions.return_value = 0
     progress = MagicMock()
     receiver = CollectorReceiver(scheduler, writer, progress)
     return receiver, scheduler, writer, progress
@@ -60,20 +61,31 @@ def test_plain_metadata_is_only_a_metadata_update(no_flush_delay):
     assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
 
 
-def test_write_batched_returns_the_removed_children_of_every_chunk():
-    writer = MagicMock()
-    writer.upsert_results.return_value = 0
-    writer.cleanup_source_extensions.return_value = 3
-    data = {"collector_status": [("/s", "zip", "ok", 1.0)] * (BATCH_SIZE + 1), "image_entries": [], "meta_info_entries": [], "tag_entries": []}
-    assert _write_batched(writer, data) == 3
-    writer.upsert_results.return_value = 4
-    assert _write_batched(writer, {**data, "collector_status": [("/s", "zip", "ok", 1.0)]}) == 4
+def test_flush_writes_each_source_whole_in_chunks_of_rows(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    half = ROWS_PER_WRITE // 2
+    results = [{"source": f"/{name}.png", "status": True, "meta_info": {f"k{i}": i for i in range(half)}} for name in "abc"]
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": results}))
+    scheduler.submit.call_args[0][0].run()
+
+    calls = writer.upsert_results.call_args_list
+    assert [sorted({cs[0] for cs in c.args[3]}) for c in calls] == [["/a.png"], ["/b.png"], ["/c.png"]]
+    assert [len(c.args[1]) for c in calls] == [half] * 3
+    assert all(c.kwargs == {"pending": {}} for c in calls)
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
+
+
+def test_flush_reports_children_removed_by_any_chunk(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    writer.upsert_results.side_effect = [0, 1]
+    results = [{"source": f"/{name}.zip", "status": True, "meta_info": {f"k{i}": i for i in range(ROWS_PER_WRITE)}} for name in "ab"]
+    receiver.handle_result(_StubMsg({"collector": "zip", "results": results}))
+    scheduler.submit.call_args[0][0].run()
+    assert writer.upsert_results.call_count == 2
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
 
 
 class _Node:
-    def send_coalesced(self, *args, **kwargs):
-        pass
-
     def send(self, *args, **kwargs):
         pass
 
@@ -165,7 +177,7 @@ def test_flush_reschedules_on_pending(no_flush_delay):
         msg2 = _StubMsg({"collector": "exif", "results": [{"source": "b", "status": True}]})
         receiver.handle_result(msg2)
 
-    writer.upsert_results.side_effect = lambda *a: add_during_flush()
+    writer.upsert_results.side_effect = lambda *a, **k: add_during_flush()
     original_task.run()
     assert scheduler.submit.call_count == 2
     second_task = scheduler.submit.call_args_list[1][0][0]
@@ -182,22 +194,6 @@ def test_flush_writes_only_the_later_result_for_the_same_source(no_flush_delay):
     _, meta, _, collector_status = writer.upsert_results.call_args[0]
     assert meta == []
     assert sorted(cs[:3] for cs in collector_status) == [("a", "exif", "fail"), ("b", "exif", "ok")]
-
-
-def test_write_batched_runs_source_extension_cleanup_after_chunks():
-    writer = MagicMock()
-    image_entries = [(f"p{i}", "src", 1.0, "zip") for i in range(BATCH_SIZE + 1)]
-    collector_status = [("src", "zip", "ok", 1.0)]
-    data = {
-        "image_entries": image_entries,
-        "meta_info_entries": [],
-        "tag_entries": [],
-        "collector_status": collector_status,
-    }
-    _write_batched(writer, data)
-    assert writer.upsert_results.call_count == 2
-    assert all(call.kwargs == {"cleanup": False} for call in writer.upsert_results.call_args_list)
-    writer.cleanup_source_extensions.assert_called_once_with(image_entries, collector_status)
 
 
 def test_parse_batch_ok_status():
@@ -350,7 +346,8 @@ def test_flush_waits_outside_the_scheduler_lane(monkeypatch):
 
 
 def _write(collection_db, *results: CollectorResult):
-    _write_batched(collection_db.writer, _parse_batch([{**r.to_dict(), "collector": "_test_coll"} for r in results]))
+    data = _parse_batch([{**r.to_dict(), "collector": "_test_coll"} for r in results])
+    collection_db.writer.upsert_results(data["image_entries"], data["meta_info_entries"], data["tag_entries"], data["collector_status"])
 
 
 def test_result_to_dict_keeps_status_none():
@@ -497,3 +494,55 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
     assert [cs[:3] for cs in collector_status] == [("a", "exif", "ok")]
     assert good_ticket.closed and bad_ticket.closed
     assert "malformed" in caplog.text
+
+
+class _CommentParser(BaseParser):
+    NAME = "_test_comment_parser"
+    TRIGGER_KEYS = ("exif.Comment",)
+
+    def process(self, path, file_info, metadata):
+        return ParserResult(source=path, status=True)
+
+
+@pytest.fixture
+def comment_parser():
+    parser_resolver.registry.register(_CommentParser)
+    yield _CommentParser.NAME
+    parser_resolver.registry._plugins.pop(_CommentParser.NAME, None)
+    parser_resolver.registry._instances.pop(_CommentParser.NAME, None)
+
+
+def _result_filling_a_chunk(source):
+    return {"source": source, "collector": "exif", "status": True, "meta_info": {"Comment": "c", **{f"k{i}": i for i in range(ROWS_PER_WRITE - 2)}}}
+
+
+def _fail_the_second_write(monkeypatch, writer):
+    upsert_results = writer.upsert_results
+    writes = []
+
+    def write(*args, **kwargs):
+        writes.append(args)
+        if len(writes) == 2:
+            raise sqlite3.OperationalError("disk I/O error")
+        return upsert_results(*args, **kwargs)
+
+    monkeypatch.setattr(writer, "upsert_results", write)
+
+
+def test_a_failed_chunk_keeps_the_parser_triggers_and_notices_of_the_chunks_written_before_it(collection_db, comment_parser, monkeypatch):
+    for source in ("/a.png", "/b.png"):
+        collection_db.add_source(source, f"h{source}")
+        collection_db.dispatch(source, "exif")
+    _fail_the_second_write(monkeypatch, collection_db.writer)
+    progress, request_dispatch = MagicMock(), MagicMock()
+    receiver = CollectorReceiver(MagicMock(), collection_db.writer, progress)
+    receiver.set_parser_dispatch(request_dispatch)
+    receiver._buffer.append([_result_filling_a_chunk("/a.png"), _result_filling_a_chunk("/b.png")])
+
+    with pytest.raises(sqlite3.OperationalError):
+        receiver._flush()
+
+    assert [collection_db.status("/a.png", name) for name in ("exif", comment_parser)] == ["ok", "pending"]
+    assert [collection_db.status("/b.png", name) for name in ("exif", comment_parser)] == ["dispatched", None]
+    progress.send_event.assert_called_once_with("meta.updated")
+    request_dispatch.assert_called_once_with()

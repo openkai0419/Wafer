@@ -126,7 +126,6 @@ class ProcessMatcher:
     def __init__(self, cmd_list):
         if not cmd_list:
             raise ValueError("cmd_list must not be empty")
-        self._raw_cmd = list(cmd_list)
         self.exe_path = self._normalize_path(cmd_list[0])
         self.exe_stems = {self._stem(cmd_list[0]), self._stem(self.exe_path)}
         self.script_path = self._normalize_path(cmd_list[1]) if len(cmd_list) > 1 else None
@@ -135,58 +134,51 @@ class ProcessMatcher:
         self.args_set = set(own_args)
 
     def find_by_args_subset(self, exclude_args=None):
-        return list(self._iter_matches(compare="subset", exclude_args=exclude_args))
+        same_path = self._same_path_memo()
+        return [p for p, pcmd in self._iter_cmdlines_of_exe() if self._matches(pcmd, exclude_args, same_path)]
 
-    def find_by_args_exact(self):
-        return list(self._iter_matches(compare="equal"))
-
-    def start_if_not_running(self, **popen_kwargs):
-        existing = self.find_by_args_exact()
-        if existing:
-            return (False, existing)
-        if sys.platform == "win32":
-            flags = popen_kwargs.pop("creationflags", 0)
-            popen_kwargs["creationflags"] = _windows_no_window_flags(flags)
-        new_popen = subprocess.Popen(self._raw_cmd, **popen_kwargs)
-        try:
-            proc = psutil.Process(new_popen.pid)
-        except psutil.NoSuchProcess:
-            return (True, [])
-        return (True, [proc])
-
-    def _iter_matches(self, compare, exclude_args=None):
-        for p in psutil.process_iter(["pid", "cmdline"]):
+    def _iter_cmdlines_of_exe(self):
+        for p in psutil.process_iter(["pid", "name"]):
+            if self._stem(p.info.get("name") or "") not in self.exe_stems:
+                continue
             try:
-                pcmd = p.info.get("cmdline") or []
-                if not pcmd:
-                    continue
-                if self._stem(pcmd[0]) not in self.exe_stems or not self._same_executable(pcmd[0], self.exe_path):
-                    continue
-                if self.script_path is not None:
-                    if len(pcmd) < 2 or self._stem(pcmd[1]) not in self.script_stems or not self._same_executable(pcmd[1], self.script_path):
-                        continue
-                    proc_args = pcmd[2:]
-                else:
-                    proc_args = pcmd[1:]
-                try:
-                    proc_profile, proc_args = split_profile_args(proc_args)
-                except ValueError:
-                    continue
-                if not same_profile(proc_profile, self.profile):
-                    continue
-                proc_args_set = set(proc_args)
-                if exclude_args and not exclude_args.isdisjoint(proc_args_set):
-                    continue
-                if compare == "subset":
-                    if self.args_set.issubset(proc_args_set):
-                        yield p
-                elif compare == "equal":
-                    if self.args_set == proc_args_set:
-                        yield p
-                else:
-                    raise ValueError(f"unknown compare mode: {compare}")
+                pcmd = p.cmdline()
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
+            if pcmd:
+                yield p, pcmd
+
+    def _matches(self, pcmd, exclude_args, same_path):
+        if self._stem(pcmd[0]) not in self.exe_stems or not same_path(pcmd[0], self.exe_path):
+            return False
+        if self.script_path is not None:
+            if len(pcmd) < 2 or self._stem(pcmd[1]) not in self.script_stems or not same_path(pcmd[1], self.script_path):
+                return False
+            proc_args = pcmd[2:]
+        else:
+            proc_args = pcmd[1:]
+        try:
+            proc_profile, proc_args = split_profile_args(proc_args)
+        except ValueError:
+            return False
+        if not same_profile(proc_profile, self.profile):
+            return False
+        proc_args_set = set(proc_args)
+        if exclude_args and not exclude_args.isdisjoint(proc_args_set):
+            return False
+        return self.args_set.issubset(proc_args_set)
+
+    @staticmethod
+    def _same_path_memo():
+        known = {}
+
+        def same_path(path, expected_normpath):
+            key = (path, expected_normpath)
+            if key not in known:
+                known[key] = ProcessMatcher._same_executable(path, expected_normpath)
+            return known[key]
+
+        return same_path
 
     @staticmethod
     def _stem(path):
@@ -211,23 +203,12 @@ class AppProcess:
     WORKER_FLAGS = frozenset({"--tray", "--indexer", "--collector", "--parser", "--webui"})
 
     @classmethod
-    def get_by_args_exact(cls, *args):
-        return ProcessMatcher(cls.base_command() + list(args)).find_by_args_exact()
-
-    @classmethod
     def get_by_args_subset(cls, *args):
         return ProcessMatcher(cls.base_command() + list(args)).find_by_args_subset()
 
     @classmethod
-    def start_if_not_running(cls, *args, **popen_kwargs):
-        return ProcessMatcher(cls.base_command() + list(args)).start_if_not_running(**popen_kwargs)
-
-    @classmethod
-    def terminate_cmd(cls, *args, compare="subset", wait=False, timeout=5, kill_timeout=3, recursive=False, exclude_self=False):
-        matcher = ProcessMatcher(cls.base_command() + list(args))
-        procs = matcher.find_by_args_subset() if compare == "subset" else matcher.find_by_args_exact()
-        if exclude_self:
-            procs = [p for p in procs if p.pid != os.getpid()]
+    def terminate_cmd(cls, *args, wait=False, timeout=5, kill_timeout=3, recursive=False, exclude_self=False):
+        procs = cls.list_app(*args, exclude_self=exclude_self)
         AppLogger.debug(f"terminate_cmd: {len(procs)} processes found (wait={wait})")
         if recursive:
             cls.terminate_tree(procs, timeout=timeout, kill_timeout=kill_timeout)
@@ -313,7 +294,7 @@ class AppProcess:
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
         if alive:
-            AppLogger.debug(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
+            AppLogger.warning(f"wait_procs_then_kill: force-killed {len(alive)} unresponsive processes")
             psutil.wait_procs(alive, timeout=kill_timeout)
 
     @classmethod

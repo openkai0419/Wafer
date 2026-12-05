@@ -20,7 +20,7 @@ class TestBuiltinImageLoaderRegistration:
 
     def test_system_thumbnail_matches_any_extension(self):
         cls = image_loader_resolver.registry.get("system_thumbnail")
-        assert cls.EXTENSIONS == () or cls.match("test.xyz")
+        assert cls.EXTENSIONS == ()
 
 
 class TestBuiltinFilterRegistration:

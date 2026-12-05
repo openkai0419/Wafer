@@ -45,16 +45,18 @@ def test_find_by_args_subset_self():
     assert os.getpid() in pids
 
 
-def test_find_by_args_exact_with_impossible_args():
+def test_find_by_args_subset_with_impossible_args():
     matcher = ProcessMatcher([sys.executable, "--impossible-flag-xyz"])
-    procs = matcher.find_by_args_exact()
-    assert len(procs) == 0
+    assert matcher.find_by_args_subset() == []
 
 
 class _FakeProc:
     def __init__(self, pid, cmdline):
         self.pid = pid
-        self.info = {"pid": pid, "cmdline": cmdline}
+        self.info = {"pid": pid, "name": os.path.basename(cmdline[0]), "cmdline": cmdline}
+
+    def cmdline(self):
+        return self.info["cmdline"]
 
 
 def test_find_by_args_subset_matches_relative_script(monkeypatch):
@@ -113,6 +115,30 @@ def test_unrelated_processes_skip_the_file_system_checks(monkeypatch):
     real_same_executable = ProcessMatcher._same_executable
     monkeypatch.setattr(ProcessMatcher, "_same_executable", staticmethod(lambda path, expected: checked.append(path) or real_same_executable(path, expected)))
     assert [p.pid for p in matcher.find_by_args_subset()] == [4321]
+    assert checked == [exe, script]
+
+
+def test_only_processes_with_the_exe_name_have_their_cmdline_read(monkeypatch):
+    exe = r"C:\App\python\wafer-pythonw.exe"
+    script = r"C:\App\main.py"
+
+    class _Unreadable(_FakeProc):
+        def cmdline(self):
+            raise AssertionError("cmdline of an unrelated process was read")
+
+    others = [_Unreadable(pid, [rf"C:\Windows\proc{pid}.exe"]) for pid in range(50)]
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: [*others, _FakeProc(4321, [exe, script, "--viewer"])])
+    assert [p.pid for p in ProcessMatcher([exe, script]).find_by_args_subset()] == [4321]
+
+
+def test_each_path_is_resolved_once_per_search(monkeypatch):
+    exe = r"C:\App\python\wafer-pythonw.exe"
+    script = r"C:\App\main.py"
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: [_FakeProc(pid, [exe, script, "--viewer"]) for pid in range(20)])
+    checked = []
+    real_same_executable = ProcessMatcher._same_executable
+    monkeypatch.setattr(ProcessMatcher, "_same_executable", staticmethod(lambda path, expected: checked.append(path) or real_same_executable(path, expected)))
+    assert len(ProcessMatcher([exe, script]).find_by_args_subset()) == 20
     assert checked == [exe, script]
 
 
@@ -503,11 +529,6 @@ def test_profiled_matcher_subset_ignores_profile_position(fake_procs):
     assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-a"]).find_by_args_subset()) == [1, 2]
 
 
-def test_profiled_exact_match_ignores_profile_tokens(fake_procs):
-    fake_procs([[EXE, MAIN, "--tray", "--profile", "debug-a"], [EXE, MAIN, "--tray", "--viewer", "--profile", "debug-a"]])
-    assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-a"]).find_by_args_exact()) == [1]
-
-
 def test_invalid_profile_in_process_is_not_matched(fake_procs):
     fake_procs([[EXE, MAIN, "--tray", "--profile", "bad name"], [EXE, MAIN, "--tray", "--profile"], [EXE, MAIN, "--tray"]])
     assert _pids(ProcessMatcher([EXE, MAIN, "--tray"]).find_by_args_subset()) == [3]
@@ -516,7 +537,7 @@ def test_invalid_profile_in_process_is_not_matched(fake_procs):
 def test_matchers_read_the_equals_form_as_the_profile(fake_procs):
     fake_procs([[EXE, MAIN, "--tray", "--profile=debug-a"], [EXE, MAIN, "--tray"]])
     assert _pids(ProcessMatcher([EXE, MAIN, "--tray"]).find_by_args_subset()) == [2]
-    assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-a"]).find_by_args_exact()) == [1]
+    assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-a"]).find_by_args_subset()) == [1]
     assert _pids(AppProcess.list_profile_processes("debug-a")) == [1]
 
 
@@ -541,7 +562,7 @@ def test_profile_names_differing_only_in_case_are_one_profile(fake_procs):
         [EXE, MAIN, "--tray", "--profile", "debug-bar"],
         [EXE, MAIN, "--tray"],
     ])
-    assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-Foo"]).find_by_args_exact()) == [1]
+    assert _pids(ProcessMatcher([EXE, MAIN, "--tray", "--profile", "debug-Foo"]).find_by_args_subset()) == [1]
     assert _pids(ProcessMatcher([EXE, MAIN, "--profile", "debug-FOO"]).find_by_args_subset()) == [1, 2]
     assert _pids(AppProcess.list_profile_processes("debug-Foo")) == [1, 2]
     assert _pids(AppProcess.list_profile_processes("debug-foo")) == [1, 2]

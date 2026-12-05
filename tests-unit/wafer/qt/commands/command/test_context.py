@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock
 
+import pytest
 from PySide6 import QtCore
 
 from wafer.qt.commands.command.context import (
@@ -166,6 +167,19 @@ class TestCommandContextGet:
         assert ctx.get("paths") == ["a"]
         compute.assert_called_once()
 
+    @pytest.mark.parametrize("name", ["paths", "sources"])
+    def test_a_missing_list_key_is_none(self, name):
+        assert CommandContext.create(None, "*").get(name) is None
+
+    @pytest.mark.parametrize("name", ["get", "get_event", "get_instance", "put", "merge", "create", "to_debug_dict"])
+    def test_a_method_name_is_not_a_value(self, name):
+        assert CommandContext.create(None, "*").get(name, "fallback") == "fallback"
+
+    @pytest.mark.parametrize("name", ["pos", "global_pos", "wheel_steps", "extras", "event", "start_pos", "start_global_pos"])
+    def test_every_public_field_resolves(self, name):
+        ctx = CommandContext.create(None, "*")
+        assert ctx.get(name, "fallback") is getattr(ctx, name)
+
 
 class TestCommandContextPut:
     def test_put_stores_value(self):
@@ -174,17 +188,41 @@ class TestCommandContextPut:
         assert ctx.get("key") == "value"
 
 
-class TestCommandContextPutDefault:
-    def test_put_default_sets_when_missing(self):
-        ctx = CommandContext()
-        ctx.put_default("key", "default_val")
-        assert ctx.get("key") == "default_val"
+LISTED_CASES = [
+    ({"many": ["a", "b", "a"], "one": "z"}, ["a", "b"]),
+    ({"many": ["a", None, ""]}, ["a"]),
+    ({"many": [1, "1"]}, ["1"]),
+    ({"many": [], "one": "z"}, ["z"]),
+    ({"many": ("a",), "one": "z"}, ["z"]),
+    ({"many": [None], "one": "z"}, []),
+    ({"many": Lazy(lambda: ["a", "b", "a"])}, ["a", "b"]),
+    ({"one": "z"}, ["z"]),
+    ({"one": ""}, []),
+    ({}, []),
+]
 
-    def test_put_default_does_not_overwrite(self):
-        ctx = CommandContext()
-        ctx.put("key", "original")
-        ctx.put_default("key", "default_val")
-        assert ctx.get("key") == "original"
+
+def _listed_ctx(values, many, one):
+    names = {"many": many, "one": one}
+    return CommandContext.create(None, "*", extras={names[k]: v for k, v in values.items()})
+
+
+class TestCommandContextPathsAndSources:
+    @pytest.mark.parametrize(("values", "expected"), LISTED_CASES)
+    def test_paths(self, values, expected):
+        ctx = _listed_ctx(values, "paths", "path")
+        assert ctx.paths() == expected
+        assert ctx.sources() == []
+
+    @pytest.mark.parametrize(("values", "expected"), LISTED_CASES)
+    def test_sources(self, values, expected):
+        ctx = _listed_ctx(values, "sources", "source")
+        assert ctx.sources() == expected
+        assert ctx.paths() == []
+
+    def test_paths_and_sources_are_read_apart(self):
+        ctx = CommandContext.create(None, "*", extras={"path": "p", "paths": ["p", "q"], "source": "s", "sources": ["s", "t"]})
+        assert (ctx.paths(), ctx.sources()) == (["p", "q"], ["s", "t"])
 
 
 class TestCommandContextMerge:

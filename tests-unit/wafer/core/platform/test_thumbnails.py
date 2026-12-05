@@ -30,20 +30,26 @@ def _create_temp_zip_with_image(width, height):
     return zip_path, tmp_dir
 
 
-def test_get_file_dimensions_nonexistent(thumbnailer):
-    assert thumbnailer.get_file_dimensions("/nonexistent/file.jpg") is None
-
-
 def test_get_thumbnail_nonexistent(thumbnailer):
     with pytest.raises(FileNotFoundError):
         thumbnailer.get_thumbnail("/nonexistent/file.jpg")
 
 
 @pytest.mark.skipif(not sys.platform.startswith("win"), reason="Windows only")
-def test_get_file_dimensions_image(thumbnailer):
-    path = _create_temp_image(100, 50)
+def test_get_thumbnail_keeps_the_aspect_and_frees_the_bitmap(thumbnailer, monkeypatch):
+    from ctypes import windll
+
+    from wafer.core.platform import thumbnails
+
+    freed = []
+    real_delete = windll.gdi32.DeleteObject
+    monkeypatch.setattr(windll.gdi32, "DeleteObject", lambda handle: freed.append(handle) or real_delete(handle))
+    path = _create_temp_image(200, 100)
     try:
-        assert thumbnailer.get_file_dimensions(path) == (100, 50)
+        result = thumbnailer.get_thumbnail(path, size=64)
+        assert result.size[0] == 2 * result.size[1]
+        assert thumbnails._get_thumbnail_aspect_ratio(os.path.abspath(path)) == pytest.approx(2.0, abs=0.05)
+        assert len(freed) == 2
     finally:
         os.unlink(path)
 

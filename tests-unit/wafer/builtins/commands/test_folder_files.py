@@ -19,11 +19,11 @@ def db(tmp_path):
     zip_path = "C:/lib/pack.zip"
     plain = ["C:/lib/a.png", "C:/lib/sub/b.png", "C:/lib/sub/deep/c.png", "C:/other/d.png", "C:/root.png"]
     members = [build_virtual_path(zip_path, "x/1.png"), build_virtual_path(zip_path, "2.png")]
-    sources = [(p, f"hash_{i}", 100, 1.0) for i, p in enumerate([*plain, zip_path])]
+    sources = [(p, f"hash_{i}", 100, 1.0, None, None) for i, p in enumerate([*plain, zip_path])]
     images = [(p, p, p.rsplit("/", 1)[1], 1.0, None) for p in [*plain, zip_path]]
     images += [(m, zip_path, m.rsplit("/", 1)[1], 1.0, "zip") for m in members]
     metas = [(p, "Comment", "cat", None) for p in ("C:/lib/a.png", "C:/lib/sub/deep/c.png")]
-    file_db.upsert_basic_sources(sources, images, metas)
+    file_db.upsert_sources(sources, images, metas)
     file_db.conn.execute("ANALYZE")
     file_db.conn.commit()
     file_db.close()
@@ -114,9 +114,7 @@ def test_disk_files_of_a_folder_are_its_direct_files_only(tmp_path):
 def test_disk_files_below_include_every_nested_file_and_no_folders(tmp_path):
     root = write_files(tmp_path / "root", "a.png", "sub/b.png", "sub/deep/c.txt", "excluded/d.png", "#ignored/e.png")
     (root / "empty").mkdir()
-    assert sorted(disk_files([str(root)], recursive=True)) == norm(
-        root / "a.png", root / "sub/b.png", root / "sub/deep/c.txt", root / "excluded/d.png", root / "#ignored/e.png"
-    )
+    assert sorted(disk_files([str(root)], recursive=True)) == norm(root / "a.png", root / "sub/b.png", root / "sub/deep/c.txt", root / "excluded/d.png", root / "#ignored/e.png")
 
 
 def test_disk_files_of_overlapping_folders_have_no_duplicates(tmp_path):

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6 import QtWidgets
+from PySide6 import QtGui, QtWidgets
 
 from wafer.core.common.paths import list_data_db_names
 
@@ -17,9 +17,10 @@ class DatabaseBox(QtWidgets.QComboBox):
         super().showPopup()
 
     def add_name(self, name: str) -> None:
-        self.addItem(name)
+        item = QtGui.QStandardItem(name)
         if self.can_open is not None:
-            self.model().item(self.count() - 1).setEnabled(self.can_open(name))
+            item.setEnabled(self.can_open(name))
+        self.model().appendRow(item)
 
     def reload(self) -> None:
         current = self.currentText()

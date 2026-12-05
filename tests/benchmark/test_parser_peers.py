@@ -239,7 +239,7 @@ class Driver:
     def requeue(self, db, returned, scenario: str, hash_writer: str | None = None):
         names = [name for name in self.parsers(scenario) if not (self.after and name == hash_writer)]
         if returned and names:
-            db.insert_pending_collection(list(returned), names)
+            db.insert_pending(list(returned), names)
 
     @staticmethod
     def settle_statuses(db, sources=None):
@@ -272,8 +272,8 @@ class Driver:
 
         def op():
             for chunk, images in zip(chunks, image_chunks):
-                db.upsert_basic_sources(chunk, images)
-                db.try_checkpoint("PASSIVE")
+                db.upsert_sources(chunk, images)
+                db.checkpoint("PASSIVE")
 
         self.detail["sources"] = len(sources)
         return db, op
@@ -284,7 +284,7 @@ class Driver:
         before_count = db.conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
 
         def op():
-            self.requeue(db, db.delete_sources_by_path_prefixes(prefixes), scenario)
+            self.requeue(db, db.delete_source_trees(prefixes), scenario)
 
         def after_op():
             self.detail["deleted"] = before_count - db.conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
@@ -327,7 +327,7 @@ class Driver:
         size, modified = db.conn.execute("SELECT size, modified FROM sources WHERE source = ?", (group[0],)).fetchone()
 
         def op():
-            db.upsert_basic_sources([(added, GROUP_HASH, size, modified, None, None)], [(added, added, None, 1.0, ".png")])
+            db.upsert_sources([(added, GROUP_HASH, size, modified, None, None)], [(added, added, None, 1.0, ".png")])
 
         return db, op
 
@@ -335,7 +335,7 @@ class Driver:
         db, group = self.setup_group("group_delete")
 
         def op():
-            self.requeue(db, db.delete_sources_by_paths([group[1]]), "group_delete")
+            self.requeue(db, db.delete_sources([group[1]]), "group_delete")
 
         return db, op
 

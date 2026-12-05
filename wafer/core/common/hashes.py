@@ -29,6 +29,9 @@ def fast_signature_hash(path: str, size=None, part_bytes=256) -> str:
                     h.update(chunk)
                     remaining -= len(chunk)
         return h.hexdigest(16)
+    except FileNotFoundError:
+        AppLogger.warning(f"File not found while hashing: {path}")
+        return HASH_FAILED
     except (OSError, ValueError) as e:
         AppLogger.warning(f"fast_signature_hash failed: {path}", exc=e)
         return HASH_FAILED
@@ -48,17 +51,17 @@ def read_full_hash(path: str, threads: int | None = None) -> str:
 def full_hash(path: str, threads: int | None = None) -> str:
     try:
         return read_full_hash(path, threads)
+    except FileNotFoundError:
+        AppLogger.warning(f"File not found while hashing: {path}")
+        return HASH_FAILED
     except (OSError, ValueError) as e:
         AppLogger.warning(f"full_hash failed: {path}", exc=e)
         return HASH_FAILED
 
 
-def sha256_file(path: str, chunk_size: int = 8 * 1024 * 1024) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb", buffering=chunk_size) as f:
-        for chunk in iter(lambda: f.read(chunk_size), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def sha256_file(path: str) -> str:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def verify_sha256(path: str, expected_hex: str) -> bool:

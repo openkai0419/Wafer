@@ -598,11 +598,11 @@ def test_key_value_panel_prefix_order_respects_registry_order(qtbot):
 
     original_plugins = dict(key_value_panel_registry._plugins)
     original_instances = dict(key_value_panel_registry._instances)
-    original_order = list(key_value_panel_registry._order)
+    original_order = dict(key_value_panel_registry._order)
     try:
         key_value_panel_registry._plugins = {}
         key_value_panel_registry._instances = {}
-        key_value_panel_registry._order = []
+        key_value_panel_registry._order = {}
         key_value_panel_registry.register(ReviewMetaAlphaPanel)
         key_value_panel_registry.register(ReviewMetaZetaPanel)
         key_value_panel_registry.register(ReviewTagOmegaPanel)

@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB
 from wafer.app.indexer.dispatch.parser_dispatcher import ParserDispatcher
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
@@ -66,15 +66,14 @@ def test_dispatch_pending_marks_untriggered_collected_and_skips_send(tmp_path):
     ]
     dispatcher._read_conn = MagicMock()
     dispatcher._read_conn.cursor.return_value = cursor
-    writer.db.get_trigger_metadata.return_value = {"/a.png": {"exiftool.PNG:Comment": "{}"}}
+    writer.get_trigger_metadata.return_value = {"/a.png": {"exiftool.PNG:Comment": "{}"}}
 
     with patch.object(ParserDispatcher, "resolver") as pr:
-        pr.status_name.return_value = "novelai"
         pr.batch_size.return_value = 300
         pr.trigger_keys.return_value = ("exiftool.PNG:Comment",)
         dispatcher._dispatch_pending()
 
-    writer.mark_collected.assert_called_once_with(["/b.png"], "novelai")
+    writer.mark_collected.assert_called_once_with(["/b.png"], "sample")
     sent = dispatcher._node.send_reliable.call_args
     assert sent.args[0] == "parse.batch"
     assert sent.kwargs["dst"] == "parser-sample"
@@ -87,15 +86,14 @@ def test_dispatch_pending_skips_send_when_all_untriggered(tmp_path):
     cursor.fetchall.return_value = [("/a.png", 1.0, 10, "h1")]
     dispatcher._read_conn = MagicMock()
     dispatcher._read_conn.cursor.return_value = cursor
-    writer.db.get_trigger_metadata.return_value = {}
+    writer.get_trigger_metadata.return_value = {}
 
     with patch.object(ParserDispatcher, "resolver") as pr:
-        pr.status_name.return_value = "novelai"
         pr.batch_size.return_value = 300
         pr.trigger_keys.return_value = ("exiftool.PNG:Comment",)
         dispatcher._dispatch_pending()
 
-    writer.mark_collected.assert_called_once_with(["/a.png"], "novelai")
+    writer.mark_collected.assert_called_once_with(["/a.png"], "sample")
     dispatcher._node.send_reliable.assert_not_called()
 
 
@@ -120,11 +118,11 @@ class _BusyLane:
 @pytest.fixture
 def real_db_dispatcher(tmp_path, monkeypatch):
     monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 60.0)
-    writer = DatabaseWriter(tmp_path / "test.db")
+    writer = FileDB(tmp_path / "test.db")
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     sources = ["src0", "src1", "src2"]
-    writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
+    writer.upsert_sources([(s, f"hash-{s}", 1, 1.0, None, None) for s in sources], [])
     writer.insert_pending(sources, ["sample"])
     lane = _BusyLane()
     dispatcher = ParserDispatcher("testdb", tmp_path / "test.db", lane, writer, ProgressAggregator("testdb", MagicMock()), plugins=["sample"])
@@ -132,7 +130,6 @@ def real_db_dispatcher(tmp_path, monkeypatch):
     dispatcher._node.nudge_undelivered.return_value = False
     dispatcher._read_conn = open_readonly(tmp_path / "test.db")
     with patch.object(ParserDispatcher, "resolver") as resolver:
-        resolver.status_name.return_value = "sample"
         resolver.batch_size.return_value = 2
         resolver.batch_timeout.return_value = 60.0
         resolver.trigger_keys.return_value = ()
@@ -143,7 +140,7 @@ def real_db_dispatcher(tmp_path, monkeypatch):
 
 
 def _statuses(writer):
-    return dict(writer.db.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'sample'").fetchall())
+    return dict(writer.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'sample'").fetchall())
 
 
 def _sent_paths(dispatcher):
@@ -155,7 +152,7 @@ def test_source_set_pending_again_is_not_taken_back_by_a_late_mark(real_db_dispa
 
     dispatcher._dispatch_pending()
     sent = _sent_paths(dispatcher)[0]
-    writer.db.upsert_collection_results([], [], [], [(s, "sample", "ok", 1.0) for s in sent])
+    writer.upsert_results([], [], [], [(s, "sample", "ok", 1.0) for s in sent])
     writer.insert_pending(sent, ["sample"])
     lane.run_all()
 
@@ -166,7 +163,7 @@ def test_trigger_arriving_after_the_skip_is_not_overwritten_by_a_late_mark(real_
     dispatcher, writer, lane, resolver = real_db_dispatcher
     resolver.trigger_keys.return_value = ("exiftool.PNG:Comment",)
 
-    with patch.object(writer.db, "get_trigger_metadata", return_value={}):
+    with patch.object(writer, "get_trigger_metadata", return_value={}):
         dispatcher._dispatch_pending()
     assert set(_statuses(writer).values()) == {"ok", "pending"}
     skipped = [s for s, status in _statuses(writer).items() if status == "ok"]
@@ -182,7 +179,7 @@ def test_untriggered_paths_complete_their_pending_share(real_db_dispatcher):
     progress = dispatcher._progress
     progress.add_pending({"sample": 3})
 
-    with patch.object(writer.db, "get_trigger_metadata", side_effect=lambda paths, keys: {paths[0]: {}}):
+    with patch.object(writer, "get_trigger_metadata", side_effect=lambda paths, keys: {paths[0]: {}}):
         dispatcher._dispatch_pending()
 
     assert (progress.done, progress.total) == (1, 3)
@@ -254,7 +251,6 @@ def test_stale_rows_are_reset_before_the_first_dispatch(tmp_path, monkeypatch):
 
     dispatcher._dispatch_pending = dispatch
     with patch.object(ParserDispatcher, "resolver") as resolver:
-        resolver.status_name.return_value = "sample"
         thread = threading.Thread(target=dispatcher._dispatch_loop, daemon=True)
         thread.start()
         assert dispatched.wait(timeout=3.0)

@@ -203,8 +203,13 @@ class _BaseLayoutCalculator:
     def _emit(self, rects, total_extent, hz):
         self._result = LayoutData(rects, total_extent, hz)
 
-    def _build_justified_rects(self, groups, hz, reverse):
-        base = self.base_size
+    def justified_line_size(self, hz):
+        aspects = self.aspect_ratios
+        if hz or not aspects:
+            return self.base_size
+        return int(self.base_size * sum(a or 1.0 for a in aspects) / len(aspects))
+
+    def _build_justified_rects(self, groups, base, hz, reverse):
         aspects = self.aspect_ratios
         spacing = self.spacing
 

@@ -108,18 +108,15 @@ def sanitize_filename(name: str | None, *, fallback: str = "download") -> str:
     return s
 
 
-def unique_path(dest_dir: str | Path, name: str) -> str:
-    d = Path(dest_dir)
-    d.mkdir(parents=True, exist_ok=True)
+def unique_path(dest_dir: str | Path, name: str, *, folder: bool = False) -> str:
     n = sanitize_filename(name)
-    base = Path(n).stem
-    ext = Path(n).suffix
-    candidate = d / n
+    base, ext = (n, "") if folder else os.path.splitext(n)
+    candidate = os.path.join(dest_dir, n)
     i = 2
-    while candidate.exists():
-        candidate = d / f"{base} ({i}){ext}"
+    while os.path.lexists(candidate):
+        candidate = os.path.join(dest_dir, f"{base} ({i}){ext}")
         i += 1
-    return str(candidate)
+    return candidate
 
 
 def is_http_url(s: str) -> bool:

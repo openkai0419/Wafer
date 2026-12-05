@@ -228,7 +228,7 @@ class ProgressAggregator:
 
     def send_event(self, topic, value=""):
         try:
-            self._node.send_coalesced(topic, value, dst="ALL", db=self.db_name)
+            self._node.send(topic, value, db=self.db_name, coalesce=True)
         except Exception as e:
             AppLogger.warning(f"[notify {topic} failed] {e}")
 
@@ -253,6 +253,6 @@ class ProgressAggregator:
 
     def _send_progress(self):
         try:
-            self._node.send_coalesced("progress", {"done": self._done, "total": self._total}, dst="ALL", db=self.db_name)
+            self._node.send("progress", {"done": self._done, "total": self._total}, db=self.db_name, coalesce=True)
         except Exception as e:
             AppLogger.warning(f"[progress notify failed] {e}")

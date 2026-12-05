@@ -76,6 +76,23 @@ def test_unique_path_no_conflict(tmp_path):
     assert p.name == "new.txt"
 
 
+def test_a_folder_name_keeps_its_dots_when_numbered(tmp_path):
+    from wafer.core.platform.path_utils import unique_path
+
+    (tmp_path / "2024.01.01").mkdir()
+    (tmp_path / "2024.01.01 (2)").mkdir()
+    assert Path(unique_path(tmp_path, "2024.01.01", folder=True)).name == "2024.01.01 (3)"
+    assert Path(unique_path(tmp_path, "2024.01.01")).name == "2024.01 (2).01"
+
+
+def test_unique_path_does_not_create_the_folder(tmp_path):
+    from wafer.core.platform.path_utils import unique_path
+
+    missing = tmp_path / "not" / "yet"
+    assert Path(unique_path(missing, "x.png")) == missing / "x.png"
+    assert not missing.exists()
+
+
 def test_is_http_url():
     from wafer.core.platform.path_utils import is_http_url
 

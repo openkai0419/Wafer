@@ -129,13 +129,13 @@ def forget_debug_profile(root: Path, name: str):
         sys.exit(f"Could not stop and delete the debug profile debug-{name} (see the output above). Nothing was removed.")
 
 
+def worktree_entries(root: Path) -> list[dict[str, str]]:
+    entries = (dict(line.split(" ", 1) for line in entry.splitlines() if " " in line) for entry in git("worktree", "list", "--porcelain", cwd=root).split("\n\n"))
+    return [fields for fields in entries if "worktree" in fields]
+
+
 def worktrees(root: Path) -> list[tuple[Path, str]]:
-    found = []
-    for entry in git("worktree", "list", "--porcelain", cwd=root).split("\n\n"):
-        fields = dict(line.split(" ", 1) for line in entry.splitlines() if " " in line)
-        if "worktree" in fields:
-            found.append((Path(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")))
-    return found
+    return [(Path(fields["worktree"]), fields.get("branch", "").removeprefix("refs/heads/")) for fields in worktree_entries(root)]
 
 
 def task_worktrees(root: Path) -> dict[str, Path]:
@@ -157,10 +157,13 @@ def leftovers(root: Path) -> list[str]:
     base = root / WORKTREES_DIR
     unfinished = {marker.name.removesuffix(REMOVING_SUFFIX) for marker in base.glob("*" + REMOVING_SUFFIX)}
     problems = [f"{name}: removal did not finish. Close what uses it, then run `worktree.py remove {name}`." for name in sorted(unfinished)]
+    creating = {Path(fields["worktree"]) for fields in worktree_entries(root) if fields.get("locked") == "initializing"}
     for name, tree in sorted(task_worktrees(root).items()):
         if name in unfinished:
             continue
-        if not tree.exists():
+        if tree in creating:
+            problems.append(f"{name}: creation stopped partway. Make sure no other task is still creating it, then run `worktree.py remove {name} --force`.")
+        elif not tree.exists():
             problems.append(f"{name}: the folder is gone. Run `worktree.py remove {name}`.")
         elif missing := missing_links(root, tree):
             problems.append(f"{name}: missing {', '.join(missing)}. Run `worktree.py repair {name}`.")
@@ -198,11 +201,13 @@ def remove(root: Path, name: str, force: bool = False):
         marker.write_text(f"worktree.py remove {name}\n", encoding="utf-8")
         unlink_shared(tree)
         try:
-            git("worktree", "remove", *(["--force"] if force else []), str(tree), cwd=root)
+            git("worktree", "remove", *(["--force", "--force"] if force else []), str(tree), cwd=root)
         except GitError as error:
             if tree.exists():
                 link_shared(root, tree)
             sys.exit(f"{error}\nThe links were put back. Close what uses {tree}, then run `worktree.py remove {name}` again (--force if it reports changes).")
+    elif tree is not None and force:
+        git("worktree", "remove", "--force", "--force", str(tree), cwd=root)
     elif tree is not None:
         git("worktree", "prune", cwd=root)
     elif not marker.exists():

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
 from ...plugin.badges import KNOWN_EXTENSIONS
+from ...core.common.atomic_file import write_text_atomic
 from ...core.logs import AppLogger
 
 
@@ -142,11 +142,7 @@ def write_plan(path: str | Path, ops: list[PlanOp]) -> None:
     lines = [PLAN_FORMAT_HEADER]
     for op in ops:
         lines.append(f"move\t{1 if op.optional else 0}\t{validate_plan_relpath(op.src)}\t{validate_plan_relpath(op.dst)}")
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(target.suffix + ".tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.replace(tmp, target)
+    write_text_atomic(path, "\n".join(lines) + "\n")
 
 
 def read_plan(path: str | Path) -> list[PlanOp]:

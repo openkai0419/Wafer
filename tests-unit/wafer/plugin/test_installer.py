@@ -19,10 +19,11 @@ from wafer.plugin.installer import (
     needs_install,
     needs_post_install,
     needs_setup,
-    has_post_install_hooks,
+    python_changed_since_install,
+    overrides_post_install,
     install_requirements_only,
     run_post_install,
-    _PACKAGES_DIR,
+    PACKAGES_DIR,
     _STAMPS_DIR,
     _PYTHON_VERSION_STAMP,
     _requirements_hash,
@@ -67,30 +68,30 @@ class TestRunSubprocess:
 class TestEnsurePythonVersion:
     def test_creates_version_stamp(self, tmp_path):
         _ensure_python_version(str(tmp_path))
-        ver_file = tmp_path / _PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP
+        ver_file = tmp_path / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP
         assert ver_file.exists()
         assert ver_file.read_text("utf-8").strip() == _python_version()
 
     def test_noop_when_version_matches(self, tmp_path):
-        stamps = tmp_path / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = tmp_path / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
-        pkg = tmp_path / _PACKAGES_DIR / "numpy"
+        pkg = tmp_path / PACKAGES_DIR / "numpy"
         pkg.mkdir()
 
         _ensure_python_version(str(tmp_path))
         assert pkg.exists()
 
     def test_purges_on_version_mismatch(self, tmp_path):
-        stamps = tmp_path / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = tmp_path / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         (stamps / _PYTHON_VERSION_STAMP).write_text("3.10.9", "utf-8")
-        pkg = tmp_path / _PACKAGES_DIR / "numpy"
+        pkg = tmp_path / PACKAGES_DIR / "numpy"
         pkg.mkdir()
 
         _ensure_python_version(str(tmp_path))
         assert not pkg.exists()
-        new_ver = tmp_path / _PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP
+        new_ver = tmp_path / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP
         assert new_ver.exists()
         assert new_ver.read_text("utf-8").strip() == _python_version()
 
@@ -111,8 +112,8 @@ class TestInstallRequirements:
         assert success is True
         mock_ep.pip_install.assert_called_once()
         call_args = mock_ep.pip_install.call_args[0]
-        assert _PACKAGES_DIR in call_args[1]
-        stamp = ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "image.installed"
+        assert PACKAGES_DIR in call_args[1]
+        stamp = ext_dir / PACKAGES_DIR / _STAMPS_DIR / "image.installed"
         assert stamp.exists()
 
     def test_failure_returns_false(self, tmp_path):
@@ -144,7 +145,7 @@ class TestInstallRequirements:
         assert len(pip_commands) == 1
         assert pip_commands[0][1:4] == ["-m", "pip", "install"]
         assert str(req) in pip_commands[0]
-        stamp = ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "empty.installed"
+        stamp = ext_dir / PACKAGES_DIR / _STAMPS_DIR / "empty.installed"
         assert stamp.exists()
         assert stamp.read_text("utf-8") == _requirements_hash(str(req))
 
@@ -175,7 +176,7 @@ class TestWritePostInstallStamp:
         plugin = ext_dir / "plugin"
         plugin.mkdir(parents=True)
         write_post_install_stamp(str(plugin))
-        stamp = ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed"
+        stamp = ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed"
         assert stamp.exists()
 
     def test_records_declared_version(self, tmp_path):
@@ -184,7 +185,7 @@ class TestWritePostInstallStamp:
         plugin.mkdir(parents=True)
         (plugin / "collector.py").write_text('POST_INSTALL_VERSION = "2"\n', "utf-8")
         write_post_install_stamp(str(plugin))
-        stamp = ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed"
+        stamp = ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed"
         assert stamp.read_text("utf-8") == "2"
 
 
@@ -222,7 +223,7 @@ class TestNeedsInstall:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("some-package\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
@@ -234,12 +235,26 @@ class TestNeedsInstall:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("some-package\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
         req.write_text("some-package==2.0\n")
         assert needs_install(str(plugin)) is True
+
+    @pytest.mark.parametrize("installed, current", [(b"a==1\nb==2\n", b"a==1\r\nb==2\r\n"), (b"a==1\r\nb==2\r\n", b"a==1\nb==2\n")])
+    def test_line_ending_change_returns_false(self, tmp_path, installed, current):
+        ext_dir = tmp_path / "extensions"
+        plugin = ext_dir / "plugin"
+        plugin.mkdir(parents=True)
+        req = plugin / "requirements.txt"
+        req.write_bytes(installed)
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
+        stamps.mkdir(parents=True)
+        _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
+        _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
+        req.write_bytes(current)
+        assert needs_install(str(plugin)) is False
 
     def test_legacy_version_stamp_returns_true(self, tmp_path):
         ext_dir = tmp_path / "extensions"
@@ -247,7 +262,7 @@ class TestNeedsInstall:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("some-package\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
         _write_install_stamp(str(stamps / "plugin.installed"), _python_version())
@@ -259,11 +274,21 @@ class TestNeedsInstall:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("some-package\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         (stamps / _PYTHON_VERSION_STAMP).write_text("3.10.9", "utf-8")
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
         assert needs_install(str(plugin)) is True
+
+
+class TestPythonChangedSinceInstall:
+    @pytest.mark.parametrize(("stamp", "expected"), [(None, False), ("current", False), ("3.10.9", True)], ids=["no_stamp", "same", "changed"])
+    def test_compares_the_stamp_with_the_running_python(self, tmp_path, stamp, expected):
+        plugin = tmp_path / "extensions" / "plugin"
+        plugin.mkdir(parents=True)
+        if stamp is not None:
+            _write_install_stamp(str(tmp_path / "extensions" / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP), _python_version() if stamp == "current" else stamp)
+        assert python_changed_since_install(str(plugin)) is expected
 
 
 class TestNeedsPostInstall:
@@ -279,7 +304,7 @@ class TestNeedsPostInstall:
         plugin = ext_dir / "plugin"
         plugin.mkdir(parents=True)
         (plugin / "requirements.txt").write_text("some-pkg\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         (stamps / "plugin.post_installed").touch()
         assert needs_post_install(str(plugin)) is False
@@ -309,7 +334,7 @@ class TestNeedsSetup:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("pkg\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
@@ -321,7 +346,7 @@ class TestNeedsSetup:
         plugin.mkdir(parents=True)
         req = plugin / "requirements.txt"
         req.write_text("pkg\n")
-        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps = ext_dir / PACKAGES_DIR / _STAMPS_DIR
         stamps.mkdir(parents=True)
         _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
         _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
@@ -329,50 +354,31 @@ class TestNeedsSetup:
         assert needs_setup(str(plugin)) is False
 
 
-class TestHasPostInstallHooks:
-    def test_returns_false_for_base_plugin(self):
+class TestOverridesPostInstall:
+    def test_false_for_base_plugin(self):
         from wafer.plugin.registry import PluginBase
 
-        assert has_post_install_hooks([("grid", PluginBase)]) is False
+        assert overrides_post_install(PluginBase) is False
 
-    def test_returns_true_for_overridden_post_install(self):
-        from wafer.plugin.registry import PluginBase
-
-        class WithHook(PluginBase):
-            NAME = "hooked"
-            EXTENSIONS = (".h",)
-            PRIORITY = 1
-
-            @classmethod
-            def post_install(cls, plugin_dir, on_progress=None, is_cancelled=None, on_log=None):
-                pass
-
-        assert has_post_install_hooks([("grid", WithHook)]) is True
-
-    def test_mixed_returns_true(self):
+    def test_false_for_subclass_without_hook(self):
         from wafer.plugin.registry import PluginBase
 
         class Plain(PluginBase):
             NAME = "plain"
-            EXTENSIONS = (".p",)
-            PRIORITY = 1
+
+        assert overrides_post_install(Plain) is False
+
+    def test_true_for_overridden_post_install(self):
+        from wafer.plugin.registry import PluginBase
 
         class WithHook(PluginBase):
             NAME = "hooked"
-            EXTENSIONS = (".h",)
-            PRIORITY = 2
 
             @classmethod
             def post_install(cls, plugin_dir, on_progress=None, is_cancelled=None, on_log=None):
                 pass
 
-        assert has_post_install_hooks([("a", Plain), ("b", WithHook)]) is True
-
-    def test_skips_classes_without_post_install(self):
-        class CommandGroup:
-            NAME = "cmd"
-
-        assert has_post_install_hooks([("commands", CommandGroup)]) is False
+        assert overrides_post_install(WithHook) is True
 
 
 class TestInstallRequirementsOnly:
@@ -415,7 +421,7 @@ class TestInstallRequirementsOnly:
 
         assert result.success is False
         assert result.cancelled is True
-        assert not (ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.installed").exists()
+        assert not (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.installed").exists()
 
 
 class TestRunPostInstall:
@@ -437,7 +443,7 @@ class TestRunPostInstall:
         assert result.success is True
         assert result.post_install_ok is True
         assert result.plugins == [("grid", SimplePlugin)]
-        assert (ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+        assert (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
 
     def test_post_install_hook_called(self, tmp_path):
         ext_dir = tmp_path / "extensions"
@@ -463,7 +469,7 @@ class TestRunPostInstall:
         assert result.success is True
         assert result.post_install_ok is True
         assert calls == [str(plugin)]
-        assert (ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+        assert (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
 
     def test_post_install_failure_returns_false(self, tmp_path):
         ext_dir = tmp_path / "extensions"
@@ -486,7 +492,7 @@ class TestRunPostInstall:
 
         assert result.success is True
         assert result.post_install_ok is False
-        assert not (ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+        assert not (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
 
     def test_cancellation_during_post_install(self, tmp_path):
         ext_dir = tmp_path / "extensions"
@@ -509,7 +515,61 @@ class TestRunPostInstall:
 
         assert result.success is False
         assert result.cancelled is True
-        assert not (ext_dir / _PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+        assert not (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+
+    def test_cancel_after_a_hook_skips_the_rest(self, tmp_path):
+        ext_dir = tmp_path / "extensions"
+        plugin = ext_dir / "plugin"
+        plugin.mkdir(parents=True)
+
+        from wafer.plugin.registry import PluginBase
+
+        calls = []
+
+        class First(PluginBase):
+            NAME = "first"
+
+            @classmethod
+            def post_install(cls, plugin_dir, on_progress=None, is_cancelled=None, on_log=None):
+                calls.append("first")
+
+        class Second(First):
+            NAME = "second"
+
+            @classmethod
+            def post_install(cls, plugin_dir, on_progress=None, is_cancelled=None, on_log=None):
+                calls.append("second")
+
+        with patch("wafer.plugin.loader.PluginLoader.discover_extension", return_value=[("grid", First), ("grid", Second)]):
+            result = run_post_install(str(plugin), str(ext_dir), is_cancelled=lambda: bool(calls))
+
+        assert calls == ["first"]
+        assert result.cancelled is True
+        assert not (ext_dir / PACKAGES_DIR / _STAMPS_DIR / "plugin.post_installed").exists()
+
+    def test_shared_packages_are_on_sys_path_only_while_running(self, tmp_path):
+        ext_dir = tmp_path / "extensions"
+        plugin = ext_dir / "plugin"
+        plugin.mkdir(parents=True)
+        packages = str(ext_dir / PACKAGES_DIR)
+        (ext_dir / PACKAGES_DIR).mkdir()
+
+        from wafer.plugin.registry import PluginBase
+
+        seen = []
+
+        class Hook(PluginBase):
+            NAME = "hook"
+
+            @classmethod
+            def post_install(cls, plugin_dir, on_progress=None, is_cancelled=None, on_log=None):
+                seen.append(packages in sys.path)
+
+        with patch("wafer.plugin.loader.PluginLoader.discover_extension", return_value=[("grid", Hook)]):
+            run_post_install(str(plugin), str(ext_dir))
+
+        assert seen == [True]
+        assert packages not in sys.path
 
     def test_module_that_fails_to_import_keeps_setup_pending(self, tmp_path):
         ext_dir = tmp_path / "extensions"

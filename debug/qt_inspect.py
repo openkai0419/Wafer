@@ -85,8 +85,8 @@ def get_property(name: str, prop: str) -> Any:
 def list_commands(filter: str = "") -> list[dict]:
     needle = filter.lower()
     entries = []
-    for command_id, command_class in sorted(CommandRegistry.instance().get_all_commands().items()):
-        meta = command_class.meta
+    for command_id, command in sorted(CommandRegistry.instance().get_all_commands().items()):
+        meta = command.meta
         if needle and needle not in command_id.lower() and needle not in meta.display.lower():
             continue
         entries.append(

@@ -2,12 +2,16 @@ import os
 import queue
 import threading
 import time
+from collections import defaultdict
+from collections.abc import Iterable
+from pathlib import Path
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 from ....core.logs import AppLogger
+from ....core.common.hashes import FULL_HASH_LENGTH, HASH_FAILED, fast_signature_hash, full_hash
 from ....core.common.paths import is_staging_file, normalize_path
 from ....core.profiling import profiler
-from ..db_writer import DatabaseWriter
+from ....core.db.file_db import FileDB
 from ....core.db.path_scope import compile_ignore_patterns
 from .path_scope import contains_path_prefix, normalize_prefixes
 from ..runtime.progress_aggregator import ProgressAggregator
@@ -20,6 +24,76 @@ _BATCH_TIMEOUT = 0.5
 _STABLE_THRESHOLD = 2.0
 _MOVE_INFER_WINDOW = 1.0
 _FOLDER_NOTICE_INTERVAL = 0.5
+
+
+Signature = tuple[str, int | None]
+
+
+@profiler.profile
+def infer_moved_sources(db: FileDB, deleted_paths: Iterable[str], candidate_paths: Iterable[str]) -> list[tuple[str, str]]:
+    old_paths = [normalize_path(path) for path in deleted_paths if path]
+    new_paths = [normalize_path(path) for path in candidate_paths if path]
+    if not old_paths or not new_paths:
+        return []
+    old_signatures = db.load_source_signatures(old_paths)
+    if not old_signatures:
+        return []
+
+    old_by_signature: dict[Signature, list[str]] = defaultdict(list)
+    full_hash_by_size: dict[int | None, set[bool]] = defaultdict(set)
+    for path, (file_hash, size) in old_signatures.items():
+        if file_hash and file_hash != HASH_FAILED:
+            old_by_signature[(file_hash, size)].append(path)
+            full_hash_by_size[size].add(len(file_hash) == FULL_HASH_LENGTH)
+
+    new_by_signature: dict[Signature, list[str]] = defaultdict(list)
+    for path in new_paths:
+        try:
+            stat_result = os.stat(path)
+        except OSError:
+            continue
+        if not os.path.isfile(path):
+            continue
+        for use_full_hash in full_hash_by_size.get(stat_result.st_size, ()):
+            file_hash = full_hash(path) if use_full_hash else fast_signature_hash(path, stat_result.st_size, 256)
+            if file_hash and file_hash != HASH_FAILED:
+                new_by_signature[(file_hash, stat_result.st_size)].append(path)
+
+    pairs = pair_sources_by_signature(old_by_signature, new_by_signature)
+    if pairs:
+        AppLogger.debug(f"watcher inferred move: {len(pairs)} files")
+    return pairs
+
+
+def pair_sources_by_signature(old_by_signature: dict[Signature, list[str]], new_by_signature: dict[Signature, list[str]]) -> list[tuple[str, str]]:
+    pairs: list[tuple[str, str]] = []
+    for signature, old_group in old_by_signature.items():
+        new_group = new_by_signature.get(signature, [])
+        if not new_group:
+            continue
+        pairs.extend(pair_unique_by_name(old_group, new_group))
+        used_old = {old for old, _ in pairs}
+        used_new = {new for _, new in pairs}
+        remaining_old = [path for path in old_group if path not in used_old]
+        remaining_new = [path for path in new_group if path not in used_new]
+        if len(remaining_old) == 1 and len(remaining_new) == 1:
+            pairs.append((remaining_old[0], remaining_new[0]))
+    return pairs
+
+
+def pair_unique_by_name(old_group: list[str], new_group: list[str]) -> list[tuple[str, str]]:
+    old_by_name: dict[str, list[str]] = defaultdict(list)
+    new_by_name: dict[str, list[str]] = defaultdict(list)
+    for path in old_group:
+        old_by_name[Path(path).name].append(path)
+    for path in new_group:
+        new_by_name[Path(path).name].append(path)
+    pairs: list[tuple[str, str]] = []
+    for name, old_paths in old_by_name.items():
+        new_paths = new_by_name.get(name, [])
+        if len(old_paths) == 1 and len(new_paths) == 1:
+            pairs.append((old_paths[0], new_paths[0]))
+    return pairs
 
 
 def _stat_signature(path):
@@ -123,12 +197,11 @@ class _EventAccumulator:
     def on_moved(self, src, dst):
         self._pending.pop(src, None)
         self._notified.discard(src)
-        was_new = src in self._new
+        was_new = src in self._new or is_staging_file(src)
         self._ready.discard(src)
         self._new.discard(src)
         if was_new:
-            self._ready.add(dst)
-            self._new.add(dst)
+            self.on_created(dst)
         else:
             self._moved[src] = dst
 
@@ -173,7 +246,7 @@ class FolderWatcher:
     def __init__(
         self,
         scheduler: TaskScheduler,
-        writer: DatabaseWriter,
+        writer: FileDB,
         scanner: DirectoryScanner,
         progress: ProgressAggregator,
     ):
@@ -354,7 +427,7 @@ class FolderWatcher:
         candidate_by_norm = {normalize_path(path): path for path in created if self._is_in_scope(path)}
         active_deleted = {norm: original for norm, (original, timestamp) in self._pending_deletes.items() if now - timestamp <= _MOVE_INFER_WINDOW}
         if active_deleted and candidate_by_norm:
-            inferred = self._writer.infer_moved_sources(active_deleted.keys(), candidate_by_norm.keys())
+            inferred = infer_moved_sources(self._writer, active_deleted.keys(), candidate_by_norm.keys())
             for old_norm, new_norm in inferred:
                 old_path = active_deleted.get(old_norm)
                 new_path = candidate_by_norm.get(new_norm)
@@ -378,7 +451,7 @@ class FolderWatcher:
         return self._ignore_pattern_re.match(normalize_path(path)) is None
 
     def _rename_with_fallback(self, pairs):
-        missing = self._writer.rename_paths(pairs)
+        missing = self._writer.rename_paths(pairs, pending=self._scanner.pending_after_rename(pairs))
         if missing:
             AppLogger.debug(f"watcher rename fallback scan: {len(missing)} files had no source row")
             self._scanner.request_update(missing)

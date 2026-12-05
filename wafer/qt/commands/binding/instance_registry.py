@@ -4,13 +4,7 @@ from typing import Any
 import weakref
 
 from PySide6 import QtCore
-
-from ....core.logs import AppLogger
-
-try:
-    from shiboken6 import isValid as _shiboken_isValid
-except (ImportError, ModuleNotFoundError):
-    _shiboken_isValid = None
+from shiboken6 import isValid
 
 
 class InstanceRegistry:
@@ -29,12 +23,9 @@ class InstanceRegistry:
         if instance is None:
             return None
         if hasattr(instance, "binding_scope") and callable(instance.binding_scope):
-            try:
-                n = instance.binding_scope()
-                if n:
-                    return str(n)
-            except Exception as e:
-                AppLogger.warning("InstanceRegistry.infer_name binding_scope failed", exc=e)
+            n = instance.binding_scope()
+            if n:
+                return str(n)
         n = getattr(instance, "name", None)
         return str(n) if n else None
 
@@ -42,19 +33,7 @@ class InstanceRegistry:
         if instance is None:
             return False
         if isinstance(instance, QtCore.QObject):
-            if _shiboken_isValid is not None:
-                try:
-                    return bool(_shiboken_isValid(instance))
-                except Exception as e:
-                    AppLogger.warning("InstanceRegistry.is_valid shiboken6 failed", exc=e)
-            try:
-                instance.objectName()
-                return True
-            except (RuntimeError, ReferenceError):
-                return False
-            except Exception as e:
-                AppLogger.warning("InstanceRegistry.is_valid failed", exc=e)
-                return False
+            return isValid(instance)
         return True
 
     def _wrap(self, obj: Any) -> Any:
@@ -73,23 +52,12 @@ class InstanceRegistry:
             raise ValueError("name is required")
         if instance is None:
             raise ValueError("instance is required")
-        k = str(name)
-        try:
-            xs = self._by_name.get(k)
-            if xs is None:
-                xs = []
-                self._by_name[k] = xs
-            xs.append(self._wrap(instance))
-        except Exception as e:
-            AppLogger.warning("InstanceRegistry.register failed", exc=e)
+        self._by_name.setdefault(str(name), []).append(self._wrap(instance))
 
     def register_inferred(self, instance: Any) -> None:
         n = self.infer_name(instance)
         if n:
             self.register(n, instance)
-
-    def has(self, name: str) -> bool:
-        return bool(self.get_all(name))
 
     def get_all(self, name: str) -> list[Any]:
         if not name:

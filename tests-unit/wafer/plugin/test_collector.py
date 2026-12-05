@@ -22,9 +22,8 @@ def test_exif_plugin_registered():
 
 def test_exif_plugin_match():
     ExifCollectorPlugin = _get_exif_plugin()
-    assert ExifCollectorPlugin.match("photo.jpg")
-    assert ExifCollectorPlugin.match("image.png")
-    assert not ExifCollectorPlugin.match("video.mp4")
+    assert {".jpg", ".png"} <= set(ExifCollectorPlugin.EXTENSIONS)
+    assert ".mp4" not in ExifCollectorPlugin.EXTENSIONS
 
 
 def test_get_collector_summary():
@@ -97,14 +96,9 @@ def test_notify_to_no_node():
         BaseCollectorPlugin.notify_to("exiftool")
 
 
-def test_singleton_names_excludes_normal():
-    singleton_names = collector_resolver.singleton_names()
-    per_indexer_names = collector_resolver.per_indexer_names()
-    for name in singleton_names:
-        assert name not in per_indexer_names
-    for name in per_indexer_names:
-        assert name not in singleton_names
-    assert set(singleton_names + per_indexer_names) == set(collector_resolver.names())
+def test_singleton_names_are_exactly_the_singleton_classes():
+    expected = [name for name in collector_resolver.names() if issubclass(collector_resolver.registry.get(name), BaseSingletonCollector)]
+    assert collector_resolver.singleton_names() == expected
 
 
 def test_batch_size_for_known_collector():
@@ -124,7 +118,7 @@ def test_execution_settings_for_unknown_collector():
 
 
 def test_exif_is_per_indexer():
-    assert "exiftool" in collector_resolver.per_indexer_names()
+    assert "exiftool" in collector_resolver.names()
     assert "exiftool" not in collector_resolver.singleton_names()
 
 

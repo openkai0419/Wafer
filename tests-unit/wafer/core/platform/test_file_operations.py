@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from wafer.core.common.paths import is_staging_file
 from wafer.core.common.virtual_paths import build_virtual_path
 
 
@@ -244,6 +245,24 @@ def test_delete_to_trash_empty_list():
     from wafer.core.platform.file_operations import delete_to_trash
 
     assert delete_to_trash([]) == []
+
+
+@pytest.mark.parametrize("action", ["copy", "cut"])
+def test_keeping_both_folders_numbers_the_whole_dotted_name(tmp_path, action):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src" / "2024.01.01"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("x", encoding="utf-8")
+    dst_dir = tmp_path / "dst"
+    (dst_dir / "2024.01.01").mkdir(parents=True)
+
+    item = PastePlanItem(index=0, src=src, is_dir=True, action=action, dst_default=dst_dir / src.name, conflict=True, suggested_dst=None)
+    res = FileExecutor(ask_conflict=lambda conflict: "rename").execute_plans([item], {})
+
+    assert res[0].status == "ok"
+    assert Path(res[0].dst) == dst_dir / "2024.01.01 (2)"
+    assert (dst_dir / "2024.01.01 (2)" / "a.txt").read_text(encoding="utf-8") == "x"
 
 
 def test_file_executor_copy_dir_rename_on_conflict(tmp_path):
@@ -748,22 +767,18 @@ def test_remote_drop_failure_mid_download_leaves_no_partial_file(tmp_path, monke
     assert list(tmp_path.iterdir()) == []
 
 
-def _held_briefly_on_first_replace(monkeypatch, pick_held):
-    import threading
-
-    from wafer.core.platform import file_operations
-
-    real_replace = os.replace
+def _held_briefly_on_first_publish(monkeypatch, pick_held, publish="replace"):
+    real_publish = getattr(os, publish)
     attempts = []
 
-    def replace(src, dst):
-        if not attempts:
-            handle = open(pick_held(src, dst), "rb")
-            threading.Timer(0.1, handle.close).start()
+    def held_once(src, dst):
         attempts.append(src)
-        real_replace(src, dst)
+        if len(attempts) == 1:
+            with open(pick_held(src, dst), "rb"):
+                real_publish(src, dst)
+        real_publish(src, dst)
 
-    monkeypatch.setattr(file_operations.os, "replace", replace)
+    monkeypatch.setattr(os, publish, held_once)
     return attempts
 
 
@@ -771,7 +786,7 @@ def _held_briefly_on_first_replace(monkeypatch, pick_held):
 def test_a_drop_waits_while_another_program_reads_the_unfinished_file(tmp_path, monkeypatch):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision
 
-    attempts = _held_briefly_on_first_replace(monkeypatch, lambda src, dst: src)
+    attempts = _held_briefly_on_first_publish(monkeypatch, lambda src, dst: src, publish="rename")
 
     res = FileExecutor().execute_one(_remote_plan(tmp_path, b"new", binary=True), PasteDecision(mode="create"))
 
@@ -791,14 +806,93 @@ def test_an_overwrite_waits_while_another_program_reads_the_old_file(tmp_path, m
     dst = tmp_path / "dst" / "a.txt"
     dst.parent.mkdir()
     dst.write_text("old", encoding="utf-8")
-    attempts = _held_briefly_on_first_replace(monkeypatch, lambda src, dst: dst)
+    attempts = _held_briefly_on_first_publish(monkeypatch, lambda src, dst: dst)
 
     res = FileExecutor(ask_conflict=_answers())._execute_item(src, dst, "copy", PasteDecision(mode="create"))
 
-    assert res.status == "ok"
+    assert res.status == "ok", (res.error, attempts)
     assert len(attempts) > 1
     assert [p.name for p in dst.parent.iterdir()] == ["a.txt"]
     assert dst.read_text(encoding="utf-8") == "new"
+
+
+def _copy_tree(tmp_path):
+    src = tmp_path / "src" / "album"
+    (src / "sub").mkdir(parents=True)
+    (src / "a.png").write_bytes(b"a")
+    (src / "sub" / "b.png").write_bytes(b"b")
+    return src, tmp_path / "dst" / "album"
+
+
+@pytest.mark.parametrize("folder", [False, True], ids=["file", "folder"])
+def test_a_copy_is_never_visible_under_its_name_while_written(tmp_path, monkeypatch, folder):
+    import shutil
+
+    from wafer.core.platform.file_operations import FileExecutor, PasteDecision
+
+    src, dst = _copy_tree(tmp_path)
+    if not folder:
+        src, dst = src / "a.png", dst.parent / "a.png"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    written = []
+    real_copy2 = shutil.copy2
+
+    def copy2(source, target, **kwargs):
+        final = Path(target).with_name(Path(target).name.rsplit(".", 2)[0])
+        written.append((is_staging_file(target), final.exists()))
+        return real_copy2(source, target, **kwargs)
+
+    monkeypatch.setattr(shutil, "copy2", copy2)
+    res = FileExecutor()._execute_item(src, dst, "copy", PasteDecision(mode="create"))
+
+    assert res.status == "ok"
+    assert written and all(staged and not visible for staged, visible in written)
+    assert not [p for p in dst.parent.rglob("*") if is_staging_file(p)]
+
+
+def test_a_file_that_appears_during_a_copy_is_not_overwritten(tmp_path, monkeypatch):
+    import shutil
+
+    from wafer.core.platform.file_operations import FileExecutor, PasteDecision
+
+    src = tmp_path / "a.png"
+    src.write_bytes(b"new")
+    dst = tmp_path / "dst" / "a.png"
+    dst.parent.mkdir()
+    real_copy2 = shutil.copy2
+
+    def copy2_then_someone_saves(source, target, **kwargs):
+        real_copy2(source, target, **kwargs)
+        dst.write_bytes(b"someone else's")
+
+    monkeypatch.setattr(shutil, "copy2", copy2_then_someone_saves)
+    res = FileExecutor()._execute_item(src, dst, "copy", PasteDecision(mode="create"))
+
+    assert res.status == "error"
+    assert dst.read_bytes() == b"someone else's"
+    assert [p.name for p in dst.parent.iterdir()] == ["a.png"]
+
+
+def test_a_copy_that_fails_midway_leaves_no_partial_file(tmp_path, monkeypatch):
+    import shutil
+
+    from wafer.core.platform.file_operations import FileExecutor, PasteDecision
+
+    src, dst = _copy_tree(tmp_path)
+    real_copy2 = shutil.copy2
+
+    def copy2_fails_on_b(source, target, **kwargs):
+        real_copy2(source, target, **kwargs)
+        if Path(source).name == "b.png":
+            raise OSError("disk full")
+
+    monkeypatch.setattr(shutil, "copy2", copy2_fails_on_b)
+    res = FileExecutor()._execute_item(src, dst, "copy", PasteDecision(mode="create"))
+
+    assert res.status == "error"
+    assert (dst / "a.png").read_bytes() == b"a"
+    assert not (dst / "sub" / "b.png").exists()
+    assert not [p for p in dst.rglob("*") if is_staging_file(p)]
 
 
 @windows_only
@@ -810,16 +904,14 @@ def test_a_drop_that_stays_blocked_fails_and_names_the_leftover(tmp_path, monkey
     monkeypatch.setattr(atomic_file, "_IN_USE_TIMEOUT", 0.0)
     warnings = []
     monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **kw: warnings.append(msg))
-    real_replace = os.replace
+    real_rename = os.rename
     handles = []
 
-    def replace_while_held(src, dst):
+    def rename_while_held(src, dst):
         handles.append(open(src, "rb"))
-        real_replace(src, dst)
+        real_rename(src, dst)
 
-    from wafer.core.platform import file_operations
-
-    monkeypatch.setattr(file_operations.os, "replace", replace_while_held)
+    monkeypatch.setattr(os, "rename", rename_while_held)
     try:
         res = FileExecutor().execute_one(_remote_plan(tmp_path, b"new", binary=True), PasteDecision(mode="create"))
     finally:
@@ -827,8 +919,9 @@ def test_a_drop_that_stays_blocked_fails_and_names_the_leftover(tmp_path, monkey
             handle.close()
 
     assert res.status == "error"
-    assert [p.name for p in tmp_path.iterdir()] == ["image.png.wafer-partial"]
-    assert any("image.png.wafer-partial" in w for w in warnings)
+    (leftover,) = tmp_path.iterdir()
+    assert leftover.name.startswith("image.png.") and is_staging_file(leftover)
+    assert any(leftover.name in w for w in warnings)
 
 
 def test_binary_drop_skip_and_rename(tmp_path):

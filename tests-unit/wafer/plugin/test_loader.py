@@ -8,14 +8,23 @@ from pathlib import Path
 import pytest
 
 from wafer.builtins import registration
-from wafer.plugin import loader as loader_module, plugin_index
+from wafer.plugin import installer_queue, loader as loader_module, plugin_index
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.imageloader.handler import image_loader_resolver
 from wafer.plugin.parser.handler import parser_resolver
 from wafer.plugin.plugin_index import ExtensionRecord, PluginEntry
 from wafer.plugin.registry import BasePlugin, PluginRegistry, FilePluginRegistry
 from wafer.plugin.loader import PluginLoader
-from wafer.plugin.installer import _PACKAGES_DIR
+from wafer.plugin.installer import (
+    PACKAGES_DIR,
+    _PYTHON_VERSION_STAMP,
+    _STAMPS_DIR,
+    _python_version,
+    _requirements_hash,
+    _stamp_path,
+    _write_install_stamp,
+    write_post_install_stamp,
+)
 from wafer.plugin.settings import PluginSettings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -260,7 +269,7 @@ class TestDiscoverExtension:
         calls = []
         monkeypatch.setattr(loader_module, "_setup_packages_dll_directories", lambda d: calls.append(("packages", d)))
         monkeypatch.setattr(loader_module, "_setup_dll_directory", lambda d: calls.append(("lib", d)))
-        monkeypatch.setattr(loader_module, "_import_extension", lambda name, folder, failed=None: calls.append(("import", folder)) or [])
+        monkeypatch.setattr(loader_module, "import_extension", lambda name, folder, failed=None: calls.append(("import", folder)) or [])
 
         PluginLoader.discover_extension(stub_dir)
 
@@ -385,7 +394,7 @@ class TestPackagesDir:
     def test_load_all_adds_packages_dir_to_sys_path(self, tmp_path):
         plugin_dir = tmp_path / "plugins"
         plugin_dir.mkdir()
-        packages = plugin_dir / _PACKAGES_DIR
+        packages = plugin_dir / PACKAGES_DIR
         packages.mkdir()
         (packages / "dummy.txt").write_text("")
 
@@ -403,7 +412,7 @@ class TestPackagesDir:
         loader = PluginLoader(str(plugin_dir), registries)
         before = list(sys.path)
         loader.load_all()
-        packages_path = str(plugin_dir / _PACKAGES_DIR)
+        packages_path = str(plugin_dir / PACKAGES_DIR)
         assert packages_path not in sys.path
         sys.path[:] = before
 
@@ -412,7 +421,7 @@ class TestPackagesDir:
         ext_dir = plugin_dir / "test_ext"
         ext_dir.mkdir(parents=True)
         (ext_dir / "__init__.py").write_text("")
-        packages = plugin_dir / _PACKAGES_DIR
+        packages = plugin_dir / PACKAGES_DIR
         packages.mkdir()
 
         packages_str = str(packages)
@@ -534,9 +543,6 @@ def _purge_index_extensions():
     for key in list(sys.modules):
         if key.startswith("_plugins_idx_"):
             del sys.modules[key]
-    loader_module._failed_modules.difference_update(
-        [name for name in loader_module._failed_modules if name.startswith("_plugins_idx_")]
-    )
     importlib.invalidate_caches()
 
 
@@ -563,6 +569,14 @@ def _select_all(kind, name):
 
 def _select_collectors(kind, name):
     return kind == "collector"
+
+
+def _load_all(loader):
+    return loader.load_all()
+
+
+def _load_selected_without_index(loader):
+    return loader.load_selected(_select_all, {})
 
 
 def _capture_warnings(monkeypatch):
@@ -630,7 +644,7 @@ class TestRecordingTheIndex:
 
         assert loader.records == {}
 
-    def test_entries_use_the_defining_module(self, plugin_dir):
+    def test_a_class_is_found_only_in_the_module_that_defines_it(self, plugin_dir):
         _write_extension(
             plugin_dir,
             "idx_a",
@@ -639,15 +653,14 @@ class TestRecordingTheIndex:
             _common=_plugin("parser", "SharedParser", "shared"),
         )
 
-        loader = PluginLoader(str(plugin_dir), _registries(), record_index=True)
+        registries = _registries()
+        loader = PluginLoader(str(plugin_dir), registries, record_index=True)
         loader.load_all()
 
-        assert loader.records["idx_a"].plugins == (
-            PluginEntry("collector", "z_owner", "OwnedCollector", "owned"),
-            PluginEntry("parser", "_common", "SharedParser", "shared"),
-        )
+        assert loader.records["idx_a"].plugins == (PluginEntry("collector", "z_owner", "OwnedCollector", "owned"),)
+        assert registries["parser"].get("shared") is None
 
-    def test_class_from_outside_the_extension_is_not_recorded(self, plugin_dir):
+    def test_class_imported_from_outside_the_extension_is_ignored(self, plugin_dir):
         _write_extension(
             plugin_dir,
             "idx_a",
@@ -655,10 +668,12 @@ class TestRecordingTheIndex:
             collector=_plugin("collector", "ACollector", "a"),
         )
 
-        loader = PluginLoader(str(plugin_dir), _registries(), record_index=True)
+        registries = _registries()
+        loader = PluginLoader(str(plugin_dir), registries, record_index=True)
         loader.load_all()
 
-        assert loader.records == {}
+        assert loader.records["idx_a"].plugins == (PluginEntry("collector", "collector", "ACollector", "a"),)
+        assert registries["imageloader"].names() == []
 
     def test_failed_import_is_not_recorded(self, plugin_dir):
         _write_extension(
@@ -689,7 +704,7 @@ class TestRecordingTheIndex:
 
         assert loader.records == {}
 
-    def test_sibling_of_a_half_failed_module_still_registers(self, plugin_dir):
+    def test_half_run_module_is_never_reused(self, plugin_dir):
         folder = _write_extension(
             plugin_dir,
             "idx_a",
@@ -699,9 +714,13 @@ class TestRecordingTheIndex:
             '    NAME = "b"\n',
         )
 
-        found = PluginLoader.discover_extension(str(folder))
+        for _ in range(2):
+            failed = []
+            found = PluginLoader.discover_extension(str(folder), failed)
 
-        assert sorted(cls.NAME for _, cls in found) == ["a", "b"]
+            assert found == []
+            assert failed == ["_plugins_idx_a.a", "_plugins_idx_a.b"]
+            assert "_plugins_idx_a.a" not in sys.modules
 
     def test_needs_setup_extension_is_not_recorded(self, plugin_dir, monkeypatch):
         _write_extension(plugin_dir, "idx_a", collector=_plugin("collector", "ACollector", "a"))
@@ -729,7 +748,7 @@ class TestRecordingTheIndex:
 
 
 class TestPluginEntries:
-    def test_keeps_first_seen_order_and_removes_duplicates(self):
+    def test_keeps_the_found_order(self):
         class Second:
             NAME = "second"
             __module__ = "_plugins_idx_a.b"
@@ -738,21 +757,115 @@ class TestPluginEntries:
             NAME = "first"
             __module__ = "_plugins_idx_a.a"
 
-        found = [("parser", Second), ("collector", First), ("parser", Second)]
+        found = [("parser", Second), ("collector", First)]
 
         assert loader_module.plugin_entries("idx_a", found) == (
             PluginEntry("parser", "b", "Second", "second"),
             PluginEntry("collector", "a", "First", "first"),
         )
 
-    @pytest.mark.parametrize("module", ["wafer.builtins.imageloader", "_plugins_idx_b.a", "_plugins_idx_a"])
-    def test_class_defined_outside_the_extension_modules_gives_none(self, module):
-        class Outside:
-            NAME = "outside"
 
-        Outside.__module__ = module
+class TestRequirementsStamp:
+    def test_never_installed_extension_is_skipped_silently(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        _write_requirements(plugin_dir, b"some-package\n")
 
-        assert loader_module.plugin_entries("idx_a", [("collector", Outside)]) is None
+        loaded = PluginLoader(str(plugin_dir), _registries()).load_all()
+
+        assert loaded == []
+        assert warnings == []
+
+    def test_crlf_requirements_installed_as_lf_still_load(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\nother==1\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package\r\nother==1\r\n")
+        registries = _registries()
+
+        loaded = PluginLoader(str(plugin_dir), registries).load_all()
+
+        assert loaded == ["idx_req"]
+        assert registries["collector"].get("req") is not None
+        assert warnings == []
+
+    def test_changed_requirements_are_skipped_with_a_warning(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package==2\n")
+
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
+
+        assert loaded == []
+        assert warnings == ["[PluginLoader] Extension idx_req is not loaded: its dependencies changed. Install it again in Plugin Manager."]
+
+    @pytest.mark.parametrize("record_index", [False, True], ids=["other_process", "tray"])
+    @pytest.mark.parametrize("load", [_load_all, _load_selected_without_index], ids=["load_all", "load_selected"])
+    def test_only_the_index_recording_process_warns_once_per_stale_extension(self, plugin_dir, monkeypatch, record_index, load):
+        warnings = _capture_warnings(monkeypatch)
+        for name in ("idx_req", "idx_req2"):
+            req = _write_requirements(plugin_dir, b"some-package\n", name=name)
+            _mark_installed(req)
+            req.write_bytes(b"some-package==2\n")
+
+        loaded = load(PluginLoader(str(plugin_dir), _registries(), record_index=record_index))
+
+        assert loaded == []
+        if record_index:
+            assert len(warnings) == 2
+            assert "idx_req " in warnings[0] and "idx_req2 " in warnings[1]
+        else:
+            assert warnings == []
+
+    @pytest.mark.parametrize(
+        ("make_stale", "cause"),
+        [
+            (lambda req: req.write_bytes(b"some-package==2\n"), "its dependencies changed"),
+            (lambda req: _write_python_version_stamp(req, "3.0.0"), "Python was updated"),
+            (lambda req: (req.parent / "setup.py").write_text('POST_INSTALL_VERSION = "2"\n'), "its setup is not complete"),
+            (lambda req: os.remove(_stamp_path(str(req.parent), ".post_installed")), "its setup is not complete"),
+        ],
+        ids=["requirements_changed", "python_changed", "post_install_version_rose", "post_install_failed"],
+    )
+    def test_warning_names_the_cause(self, plugin_dir, monkeypatch, make_stale, cause):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _write_python_version_stamp(req, None)
+        _mark_installed(req)
+        make_stale(req)
+
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
+
+        assert loaded == []
+        assert warnings == [f"[PluginLoader] Extension idx_req is not loaded: {cause}. Install it again in Plugin Manager."]
+
+    def test_extension_waiting_in_the_install_queue_is_skipped_silently(self, plugin_dir, monkeypatch):
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package==2\n")
+        installer_queue.enqueue(str(plugin_dir), "idx_req", str(req.parent))
+        warnings = _capture_warnings(monkeypatch)
+
+        loaded = PluginLoader(str(plugin_dir), _registries(), record_index=True).load_all()
+
+        assert loaded == []
+        assert warnings == []
+
+
+def _write_python_version_stamp(req, version: str | None):
+    _write_install_stamp(str(req.parent.parent / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP), version or _python_version())
+
+
+def _write_requirements(plugin_dir, content: bytes, name: str = "idx_req"):
+    folder = _write_extension(plugin_dir, name, collector=_plugin("collector", "ReqCollector", "req"))
+    req = folder / "requirements.txt"
+    req.write_bytes(content)
+    return req
+
+
+def _mark_installed(req):
+    _write_install_stamp(_stamp_path(str(req.parent), ".installed"), _requirements_hash(str(req)))
+    write_post_install_stamp(str(req.parent))
 
 
 class TestSelectedLoad:
@@ -780,7 +893,7 @@ class TestSelectedLoad:
         def fail():
             raise AssertionError("registry map built")
 
-        monkeypatch.setattr(loader_module, "_get_registry_map", fail)
+        monkeypatch.setattr(loader_module, "plugin_base_kinds", fail)
         registries = _registries()
         PluginLoader(str(plugin_dir), registries).load_selected(_select_collectors, index)
 
@@ -879,7 +992,7 @@ class TestSelectedLoad:
         cached = _registries()
         PluginLoader(str(plugin_dir), cached).load_selected(_select_all, recording.records)
 
-        assert full_order == ["a", "b_owned", "b_local", "c"]
+        assert full_order == ["a", "b_local", "b_owned", "c"]
         assert cached["collector"].names() == full_order
 
     @pytest.mark.parametrize(
@@ -942,19 +1055,37 @@ class TestSelectedLoad:
         assert "_plugins_idx_a.panel" in sys.modules
         assert any("idx_a" in text for text in warnings)
 
-    def test_unselected_extension_still_gets_its_dll_directory(self, plugin_dir, monkeypatch):
-        folder = _write_extension(plugin_dir, "idx_a", panel=_plugin("panel", "APanel", "a_panel"))
+    def test_unselected_extension_is_not_checked_or_prepared(self, plugin_dir, monkeypatch):
+        _write_extension(plugin_dir, "idx_a", panel=_plugin("panel", "APanel", "a_panel"))
+        folder_b = _write_extension(plugin_dir, "idx_b", collector=_plugin("collector", "BCollector", "b"))
         index = _index_for(plugin_dir)
-        seen = []
-        monkeypatch.setattr(loader_module, "_setup_dll_directory", seen.append)
+        checked = []
+        prepared = []
+        monkeypatch.setattr(loader_module, "needs_setup", lambda folder: checked.append(folder) or False)
+        monkeypatch.setattr(loader_module, "_setup_dll_directory", prepared.append)
 
-        PluginLoader(str(plugin_dir), _registries()).load_selected(_select_collectors, index)
+        registries = _registries()
+        loaded = PluginLoader(str(plugin_dir), registries).load_selected(_select_collectors, index)
 
-        assert seen == [str(folder)]
+        assert loaded == ["idx_b"]
+        assert checked == prepared == [str(folder_b)]
         assert "_plugins_idx_a" not in sys.modules
 
+    def test_changed_unselected_extension_is_still_checked(self, plugin_dir, monkeypatch):
+        folder = _write_extension(plugin_dir, "idx_a", panel=_plugin("panel", "APanel", "a_panel"))
+        index = _index_for(plugin_dir)
+        (folder / "collector.py").write_text(_plugin("collector", "ACollector", "a"))
+        checked = []
+        monkeypatch.setattr(loader_module, "needs_setup", lambda folder: checked.append(folder) or False)
+
+        registries = _registries()
+        PluginLoader(str(plugin_dir), registries).load_selected(_select_collectors, index)
+
+        assert checked == [str(folder)]
+        assert registries["collector"].get("a") is not None
+
     def test_cached_module_can_import_from_shared_packages(self, plugin_dir):
-        packages = plugin_dir / _PACKAGES_DIR
+        packages = plugin_dir / PACKAGES_DIR
         packages.mkdir()
         (packages / "idx_shared_dep.py").write_text("VALUE = 1\n")
         _write_extension(
@@ -987,17 +1118,31 @@ class TestImportExtensionFailures:
         )
 
         failed = []
-        found = loader_module._import_extension("idx_a", str(folder), failed)
+        found = loader_module.import_extension("idx_a", str(folder), failed)
 
         assert failed == ["_plugins_idx_a.broken"]
         assert [cls.NAME for _, cls in found] == ["a"]
 
+    def test_plugin_manager_scan_after_a_failed_load_shows_nothing_from_the_failed_module(self, plugin_dir):
+        folder = _write_extension(
+            plugin_dir,
+            "idx_a",
+            sorts=_plugin("filter", "EarlyFilter", "early") + "raise ImportError('missing dependency')\n",
+        )
+        PluginLoader(str(plugin_dir), _registries()).load_all()
+
+        failed = []
+        found = PluginLoader.discover_extension(str(folder), failed)
+
+        assert found == []
+        assert failed == ["_plugins_idx_a.sorts"]
+
     def test_failed_module_is_reported_again_by_the_next_import(self, plugin_dir):
         folder = _write_extension(plugin_dir, "idx_a", broken="raise ImportError('missing dependency')\n")
 
-        loader_module._import_extension("idx_a", str(folder))
+        loader_module.import_extension("idx_a", str(folder))
         failed = []
-        loader_module._import_extension("idx_a", str(folder), failed)
+        loader_module.import_extension("idx_a", str(folder), failed)
 
         assert failed == ["_plugins_idx_a.broken"]
 
@@ -1124,7 +1269,7 @@ class TestRegisterImageLoaders:
         def fail():
             raise AssertionError("registry map built")
 
-        monkeypatch.setattr(loader_module, "_get_registry_map", fail)
+        monkeypatch.setattr(loader_module, "plugin_base_kinds", fail)
         registries = _registries()
 
         registration.register_image_loaders(registries)

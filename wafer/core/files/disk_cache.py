@@ -2,13 +2,20 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 import threading
 import time
 from pathlib import Path
 from collections.abc import Callable
 
+from ..common.atomic_file import staged_path
+from ..common.paths import is_staging_file
 from ..logs import AppLogger
+
+TOUCH_INTERVAL_SECONDS = 3600.0
+
+
+class ProduceFailed(Exception):
+    pass
 
 
 class DiskCache:
@@ -17,13 +24,11 @@ class DiskCache:
         root: str | os.PathLike,
         *,
         size_limit_bytes: int,
-        idle_seconds: float | None = None,
         sweep_interval_seconds: float = 300.0,
     ):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.size_limit_bytes = size_limit_bytes
-        self.idle_seconds = idle_seconds
         self.sweep_interval_seconds = sweep_interval_seconds
         self._sweep_lock = threading.Lock()
         self._last_sweep = time.monotonic()
@@ -34,23 +39,21 @@ class DiskCache:
 
     def get_or_create(self, key: str, produce: Callable[[str], bool], suffix: str = "") -> Path | None:
         target = self.path_for(key, suffix)
-        if target.is_file():
-            _touch(target)
+        try:
+            last_used = os.stat(target).st_mtime
+        except FileNotFoundError:
+            last_used = None
+        if last_used is not None:
+            if time.time() - last_used >= TOUCH_INTERVAL_SECONDS:
+                _touch(target)
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
-        os.close(fd)
         try:
-            if not produce(tmp):
-                return None
-            os.replace(tmp, target)
-            tmp = ""
-        finally:
-            if tmp and os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError as e:
-                    AppLogger.warning(f"[disk_cache] temp cleanup failed: {tmp} ({e})")
+            with staged_path(target) as staged:
+                if not produce(str(staged)):
+                    raise ProduceFailed(key)
+        except ProduceFailed:
+            return None
         _touch(target)
         self._maybe_sweep()
         return target
@@ -64,29 +67,9 @@ class DiskCache:
         self.sweep()
 
     def sweep(self) -> int:
-        cutoff = time.time() - self.idle_seconds if self.idle_seconds is not None else None
-        removed = 0
-        entries: list[tuple[float, int, Path]] = []
-
-        def _on_walk_error(e: OSError) -> None:
-            AppLogger.warning(f"[disk_cache] walk error under {self.root}: {e}")
-
-        for dirpath, _dirs, filenames in os.walk(self.root, onerror=_on_walk_error):
-            base = Path(dirpath)
-            for name in filenames:
-                if name.endswith(".tmp"):
-                    continue
-                path = base / name
-                try:
-                    st = path.stat()
-                except OSError as e:
-                    AppLogger.warning(f"[disk_cache] stat failed: {path} ({e})")
-                    continue
-                if cutoff is not None and st.st_mtime < cutoff:
-                    removed += _unlink(path)
-                else:
-                    entries.append((st.st_mtime, st.st_size, path))
+        entries = list(self._cached_files())
         total = sum(size for _, size, _ in entries)
+        removed = 0
         if total > self.size_limit_bytes:
             entries.sort(key=lambda e: e[0])
             for _, size, path in entries:
@@ -99,6 +82,25 @@ class DiskCache:
             AppLogger.debug(f"[disk_cache] {self.root.name}: swept {removed} entries")
         return removed
 
+    def _cached_files(self):
+        pending = [self.root]
+        while pending:
+            directory = pending.pop()
+            try:
+                with os.scandir(directory) as it:
+                    for entry in it:
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(entry.path)
+                        elif not is_staging_file(entry.name):
+                            try:
+                                st = entry.stat(follow_symlinks=False)
+                            except OSError as e:
+                                AppLogger.warning(f"[disk_cache] stat failed: {entry.path} ({e})")
+                                continue
+                            yield st.st_mtime, st.st_size, entry.path
+            except OSError as e:
+                AppLogger.warning(f"[disk_cache] walk error under {self.root}: {e}")
+
 
 def _touch(path: Path) -> None:
     try:
@@ -108,9 +110,9 @@ def _touch(path: Path) -> None:
         AppLogger.warning(f"[disk_cache] touch failed: {path} ({e})")
 
 
-def _unlink(path: Path) -> int:
+def _unlink(path: str) -> int:
     try:
-        path.unlink()
+        os.unlink(path)
         return 1
     except FileNotFoundError:
         return 1

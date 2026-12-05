@@ -1,14 +1,14 @@
 import pytest
 
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB
 
 
 class CollectionDB:
-    def __init__(self, writer: DatabaseWriter):
+    def __init__(self, writer: FileDB):
         self.writer = writer
 
     def add_source(self, source: str, file_hash: str):
-        self.writer.upsert_sources([(source, file_hash, 1, 1.0)], [(source, source, 1.0)])
+        self.writer.upsert_sources([(source, file_hash, 1, 1.0, None, None)], [(source, source, None, 1.0, None)])
 
     def dispatch(self, source: str, plugin: str):
         self.writer.insert_pending([source], [plugin])
@@ -25,13 +25,13 @@ class CollectionDB:
         return dict(self._query("SELECT key, value FROM tags WHERE file_hash = ?", file_hash))
 
     def _query(self, sql: str, *params) -> list[tuple]:
-        return self.writer._db.conn.execute(sql, params).fetchall()
+        return self.writer.conn.execute(sql, params).fetchall()
 
 
 @pytest.fixture
 def collection_db(tmp_path):
-    writer = DatabaseWriter(tmp_path / "test.db")
+    writer = FileDB(tmp_path / "test.db")
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     yield CollectionDB(writer)
     writer.close()

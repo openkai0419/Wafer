@@ -52,30 +52,6 @@ class BindingStoreBase(Generic[K]):
     def set_all(self, data: dict[Any, Any]) -> None:
         self._data = self.normalize_specs(data)
 
-    def set_binding(self, key: K, scope: str, command: Any | None) -> None:
-        if not isinstance(key, self.key_type):
-            raise TypeError(f"{type(self).__name__}.set_binding key must be {self.key_type.__name__}")
-        sc = str(scope).strip() if scope else "*"
-        if not command:
-            if key in self._data and sc in self._data[key]:
-                d = self._data[key]
-                d.pop(sc, None)
-                if not d:
-                    self._data.pop(key, None)
-            return
-        try:
-            norm = CommandPayload.from_any(command)
-        except Exception as e:
-            raise TypeError(f"{type(self).__name__}.set_binding requires CommandPayload") from e
-        self._data.setdefault(key, {})[sc] = norm
-
-    def resolve(self, widget: str, key: K) -> CommandPayload | None:
-        d = self._data.get(key)
-        if not d:
-            return None
-        w = str(widget) if widget else "*"
-        return d.get(w) or d.get("*")
-
     def _seed_file_path(self) -> str | None:
         return None
 

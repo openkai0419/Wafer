@@ -5,14 +5,6 @@ from wafer.plugin import CommandMeta, CommandParam, MenuGroup, MenuPath, Notifie
 PANEL_NAME = "Mapping"
 
 
-def ctx_paths(ctx) -> list[str]:
-    paths = ctx.get("paths")
-    if isinstance(paths, list) and paths:
-        return list(dict.fromkeys(str(path) for path in paths if path))
-    path = ctx.get("path")
-    return [str(path)] if path else []
-
-
 def _panel(window):
     from .panel import MappingPanel
 
@@ -21,7 +13,7 @@ def _panel(window):
 
 
 def _open(ctx, window, apply):
-    paths = ctx_paths(ctx)
+    paths = ctx.paths()
     if not paths:
         Notifier.info("No files selected")
         return
@@ -45,7 +37,7 @@ def mapping_add(ctx, w):
 
 @require(w="MainWindow")
 def mapping_remove(ctx, w):
-    paths = ctx_paths(ctx)
+    paths = ctx.paths()
     panel = _panel(w)
     if panel is not None and paths:
         panel.map_tab.remove_files(paths)

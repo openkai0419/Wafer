@@ -9,11 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ....core.db.db_utils import open_readonly
-from ....core.db.file_db import count_pending_sources, read_pending_sources
+from ....core.db.file_db import FileDB, count_pending_sources, read_pending_sources
 from ....core.logs import AppLogger
 from ....core.profiling import profiler
 from ....core.platform.process import AppProcess
-from ..db_writer import DatabaseWriter
 from ..runtime.progress_aggregator import ProgressAggregator, ProgressTicket
 from ..runtime.scheduler import TaskScheduler
 from ..runtime.worker_shutdown import WORKER_SHUTDOWN_TIMEOUT, wait_workers_stopped
@@ -41,7 +40,7 @@ class PluginDispatcher:
         db_name: str,
         db_path: str | Path,
         scheduler: TaskScheduler,
-        writer: DatabaseWriter,
+        writer: FileDB,
         progress: ProgressAggregator,
         plugins=None,
         tray_pid=None,

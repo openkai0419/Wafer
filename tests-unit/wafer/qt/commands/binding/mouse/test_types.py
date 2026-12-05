@@ -1,4 +1,5 @@
 import pytest
+from PySide6.QtCore import Qt
 
 from wafer.qt.commands.binding.mouse.types import (
     ClickType,
@@ -54,6 +55,27 @@ class TestMouseButton:
         with pytest.raises(TypeError):
             MouseButton.from_any(42)
 
+    @pytest.mark.parametrize(
+        ("qt_button", "expected"),
+        [
+            (Qt.MouseButton.LeftButton, MouseButton.LEFT),
+            (Qt.MouseButton.RightButton, MouseButton.RIGHT),
+            (Qt.MouseButton.MiddleButton, MouseButton.MIDDLE),
+            (Qt.MouseButton.XButton1, MouseButton.X1),
+            (Qt.MouseButton.XButton2, MouseButton.X2),
+            (Qt.MouseButton.NoButton, MouseButton.NONE),
+            (Qt.MouseButton.ExtraButton3, MouseButton.NONE),
+        ],
+    )
+    def test_from_qt(self, qt_button, expected):
+        assert MouseButton.from_qt(qt_button) is expected
+
+    def test_held_lists_the_pressed_buttons_except_the_excluded_one(self):
+        buttons = Qt.MouseButton.LeftButton | Qt.MouseButton.RightButton
+        assert MouseButton.held(buttons) == (MouseButton.LEFT, MouseButton.RIGHT)
+        assert MouseButton.held(buttons, exclude=MouseButton.LEFT) == (MouseButton.RIGHT,)
+        assert MouseButton.held(Qt.MouseButton.NoButton) == ()
+
 
 class TestModifierKey:
     def test_from_any_enum(self):
@@ -72,6 +94,12 @@ class TestModifierKey:
     def test_from_any_non_string_raises(self):
         with pytest.raises(TypeError):
             ModifierKey.from_any(42)
+
+    def test_from_qt(self):
+        mods = Qt.KeyboardModifier
+        assert ModifierKey.from_qt(mods.NoModifier) == ()
+        assert ModifierKey.from_qt(mods.ShiftModifier | mods.ControlModifier) == (ModifierKey.CTRL, ModifierKey.SHIFT)
+        assert ModifierKey.from_qt(mods.AltModifier | mods.MetaModifier) == (ModifierKey.ALT, ModifierKey.META)
 
 
 class TestMouseActionKey:

@@ -4,7 +4,7 @@ import time
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
@@ -19,7 +19,7 @@ def _create_test_image(path, width=100, height=80, fmt="JPEG"):
 
 
 def _run_collector(db, collector_name):
-    pending = db.get_pending_sources(collector_name)
+    pending = read_pending_sources(db.read_conn, collector_name, 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -37,7 +37,7 @@ def _run_collector(db, collector_name):
 
 def _write_results(db, results):
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -89,7 +89,7 @@ class TestSearchDuringIndexing:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=10)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 10)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 10)
             results = _run_collector(h.db, "exiftool")
 
         write_done = threading.Event()
@@ -101,7 +101,7 @@ class TestSearchDuringIndexing:
                 db = FileDB(db_path)
                 db.start()
                 data = _parse_batch(results)
-                db.upsert_collection_results(
+                db.upsert_results(
                     data["image_entries"],
                     data["meta_info_entries"],
                     data["tag_entries"],
@@ -145,7 +145,7 @@ class TestMultipleReadersNoCrash:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=15)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 15)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 15)
             results = _run_collector(h.db, "exiftool")
             _write_results(h.db, results)
 
@@ -188,7 +188,7 @@ class TestDBConsistencyAfterConcurrentWrites:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait([str(img_dir_a), str(img_dir_b)], expected=10)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 10)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 10)
 
             results = _run_collector(h.db, "exiftool")
             assert len(results) == 10

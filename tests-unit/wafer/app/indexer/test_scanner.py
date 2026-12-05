@@ -9,7 +9,6 @@ from wafer.core.common.paths import normalize_path
 
 def _make_scanner(tmp_path, collectors=None):
     from wafer.core.db.file_db import FileDB
-    from wafer.app.indexer.db_writer import DatabaseWriter
 
     db_path = tmp_path / "test.db"
     db = FileDB(db_path)
@@ -129,12 +128,22 @@ def test_start_stop(tmp_path):
     assert scanner._read_conn is None
 
 
-def test_load_existing_sources_empty(tmp_path):
+def test_compare_with_empty_db_treats_every_file_as_new(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scanner.start()
-    result = scanner._load_existing_sources()
-    assert result == {}
+    assert scanner._compare_with_db({"/a.jpg": (1.0, 1, 1.0)}, None) == ([], [], {"/a.jpg"})
     scanner.stop()
+
+
+def test_compare_with_db_streams_rows_and_limits_a_partial_scan_to_its_folders(tmp_path):
+    scanner, *_ = _scanner_with_sources(tmp_path, ["c:/in/same.jpg", "c:/in/edited.jpg", "c:/in/gone.jpg", "c:/out/kept.jpg"])
+    file_info = {"c:/in/same.jpg": (0.0, 1, 0.0), "c:/in/edited.jpg": (5.0, 1, 0.0), "c:/in/new.jpg": (0.0, 1, 0.0)}
+    scanner.start()
+    try:
+        modified, removed, unseen = scanner._compare_with_db(file_info, lambda path: path.startswith("c:/in/"))
+    finally:
+        scanner.stop()
+    assert (modified, removed, unseen) == (["c:/in/edited.jpg"], ["c:/in/gone.jpg"], {"c:/in/new.jpg"})
 
 
 def test_full_scan_with_files(tmp_path):
@@ -231,24 +240,60 @@ def test_update_files_oserror_only_logs_and_returns(tmp_path, monkeypatch):
     scanner.stop()
 
 
-def test_submit_pending_by_extension(tmp_path):
-    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors=[("exif", [".jpg", ".png"])])
-    scanner._submit_pending_by_extension(["/a.jpg", "/b.png", "/c.txt"])
-    assert scheduler.submit.called
-    task = scheduler.submit.call_args[0][0]
-    assert task.name == "insert_pending"
-    assert task.cancel_token is None
+def _register(tmp_path, monkeypatch, paths, collectors=None, parsers=()):
+    from wafer.app.indexer.runtime.task import CancelToken
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors)
+    scanner.set_parsers(list(parsers))
+    token = CancelToken()
+    scanner._register_and_submit(paths, {p: (1.0, 1, 1.0) for p in paths}, token, MagicMock())
+    tasks = [c.args[0] for c in scheduler.submit.call_args_list]
+    for task in tasks:
+        task.run()
+    return tasks, token, [c.kwargs["pending"] for c in writer.upsert_sources.call_args_list]
 
 
-def test_submit_pending_no_collectors(tmp_path):
-    scanner, scheduler, _, _ = _make_scanner(tmp_path, collectors=[])
-    scanner._submit_pending_by_extension(["/a.jpg"])
-    assert not scheduler.submit.called
+def test_registration_writes_the_pending_rows_of_collectors_in_the_same_task(tmp_path, monkeypatch):
+    paths = ["/a.jpg", "/b.png", "/c.txt", "/d.JPG"]
+    tasks, token, pending = _register(tmp_path, monkeypatch, paths, collectors=[("exif", [".jpg", ".png"]), ("any", [])])
+
+    assert [(t.name, t.cancel_token) for t in tasks] == [("upsert_sources", token)]
+    assert pending == [{"exif": ["/a.jpg", "/b.png", "/d.JPG"], "any": paths}]
+
+
+def test_registration_writes_the_pending_rows_of_source_key_parsers_in_the_same_task(tmp_path, monkeypatch):
+    paths = ["/a.jpg", "/b.jpg"]
+    _, _, pending = _register(tmp_path, monkeypatch, paths, parsers=[("full_hash", ("file_hash",)), ("nai", ("exif.comment",)), ("empty", ())])
+
+    assert pending == [{"full_hash": paths}]
+
+
+def test_a_rename_queues_the_collectors_of_a_new_extension_only(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path, [("exif", [".png", ".jpg"]), ("text", [".txt"]), ("any", [])])
+    scanner.set_parsers([("full_hash", ("file_hash",))])
+
+    pending = scanner.pending_after_rename([("/a.txt", "/a.png"), ("/b.png", "/c.png"), ("/d.PNG", "/d.jpg"), ("/e.png", "/e.TXT")])
+
+    assert pending == {"exif": ["/a.png", "/d.jpg"], "text": ["/e.TXT"], "any": ["/a.png", "/d.jpg", "/e.TXT"]}
+
+
+def test_a_rename_that_keeps_every_extension_queues_nothing(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path, [("exif", [".png"]), ("any", [])])
+
+    assert scanner.pending_after_rename([("/a.png", "/b.PNG"), ("/x/c.txt", "/y/c.txt")]) == {}
+
+
+def test_registration_without_collectors_or_parsers_adds_no_pending_rows(tmp_path, monkeypatch):
+    tasks, _, pending = _register(tmp_path, monkeypatch, ["/a.jpg"], collectors=[("exif", [".png"])])
+
+    assert [t.name for t in tasks] == ["upsert_sources"]
+    assert pending == [{}]
 
 
 def test_backfill_tasks_not_cancellable(tmp_path):
     from wafer.core.db.file_db import FileDB
-    from wafer.app.indexer.db_writer import DatabaseWriter
 
     db_path = tmp_path / "test.db"
     db = FileDB(db_path)
@@ -322,7 +367,7 @@ def test_backfill_parsers_inserts_pending(tmp_path):
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, [])
     scanner.set_parsers([("nai", ("exif.comment",))])
@@ -354,7 +399,7 @@ def test_backfill_parsers_skips_existing_status(tmp_path):
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, [])
     scanner.set_parsers([("nai", ("exif.comment",))])
@@ -381,29 +426,6 @@ def test_backfill_parsers_empty_trigger_keys(tmp_path):
     scanner.stop()
 
 
-def test_submit_pending_by_source_keys_triggers_parsers(tmp_path):
-    from unittest.mock import patch
-
-    scanner, scheduler, writer, _ = _make_scanner(tmp_path)
-    scanner.set_parsers([("full_hash", ("file_hash",)), ("nai", ("exif.comment",))])
-    scanner._submit_pending_by_source_keys(["/a.jpg", "/b.jpg"])
-
-    tasks = [c[0][0] for c in scheduler.submit.call_args_list if c[0][0].name == "trigger_parsers"]
-    assert len(tasks) == 1
-    with patch("wafer.app.indexer.scanner.trigger_parser_pending") as trigger:
-        tasks[0].run()
-    assert trigger.call_args[0][0] == {"/a.jpg": {"file_hash"}, "/b.jpg": {"file_hash"}}
-
-
-def test_submit_pending_by_source_keys_ignores_meta_only_parsers(tmp_path):
-    scanner, scheduler, *_ = _make_scanner(tmp_path)
-    scanner._submit_pending_by_source_keys(["/a.jpg"])
-    assert not scheduler.submit.called
-    scanner.set_parsers([("nai", ("exif.comment",))])
-    scanner._submit_pending_by_source_keys(["/a.jpg"])
-    assert not scheduler.submit.called
-
-
 def test_backfill_parsers_covers_source_key_parsers(tmp_path):
     from wafer.core.db.file_db import FileDB
 
@@ -411,11 +433,11 @@ def test_backfill_parsers_covers_source_key_parsers(tmp_path):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([("/a.jpg", "h1", 100, 1.0)], [("/a.jpg", "/a.jpg", 1.0)])
+    db.upsert_sources([("/a.jpg", "h1", 100, 1.0, None, None)], [("/a.jpg", "/a.jpg", None, 1.0, None)])
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     scanner = DirectoryScanner(db_path, scheduler, writer, MagicMock(), [])
     scanner.set_parsers([("full_hash", ("file_hash",))])
     scanner.start()
@@ -429,6 +451,8 @@ def test_backfill_parsers_covers_source_key_parsers(tmp_path):
 
 
 def test_full_scan_reports_changed_and_removed_files_but_not_new_ones(tmp_path, monkeypatch):
+    from wafer.app.indexer import scanner as scanner_module
+
     scanner, _, _, progress = _make_scanner(tmp_path)
     scanner.start()
     scan_dir = tmp_path / "data"
@@ -438,7 +462,7 @@ def test_full_scan_reports_changed_and_removed_files_but_not_new_ones(tmp_path, 
     same, edited, new = (normalize_path(str(scan_dir / n)) for n in ("same.txt", "edited.txt", "new.txt"))
     gone = normalize_path(str(scan_dir / "gone.txt"))
     current = {p: info[:2] for p, info in scanner._scan_directory(str(scan_dir))}
-    monkeypatch.setattr(scanner, "_load_existing_sources", lambda: {same: current[same], edited: (0.0, 1), gone: (0.0, 1)})
+    monkeypatch.setattr(scanner_module, "iter_source_stats", lambda conn: iter([(same, *current[same]), (edited, 0.0, 1), (gone, 0.0, 1)]))
 
     scanner._do_full_scan([str(scan_dir)])
 
@@ -454,7 +478,7 @@ def _scanner_with_sources(tmp_path, sources, collectors=None):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([(s, f"h{i}", 1, 0.0) for i, s in enumerate(sources)], [(s, s, 1.0) for s in sources])
+    db.upsert_sources([(s, f"h{i}", 1, 0.0, None, None) for i, s in enumerate(sources)], [(s, s, None, 1.0, None) for s in sources])
     db.close()
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, MagicMock(), MagicMock(), progress, collectors)
@@ -659,7 +683,7 @@ def _real_progress(monkeypatch):
 
 
 def _progress_values(node):
-    return [c.args[1] for c in node.send_coalesced.call_args_list if c.args[0] == "progress"]
+    return [c.args[1] for c in node.send.call_args_list if c.args[0] == "progress"]
 
 
 def _wait_until(condition, timeout=5.0):
@@ -740,15 +764,15 @@ def test_progress_run_does_not_finish_between_the_walk_and_the_diff(tmp_path, mo
     scanner, _, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
     root = tmp_path / "data"
     _write(root / "a.txt")
-    original = scanner._load_existing_sources
+    original = scanner._compare_with_db
     seen = {}
 
-    def recording_load():
+    def recording_compare(*args):
         seen["timer"] = progress._timer
         seen["total"] = progress.total
-        return original()
+        return original(*args)
 
-    scanner._load_existing_sources = recording_load
+    scanner._compare_with_db = recording_compare
     scanner.start()
 
     scanner._do_full_scan([str(root)])
@@ -769,16 +793,161 @@ def test_progress_run_does_not_finish_between_registration_and_pending(tmp_path,
     seen = {}
     scanner.start()
 
-    def slow_insert_pending(paths, names):
+    def upsert_sources(source_entries, file_entries, *, pending):
         seen["timer"] = progress._timer
+        seen["pending"] = pending
 
-    scanner._writer = MagicMock(insert_pending=slow_insert_pending)
+    scanner._writer = MagicMock(upsert_sources=upsert_sources)
     root = tmp_path / "data"
     _write(root / "a.txt")
 
     scanner._do_full_scan([str(root)])
-    for task in sorted(submitted, key=lambda t: t.name == "insert_pending"):
+    for task in submitted:
         _run_task(task, "test")
 
-    assert seen["timer"] is None
+    assert seen == {"timer": None, "pending": {"image": [normalize_path(str(root / "a.txt"))]}}
     scanner.stop()
+
+
+@pytest.mark.parametrize(("max_rows", "interval", "sizes"), [(500, 3600.0, [400, 800]), (5000, 0.0, [400, 400, 400]), (5000, 3600.0, [400, 800])])
+def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max_rows, interval, sizes):
+    from wafer.app.indexer import scanner as scanner_module
+    from wafer.app.indexer.runtime.task import CancelToken
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(scanner_module, "REGISTER_MAX_ROWS", max_rows)
+    monkeypatch.setattr(scanner_module, "REGISTER_INTERVAL", interval)
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, scheduler, writer, _ = _make_scanner(tmp_path, collectors=[("image", [".jpg"])])
+    paths = [f"c:/{i}.jpg" for i in range(1200)]
+    ticket = MagicMock()
+
+    scanner._register_and_submit(paths, {p: (1.0, 1, 1.0) for p in paths}, CancelToken(), ticket)
+
+    for task in [c.args[0] for c in scheduler.submit.call_args_list if c.args[0].name == "upsert_sources"]:
+        task.run()
+    calls = writer.upsert_sources.call_args_list
+    assert [len(c.args[0]) for c in calls] == sizes
+    assert [c.args[0] for c in ticket.split.call_args_list] == sizes
+    assert [e[0] for c in calls for e in c.args[0]] == paths
+    assert [c.kwargs["pending"] for c in calls] == [{"image": [e[0] for e in c.args[0]]} for c in calls]
+
+
+def _sources_without(harness, name):
+    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE source NOT IN (SELECT source FROM collection_status WHERE collector = ?)", (name,))]
+
+
+def _source_count(harness):
+    return harness.db.read_conn.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
+
+
+@pytest.fixture
+def harness(tmp_path, monkeypatch):
+    from test_support.scan_harness import ScanHarness
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    with ScanHarness(tmp_path / "test.db", collectors=[("image", [".png"])]) as running:
+        running.scanner.set_parsers([("full_hash", ("file_hash",)), ("nai", ("exif.comment",))])
+        yield running
+
+
+def test_a_scan_cancelled_after_its_first_write_leaves_no_source_without_pending_rows(tmp_path, monkeypatch, harness):
+    from wafer.app.indexer import scanner as scanner_module
+
+    monkeypatch.setattr(scanner_module, "_CHUNK", 2)
+    monkeypatch.setattr(scanner_module, "REGISTER_MAX_ROWS", 1)
+    monkeypatch.setattr(scanner_module, "REGISTER_INTERVAL", 3600.0)
+    root = tmp_path / "data"
+    _write(*(root / f"{i}.png" for i in range(6)))
+    scanner = harness.scanner
+    submit_upsert = scanner._submit_upsert
+
+    def cancel_after_the_first_write(*args):
+        submit_upsert(*args)
+        assert harness.wait_for(lambda: _source_count(harness) > 0)
+        scanner._submit_upsert = submit_upsert
+        scanner._cancel_current()
+
+    scanner._submit_upsert = cancel_after_the_first_write
+    harness.scan(root)
+    assert harness.wait_for(lambda: scanner._submit_upsert is submit_upsert)
+    assert harness.wait_for_idle()
+
+    assert _source_count(harness) == 2
+    assert (_sources_without(harness, "image"), _sources_without(harness, "full_hash")) == ([], [])
+
+    harness.scan_and_wait(root, 6)
+
+    assert (_sources_without(harness, "image"), _sources_without(harness, "full_hash")) == ([], [])
+
+
+def _record_logs(monkeypatch):
+    from wafer.core.logs import AppLogger
+
+    logged = []
+    for level in ("warning", "info"):
+        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message))))
+    return logged
+
+
+def _register_without_pending_rows(harness, sources):
+    harness.db.upsert_sources([(s, f"h{i}", 1, 1.0, None, None) for i, s in enumerate(sources)], [(s, s, None, 1.0, None) for s in sources])
+
+
+def test_periodic_backfill_fills_a_gap_and_reports_it_once(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.png", "/b.png", "/c.txt"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash") and len(_sources_without(harness, "image")) == 1)
+    assert len(logged) == 1
+    level, message = logged[0]
+    assert level == "warning"
+    assert "image 2" in message and "full_hash" not in message and "report" in message
+
+
+def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.txt"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
+    assert logged == []
+
+
+def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/a.png"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill()
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "image") and not _sources_without(harness, "full_hash"))
+    assert logged == []
+
+
+def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registration_does(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/x/.png", "/x/..png"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
+    assert harness.wait_for_idle()
+    assert sorted(_sources_without(harness, "image")) == ["/x/..png", "/x/.png"]
+    assert "image" not in harness.scanner._pending_rows(["/x/.png", "/x/..png"])
+    assert logged == []
+
+
+def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, harness):
+    root = tmp_path / "data"
+    _write(root / "a.png", root / "b.txt")
+    harness.scan_and_wait(root, 2)
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for_idle()
+    assert logged == []

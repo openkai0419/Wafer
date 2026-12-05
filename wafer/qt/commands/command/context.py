@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 from collections.abc import Callable, Mapping
 
@@ -203,9 +203,22 @@ class CommandContext:
             if isinstance(value, Lazy):
                 value = self.extras[k] = value.compute()
             return value
-        if not k.startswith("_") and hasattr(self, k):
+        if k in _PUBLIC_FIELDS:
             return getattr(self, k)
         return default
+
+    def paths(self) -> list[str]:
+        return self._listed("paths", "path")
+
+    def sources(self) -> list[str]:
+        return self._listed("sources", "source")
+
+    def _listed(self, many: str, one: str) -> list[str]:
+        values = self.get(many)
+        if isinstance(values, list) and values:
+            return list(dict.fromkeys(str(v) for v in values if v))
+        value = self.get(one)
+        return [str(value)] if value else []
 
     def get_instance(self, name: str, default: Any = None) -> Any:
         xs = self.get_instances(name)
@@ -246,12 +259,6 @@ class CommandContext:
         self.extras[str(key)] = value
         return self
 
-    def put_default(self, key: str, value: Any) -> CommandContext:
-        k = str(key)
-        if k not in self.extras:
-            self.extras[k] = value
-        return self
-
     def merge(self, extras: Mapping[str, Any] | None) -> CommandContext:
         if not extras:
             return self
@@ -282,3 +289,6 @@ class CommandContext:
         if printer is None:
             printer = AppLogger.debug
         printer(self.to_debug_text())
+
+
+_PUBLIC_FIELDS = frozenset(f.name for f in fields(CommandContext) if not f.name.startswith("_"))

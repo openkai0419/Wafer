@@ -15,7 +15,7 @@ from wafer.plugin.parser.handler import parser_resolver
 from wafer.plugin.plugin_index import ExtensionRecord, PluginEntry
 from wafer.plugin.registry import BasePlugin, PluginRegistry, FilePluginRegistry
 from wafer.plugin.loader import PluginLoader
-from wafer.plugin.installer import _PACKAGES_DIR
+from wafer.plugin.installer import _PACKAGES_DIR, _requirements_hash, _stamp_path, _write_install_stamp, write_post_install_stamp
 from wafer.plugin.settings import PluginSettings
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -753,6 +753,54 @@ class TestPluginEntries:
         Outside.__module__ = module
 
         assert loader_module.plugin_entries("idx_a", [("collector", Outside)]) is None
+
+
+class TestRequirementsStamp:
+    def test_never_installed_extension_is_skipped_silently(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        _write_requirements(plugin_dir, b"some-package\n")
+
+        loaded = PluginLoader(str(plugin_dir), _registries()).load_all()
+
+        assert loaded == []
+        assert warnings == []
+
+    def test_crlf_requirements_installed_as_lf_still_load(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\nother==1\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package\r\nother==1\r\n")
+        registries = _registries()
+
+        loaded = PluginLoader(str(plugin_dir), registries).load_all()
+
+        assert loaded == ["idx_req"]
+        assert registries["collector"].get("req") is not None
+        assert warnings == []
+
+    def test_changed_requirements_are_skipped_with_a_warning(self, plugin_dir, monkeypatch):
+        warnings = _capture_warnings(monkeypatch)
+        req = _write_requirements(plugin_dir, b"some-package\n")
+        _mark_installed(req)
+        req.write_bytes(b"some-package==2\n")
+
+        loaded = PluginLoader(str(plugin_dir), _registries()).load_all()
+
+        assert loaded == []
+        assert len(warnings) == 1
+        assert "idx_req" in warnings[0] and "Plugin Manager" in warnings[0]
+
+
+def _write_requirements(plugin_dir, content: bytes):
+    folder = _write_extension(plugin_dir, "idx_req", collector=_plugin("collector", "ReqCollector", "req"))
+    req = folder / "requirements.txt"
+    req.write_bytes(content)
+    return req
+
+
+def _mark_installed(req):
+    _write_install_stamp(_stamp_path(str(req.parent), ".installed"), _requirements_hash(str(req)))
+    write_post_install_stamp(str(req.parent))
 
 
 class TestSelectedLoad:

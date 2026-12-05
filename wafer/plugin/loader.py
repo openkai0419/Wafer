@@ -8,7 +8,7 @@ from collections.abc import Callable
 from ..core.common.paths import get_plugin_dir
 from ..core.logs import AppLogger
 from . import plugin_index
-from .installer import _PACKAGES_DIR, needs_setup
+from .installer import _PACKAGES_DIR, has_been_installed, needs_setup
 from .plugin_index import ExtensionRecord, PluginEntry
 from .registry import RegistryBase, CommandGroupRegistry
 from .kinds import (
@@ -201,6 +201,8 @@ class PluginLoader:
 
     def _load_one(self, name: str, folder: str, load_extension: Callable[[str, str], int]) -> int:
         if needs_setup(folder):
+            if has_been_installed(folder):
+                AppLogger.warning(f"[PluginLoader] Extension {name} is not loaded: its dependencies changed since they were installed. Install it again in Plugin Manager.")
             return 0
 
         _setup_dll_directory(folder)

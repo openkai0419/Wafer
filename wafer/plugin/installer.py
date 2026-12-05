@@ -1,3 +1,4 @@
+import hashlib
 import importlib
 import os
 import platform
@@ -267,6 +268,16 @@ def _requirements_hash(req_file: str) -> str:
         return ""
 
 
+def _requirements_hashes_any_line_ending(req_file: str) -> set[str]:
+    try:
+        data = Path(req_file).read_bytes()
+    except OSError as e:
+        AppLogger.warning(f"[Installer] Failed to hash {req_file}: {e}", exc=e)
+        return set()
+    lf = data.replace(b"\r\n", b"\n")
+    return {hashlib.sha256(form).hexdigest() for form in (data, lf, lf.replace(b"\n", b"\r\n"))}
+
+
 def _write_install_stamp(stamp_path: str, content: str):
     os.makedirs(os.path.dirname(stamp_path), exist_ok=True)
     Path(stamp_path).write_text(content, "utf-8")
@@ -292,7 +303,11 @@ def needs_install(plugin_dir: str) -> bool:
     if os.path.isfile(ver_stamp) and not _stamp_version_matches(ver_stamp):
         return True
     stamp = _read_stamp(_stamp_path(plugin_dir, ".installed"))
-    return stamp is None or stamp != _requirements_hash(req_file)
+    return stamp is None or stamp not in _requirements_hashes_any_line_ending(req_file)
+
+
+def has_been_installed(plugin_dir: str) -> bool:
+    return os.path.isfile(_stamp_path(plugin_dir, ".installed"))
 
 
 def needs_post_install(plugin_dir: str) -> bool:

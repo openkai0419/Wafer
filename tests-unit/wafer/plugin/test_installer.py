@@ -241,6 +241,20 @@ class TestNeedsInstall:
         req.write_text("some-package==2.0\n")
         assert needs_install(str(plugin)) is True
 
+    @pytest.mark.parametrize("installed, current", [(b"a==1\nb==2\n", b"a==1\r\nb==2\r\n"), (b"a==1\r\nb==2\r\n", b"a==1\nb==2\n")])
+    def test_line_ending_change_returns_false(self, tmp_path, installed, current):
+        ext_dir = tmp_path / "extensions"
+        plugin = ext_dir / "plugin"
+        plugin.mkdir(parents=True)
+        req = plugin / "requirements.txt"
+        req.write_bytes(installed)
+        stamps = ext_dir / _PACKAGES_DIR / _STAMPS_DIR
+        stamps.mkdir(parents=True)
+        _write_install_stamp(str(stamps / _PYTHON_VERSION_STAMP), _python_version())
+        _write_install_stamp(str(stamps / "plugin.installed"), _requirements_hash(str(req)))
+        req.write_bytes(current)
+        assert needs_install(str(plugin)) is False
+
     def test_legacy_version_stamp_returns_true(self, tmp_path):
         ext_dir = tmp_path / "extensions"
         plugin = ext_dir / "plugin"

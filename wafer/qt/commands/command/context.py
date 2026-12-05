@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Any
 from collections.abc import Callable, Mapping
 
@@ -203,7 +203,7 @@ class CommandContext:
             if isinstance(value, Lazy):
                 value = self.extras[k] = value.compute()
             return value
-        if not k.startswith("_") and hasattr(self, k):
+        if k in _PUBLIC_FIELDS:
             return getattr(self, k)
         return default
 
@@ -289,3 +289,6 @@ class CommandContext:
         if printer is None:
             printer = AppLogger.debug
         printer(self.to_debug_text())
+
+
+_PUBLIC_FIELDS = frozenset(f.name for f in fields(CommandContext) if not f.name.startswith("_"))

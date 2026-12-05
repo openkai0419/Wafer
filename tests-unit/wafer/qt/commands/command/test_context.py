@@ -167,6 +167,19 @@ class TestCommandContextGet:
         assert ctx.get("paths") == ["a"]
         compute.assert_called_once()
 
+    @pytest.mark.parametrize("name", ["paths", "sources"])
+    def test_a_missing_list_key_is_none(self, name):
+        assert CommandContext.create(None, "*").get(name) is None
+
+    @pytest.mark.parametrize("name", ["get", "get_event", "get_instance", "put", "merge", "create", "to_debug_dict"])
+    def test_a_method_name_is_not_a_value(self, name):
+        assert CommandContext.create(None, "*").get(name, "fallback") == "fallback"
+
+    @pytest.mark.parametrize("name", ["pos", "global_pos", "wheel_steps", "extras", "event", "start_pos", "start_global_pos"])
+    def test_every_public_field_resolves(self, name):
+        ctx = CommandContext.create(None, "*")
+        assert ctx.get(name, "fallback") is getattr(ctx, name)
+
 
 class TestCommandContextPut:
     def test_put_stores_value(self):

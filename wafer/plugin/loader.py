@@ -66,13 +66,17 @@ def plugin_base_kinds() -> dict[type, str]:
 
 def discover_plugins(module, base_kinds: dict[type, str] | None = None) -> list[tuple[str, type]]:
     base_kinds = base_kinds or plugin_base_kinds()
-    return [
+    found = [
         (kind, obj)
         for obj in vars(module).values()
         if inspect.isclass(obj) and obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
         for base, kind in base_kinds.items()
         if issubclass(obj, base) and obj is not base
     ]
+    for cls in dict.fromkeys(cls for _, cls in found if inspect.isabstract(cls)):
+        missing = ", ".join(sorted(cls.__abstractmethods__))
+        AppLogger.warning(f"[PluginLoader] Skipped {cls.__module__}.{cls.__name__}: it does not implement {missing}. Update the plugin for this version of Wafer.")
+    return [(kind, cls) for kind, cls in found if not inspect.isabstract(cls)]
 
 
 def qualify_plugin_name(registry_key: str, cls: type) -> str:

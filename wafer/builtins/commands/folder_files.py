@@ -7,7 +7,7 @@ from wafer.builtins.sorts import NoSort
 from wafer.core.common.folder_scan import JunctionFilter
 from wafer.core.common.paths import child_prefix, normalize_path
 from wafer.core.db.db_utils import open_readonly
-from wafer.core.db.query import ALL_PATHS_SQL, FileSearchEngine
+from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
 from wafer.core.logs import AppLogger
 from wafer.plugin.query.composer import SearchComposer
 
@@ -20,8 +20,8 @@ def narrows(filter_entries: Sequence[tuple]) -> bool:
     entries = list(filter_entries)
     if any(filter_cls.has_post_filter() for filter_cls, _params, _op in entries):
         return True
-    path_sql, _bind = SearchComposer.compose_path_query(FileSearchEngine(""), entries)
-    return path_sql != ALL_PATHS_SQL
+    file_sql, _bind = SearchComposer.compose_file_query(FileSearchEngine(""), entries)
+    return file_sql != ALL_FILES_SQL
 
 
 def stored_sources(db_path: str) -> list[str]:

@@ -5,12 +5,14 @@ import re
 import sqlite3
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import TypeVar
 
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from .db_utils import escape_like, open_readonly
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, iter_data_scopes, key_prefix_lookup_sql
+from .schema import KEY_ID, SOURCE_ID, is_current_schema
 from ..common.paths import normalize_path
 from ..common.virtual_paths import build_virtual_path, is_virtual_path, split_virtual_path
 from ..profiling import profiler
@@ -23,7 +25,7 @@ STANDARD_KEYS_FILES = ("name", "path")
 STANDARD_KEYS_SOURCES = ("size", "modified", "created", "collected")
 STANDARD_KEYS = STANDARD_KEYS_FILES + STANDARD_KEYS_SOURCES
 
-ALL_PATHS_SQL = "SELECT path FROM files"
+ALL_FILES_SQL = "SELECT id FROM files"
 
 T = TypeVar("T")
 
@@ -45,66 +47,145 @@ def path_prefix_condition(column: str, prefix: str) -> tuple[str, list]:
     return f"({column} >= ? AND {column} < ?)", list(path_prefix_bounds(prefix))
 
 
-def standard_key_columns(key: str) -> tuple[str, str, str] | None:
+def standard_key_columns(key: str) -> tuple[str, str] | None:
     if key in STANDARD_KEYS_FILES:
-        return ("files", "path", key)
+        return ("files AS f", f"f.{key}")
     if key in STANDARD_KEYS_SOURCES:
-        return (
-            "sources AS s JOIN files AS i ON i.source = s.source",
-            "i.path",
-            f"CAST(s.{key} AS TEXT)",
-        )
+        return ("files AS f JOIN sources AS s ON s.id = f.source_id", f"CAST(s.{key} AS TEXT)")
     return None
 
 
+def standard_key_expression(key: str, files_alias: str) -> str:
+    if key in STANDARD_KEYS_FILES:
+        return f"{files_alias}.{key}"
+    return f"(SELECT CAST(s.{key} AS TEXT) FROM sources AS s WHERE s.id = {files_alias}.source_id)"
+
+
+def file_hash_expression(files_alias: str) -> str:
+    return f"(SELECT h.file_hash FROM sources AS s JOIN hashes AS h ON h.id = s.hash_id WHERE s.id = {files_alias}.source_id)"
+
+
+@dataclass(frozen=True, slots=True)
+class KeyValueTable:
+    table: str
+    key_id: str
+    value: str
+    file_id: str
+    files_join: str
+    per_file_from: str
+    per_file_match: str
+
+
 KEY_VALUE_TABLES = {
-    "meta_info": ("meta_info AS mi", 'mi."key"', 'mi."value"', "mi.path"),
-    "tags": ("tags AS t JOIN sources AS s ON s.file_hash = t.file_hash JOIN files AS i ON i.source = s.source", 't."key"', 't."value"', "i.path"),
+    "meta_info": KeyValueTable("meta_info AS mi", "mi.key_id", 'mi."value"', "mi.file_id", "", "meta_info AS mi", "mi.file_id = {files}.id"),
+    "tags": KeyValueTable(
+        "tags AS t",
+        "t.key_id",
+        't."value"',
+        "f.id",
+        " JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id",
+        "sources AS s JOIN tags AS t ON t.hash_id = s.hash_id",
+        "s.id = {files}.source_id",
+    ),
 }
 
 
-def key_value_path_query(table: str, value_conditions, keys=(), exclude_keys=()) -> tuple[str, list]:
-    from_clause, key_col, val_col, path_col = KEY_VALUE_TABLES[table]
-    conds, params = [], []
+def placeholders(values) -> str:
+    return ",".join("?" for _ in values)
+
+
+def key_ids_sql(keys) -> str:
+    return f"(SELECT id FROM keys WHERE key IN ({placeholders(keys)}))"
+
+
+def _key_filter(spec: KeyValueTable, keys, exclude_keys) -> tuple[str, list[str], list]:
+    join, conds, params = "", [], []
     if keys:
-        conds.append(f"{key_col} IN ({','.join('?' for _ in keys)})")
+        join = f" JOIN keys AS k ON k.id = {spec.key_id}"
+        conds.append(f"k.key IN ({placeholders(keys)})")
         params.extend(keys)
     if exclude_keys:
-        conds.append(f"{key_col} NOT IN ({','.join('?' for _ in exclude_keys)})")
+        conds.append(f"{spec.key_id} NOT IN {key_ids_sql(exclude_keys)}")
         params.extend(exclude_keys)
-    value_conds, value_params = value_conditions(val_col)
-    return f"SELECT {path_col} AS path FROM {from_clause}{where_clause([*conds, *value_conds])}", [*params, *value_params]
+    return join, conds, params
 
 
-def standard_key_path_query(key: str, value_conditions) -> tuple[str | None, list]:
+def key_value_file_query(table: str, value_conditions, keys=(), exclude_keys=()) -> tuple[str, list]:
+    spec = KEY_VALUE_TABLES[table]
+    key_join, conds, params = _key_filter(spec, keys, exclude_keys)
+    value_conds, value_params = value_conditions(spec.value)
+    return f"SELECT {spec.file_id} AS id FROM {spec.table}{spec.files_join}{key_join}{where_clause([*conds, *value_conds])}", [*params, *value_params]
+
+
+def key_value_file_condition(table: str, value_conditions, files_alias: str, keys=(), exclude_keys=()) -> tuple[str, list]:
+    spec = KEY_VALUE_TABLES[table]
+    key_join, conds, params = _key_filter(spec, keys, exclude_keys)
+    value_conds, value_params = value_conditions(spec.value)
+    match = spec.per_file_match.format(files=files_alias)
+    condition = f"EXISTS (SELECT 1 FROM {spec.per_file_from}{key_join}{where_clause([match, *conds, *value_conds])})"
+    if not keys:
+        return condition, [*params, *value_params]
+    any_row = f"EXISTS (SELECT 1 FROM {spec.table} JOIN keys AS k ON k.id = {spec.key_id} WHERE k.key IN ({placeholders(keys)}))"
+    return f"({any_row} AND {condition})", [*keys, *params, *value_params]
+
+
+def standard_key_file_query(key: str, value_conditions) -> tuple[str | None, list]:
     cols = standard_key_columns(key)
     if cols is None:
         return None, []
-    from_clause, path_col, val_col = cols
+    from_clause, val_col = cols
     value_conds, value_params = value_conditions(val_col)
-    return f"SELECT {path_col} AS path FROM {from_clause}{where_clause(value_conds)}", value_params
+    return f"SELECT f.id AS id FROM {from_clause}{where_clause(value_conds)}", value_params
 
 
-def file_hash_path_query(value_conditions) -> tuple[str, list]:
-    value_conds, value_params = value_conditions("s.file_hash")
-    return f"SELECT i.path AS path FROM sources AS s JOIN files AS i ON i.source = s.source{where_clause(value_conds)}", value_params
+def file_hash_file_query(value_conditions) -> tuple[str, list]:
+    value_conds, value_params = value_conditions("h.file_hash")
+    return f"SELECT f.id AS id FROM hashes AS h JOIN sources AS s ON s.hash_id = h.id JOIN files AS f ON f.source_id = s.id{where_clause(value_conds)}", value_params
 
 
-def key_path_queries(keys, value_conditions) -> tuple[list[str], list]:
+def _value_condition(expression: str, value_conditions) -> tuple[str, list]:
+    conds, params = value_conditions(expression)
+    return (f"({' AND '.join(conds)})" if conds else "1"), params
+
+
+def _searched_keys(keys) -> tuple[list[str], list[str], bool]:
     query_all = not keys
-    if (query_all or "path" in keys) and not value_conditions("path")[0]:
-        return [ALL_PATHS_SQL], []
     non_std_keys = [k for k in keys if k != SYSTEM_FILE_HASH_KEY and k not in STANDARD_KEYS]
     std_keys = list(STANDARD_KEYS) if query_all else [k for k in keys if k in STANDARD_KEYS]
+    return non_std_keys, std_keys, query_all or SYSTEM_FILE_HASH_KEY in keys
+
+
+def _matches_every_file(keys, value_conditions) -> bool:
+    return (not keys or "path" in keys) and not value_conditions("path")[0]
+
+
+def key_file_queries(keys, value_conditions) -> tuple[list[str], list]:
+    if _matches_every_file(keys, value_conditions):
+        return [ALL_FILES_SQL], []
+    non_std_keys, std_keys, with_hash = _searched_keys(keys)
     queries = []
-    if query_all or non_std_keys:
-        queries.append(key_value_path_query("meta_info", value_conditions, keys=non_std_keys, exclude_keys=(SYSTEM_FILE_HASH_KEY,) if query_all else ()))
-        queries.append(key_value_path_query("tags", value_conditions, keys=non_std_keys))
-    queries.extend(standard_key_path_query(k, value_conditions) for k in std_keys)
-    if query_all or SYSTEM_FILE_HASH_KEY in keys:
-        queries.append(file_hash_path_query(value_conditions))
+    if not keys or non_std_keys:
+        queries.append(key_value_file_query("meta_info", value_conditions, keys=non_std_keys, exclude_keys=() if keys else (SYSTEM_FILE_HASH_KEY,)))
+        queries.append(key_value_file_query("tags", value_conditions, keys=non_std_keys))
+    queries.extend(standard_key_file_query(k, value_conditions) for k in std_keys)
+    if with_hash:
+        queries.append(file_hash_file_query(value_conditions))
     queries = [(sql, params) for sql, params in queries if sql is not None]
     return [sql for sql, _ in queries], [p for _, params in queries for p in params]
+
+
+def key_file_conditions(keys, value_conditions, files_alias: str) -> tuple[list[str], list]:
+    if _matches_every_file(keys, value_conditions):
+        return ["1"], []
+    non_std_keys, std_keys, with_hash = _searched_keys(keys)
+    conditions = []
+    if not keys or non_std_keys:
+        conditions.append(key_value_file_condition("meta_info", value_conditions, files_alias, keys=non_std_keys, exclude_keys=() if keys else (SYSTEM_FILE_HASH_KEY,)))
+        conditions.append(key_value_file_condition("tags", value_conditions, files_alias, keys=non_std_keys))
+    conditions.extend(_value_condition(standard_key_expression(k, files_alias), value_conditions) for k in std_keys)
+    if with_hash:
+        conditions.append(_value_condition(file_hash_expression(files_alias), value_conditions))
+    return [sql for sql, _ in conditions], [p for _, params in conditions for p in params]
 
 
 def where_clause(conditions) -> str:
@@ -129,18 +210,18 @@ _IDENTIFIER_RE = re.compile(r"^[a-zA-Z_]\w*$")
 def _kv_sort_join(meta_key: str, conn: sqlite3.Connection | None = None):
     if not _IDENTIFIER_RE.fullmatch(meta_key):
         raise ValueError(f"Invalid META_KEY: {meta_key!r}")
-    if conn is not None and not conn.execute('SELECT 1 FROM tags WHERE "key" = ? LIMIT 1', (meta_key,)).fetchone():
-        join = ' LEFT JOIN meta_info AS _mi ON _mi.path = m.path AND _mi."key" = ?'
+    meta_join = f" LEFT JOIN meta_info AS _mi ON _mi.file_id = m.id AND _mi.key_id = {KEY_ID}"
+    if conn is not None and not conn.execute(f"SELECT 1 FROM tags WHERE key_id = {KEY_ID} LIMIT 1", (meta_key,)).fetchone():
         select = f", _mi.value AS {meta_key}, _mi.value_num AS {meta_key}_num"
-        return join, select, "_mi.value_num", [meta_key]
+        return meta_join, select, "_mi.value_num", [meta_key]
     join = (
-        ' LEFT JOIN meta_info AS _mi ON _mi.path = m.path AND _mi."key" = ?'
+        f"{meta_join}"
         " LEFT JOIN ("
-        "SELECT i.path, t.value, t.value_num"
-        " FROM tags t JOIN sources s ON s.file_hash = t.file_hash"
-        " JOIN files i ON i.source = s.source"
-        ' WHERE t."key" = ?'
-        ") AS _tg ON _tg.path = m.path"
+        "SELECT f.id, t.value, t.value_num"
+        " FROM tags t JOIN sources s ON s.hash_id = t.hash_id"
+        " JOIN files f ON f.source_id = s.id"
+        f" WHERE t.key_id = {KEY_ID}"
+        ") AS _tg ON _tg.id = m.id"
     )
     select = f", COALESCE(_tg.value, _mi.value) AS {meta_key}, COALESCE(_tg.value_num, _mi.value_num) AS {meta_key}_num"
     order_expr = "COALESCE(_tg.value_num, _mi.value_num)"
@@ -148,6 +229,8 @@ def _kv_sort_join(meta_key: str, conn: sqlite3.Connection | None = None):
 
 
 STOP_CHECK_STEPS = 10_000
+
+_warned_old_schema: set[str] = set()
 
 
 def run_search(db_path, search: Callable[[FileSearchEngine], T], should_stop: Callable[[], bool] | None = None) -> T | None:
@@ -199,6 +282,12 @@ class FileSearchEngine:
                     AppLogger.warning(f"Required table/view '{name}' not found in DB.")
                     conn.close()
                     return False
+            if not is_current_schema(conn):
+                conn.close()
+                if self.db_path not in _warned_old_schema:
+                    _warned_old_schema.add(self.db_path)
+                    AppLogger.warning(f"Search is empty until the database finishes updating to the new format: {self.db_path}")
+                return False
             conn.create_function("regexp", 2, regexp, deterministic=True)
             if self.should_stop is not None:
                 conn.set_progress_handler(self.should_stop, STOP_CHECK_STEPS)
@@ -272,7 +361,10 @@ class FileSearchEngine:
             return {}
         cur = self.conn.cursor()
         norm_path = self._normalize_path(path)
-        row = cur.execute("SELECT * FROM files WHERE path = ?", (norm_path,)).fetchone()
+        row = cur.execute(
+            "SELECT f.path, s.source, f.name, f.aspect_ratio, f.source_extension FROM files AS f JOIN sources AS s ON s.id = f.source_id WHERE f.path = ?",
+            (norm_path,),
+        ).fetchone()
         return dict(row) if row else {}
 
     @profiler.profile
@@ -282,7 +374,7 @@ class FileSearchEngine:
         cur = self.conn.cursor()
         norm_source = self._normalize_path(source)
         condition, bind = path_prefix_condition("path", f"{norm_source}{VIRTUAL_PATH_SEPARATOR}")
-        row = cur.execute(f"SELECT 1 FROM files WHERE source = ? AND {condition} LIMIT 1", (norm_source, *bind)).fetchone()
+        row = cur.execute(f"SELECT 1 FROM files WHERE source_id = {SOURCE_ID} AND {condition} LIMIT 1", (norm_source, *bind)).fetchone()
         return row is not None
 
     def get_all_metadata_with_locks(self, path):
@@ -292,11 +384,12 @@ class FileSearchEngine:
         norm_path = self._normalize_path(path)
         file_row = cur.execute(
             """
-            SELECT i.path, i.name, i.source, i.aspect_ratio, i.source_extension,
-                   s.file_hash, s.size, s.modified, s.created, s.collected
-            FROM files AS i
-            JOIN sources AS s ON s.source = i.source
-            WHERE i.path = ?
+            SELECT f.id, f.path, f.name, s.source, f.aspect_ratio, f.source_extension,
+                   s.hash_id, h.file_hash, s.size, s.modified, s.created, s.collected
+            FROM files AS f
+            JOIN sources AS s ON s.id = f.source_id
+            JOIN hashes AS h ON h.id = s.hash_id
+            WHERE f.path = ?
             """,
             (norm_path,),
         ).fetchone()
@@ -317,12 +410,18 @@ class FileSearchEngine:
             "created": file_row["created"],
             "collected": file_row["collected"],
         }
-        meta_rows = cur.execute("SELECT key, value, locked FROM meta_info WHERE path = ?", (norm_path,)).fetchall()
+        meta_rows = cur.execute(
+            "SELECT k.key, mi.value, mi.locked FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE mi.file_id = ? ORDER BY k.key",
+            (file_row["id"],),
+        ).fetchall()
         meta_info = {r["key"]: (r["value"], bool(r["locked"])) for r in meta_rows}
         file_hash = file_row["file_hash"]
         if not file_hash:
             return source_record, file_record, None, {}, meta_info
-        tag_rows = cur.execute("SELECT key, value, locked FROM tags WHERE file_hash = ?", (file_hash,)).fetchall()
+        tag_rows = cur.execute(
+            "SELECT k.key, t.value, t.locked FROM tags AS t JOIN keys AS k ON k.id = t.key_id WHERE t.hash_id = ? ORDER BY k.key",
+            (file_row["hash_id"],),
+        ).fetchall()
         tags_with_lock = {r["key"]: (r["value"], bool(r["locked"])) for r in tag_rows}
         return source_record, file_record, file_hash, tags_with_lock, meta_info
 
@@ -333,12 +432,14 @@ class FileSearchEngine:
         cur = self.conn.cursor()
         norm_path = self._normalize_path(path)
         rows = cur.execute(
-            """SELECT cs.collector, cs.status, cs.collected_at, s.modified
+            """SELECT c.name AS collector, cs.status, cs.collected_at, s.modified
             FROM files f
-            JOIN collection_status cs ON cs.source = f.source
-            JOIN sources s ON s.source = f.source
+            JOIN sources s ON s.id = f.source_id
+            JOIN collection_status cs ON cs.source_id = s.id
+            JOIN collectors c ON c.id = cs.collector_id
             WHERE f.path = ?
-              AND cs.status IN ('ok', 'fail')""",
+              AND cs.status IN ('ok', 'fail')
+            ORDER BY c.name""",
             (norm_path,),
         ).fetchall()
         result = []

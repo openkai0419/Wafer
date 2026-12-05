@@ -4,7 +4,11 @@ import time
 
 import pytest
 
-from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_path_queries, key_value_path_query, parse_keywords, run_search, standard_key_path_query
+from test_support.old_schema import create_old_schema
+from wafer.builtins.sorts import NoSort
+from wafer.core.db import query as query_module
+from wafer.plugin.query.composer import SearchComposer
+from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_file_conditions, key_file_queries, key_value_file_query, parse_keywords, run_search, standard_key_file_query
 from wafer.core.db.file_db import FileDB
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.virtual_paths import build_virtual_path
@@ -91,8 +95,7 @@ class TestEngineLookupMethods:
     def test_get_file_record(self, populated_db):
         engine = FileSearchEngine(populated_db)
         rec = engine.get_file_record(SAMPLE_PATH)
-        assert rec.get("path") is not None
-        assert rec.get("source") is not None
+        assert rec == {"path": SAMPLE_PATH, "source": SAMPLE_PATH, "name": "img_0000.jpg", "aspect_ratio": 1.5, "source_extension": None}
 
     def test_get_file_record_nonexistent(self, populated_db):
         engine = FileSearchEngine(populated_db)
@@ -407,41 +410,44 @@ def _value_equals(value):
 
 def _paths(engine, sql, params):
     assert engine._connect_if_needed()
-    return sorted(row[0] for row in engine.fetch(sql, params))
+    return sorted(row[0] for row in engine.fetch(f"SELECT files.path FROM files JOIN ({sql}) AS r ON r.id = files.id", params))
 
 
-class TestKeyValuePathQuery:
+class TestKeyValueFileQuery:
     def test_keys_exclude_keys_and_value_conditions_are_anded(self):
-        sql, params = key_value_path_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
-        assert sql == 'SELECT mi.path AS path FROM meta_info AS mi WHERE mi."key" IN (?,?) AND mi."key" NOT IN (?) AND mi."value" = ?'
+        sql, params = key_value_file_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
+        assert sql == (
+            "SELECT mi.file_id AS id FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE k.key IN (?,?)"
+            ' AND mi.key_id NOT IN (SELECT id FROM keys WHERE key IN (?)) AND mi."value" = ?'
+        )
         assert params == ["a", "b", "c", "v"]
 
     def test_no_conditions_has_no_where(self):
-        assert key_value_path_query("meta_info", lambda column: ([], [])) == ("SELECT mi.path AS path FROM meta_info AS mi", [])
+        assert key_value_file_query("meta_info", lambda column: ([], [])) == ("SELECT mi.file_id AS id FROM meta_info AS mi", [])
 
     def test_tags_are_matched_through_sources(self, populated_db):
-        sql, params = key_value_path_query("tags", _value_equals("landscape"), keys=["category"])
+        sql, params = key_value_file_query("tags", _value_equals("landscape"), keys=["category"])
         paths = _paths(FileSearchEngine(populated_db), sql, params)
         assert len(paths) == 50
         assert all("/vacation/" in p for p in paths)
 
 
-class TestStandardKeyPathQuery:
+class TestStandardKeyFileQuery:
     def test_unknown_key_has_no_query(self):
-        assert standard_key_path_query("Comment", _value_equals("x")) == (None, [])
+        assert standard_key_file_query("Comment", _value_equals("x")) == (None, [])
 
     @pytest.mark.parametrize(("key", "value", "expected"), [("path", SAMPLE_PATH, [SAMPLE_PATH]), ("size", "1100", ["C:/photos/work/img_0100.jpg"])])
     def test_files_and_sources_columns(self, populated_db, key, value, expected):
-        sql, params = standard_key_path_query(key, _value_equals(value))
+        sql, params = standard_key_file_query(key, _value_equals(value))
         assert _paths(FileSearchEngine(populated_db), sql, params) == expected
 
 
 def _union_paths(engine, keys, value):
-    sqls, params = key_path_queries(keys, _value_equals(value))
+    sqls, params = key_file_queries(keys, _value_equals(value))
     return _paths(engine, " UNION ".join(sqls), params)
 
 
-class TestKeyPathQueries:
+class TestKeyFileQueries:
     @pytest.mark.parametrize(
         ("keys", "value", "expected"),
         [
@@ -456,10 +462,41 @@ class TestKeyPathQueries:
         paths = _union_paths(FileSearchEngine(populated_db), keys, value)
         assert paths[: len(expected)] == expected
 
+    @pytest.mark.parametrize(
+        ("keys", "value"),
+        [(["file_hash"], "hash_0003"), (["Comment"], "photo number 5"), (["rating", "name"], "img_0007.jpg"), ([], "hash_0004"), ([], "office"), (["size"], "1100"), (["Artist", "category"], "3"), (["missing"], "x")],
+    )
+    def test_per_file_conditions_match_the_queries(self, populated_db, keys, value):
+        engine = FileSearchEngine(populated_db)
+        conditions, params = key_file_conditions(keys, _value_equals(value), "f")
+        by_condition = _paths(engine, f"SELECT f.id FROM files AS f WHERE {' OR '.join(conditions)}", params)
+        assert by_condition == _union_paths(engine, keys, value)
+
     def test_file_hash_key_is_not_looked_up_as_metadata(self):
-        sqls, params = key_path_queries(["file_hash"], lambda column: ([], []))
-        assert sqls == ["SELECT i.path AS path FROM sources AS s JOIN files AS i ON i.source = s.source"]
+        sqls, params = key_file_queries(["file_hash"], lambda column: ([], []))
+        assert sqls == ["SELECT f.id AS id FROM hashes AS h JOIN sources AS s ON s.hash_id = h.id JOIN files AS f ON f.source_id = s.id"]
         assert params == []
+
+
+def test_search_on_unmigrated_db_returns_empty(tmp_path, monkeypatch):
+    db_path = str(tmp_path / "old.db")
+    conn = sqlite3.connect(db_path)
+    create_old_schema(conn)
+    conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h')")
+    conn.execute("INSERT INTO sources (source, file_hash) VALUES ('C:/a.jpg', 'h')")
+    conn.execute("INSERT INTO files (path, source) VALUES ('C:/a.jpg', 'C:/a.jpg')")
+    conn.commit()
+    conn.close()
+    warnings = []
+    monkeypatch.setattr(query_module.AppLogger, "warning", lambda text, *, exc=None: warnings.append(text))
+
+    for _ in range(2):
+        engine = FileSearchEngine(db_path)
+        assert SearchComposer().execute(engine, [], NoSort, True) == ([], [], [])
+        assert engine.conn is None
+        engine.close()
+
+    assert len(warnings) == 1
 
 
 @pytest.mark.parametrize("name", ["Photos #1.db", "a%41b.db"])

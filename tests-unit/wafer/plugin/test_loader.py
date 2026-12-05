@@ -1,4 +1,5 @@
 import importlib
+import inspect
 import json
 import os
 import subprocess
@@ -519,22 +520,23 @@ class TestDefaultEnabled:
 
 
 PLUGIN_BASES = {
-    "collector": ("wafer.plugin.collector.base", "BaseCollectorPlugin"),
-    "parser": ("wafer.plugin.parser.base", "BaseParserPlugin"),
-    "filter": ("wafer.plugin.query.base", "BaseFilterPlugin"),
-    "panel": ("wafer.plugin.panel.base", "BasePanelPlugin"),
-    "imageloader": ("wafer.plugin.imageloader.base", "BaseImageLoader"),
+    "collector": ("wafer.plugin.collector.base", "BaseCollectorPlugin", "    def process(self, path, file_info): return None\n"),
+    "parser": ("wafer.plugin.parser.base", "BaseParserPlugin", "    def process(self, path, file_info, metadata): return None\n"),
+    "filter": ("wafer.plugin.query.base", "BaseFilterPlugin", "    @classmethod\n    def build_file_query(cls, params, normalize_path): return None, []\n"),
+    "panel": ("wafer.plugin.panel.base", "BasePanelPlugin", "    def create_widget(self): return None\n"),
+    "imageloader": ("wafer.plugin.imageloader.base", "BaseImageLoader", ""),
 }
 
 
 def _plugin(kind, cls_name, name, priority=10, enabled=True):
-    module, base = PLUGIN_BASES[kind]
+    module, base, body = PLUGIN_BASES[kind]
     return (
         f"from {module} import {base}\n"
         f"class {cls_name}({base}):\n"
         f'    NAME = "{name}"\n'
         f"    PRIORITY = {priority}\n"
         f"    DEFAULT_ENABLED = {enabled}\n"
+        f"{body}"
     )
 
 
@@ -1153,6 +1155,62 @@ class TestImportExtensionFailures:
         loader_module.import_extension("idx_a", str(folder), failed)
 
         assert failed == ["_plugins_idx_a.broken"]
+
+
+OLD_FILTER_SOURCE = (
+    "from wafer.plugin.query.base import BaseFilterPlugin\n"
+    "class OldFilter(BaseFilterPlugin):\n"
+    '    NAME = "old_filter"\n'
+    "    DEFAULT_ENABLED = True\n"
+    "    @classmethod\n"
+    "    def build_path_query(cls, params, normalize_path):\n"
+    '        return "SELECT path FROM files", []\n'
+)
+
+
+def test_discover_skips_abstract_plugin_with_warning(monkeypatch):
+    module = types.ModuleType("_test_old_filter")
+    exec(OLD_FILTER_SOURCE, module.__dict__)
+    warnings = _capture_warnings(monkeypatch)
+
+    assert loader_module.discover_plugins(module) == []
+    assert len(warnings) == 1
+    assert "build_file_query" in warnings[0]
+
+
+def test_no_registered_plugin_is_abstract(monkeypatch):
+    from wafer.plugin.collector.handler import collector_resolver
+    from wafer.plugin.grid.handler import grid_resolver
+    from wafer.plugin.grid_overlay.handler import grid_overlay_registry
+    from wafer.plugin.key_value_panel.handler import key_value_panel_registry
+    from wafer.plugin.layout.handler import layout_registry
+    from wafer.plugin.panel.handler import panel_registry
+    from wafer.plugin.query.handler import filter_registry, sort_registry
+    from wafer.plugin.rename.handler import rename_source_registry
+    from wafer.plugin.viewer.handler import viewer_resolver
+
+    warnings = _capture_warnings(monkeypatch)
+    for module in registration.import_builtin_modules():
+        loader_module.discover_plugins(module)
+    registries = [
+        viewer_resolver.registry,
+        grid_resolver.registry,
+        grid_overlay_registry,
+        collector_resolver.registry,
+        parser_resolver.registry,
+        filter_registry,
+        sort_registry,
+        layout_registry,
+        panel_registry,
+        key_value_panel_registry,
+        rename_source_registry,
+        image_loader_resolver.registry,
+        loader_module.get_command_registry(),
+    ]
+
+    assert warnings == []
+    assert filter_registry.list_all()
+    assert [cls for registry in registries for cls in registry.list_all() if inspect.isabstract(cls)] == []
 
 
 class TestRoleScopedLoad:

@@ -5,7 +5,8 @@ from functools import partial
 from ..constants import VIRTUAL_PATH_SEPARATOR
 from ..core.common.paths import child_prefix
 from ..core.db.db_utils import build_like_condition
-from ..core.db.query import ALL_PATHS_SQL, key_path_queries, parse_keywords, path_prefix_condition
+from ..core.db.query import ALL_FILES_SQL, key_file_conditions, key_file_queries, parse_keywords, path_prefix_condition
+from ..core.db.schema import SOURCE_ID
 from ..plugin.query.base import BaseFilterPlugin
 from ..core.profiling import profiler
 
@@ -29,6 +30,18 @@ def _keyword_conditions(column, keywords, keyword_mode, query_mode):
         return [], []
     condition, params = build_like_condition(column, keywords, keyword_mode, query_mode)
     return [f"({condition})"], params
+
+
+def _lacks_required_keys(params):
+    return params.get("require_keys", True) and not _normalize_text_inputs(params)[0]
+
+
+def _text_parts(params, key_parts):
+    keys, include_kw, exclude_kw = _normalize_text_inputs(params)
+    query_mode = params.get("query_mode", "LIKE")
+    include = key_parts(keys, partial(_keyword_conditions, keywords=include_kw, keyword_mode=params.get("keyword_mode", "OR"), query_mode=query_mode))
+    exclude = key_parts(keys, partial(_keyword_conditions, keywords=exclude_kw, keyword_mode="OR", query_mode=query_mode)) if exclude_kw else ([], [])
+    return include, exclude
 
 
 class TextFilter(BaseFilterPlugin):
@@ -55,29 +68,31 @@ class TextFilter(BaseFilterPlugin):
 
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
-        keys, include_kw, exclude_kw = _normalize_text_inputs(params)
-        query_mode = params.get("query_mode", "LIKE")
-        keyword_mode = params.get("keyword_mode", "OR")
-        require_keys = params.get("require_keys", True)
-
-        if require_keys and not keys:
-            return "SELECT path FROM files WHERE 0", []
-
-        parts, all_params = key_path_queries(keys, partial(_keyword_conditions, keywords=include_kw, keyword_mode=keyword_mode, query_mode=query_mode))
+    def build_file_query(cls, params, normalize_path):
+        if _lacks_required_keys(params):
+            return "SELECT id FROM files WHERE 0", []
+        (parts, include_params), (exclude_parts, exclude_params) = _text_parts(params, key_file_queries)
         if not parts:
             return None, []
-        if parts == [ALL_PATHS_SQL] and not exclude_kw:
-            return ALL_PATHS_SQL, []
-
+        if parts == [ALL_FILES_SQL] and not exclude_parts:
+            return ALL_FILES_SQL, []
         subquery = " UNION ALL ".join(parts)
+        if exclude_parts:
+            subquery = f"SELECT sq.id FROM ({subquery}) AS sq WHERE sq.id NOT IN ({' UNION '.join(exclude_parts)})"
+        return f"SELECT DISTINCT id FROM ({subquery})", [*include_params, *exclude_params]
 
-        if exclude_kw:
-            exc_parts, exc_params = key_path_queries(keys, partial(_keyword_conditions, keywords=exclude_kw, keyword_mode="OR", query_mode=query_mode))
-            subquery = f"SELECT sq.path FROM ({subquery}) AS sq WHERE sq.path NOT IN ({' UNION '.join(exc_parts)})"
-            all_params.extend(exc_params)
-
-        return f"SELECT DISTINCT path FROM ({subquery})", all_params
+    @classmethod
+    @profiler.profile
+    def build_file_condition(cls, params, normalize_path, files_alias="f"):
+        if _lacks_required_keys(params):
+            return "0", []
+        (parts, include_params), (exclude_parts, exclude_params) = _text_parts(params, partial(key_file_conditions, files_alias=files_alias))
+        if not parts:
+            return None, []
+        condition = f"({' OR '.join(parts)})"
+        if exclude_parts:
+            condition = f"{condition} AND ({' OR '.join(exclude_parts)}) IS NOT 1"
+        return condition, [*include_params, *exclude_params]
 
 
 class DirectoryFilter(BaseFilterPlugin):
@@ -86,15 +101,16 @@ class DirectoryFilter(BaseFilterPlugin):
 
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
-        condition, bind = cls.build_path_condition(params, normalize_path)
+    def build_file_query(cls, params, normalize_path):
+        condition, bind = cls.build_file_condition(params, normalize_path)
         if condition is None:
             return None, []
-        return f"SELECT path FROM files WHERE {condition}", bind
+        return f"SELECT f.id FROM files AS f WHERE {condition}", bind
 
     @classmethod
     @profiler.profile
-    def build_path_condition(cls, params, normalize_path, column="path"):
+    def build_file_condition(cls, params, normalize_path, files_alias="f"):
+        column = f"{files_alias}.path"
         directories = params.get("directories")
         if not directories:
             return None, []
@@ -124,10 +140,10 @@ class ContainedFilesFilter(BaseFilterPlugin):
 
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
+    def build_file_query(cls, params, normalize_path):
         if params.get("include", True):
             return None, []
-        return "SELECT path FROM files WHERE source_extension IS NULL", []
+        return "SELECT id FROM files WHERE source_extension IS NULL", []
 
 
 class SourceChildrenFilter(BaseFilterPlugin):
@@ -136,10 +152,10 @@ class SourceChildrenFilter(BaseFilterPlugin):
 
     @classmethod
     @profiler.profile
-    def build_path_query(cls, params, normalize_path):
+    def build_file_query(cls, params, normalize_path):
         source = params.get("source")
         if not isinstance(source, str) or not source:
             return None, []
         normalized = normalize_path(source)
         condition, bind = path_prefix_condition("path", f"{normalized}{VIRTUAL_PATH_SEPARATOR}")
-        return f"SELECT path FROM files WHERE source = ? AND {condition}", [normalized, *bind]
+        return f"SELECT id FROM files WHERE source_id = {SOURCE_ID} AND {condition}", [normalized, *bind]

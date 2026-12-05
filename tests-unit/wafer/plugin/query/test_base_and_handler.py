@@ -10,7 +10,7 @@ from wafer.builtins.filters import TextFilter, _normalize_text_inputs
 
 
 class TestBaseFilterPlugin:
-    def test_abstract_build_path_query(self):
+    def test_abstract_build_file_query(self):
         with pytest.raises(TypeError):
             BaseFilterPlugin()
 

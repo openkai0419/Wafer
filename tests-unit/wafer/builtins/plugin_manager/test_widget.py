@@ -590,6 +590,25 @@ class TestOrderTab:
         qtbot.addWidget(tab)
         assert tab.get_orders()["layout"] == ["la", "lb"]
 
+    def test_order_tab_display_kind_keeps_card_order_for_plugins_missing_from_saved_order(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class LayoutA(BasePlugin):
+            NAME = "la"
+            PRIORITY = 10
+
+        class LayoutB(BasePlugin):
+            NAME = "lb"
+            PRIORITY = 20
+
+        class LayoutC(BasePlugin):
+            NAME = "lc"
+            PRIORITY = 30
+
+        tab = OrderTab({"layout": [LayoutA, LayoutB, LayoutC]}, {"layout": ["lb"]})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["layout"] == ["lb", "la", "lc"]
+
     def test_order_tab_priority_kind_without_saved_order_sorts_by_priority(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab
 
@@ -766,6 +785,43 @@ class TestPluginManagerWidget:
 
         assert saved == []
         assert notes == ["No changes to save"]
+
+    def test_order_tab_lists_extension_selection_group_through_the_widget(self, qtbot, monkeypatch):
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: "/nonexistent")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: "/nonexistent")
+        from types import SimpleNamespace
+
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        class BuiltinSelection(MenuGroup):
+            NAME = "Selection"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        class ExtSelection(MenuGroup):
+            NAME = "Selection"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        monkeypatch.setattr("wafer.plugin.loader.get_command_registry", lambda: SimpleNamespace(list_all=lambda: [BuiltinSelection]))
+        dlg = PluginManagerWidget()
+        qtbot.addWidget(dlg)
+        original = dlg._ext_tab.collect_enabled_plugins
+        monkeypatch.setattr(dlg._ext_tab, "collect_enabled_plugins", lambda key: [ExtSelection] if key == "command" else original(key))
+
+        dlg._sync_tabs()
+        assert dlg._order_tab.get_orders()["command"] == ["Selection"]
+
+        dlg._order_tab.revert({"command": []})
+        assert dlg._order_tab.get_orders()["command"] == []
+        dlg._initial_enabled_overrides = {"changed": True}
+        dlg._on_revert()
+        assert dlg._order_tab.get_orders()["command"] == ["Selection"]
 
     def test_send_delete_dispatches_to_node(self, qtbot, monkeypatch):
         monkeypatch.setattr(

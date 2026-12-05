@@ -1,4 +1,5 @@
 import time
+from itertools import pairwise
 
 from extensions.additional_layout.golden_spiral import PHI, GoldenSpiralCalculator, spiral_cells
 
@@ -92,7 +93,7 @@ def test_cells_shrink():
     cells = spiral_cells(1000, 700, SPACING, 50, 99)
     areas = [w * h for _, _, w, h in cells[:-1]]
     assert len(cells) >= 5
-    assert all(a > b for a, b in zip(areas, areas[1:]))
+    assert all(a > b for a, b in pairwise(areas))
     for i, (x, y, w, h) in enumerate(cells):
         assert 0 <= x and x + w <= 1000 + 1e-6 and 0 <= y and y + h <= 700 + 1e-6
         assert all(disjoint(cells[i], other) for other in cells[i + 1 :])

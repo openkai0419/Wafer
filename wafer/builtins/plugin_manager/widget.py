@@ -203,7 +203,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
 
         from .viewers_tab import OrderTab, REGISTRY_KEYS
 
-        registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
+        registry_data = {key: self._ext_tab.collect_registration_order_plugins(key) for key in REGISTRY_KEYS}
         saved_orders = {key: self._settings.priority_order(key) for key in REGISTRY_KEYS}
         self._order_tab = OrderTab(registry_data, saved_orders)
 
@@ -339,7 +339,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         if not self._has_plugin_changes(enabled_overrides, orders) and not self._collectors_tab.has_changes():
             return
         self._ext_tab.revert(self._initial_enabled_overrides)
-        registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
+        registry_data = {key: self._ext_tab.collect_registration_order_plugins(key) for key in REGISTRY_KEYS}
         self._order_tab.revert(registry_data)
         self._collectors_tab.revert()
         c_names, d_names = self._collect_worker_names()
@@ -350,7 +350,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
     def _sync_tabs(self):
         from .viewers_tab import REGISTRY_KEYS
 
-        registry_data = {key: self._ext_tab.collect_enabled_plugins(key) for key in REGISTRY_KEYS}
+        registry_data = {key: self._ext_tab.collect_registration_order_plugins(key) for key in REGISTRY_KEYS}
         self._refresh_with_scroll(
             self._order_scroll,
             lambda: self._order_tab.refresh(registry_data),

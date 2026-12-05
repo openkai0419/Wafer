@@ -811,8 +811,8 @@ class TestPluginManagerWidget:
         monkeypatch.setattr("wafer.plugin.loader.get_command_registry", lambda: SimpleNamespace(list_all=lambda: [BuiltinSelection]))
         dlg = PluginManagerWidget()
         qtbot.addWidget(dlg)
-        original = dlg._ext_tab.collect_enabled_plugins
-        monkeypatch.setattr(dlg._ext_tab, "collect_enabled_plugins", lambda key: [ExtSelection] if key == "command" else original(key))
+        original = dlg._ext_tab.collect_registration_order_plugins
+        monkeypatch.setattr(dlg._ext_tab, "collect_registration_order_plugins", lambda key: [ExtSelection] if key == "command" else original(key))
 
         dlg._sync_tabs()
         assert dlg._order_tab.get_orders()["command"] == ["Selection"]
@@ -822,6 +822,34 @@ class TestPluginManagerWidget:
         dlg._initial_enabled_overrides = {"changed": True}
         dlg._on_revert()
         assert dlg._order_tab.get_orders()["command"] == ["Selection"]
+
+
+    def test_order_tab_lists_unsaved_extensions_in_folder_name_order(self, qtbot, tmp_path, monkeypatch):
+        ext_dir = tmp_path / "extensions"
+        for name in ("animated", "video", "mapping", "zip"):
+            (ext_dir / name).mkdir(parents=True)
+            (ext_dir / name / "__init__.py").write_text("")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        def group_of(folder):
+            name = Path(folder).name
+            return type(f"{name.title()}Commands", (MenuGroup,), {"NAME": f"Widgets/{name}", "DEFAULT_ENABLED": True, "commands": classmethod(lambda cls: [])})
+
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.PluginLoader.discover_extension", staticmethod(lambda folder: [("command", group_of(folder))]))
+        monkeypatch.setattr("wafer.plugin.loader.get_command_registry", lambda: SimpleNamespace(list_all=lambda: []))
+        dlg = PluginManagerWidget()
+        qtbot.addWidget(dlg)
+        qtbot.waitUntil(lambda: dlg._ext_tab.is_ready() and len(dlg._ext_tab._cards) == 4, timeout=5000)
+
+        assert list(dlg._ext_tab._cards) == ["animated", "video", "mapping", "zip"]
+        assert dlg._order_tab.get_orders()["command"] == ["Widgets/animated", "Widgets/mapping", "Widgets/video", "Widgets/zip"]
 
     def test_send_delete_dispatches_to_node(self, qtbot, monkeypatch):
         monkeypatch.setattr(

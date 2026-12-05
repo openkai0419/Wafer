@@ -651,6 +651,12 @@ class ExtensionsTab(QtWidgets.QWidget):
             result.extend(card.get_enabled_plugins(registry_key))
         return result
 
+    def collect_registration_order_plugins(self, registry_key: str) -> list[type]:
+        result = []
+        for name in sorted(self._cards):
+            result.extend(self._cards[name].get_enabled_plugins(registry_key))
+        return result
+
     def heavy_collector_map(self) -> dict[str, str]:
         result = {}
         for card in self._cards.values():

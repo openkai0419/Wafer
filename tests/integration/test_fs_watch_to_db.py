@@ -115,13 +115,13 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 1)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 1)
 
             res = FileExecutor()._execute_item(src, img_dir / "album", "copy", PasteDecision(mode="create"))
 
             assert res.status == "ok"
             expected = sorted([normalize_path(str(img_dir / "initial.jpg"))] + [normalize_path(str(img_dir / "album" / n)) for n in names])
-            assert _wait_for_condition(lambda: _sources(writer.db) == expected, timeout=20.0), _sources(writer.db)
+            assert _wait_for_condition(lambda: _sources(writer) == expected, timeout=20.0), _sources(writer)
         finally:
             watcher.stop()
             scanner.stop()

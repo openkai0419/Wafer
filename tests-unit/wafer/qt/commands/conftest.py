@@ -58,10 +58,13 @@ def _run_when(find, open_it, use, close):
     seen = {}
 
     def step():
+        if "done" in seen:
+            return
         target = find()
         if target is None:
             QtCore.QTimer.singleShot(0, step)
             return
+        seen["done"] = True
         try:
             seen["result"] = use(target)
         finally:
@@ -70,7 +73,9 @@ def _run_when(find, open_it, use, close):
 
     QtCore.QTimer.singleShot(0, step)
     open_it()
+    seen["done"] = True
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+    assert "result" in seen, "open_it() showed no modal dialog or popup"
     return seen["result"]
 
 

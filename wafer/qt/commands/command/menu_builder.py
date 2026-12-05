@@ -60,6 +60,7 @@ class StickyMenu(QtWidgets.QMenu):
 class CommandMenuBuilder:
     _instance: CommandMenuBuilder | None = None
     _menu_cache: dict[tuple, MenuTree] = {}
+    _watched_parents: set[int] = set()
 
     @classmethod
     def instance(cls) -> CommandMenuBuilder:
@@ -77,6 +78,20 @@ class CommandMenuBuilder:
         for tree in trees:
             if shiboken6.isValid(tree.root) and not tree.root.isVisible():
                 tree.root.deleteLater()
+
+    @classmethod
+    def watch_parent(cls, parent: QtWidgets.QWidget) -> None:
+        parent_id = id(parent)
+        if parent_id in cls._watched_parents:
+            return
+        cls._watched_parents.add(parent_id)
+        parent.destroyed.connect(lambda *_: cls.forget_parent(parent_id))
+
+    @classmethod
+    def forget_parent(cls, parent_id: int) -> None:
+        cls._watched_parents.discard(parent_id)
+        for key in [key for key in cls._menu_cache if key[0] == parent_id]:
+            del cls._menu_cache[key]
 
     @classmethod
     def release_after_exec(cls, menu: QtWidgets.QMenu) -> None:
@@ -438,7 +453,7 @@ class MenuBuilder:
             tree.seed_ctx = self._seed_ctx
             return tree.root
         tree = CommandMenuBuilder._menu_cache[key] = self._new_tree(plan.items, None, allow_options_with_selection)
-        parent.destroyed.connect(lambda *_: CommandMenuBuilder._menu_cache.pop(key, None))
+        CommandMenuBuilder.watch_parent(parent)
         return tree.root
 
     def build_all_roots(self, selection_callback: Callable[[Any], None] | None = None, allow_options_with_selection: bool = False) -> QtWidgets.QMenu:

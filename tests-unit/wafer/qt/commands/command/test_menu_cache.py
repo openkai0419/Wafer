@@ -1,5 +1,5 @@
 import pytest
-from PySide6 import QtWidgets, QtGui
+from PySide6 import QtCore, QtWidgets, QtGui
 
 from wafer.qt.commands.command.core import (
     CommandMeta,
@@ -269,3 +269,37 @@ class TestMenuBuilderCache:
 
         w.deleteLater()
         qtbot.waitUntil(lambda: CommandMenuBuilder._menu_cache == {}, timeout=2000)
+
+    def test_rebuilding_after_a_cache_clear_does_not_add_destroy_handlers(self, qtbot):
+        cmd_id = _make_id("rebuild")
+        _register_normal(cmd_id, "Rebuild")
+        w = QtWidgets.QWidget()
+        qtbot.addWidget(w)
+        maker = MenuMaker()
+        destroyed = QtCore.SIGNAL("destroyed(QObject*)")
+        MenuBuilder(maker, w).build(maker.menu([cmd_id]))
+        receivers = w.receivers(destroyed)
+
+        for _ in range(5):
+            CommandMenuBuilder.clear_menu_cache()
+            MenuBuilder(maker, w).build(maker.menu([cmd_id]))
+
+        assert w.receivers(destroyed) == receivers
+        assert len(CommandMenuBuilder._menu_cache) == 1
+
+    def test_destroying_the_parent_drops_every_menu_cached_for_it(self, qtbot):
+        first_id, second_id = _make_id("first"), _make_id("second")
+        for cmd_id in (first_id, second_id):
+            _register_normal(cmd_id, cmd_id)
+        maker = MenuMaker()
+
+        for _ in range(2):
+            w = QtWidgets.QWidget()
+            MenuBuilder(maker, w).build(maker.menu([first_id]))
+            CommandMenuBuilder.clear_menu_cache()
+            MenuBuilder(maker, w).build(maker.menu([first_id]))
+            MenuBuilder(maker, w).build(maker.menu([second_id]))
+            assert len(CommandMenuBuilder._menu_cache) == 2
+
+            w.deleteLater()
+            qtbot.waitUntil(lambda: CommandMenuBuilder._menu_cache == {}, timeout=2000)

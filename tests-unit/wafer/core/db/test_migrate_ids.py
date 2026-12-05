@@ -410,6 +410,39 @@ def test_racing_starts_on_one_database_migrate_and_vacuum_once(tmp_path, monkeyp
     assert read(db_path, all_rows) == before
 
 
+def fill_every_kind_and_analyze(conn):
+    fill_every_kind(conn)
+    conn.execute("ANALYZE")
+
+
+def statistics(conn):
+    names = {name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')")}
+    rows = conn.execute("SELECT tbl, idx FROM sqlite_stat1").fetchall()
+    return {"stale": [row for row in rows if not {name for name in row if name}.issubset(names)], "indexes": {idx for _, idx in rows}}
+
+
+@pytest.mark.parametrize("vacuum_fails", [False, True])
+def test_migration_replaces_statistics_of_old_tables(tmp_path, monkeypatch, vacuum_fails):
+    db_path = tmp_path / "old.db"
+    make_old_db(db_path, fill_every_kind_and_analyze)
+    assert "sqlite_autoindex_hash_index_1" in read(db_path, statistics)["indexes"]
+
+    def disk_full(conn):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    if vacuum_fails:
+        monkeypatch.setattr(migrate_ids, "vacuum_after_copy", disk_full)
+    db = open_db(db_path)
+    try:
+        assert db.initialize_database() is True
+    finally:
+        db.close()
+
+    after = read(db_path, statistics)
+    assert after["stale"] == []
+    assert {"idx_meta_info_key_file", "idx_tags_key_hash", "idx_files_source_id", "idx_sources_hash_id", "sqlite_autoindex_keys_1"} <= after["indexes"]
+
+
 def test_failed_vacuum_keeps_the_database_usable(tmp_path, monkeypatch):
     db_path = tmp_path / "old.db"
     before = make_old_db(db_path, fill_every_kind)

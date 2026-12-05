@@ -158,6 +158,85 @@ class TestGridViewScrollRange:
             assert gv.horizontalScrollBar().maximum() > 0
 
 
+class TestZoomFollowsWidth:
+    @pytest.fixture
+    def gv(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view.min_height = 90
+            view.max_height = 1000
+            view.resize(800, 600)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            yield view
+            view.close()
+
+    @staticmethod
+    def width(gv):
+        return gv.viewport().width()
+
+    @staticmethod
+    def resize_width(gv, width):
+        gv.resize(width, 600)
+        QtWidgets.QApplication.processEvents()
+
+    def test_tiles_scale_with_the_width(self, gv):
+        gv.base_height = 200
+        wide = self.width(gv)
+        self.resize_width(gv, 600)
+        assert gv.base_height == round(200 * self.width(gv) / wide)
+
+    def test_a_clamped_size_comes_back_when_the_grid_widens_again(self, gv):
+        gv.base_height = 100
+        self.resize_width(gv, 300)
+        assert gv.base_height == 90
+        self.resize_width(gv, 800)
+        assert gv.base_height == 100
+
+    def test_round_trips_do_not_drift(self, gv):
+        gv.base_height = 101
+        for _ in range(10):
+            self.resize_width(gv, 613)
+            self.resize_width(gv, 800)
+        assert gv.base_height == 101
+
+    def test_a_restored_ratio_does_not_depend_on_the_width_at_restore(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view.resize(400, 600)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            view.zoom_ratio = 0.2
+            self.resize_width(view, 900)
+            assert view.base_height == round(0.2 * self.width(view))
+            view.close()
+
+    def test_the_first_width_takes_the_default_size(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            default = view.base_height
+            view.resize(800, 600)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            assert view.base_height == default
+            assert view.zoom_ratio == pytest.approx(default / self.width(view))
+            view.close()
+
+    def test_switching_orientation_keeps_the_tile_size(self, gv):
+        gv.base_height = 150
+        gv.set_orientation(1)
+        assert gv.base_height == 150
+
+
 class TestOverlayCoordinateMapping:
     @pytest.fixture(autouse=True)
     def _import(self, qtbot):

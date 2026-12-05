@@ -958,3 +958,21 @@ class TestGridState:
         win = self._make_win()
         win._restore_grid({"follow_selection_on_update": True})
         win.grid_view.set_keep_mode.assert_not_called()
+
+    def test_save_grid_writes_the_zoom_as_a_ratio_of_the_width(self):
+        win = self._make_win()
+        win.grid_view.zoom_ratio = 0.25
+        state = win._save_grid()
+        assert state["zoom_ratio"] == 0.25
+        assert "zoom" not in state
+
+    def test_restore_grid_reads_the_zoom_ratio(self):
+        win = self._make_win()
+        win._restore_grid({"zoom_ratio": 0.25})
+        assert win.grid_view.zoom_ratio == 0.25
+
+    def test_restore_grid_ignores_the_old_pixel_zoom(self):
+        win = self._make_win()
+        win.grid_view.zoom_ratio = None
+        win._restore_grid({"zoom": 256})
+        assert win.grid_view.zoom_ratio is None

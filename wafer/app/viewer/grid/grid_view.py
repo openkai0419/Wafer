@@ -129,9 +129,9 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._overlay_host = getattr(root, "grid_overlay_host", None)
 
         self.screen_width = QtGui.QGuiApplication.primaryScreen().availableGeometry().width()
-        self.base_height = int(self.screen_width / 10)
+        self.zoom_ratio = None
+        self._default_height = int(self.screen_width / 10)
         self._width_ref = 0
-        self._zoom_restore_guard = False
         self.min_height = int(self.screen_width / 30)
         self.max_height = int(self.screen_width)
         self.setMinimumSize(self.min_height, self.min_height)
@@ -263,11 +263,13 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self._apply_scrollbar_policy()
             return
         self.invalidate()
+        height = self.base_height
         self.orientation = orientation
         self._hz = orientation <= 1
         self._apply_scrollbar_policy()
         self._reversed = orientation == 3
         self._width_ref = self._secondary_viewport_size()
+        self.base_height = height
         self._setup_primary_scroll()
         self._recalc_layout()
 
@@ -500,25 +502,34 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     @profiler.profile
     @qt_debounce(100)
     def on_resize_event(self):
-        sv = self._secondary_viewport_size()
-        if sv > 0 and self._width_ref > 0 and sv != self._width_ref:
-            if not self._zoom_restore_guard:
-                scale = sv / self._width_ref
-                new_height = int(self.base_height * scale)
-                new_height = min(self.max_height, max(self.min_height, new_height))
-                if new_height != self.base_height:
-                    self.base_height = new_height
-                    self.base_height_changed.emit()
-            self._width_ref = sv
-        elif self._width_ref == 0 and sv > 0:
-            self._width_ref = sv
+        self.base_height_changed.emit()
         self._recalc_layout()
 
     def resizeEvent(self, event):
         self.invalidate()
         super().resizeEvent(event)
+        width = self._secondary_viewport_size()
+        if width > 0:
+            if self.zoom_ratio is None:
+                self.zoom_ratio = self._default_height / width
+            self._width_ref = width
         self.resized.emit()
         self.on_resize_event()
+
+    @property
+    def base_height(self) -> int:
+        if self.zoom_ratio is None or self._width_ref <= 0:
+            height = self._default_height
+        else:
+            height = round(self.zoom_ratio * self._width_ref)
+        return min(self.max_height, max(self.min_height, height))
+
+    @base_height.setter
+    def base_height(self, height):
+        if self._width_ref > 0:
+            self.zoom_ratio = height / self._width_ref
+        else:
+            self._default_height = height
 
     @qt_debounce(100)
     def _debounce_recalc_layout(self):

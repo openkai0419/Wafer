@@ -510,7 +510,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _save_grid(self):
         return {
-            "zoom": self.grid_view.base_height,
+            "zoom_ratio": self.grid_view.zoom_ratio,
             "orientation": self.grid_view.orientation,
             "layout_mode": self.grid_view.layout_mode,
             "scroll_index": self.grid_view.get_center_image_index(),
@@ -519,11 +519,10 @@ class MainWindow(QtWidgets.QMainWindow):
         }
 
     def _restore_grid(self, state):
-        if "zoom" in state:
-            self.grid_view.base_height = state["zoom"]
-            self.grid_view._zoom_restore_guard = True
         if "orientation" in state:
             self.grid_view.set_orientation(state["orientation"])
+        if state.get("zoom_ratio") is not None:
+            self.grid_view.zoom_ratio = state["zoom_ratio"]
         if "layout_mode" in state:
             self.grid_view.set_layout_mode(state["layout_mode"])
         if state.get("scroll_index") is not None:
@@ -538,11 +537,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("center")
         if "keep_mode" in state:
             self.grid_view.set_keep_mode(state["keep_mode"])
-        if "zoom" in state:
-            self.grid_view.layout_ready.connect(self._clear_zoom_restore_guard, QtCore.Qt.SingleShotConnection)
-
-    def _clear_zoom_restore_guard(self):
-        self.grid_view._zoom_restore_guard = False
 
     def sync_service_from_ui(self):
         dirs = self.folder_view.get_selected_paths()

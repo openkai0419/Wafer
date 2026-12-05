@@ -169,11 +169,18 @@ class TestReadOwnerPid:
         lock_cls = self._patch_path(monkeypatch, lock_path)
         assert lock_cls.read_owner_pid("waiter") == 4321
 
-    def test_reads_pid_from_plain_int(self, tmp_path, monkeypatch):
+    def test_a_bare_pid_is_not_an_owner(self, tmp_path, monkeypatch):
         lock_path = tmp_path / "waiter.lock"
         lock_path.write_text("777", encoding="utf-8")
         lock_cls = self._patch_path(monkeypatch, lock_path)
-        assert lock_cls.read_owner_pid("waiter") == 777
+        assert lock_cls.read_owner_pid("waiter") is None
+        assert lock_cls.is_held("waiter") is False
+
+    def test_an_empty_lock_file_has_no_owner(self, tmp_path, monkeypatch):
+        lock_path = tmp_path / "waiter.lock"
+        lock_path.write_text("", encoding="utf-8")
+        lock_cls = self._patch_path(monkeypatch, lock_path)
+        assert lock_cls.read_owner_pid("waiter") is None
 
     def test_returns_none_when_missing(self, tmp_path, monkeypatch):
         lock_cls = self._patch_path(monkeypatch, tmp_path / "absent.lock")

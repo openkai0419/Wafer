@@ -118,7 +118,7 @@ class MultiSpanCalculator(BaseLayoutCalculator):
 
                         img_ar = ar[item_idx]
                         best_sc, best_sr = 1, 1
-                        multi_score = -1.0
+                        multi_score = img_ar if img_ar <= 1.0 else 1.0 / img_ar
                         for sc, sr, span_ar, area in gap_spans_multi:
                             if c + sc > num_cols:
                                 continue

@@ -2,76 +2,63 @@ from __future__ import annotations
 from typing import Any
 from pathlib import Path
 from PySide6 import QtWidgets
+from shiboken6 import isValid
 from .mouse.store import MouseBindingStore
 from weakref import WeakSet
 from PySide6 import QtCore
 from .key.store import KeyBindingStore
 from .key.sequence import KeySequence
-from ....core.logs import AppLogger
 from .store_base import resolve_for_widget
 
 
 class BindingManager:
     _instance: BindingManager | None = None
 
-    def __init__(self, file_path: str | None = None, key_file_path: str | None = None):
-        from .presets import get_mouse_preset_path, get_key_preset_path
-
-        self._file = Path(file_path) if file_path else Path(get_mouse_preset_path())
+    def __init__(self):
+        self._paths: tuple[Path, Path] | None = None
         self._store = MouseBindingStore.instance()
-        self._key_file = Path(key_file_path) if key_file_path else Path(get_key_preset_path())
         self._key_store = KeyBindingStore.instance()
         self._widgets: WeakSet[QtWidgets.QWidget] = WeakSet()
 
     @classmethod
-    def instance(cls, file_path: str | None = None, key_file_path: str | None = None) -> BindingManager:
+    def instance(cls) -> BindingManager:
         if cls._instance is None:
-            cls._instance = cls(file_path, key_file_path)
-        else:
-            if file_path:
-                cls._instance._file = Path(file_path)
-            if key_file_path:
-                cls._instance._key_file = Path(key_file_path)
+            cls._instance = cls()
         return cls._instance
 
     @classmethod
     def configure(cls, mouse_bindings_path: str | Path, key_bindings_path: str | Path) -> BindingManager:
-        return cls.instance(str(mouse_bindings_path), str(key_bindings_path))
+        mgr = cls.instance()
+        if mgr._paths is not None:
+            raise RuntimeError("binding files are already configured")
+        mgr._paths = (Path(mouse_bindings_path), Path(key_bindings_path))
+        return mgr
 
     @classmethod
-    def activate(cls, file_path: str | None = None, *, key_file_path: str | None = None):
-        mgr = cls.instance(file_path, key_file_path)
-        mgr._store.load_from_file(str(mgr._file))
-        mgr._key_store.load_from_file(str(mgr._key_file))
+    def activate(cls) -> BindingManager:
+        mgr = cls.instance()
+        mgr._store.load_from_file(mgr.mouse_bindings_path())
+        mgr._key_store.load_from_file(mgr.key_bindings_path())
         mgr.apply_registered()
         return mgr
 
     def apply_mouse_bindings(self, widgets: list[QtWidgets.QWidget]) -> None:
         data = self._store.get_all()
         for w in widgets:
-            if not (hasattr(w, "binding_scope") and callable(w.binding_scope)):
-                continue
-            bindings = resolve_for_widget(data, w.binding_scope())
-            if hasattr(w, "set_mouse_bindings"):
-                w.set_mouse_bindings(bindings)
+            w.set_mouse_bindings(resolve_for_widget(data, w.binding_scope()))
 
     def apply_key_bindings(self, widgets: list[QtWidgets.QWidget]) -> None:
         data = self._key_store.get_all()
         for w in widgets:
-            if not (hasattr(w, "binding_scope") and callable(w.binding_scope)):
-                continue
-            resolved = resolve_for_widget(data, w.binding_scope())
             store_logical: dict[KeySequence, Any] = {}
             store_physical: dict[tuple[str | int, ...], Any] = {}
-            for seq, cmd in resolved.items():
+            for seq, cmd in resolve_for_widget(data, w.binding_scope()).items():
                 if self._is_physical_seq(seq):
                     store_physical[seq.to_tuple()] = cmd
                 else:
                     store_logical[seq] = cmd
-            if hasattr(w, "set_shortcut_bindings"):
-                w.set_shortcut_bindings(store_logical)
-            if hasattr(w, "set_physical_shortcut_bindings"):
-                w.set_physical_shortcut_bindings(store_physical)
+            w.set_shortcut_bindings(store_logical)
+            w.set_physical_shortcut_bindings(store_physical)
 
     def apply_registered(self) -> None:
         from ..command.menu_builder import CommandMenuBuilder
@@ -82,25 +69,30 @@ class BindingManager:
         self.apply_key_bindings(ws)
 
     def register(self, widget: QtWidgets.QWidget) -> None:
-        try:
-            self._widgets.add(widget)
-            from .instance_registry import InstanceRegistry
+        from .instance_registry import InstanceRegistry
 
-            InstanceRegistry.instance().register_inferred(widget)
-            self.apply_mouse_bindings([widget])
-            self.apply_key_bindings([widget])
-        except Exception as e:
-            AppLogger.warning("BindingManager.register failed", exc=e)
+        self._widgets.add(widget)
+        InstanceRegistry.instance().register_inferred(widget)
+        self.apply_mouse_bindings([widget])
+        self.apply_key_bindings([widget])
+
+    def scopes(self) -> list[str]:
+        return sorted({w.binding_scope() for w in self._widgets if isValid(w)})
 
     def save(self) -> None:
-        self._store.save_to_file(str(self._file))
-        self._key_store.save_to_file(str(self._key_file))
+        self._store.save_to_file(self.mouse_bindings_path())
+        self._key_store.save_to_file(self.key_bindings_path())
+
+    def _configured_paths(self) -> tuple[Path, Path]:
+        if self._paths is None:
+            raise RuntimeError("binding files are not configured: call BindingManager.configure() first")
+        return self._paths
 
     def mouse_bindings_path(self) -> str:
-        return str(self._file)
+        return str(self._configured_paths()[0])
 
     def key_bindings_path(self) -> str:
-        return str(self._key_file)
+        return str(self._configured_paths()[1])
 
     def find_registered_ancestor(self, widget: QtWidgets.QWidget | None) -> QtWidgets.QWidget | None:
         cur = widget

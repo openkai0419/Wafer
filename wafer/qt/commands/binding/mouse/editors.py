@@ -1,18 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 from ....common.dpi import dpix
 from .....core.lang.manager import t
 from .types import MouseActionKey, ClickType, MouseButton, ModifierKey
-from ...command.maker import MenuMaker
-from ...command.menu_builder import MenuBuilder
 from .store import MouseBindingStore
+from ...command.core import CommandRegistry
 from ...command.payload import CommandPayload
-from ..common import WidgetRef
 from ..manager import BindingManager
 from .....core.logs import AppLogger
-from ..editors_common import BindingEditorBase, ScopedPayloadSectionBase, clear_layout
+from ..editors_common import BindingEditorBase, ScopedPayloadSectionBase, clear_layout, popup_command_picker
 
 
 @dataclass(frozen=True)
@@ -22,8 +20,8 @@ class MouseQualifier:
 
 
 class MouseBindingEditor(BindingEditorBase):
-    def __init__(self, widgets: list[WidgetRef], parent=None):
-        super().__init__(widgets, MouseBindingStore.instance(), parent)
+    def __init__(self, scopes: list[str], parent=None):
+        super().__init__(scopes, MouseBindingStore.instance(), parent)
         self.setWindowTitle(t("Mouse Bindings"))
         self.resize(dpix(640), dpix(480))
         self._setup()
@@ -96,20 +94,9 @@ class MouseBindingEditor(BindingEditorBase):
 
     def _qualifiers_for_sections(self, button: MouseButton, click: ClickType) -> list[MouseQualifier]:
         qs: list[MouseQualifier] = [MouseQualifier("none", None)]
-        mods = [ModifierKey.SHIFT, ModifierKey.CTRL, ModifierKey.ALT]
-        if click == ClickType.DROP:
-            for m in mods:
-                qs.append(MouseQualifier("modifier", m))
-            return qs
-        if click in (ClickType.WHEEL_UP, ClickType.WHEEL_DOWN, ClickType.DROP):
-            for b in [MouseButton.LEFT, MouseButton.RIGHT, MouseButton.MIDDLE, MouseButton.X1, MouseButton.X2]:
-                qs.append(MouseQualifier("mouse", b))
-        else:
-            for b in [MouseButton.LEFT, MouseButton.RIGHT, MouseButton.MIDDLE, MouseButton.X1, MouseButton.X2]:
-                if b != button:
-                    qs.append(MouseQualifier("mouse", b))
-        for m in mods:
-            qs.append(MouseQualifier("modifier", m))
+        if click != ClickType.DROP:
+            qs.extend(MouseQualifier("mouse", b) for b in [MouseButton.LEFT, MouseButton.RIGHT, MouseButton.MIDDLE, MouseButton.X1, MouseButton.X2] if b != button)
+        qs.extend(MouseQualifier("modifier", m) for m in [ModifierKey.SHIFT, ModifierKey.CTRL, ModifierKey.ALT])
         return qs
 
     def _load_actions(self):
@@ -135,7 +122,7 @@ class MouseBindingEditor(BindingEditorBase):
         b, c = self._current_action()
         data = self._merged_data()
         for q in self._qualifiers_for_sections(b, c):
-            s = MouseSection(self.panel, self.widgets, q, self._store)
+            s = MouseSection(self.panel, self.scopes, q)
             s.set_action(b, c)
             s.load_from_data(data)
             self.sections_layout.addWidget(s)
@@ -189,16 +176,14 @@ class MouseBindingEditor(BindingEditorBase):
 
 
 class MouseSection(ScopedPayloadSectionBase):
-    def __init__(self, parent: QtWidgets.QWidget, widgets: list[WidgetRef], qualifier: MouseQualifier, store: MouseBindingStore):
-        super().__init__(parent, widgets, header_button_text="")
+    def __init__(self, parent: QtWidgets.QWidget, scopes: list[str], qualifier: MouseQualifier):
+        super().__init__(parent, scopes, header_button_text="")
         self.qualifier = qualifier
-        self.store = store
         self.button: MouseButton = MouseButton.LEFT
         self.click: ClickType = ClickType.SINGLE
         self.setTitle("")
         self.btn_global.setStyleSheet(f"padding:{dpix(4)}px {dpix(12)}px;")
         self.btn_overrides.setStyleSheet(f"padding:{dpix(4)}px {dpix(4)}px;")
-        self.list_order: list[str] = []
 
     def set_action(self, button: MouseButton, click: ClickType):
         self.button = button
@@ -250,41 +235,8 @@ class MouseSection(ScopedPayloadSectionBase):
         return self.click == ClickType.DROP
 
     def _show_category_menu(self, btn, scope: str, category: str):
-        from ...command.core import CommandRegistry
-
-        registry = CommandRegistry.instance()
-        widget_scope = None if scope == "*" else scope
-        commands = registry.get_commands_by_category(category, widget_scope=widget_scope)
-
-        names = sorted(commands.keys()) if commands else []
-        maker = MenuMaker()
-        builder = MenuBuilder(maker, self)
-
-        def _prep(m: QtWidgets.QMenu, sc=scope, cat=category):
-            act_none = QtGui.QAction(t("None (Unset)"), m)
-            act_none.triggered.connect(lambda _, s=sc: self._on_select(s, None))
-            first = m.actions()[0] if m.actions() else None
-            if first:
-                m.insertAction(first, act_none)
-                m.insertSeparator(first)
-            else:
-                m.addAction(act_none)
-            if not names:
-                m.addSeparator()
-                act_empty = m.addAction(t("(No {cat} commands)", cat=cat))
-                act_empty.setEnabled(False)
-
-        builder.popup_names(
-            btn,
-            names,
-            selection_callback=lambda payload, sc=scope: self._on_select(sc, payload),
-            context_provider=None,
-            prepare=_prep,
-            allow_options_with_selection=True,
-        )
-
-    def _on_select(self, scope: str, cid):
-        super()._on_select(scope, cid)
+        commands = CommandRegistry.instance().get_commands_by_category(category, widget_scope=None if scope == "*" else scope)
+        popup_command_picker(self, btn, scope=scope, on_select=self._on_select, names=sorted(commands), empty_label=t("(No {cat} commands)", cat=category))
 
     def collect_entries(self) -> dict[MouseActionKey, dict[str, CommandPayload]]:
         key = self._current_key()

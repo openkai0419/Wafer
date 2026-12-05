@@ -4,9 +4,7 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .binding.common import WidgetRef
 from .binding.manager import BindingManager
-from .binding.presets import get_key_preset, get_mouse_preset, set_presets
 from .command.core import CommandRegistry
 from .command.menu_session import MenuSession
 from .command.state import CommandOptionStore
@@ -20,134 +18,43 @@ class ActionKit:
     from .command.menu import MenuGroup as MenuBase
     from .command.menu import DragMenuGroup as DragMenuBase
     from .command.menu import MenuPath
-    from .command.payload import ScopedPayloads
     from .command.menu_builder import CommandMenuBuilder
-    from .binding.key.sequence import Key as Key
-    from .binding.mouse.types import MouseActionKey as Mouse
 
 
 class Settings:
-    _instance: Settings | None = None
-    _configured: bool = False
-
-    def __init__(
-        self,
-        *,
-        mouse_bindings: str | Path,
-        key_bindings: str | Path,
-        command_options: str | Path,
-        key_scope_mode: str | None = None,
-    ):
-        self.mouse_bindings = str(mouse_bindings)
-        self.key_bindings = str(key_bindings)
-        self.command_options = str(command_options)
-        self._key_scope_mode = str(key_scope_mode).strip().lower() if key_scope_mode is not None else None
-        BindingManager.configure(self.mouse_bindings, self.key_bindings)
-        CommandOptionStore.configure(self.command_options)
-        if self._key_scope_mode is not None:
-            from .binding.key.shortcutmanager import ShortcutManager
-
-            ShortcutManager.set_scope_mode(self._key_scope_mode)
+    @classmethod
+    def configure(cls, *, mouse_bindings: str | Path, key_bindings: str | Path, command_options: str | Path) -> None:
+        BindingManager.configure(mouse_bindings, key_bindings)
+        CommandOptionStore.configure(command_options)
 
     @classmethod
-    def configure(
-        cls,
-        *,
-        mouse_bindings: str | Path,
-        key_bindings: str | Path,
-        command_options: str | Path,
-        key_scope_mode: str | None = None,
-    ) -> Settings:
-        if cls._configured:
-            raise RuntimeError("bridge is already configured")
-        inst = cls(
-            mouse_bindings=mouse_bindings,
-            key_bindings=key_bindings,
-            command_options=command_options,
-            key_scope_mode=key_scope_mode,
-        )
-        cls._instance = inst
-        cls._configured = True
-        return inst
-
-    @classmethod
-    def set_key_scope_mode(cls, mode: str) -> None:
-        from .binding.key.shortcutmanager import ShortcutManager
-
-        ShortcutManager.set_scope_mode(mode)
-        if cls._instance is not None:
-            cls._instance._key_scope_mode = str(mode).strip().lower()
-
-    @classmethod
-    def key_scope_mode(cls) -> str:
-        from .binding.key.shortcutmanager import ShortcutManager
-
-        return ShortcutManager.scope_mode()
-
-    @classmethod
-    def instance(cls) -> Settings:
-        if cls._instance is None:
-            raise RuntimeError("bridge is not configured")
-        return cls._instance
-
-    @classmethod
-    def mouse_preset(cls) -> str:
-        return get_mouse_preset()
-
-    @classmethod
-    def key_preset(cls) -> str:
-        return get_key_preset()
-
-    @classmethod
-    def activate(cls, *, mouse_preset: str | None = None, key_preset: str | None = None) -> BindingManager:
-        return cls.instance()._activate(mouse_preset=mouse_preset, key_preset=key_preset)
+    def activate(cls) -> BindingManager:
+        return BindingManager.activate()
 
     @classmethod
     def commit(cls) -> None:
-        cls.instance()._commit()
-
-    def _activate(self, *, mouse_preset: str | None = None, key_preset: str | None = None) -> BindingManager:
-        set_presets(mouse=mouse_preset, key=key_preset)
-        return BindingManager.activate()
-
-    def _commit(self) -> None:
         BindingManager.instance().save()
         CommandOptionStore.instance().commit()
 
 
 class UI:
     @staticmethod
-    def collect_bindable_instances() -> list[WidgetRef]:
-        out: list[WidgetRef] = []
-        for tl in QtWidgets.QApplication.topLevelWidgets():
-            for w in tl.findChildren(QtWidgets.QWidget):
-                if not hasattr(w, "set_mouse_bindings"):
-                    continue
-                name = getattr(w, "name", "") or None
-                if name:
-                    out.append(WidgetRef(name, w))
-        return out
-
-    @staticmethod
     def open_mouse_binding_editor(parent: QtWidgets.QWidget | None = None) -> None:
-        ws = UI.collect_bindable_instances()
-        if not ws:
+        scopes = BindingManager.instance().scopes()
+        if not scopes:
             return
         from .binding.mouse.editors import MouseBindingEditor
 
-        dlg = MouseBindingEditor(ws, parent=parent)
-        dlg.exec()
+        MouseBindingEditor(scopes, parent=parent).exec()
 
     @staticmethod
     def open_shortcut_binding_editor(parent: QtWidgets.QWidget | None = None) -> None:
-        ws = UI.collect_bindable_instances()
-        if not ws:
+        scopes = BindingManager.instance().scopes()
+        if not scopes:
             return
-        from .binding.key.editors import ShortcutBindingEditor
+        from .binding.key.editors import KeyBindingEditor
 
-        cmds = list(Command._registry().get_all_commands().keys())
-        dlg = ShortcutBindingEditor(ws, cmds, parent=parent)
-        dlg.exec()
+        KeyBindingEditor(scopes, parent=parent).exec()
 
     @staticmethod
     def set_block_parent(widget):

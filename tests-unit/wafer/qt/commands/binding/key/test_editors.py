@@ -219,20 +219,64 @@ def test_the_override_menu_offers_each_registered_scope(open_editor, ui):
     assert set(entries[1:]) == {"GridView", "MappingView"}
 
 
-def test_ok_applies_through_the_binding_manager(qtbot, monkeypatch):
+def test_ok_applies_through_the_binding_manager(qtbot, monkeypatch, binding_files):
     store = KeyBindingStore.instance()
-    old = store.get_all()
     applied = []
-    manager = BindingManager.instance()
-    monkeypatch.setattr(manager, "apply_registered", lambda: applied.append(store.get_all()))
-    monkeypatch.setattr(KeyBindingEditor, "_save_store", lambda self, path: None)
-    try:
-        store.set_all({})
-        editor = KeyBindingEditor([])
-        qtbot.addWidget(editor)
-        editor._draft.update(Key("SC30"), {"*": CommandPayload("mark.toggle")})
-        editor._apply()
-        assert len(applied) == 1
-        assert Key("SC30") in applied[0]
-    finally:
-        store.set_all(old)
+    monkeypatch.setattr(BindingManager.instance(), "apply_registered", lambda: applied.append(store.get_all()))
+    store.set_all({})
+    editor = KeyBindingEditor([])
+    qtbot.addWidget(editor)
+    editor._draft.update(Key("SC30"), {"*": CommandPayload("mark.toggle")})
+    editor._apply()
+    assert len(applied) == 1
+    assert Key("SC30") in applied[0]
+    assert saved_items(binding_files.key_bindings)[key_of("SC30")] == {"*": payload("mark.toggle")}
+
+
+def test_the_override_menu_offers_each_scope_once_in_name_order(open_editor, ui):
+    def scenario(dialog):
+        return ui.popup_entries(section(dialog, "Down")._build_overrides_menu())
+
+    assert open_editor(scenario) == ["Override", "GridView", "MappingView"]
+
+
+@pytest.fixture
+def count_rebuilds(monkeypatch):
+    calls = []
+    original = KeyBindingEditor._rebuild_sections
+
+    def counting(self):
+        calls.append(1)
+        return original(self)
+
+    monkeypatch.setattr(KeyBindingEditor, "_rebuild_sections", counting)
+
+    def take():
+        n = len(calls)
+        calls.clear()
+        return n
+
+    return take
+
+
+def test_each_edit_rebuilds_the_sections_once(open_editor, count_rebuilds):
+    def scenario(dialog):
+        counts = {"open": count_rebuilds()}
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        counts["add"] = count_rebuilds()
+        click_delete(section(dialog, "Control+Q"))
+        counts["delete"] = count_rebuilds()
+        dialog._on_select_command(Key("Up"), None)
+        counts["unset"] = count_rebuilds()
+        old = section(dialog, "Control+A")
+        old.on_reassign(old.sequence, Key("Control", "Q"), old.collect_scopes())
+        counts["reassign"] = count_rebuilds()
+        section(dialog, "Control+Q")._on_select("MappingView", None)
+        counts["override"] = count_rebuilds()
+        dialog.btn_reset_all.click()
+        counts["reset"] = count_rebuilds()
+        dialog.list_main.setCurrentRow(1)
+        counts["choose"] = count_rebuilds()
+        return counts
+
+    assert open_editor(scenario) == {"open": 1, "add": 1, "delete": 1, "unset": 1, "reassign": 1, "override": 1, "reset": 1, "choose": 1}

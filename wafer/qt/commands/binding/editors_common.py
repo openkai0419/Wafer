@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import Any, Generic, TypeVar
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -11,7 +12,6 @@ from ..command.payload import CommandPayload, format_payload_display
 from ..command.maker import MenuMaker
 from ..command.menu_builder import MenuBuilder
 from ..bridge import ActionKit, Menu
-from .common import WidgetRef
 from .store_base import BindingStoreBase
 from ....core.lang.manager import t
 
@@ -85,34 +85,36 @@ def popup_command_picker(
     *,
     scope: str,
     on_select,
+    names: list[str] | None = None,
+    empty_label: str | None = None,
     allow_options_with_selection: bool = True,
 ):
-    maker = MenuMaker()
-    builder = MenuBuilder(maker, parent)
+    builder = MenuBuilder(MenuMaker(), parent)
 
-    def _prep(m: QtWidgets.QMenu, sc=scope):
+    def _prep(m: QtWidgets.QMenu):
         act_none = QtGui.QAction(t("None (Unset)"), m)
-        act_none.triggered.connect(lambda _, s=sc: on_select(s, None))
+        act_none.triggered.connect(lambda _: on_select(scope, None))
         first = m.actions()[0] if m.actions() else None
         if first:
             m.insertAction(first, act_none)
             m.insertSeparator(first)
         else:
             m.addAction(act_none)
+        if not names and empty_label:
+            m.addSeparator()
+            m.addAction(empty_label).setEnabled(False)
 
-    builder.popup_all_roots(
-        btn,
-        selection_callback=lambda cid, sc=scope: on_select(sc, cid),
-        context_provider=None,
-        prepare=_prep,
-        allow_options_with_selection=allow_options_with_selection,
-    )
+    selected = partial(on_select, scope)
+    if names is None:
+        builder.popup_all_roots(btn, selection_callback=selected, prepare=_prep, allow_options_with_selection=allow_options_with_selection)
+    else:
+        builder.popup_names(btn, names, selection_callback=selected, prepare=_prep, allow_options_with_selection=allow_options_with_selection)
 
 
 class BindingEditorBase(QtWidgets.QDialog):
-    def __init__(self, widgets: list[WidgetRef], store: BindingStoreBase, parent=None):
+    def __init__(self, scopes: list[str], store: BindingStoreBase, parent=None):
         super().__init__(parent)
-        self.widgets = widgets
+        self.scopes = scopes
         self._store = store
         self._draft: DraftOverlay = DraftOverlay()
 
@@ -134,12 +136,12 @@ class ScopedPayloadSectionBase(QtWidgets.QGroupBox):
     def __init__(
         self,
         parent: QtWidgets.QWidget,
-        widgets: list[WidgetRef],
+        scopes: list[str],
         *,
         header_button_text: str,
     ):
         super().__init__(parent)
-        self.widgets = widgets
+        self.scopes = scopes
         self._payloads: dict[str, CommandPayload] = {}
         l = QtWidgets.QVBoxLayout(self)
         header = QtWidgets.QHBoxLayout()
@@ -227,7 +229,7 @@ class ScopedPayloadSectionBase(QtWidgets.QGroupBox):
         self._refresh_overrides_menu()
 
     def _refresh_overrides_menu(self) -> None:
-        remaining = [w.name for w in self.widgets if w.name not in self.override_edits]
+        remaining = [s for s in self.scopes if s not in self.override_edits]
         self.btn_overrides.setEnabled(bool(remaining))
 
     def _show_overrides_menu(self) -> None:
@@ -236,7 +238,7 @@ class ScopedPayloadSectionBase(QtWidgets.QGroupBox):
             Menu.exec_built(menu, self.btn_overrides.mapToGlobal(QtCore.QPoint(0, self.btn_overrides.height())))
 
     def _build_overrides_menu(self) -> QtWidgets.QMenu | None:
-        remaining = [w.name for w in self.widgets if w.name not in self.override_edits]
+        remaining = [s for s in self.scopes if s not in self.override_edits]
         if not remaining:
             self.btn_overrides.setEnabled(False)
             return None

@@ -1,3 +1,5 @@
+import pytest
+import shiboken6
 from PySide6 import QtWidgets
 
 from wafer.qt.commands.binding.manager import BindingManager
@@ -98,8 +100,6 @@ def test_ctx_filters_deleted_widget(qtbot):
 
     anchor.init_command_binding("anchor")
     InstanceRegistry.instance().register("gone", w)
-    import shiboken6
-
     shiboken6.delete(w)
     QtWidgets.QApplication.processEvents()
 
@@ -237,3 +237,19 @@ def test_a_malformed_user_key_file_still_applies_its_valid_bindings(tmp_path, fr
         ids = sorted(p.id for p in widget.key_bindings.values())
         assert ids.count("fv.next_file") == 2
         assert "fv.prev_file" in ids
+
+
+def test_scopes_lists_each_live_registered_scope_once_in_name_order(fresh_bindings, scoped_host):
+    scoped_host.add("MappingView")
+    scoped_host.add("GridView")
+    scoped_host.add("MappingView")
+    gone = scoped_host.add("GoneView")
+    shiboken6.delete(gone)
+    assert BindingManager.instance().scopes() == ["GridView", "MappingView"]
+
+
+def test_save_and_activate_without_configure_are_refused(fresh_bindings):
+    with pytest.raises(RuntimeError):
+        BindingManager.instance().save()
+    with pytest.raises(RuntimeError):
+        BindingManager.activate()

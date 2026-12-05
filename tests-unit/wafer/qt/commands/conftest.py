@@ -19,8 +19,6 @@ class ScopedWidget(QtWidgets.QWidget, CommandBindingMixin):
 
 @pytest.fixture
 def fresh_bindings(monkeypatch):
-    monkeypatch.setattr(Settings, "_instance", None, raising=False)
-    monkeypatch.setattr(Settings, "_configured", False, raising=False)
     monkeypatch.setattr(BindingManager, "_instance", None)
     monkeypatch.setattr(CommandOptionStore, "_instance", None)
     monkeypatch.setattr(CommandOptionStore, "_default_path", None)

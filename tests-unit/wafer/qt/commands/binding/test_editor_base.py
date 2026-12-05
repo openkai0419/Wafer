@@ -1,8 +1,6 @@
 from unittest.mock import MagicMock
-from PySide6 import QtWidgets
 
 from wafer.qt.commands.binding.editors_common import BindingEditorBase, DraftOverlay
-from wafer.qt.commands.binding.common import WidgetRef
 from wafer.qt.commands.command.payload import CommandPayload
 
 
@@ -19,19 +17,11 @@ def _make_store(data=None):
     return store
 
 
-def _make_widget(name: str):
-    w = MagicMock(spec=QtWidgets.QWidget)
-    w.set_shortcut_bindings = MagicMock()
-    w.set_mouse_bindings = MagicMock()
-    return WidgetRef(name=name, widget=w)
-
-
 class TestMergedData:
     def test_returns_store_data_when_no_draft(self, qtbot):
-        wref = _make_widget("viewer")
         store = _make_store({"k1": {"*": _pay("cmd1")}})
         editor = BindingEditorBase.__new__(BindingEditorBase)
-        editor.widgets = [wref]
+        editor.scopes = ["viewer"]
         editor._store = store
         editor._draft = DraftOverlay()
         result = editor._merged_data()
@@ -39,10 +29,9 @@ class TestMergedData:
         assert result["k1"]["*"].id == "cmd1"
 
     def test_draft_overrides_store(self, qtbot):
-        wref = _make_widget("viewer")
         store = _make_store({"k1": {"*": _pay("orig")}})
         editor = BindingEditorBase.__new__(BindingEditorBase)
-        editor.widgets = [wref]
+        editor.scopes = ["viewer"]
         editor._store = store
         editor._draft = DraftOverlay()
         editor._draft.update("k1", {"*": _pay("updated")})
@@ -56,7 +45,7 @@ class TestSaveStore:
         editor = BindingEditorBase.__new__(BindingEditorBase)
         editor._store = store
         editor._draft = DraftOverlay()
-        editor.widgets = []
+        editor.scopes = []
         editor._save_store("/tmp/test.json")
         store.save_to_file.assert_called_once_with("/tmp/test.json")
 
@@ -66,7 +55,7 @@ class TestSaveStore:
         editor = BindingEditorBase.__new__(BindingEditorBase)
         editor._store = store
         editor._draft = DraftOverlay()
-        editor.widgets = []
+        editor.scopes = []
         editor._save_store("/tmp/test.json")
 
 
@@ -79,7 +68,7 @@ class TestResetDraftToSeed:
         editor._store = store
         editor._draft = DraftOverlay()
         editor._draft.update("k2", {"*": _pay("custom")})
-        editor.widgets = []
+        editor.scopes = []
         editor._reset_draft_to_seed()
         merged = editor._merged_data()
         assert "k1" in merged

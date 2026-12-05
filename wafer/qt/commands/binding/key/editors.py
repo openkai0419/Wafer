@@ -3,7 +3,6 @@ from __future__ import annotations
 from PySide6 import QtCore, QtGui, QtWidgets
 from ....common.dpi import dpix
 from ...command.payload import CommandPayload
-from ..common import WidgetRef
 from ..manager import BindingManager
 from .store import KeyBindingStore
 from .shortcutmanager import ShortcutManager
@@ -28,12 +27,8 @@ class _SelectableList(QtWidgets.QListWidget):
 
 
 class KeyBindingEditor(BindingEditorBase):
-    def __init__(self, widgets: list[WidgetRef], commands: list[str] | None = None, parent=None):
-        if parent is None and isinstance(commands, QtWidgets.QWidget):
-            parent = commands
-            commands = None
-        super().__init__(widgets, KeyBindingStore.instance(), parent)
-        self._commands = list(commands or [])
+    def __init__(self, scopes: list[str], parent=None):
+        super().__init__(scopes, KeyBindingStore.instance(), parent)
         self.setWindowTitle(t("Key Bindings"))
         self.resize(dpix(600), dpix(480))
         self._cat = KeySpecCatalog()
@@ -41,10 +36,7 @@ class KeyBindingEditor(BindingEditorBase):
         self._main_keys: list[str] = []
         self._filter_cmd_id: str | None = None
         self._build_ui()
-        self._load_existing()
-        self._refresh_lists()
-        self._refresh_shortcuts()
-        QtCore.QTimer.singleShot(0, self._clear_initial_selection)
+        self._reload_key_lists(preserve=False)
 
     def _build_ui(self):
         l = QtWidgets.QVBoxLayout(self)
@@ -54,11 +46,11 @@ class KeyBindingEditor(BindingEditorBase):
         col_list = QtWidgets.QVBoxLayout()
         col_mod.addWidget(QtWidgets.QLabel(t("Modifier Key")), 0)
         self.list_mods = _SelectableList(self)
-        self.list_mods.currentItemChanged.connect(lambda: self._refresh_shortcuts())
+        self.list_mods.currentItemChanged.connect(lambda: self._rebuild_sections())
         col_mod.addWidget(self.list_mods, 1)
         col_main.addWidget(QtWidgets.QLabel(t("Main Key")), 0)
         self.list_main = _SelectableList(self)
-        self.list_main.currentItemChanged.connect(lambda: self._refresh_shortcuts())
+        self.list_main.currentItemChanged.connect(lambda: self._rebuild_sections())
         col_main.addWidget(self.list_main, 1)
         btns = QtWidgets.QHBoxLayout()
         self.btn_add_binding = QtWidgets.QPushButton(t("Add New"), self)
@@ -136,50 +128,22 @@ class KeyBindingEditor(BindingEditorBase):
         if self.list_main.count() > 0:
             self.list_main.setCurrentRow(0)
 
-    def _clear_initial_selection(self):
-        if self.list_mods.count() > 0:
-            self.list_mods.setCurrentRow(0)
-        if self.list_main.count() > 0:
-            self.list_main.setCurrentRow(0)
-        self._refresh_shortcuts()
-
     def _split_seq(self, seq: KeySequence) -> tuple[str, str]:
         mod = seq.modifier or t("(None)")
         key = seq.key
         return (mod, key)
 
-    def _refresh_shortcuts(self):
+    def _reload_key_lists(self, preserve: bool = True, select: KeySequence | None = None):
+        old_mod = self.list_mods.currentItem().text() if preserve and self.list_mods.currentRow() >= 0 else None
+        old_main = self.list_main.currentItem().text() if preserve and self.list_main.currentRow() >= 0 else None
+        if select is not None:
+            old_mod, old_main = self._split_seq(select)
+        with QtCore.QSignalBlocker(self.list_mods), QtCore.QSignalBlocker(self.list_main):
+            self._load_existing()
+            self._refresh_lists()
+            _select_text(self.list_mods, old_mod)
+            _select_text(self.list_main, old_main)
         self._rebuild_sections()
-
-    def _rebuild_key_lists(self, preserve: bool = True):
-        old_mod = self.list_mods.currentItem().text() if self.list_mods.currentRow() >= 0 else None
-        old_main = self.list_main.currentItem().text() if self.list_main.currentRow() >= 0 else None
-        self._load_existing()
-        self._refresh_lists()
-        if preserve:
-            if old_mod:
-                for i in range(self.list_mods.count()):
-                    if self.list_mods.item(i).text() == old_mod:
-                        self.list_mods.setCurrentRow(i)
-                        break
-            if old_main:
-                for i in range(self.list_main.count()):
-                    if self.list_main.item(i).text() == old_main:
-                        self.list_main.setCurrentRow(i)
-                        break
-
-    def _select_lists_for_sequence(self, seq: KeySequence):
-        mod, key = self._split_seq(seq)
-        if mod:
-            for i in range(self.list_mods.count()):
-                if self.list_mods.item(i).text() == mod:
-                    self.list_mods.setCurrentRow(i)
-                    break
-        if key:
-            for i in range(self.list_main.count()):
-                if self.list_main.item(i).text() == key:
-                    self.list_main.setCurrentRow(i)
-                    break
 
     def _mod_priority(self, name: str) -> int:
         return self._cat.modifier_priority(name)
@@ -205,16 +169,12 @@ class KeyBindingEditor(BindingEditorBase):
     def _on_select_command(self, seq: KeySequence, cid):
         if cid is None:
             self._draft.delete(seq)
-            self._refresh_shortcuts()
-            self._rebuild_sections()
-            self._rebuild_key_lists()
+            self._reload_key_lists()
             return
         if not isinstance(cid, CommandPayload):
             raise TypeError("Selection must provide CommandPayload")
         self._draft.update(seq, {"*": cid})
-        self._refresh_shortcuts()
-        self._rebuild_key_lists(preserve=False)
-        self._select_lists_for_sequence(seq)
+        self._reload_key_lists(select=seq)
 
     def _apply(self):
         self._store.set_all(self._merged_data())
@@ -229,12 +189,12 @@ class KeyBindingEditor(BindingEditorBase):
     def _on_search_select(self, cid):
         if cid is None:
             self._filter_cmd_id = None
-            self._refresh_shortcuts()
+            self._rebuild_sections()
             return
         if not isinstance(cid, CommandPayload):
             raise TypeError("Selection must provide CommandPayload")
         self._filter_cmd_id = cid.id
-        self._refresh_shortcuts()
+        self._rebuild_sections()
 
     def _rebuild_sections(self):
         clear_layout(self.section_layout, self, "KeyBindingEditor rebuild")
@@ -268,34 +228,36 @@ class KeyBindingEditor(BindingEditorBase):
             return (self._key_sort_tuple(s.key), self._mod_priority(s.modifier or ""), s.modifier or "")
 
         for seq in sorted(seqs, key=_section_key):
-            section = _KeySequenceSection(self.section_container, self.widgets, seq, merged.get(seq, {}), self._on_section_update, self._on_section_remove, self._on_section_reassign)
+            section = _KeySequenceSection(self.section_container, self.scopes, seq, merged.get(seq, {}), self._on_section_update, self._on_section_remove, self._on_section_reassign)
             self.section_layout.addWidget(section)
         self.section_layout.addStretch(1)
         self.section_container.setVisible(bool(seqs))
 
     def _on_section_update(self, seq: KeySequence, scopes: dict[str, CommandPayload]):
         self._draft.update(seq, scopes)
-        self._refresh_shortcuts()
+        self._rebuild_sections()
 
     def _on_section_remove(self, seq: KeySequence):
         self._draft.delete(seq)
-        self._refresh_shortcuts()
-        self._rebuild_key_lists()
+        self._reload_key_lists()
 
     def _on_section_reassign(self, old_seq: KeySequence, new_seq: KeySequence, scopes: dict[str, CommandPayload]):
         if not isinstance(new_seq, KeySequence) or old_seq == new_seq:
             return
         self._draft.delete(old_seq)
         self._draft.update(new_seq, scopes or {})
-        self._refresh_shortcuts()
-        self._rebuild_key_lists(preserve=False)
-        self._select_lists_for_sequence(new_seq)
+        self._reload_key_lists(select=new_seq)
 
     def _reset_all_defaults(self):
         self._reset_draft_to_seed()
-        self._refresh_shortcuts()
-        self._load_existing()
-        self._refresh_lists()
+        self._reload_key_lists(preserve=False)
+
+
+def _select_text(widget: QtWidgets.QListWidget, text: str | None) -> None:
+    for i in range(widget.count()):
+        if widget.item(i).text() == text:
+            widget.setCurrentRow(i)
+            return
 
 
 class _TwoKeyCaptureDialog(QtWidgets.QDialog):
@@ -414,9 +376,8 @@ class _TwoKeyCaptureDialog(QtWidgets.QDialog):
 
 
 class _KeySequenceSection(ScopedPayloadSectionBase):
-    def __init__(self, parent: QtWidgets.QWidget, widgets: list[WidgetRef], sequence: KeySequence, scopes: dict[str, CommandPayload], on_update, on_remove, on_reassign):
-
-        super().__init__(parent, widgets, header_button_text=t("Command"))
+    def __init__(self, parent: QtWidgets.QWidget, scopes: list[str], sequence: KeySequence, payloads: dict[str, CommandPayload], on_update, on_remove, on_reassign):
+        super().__init__(parent, scopes, header_button_text=t("Command"))
         self.sequence = sequence
         self.on_update = on_update
         self.on_remove = on_remove
@@ -430,7 +391,7 @@ class _KeySequenceSection(ScopedPayloadSectionBase):
         rem.setText(t("Delete"))
         rem.clicked.connect(lambda: self.on_remove(self.sequence))
         self.header.insertWidget(3, rem, 0)
-        self.load_from_scopes(scopes)
+        self.load_from_scopes(payloads)
 
     def _assign(self):
         d = _TwoKeyCaptureDialog(self)
@@ -439,17 +400,9 @@ class _KeySequenceSection(ScopedPayloadSectionBase):
         new_seq = d.result_sequence()
         if not new_seq:
             return
-        scopes: dict[str, CommandPayload] = {}
-        if "*" in self._payloads:
-            scopes["*"] = self._payloads["*"]
-        for scope in list(self.override_edits.keys()):
-            if scope in self._payloads:
-                scopes[scope] = self._payloads[scope]
-        self.on_reassign(self.sequence, new_seq, scopes)
+        self.on_reassign(self.sequence, new_seq, self.collect_scopes())
 
     def _after_change(self) -> None:
         super()._after_change()
         self.on_update(self.sequence, self.collect_scopes())
 
-
-ShortcutBindingEditor = KeyBindingEditor

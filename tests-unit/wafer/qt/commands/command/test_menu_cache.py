@@ -236,7 +236,7 @@ class TestMenuBuilderCache:
         assert menu1 is not menu2
         assert MenuBuilder(maker, w1).build(maker.menu([cmd_id])) is menu1
 
-    def test_applying_bindings_rebuilds_cached_menus(self, qtbot, tmp_path):
+    def test_applying_bindings_rebuilds_cached_menus(self, qtbot):
         from wafer.qt.commands.binding.manager import BindingManager
 
         cmd_id = _make_id("rebind")
@@ -247,7 +247,7 @@ class TestMenuBuilderCache:
         first = MenuBuilder(maker, w).build(maker.menu([cmd_id]))
         assert MenuBuilder(maker, w).build(maker.menu([cmd_id])) is first
 
-        BindingManager(str(tmp_path / "mouse.json"), str(tmp_path / "keys.json")).apply_registered()
+        BindingManager().apply_registered()
 
         assert MenuBuilder(maker, w).build(maker.menu([cmd_id])) is not first
 

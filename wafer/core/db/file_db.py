@@ -13,9 +13,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from .db_utils import apply_read_pragmas, apply_write_pragmas, chunked, connect_with_retry, escape_like, placeholders
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
-from .migrate_ids import complete_id_migration
+from .migrate_ids import UNREFERENCED_SQL, complete_id_migration
 from .query import path_prefix_bounds, path_prefix_condition
-from .schema import ensure_schema
+from .schema import COLLECTOR_ID, FILE_ID, HASH_ID, KEY_ID, SOURCE_ID, ensure_schema
 from ...constants import VIRTUAL_PATH_SEPARATOR
 from ..common.paths import child_prefix
 from ..common.virtual_paths import display_name
@@ -71,28 +71,21 @@ def iter_source_stats(conn: sqlite3.Connection) -> Iterable[tuple[str, float, in
 def count_pending_sources(conn: sqlite3.Connection, collector: str) -> int:
     cur = conn.cursor()
     try:
-        cur.execute("SELECT COUNT(*) FROM collection_status WHERE collector = ? AND status = 'pending'", (collector,))
+        cur.execute(f"SELECT COUNT(*) FROM collection_status WHERE collector_id = {COLLECTOR_ID} AND status = 'pending'", (collector,))
         return cur.fetchone()[0]
     finally:
         cur.close()
-
-
-_SQL_INSERT_PENDING = """INSERT INTO collection_status (source, collector, status, collected_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(source, collector) DO UPDATE SET
-        status       = 'pending',
-        collected_at = NULL
-    WHERE collection_status.status != 'pending'"""
 
 
 def read_pending_sources(conn: sqlite3.Connection, collector: str, limit: int) -> list[tuple[str, float, int, str]]:
     cur = conn.cursor()
     try:
         cur.execute(
-            """SELECT cs.source, s.modified, s.size, s.file_hash
+            f"""SELECT s.source, s.modified, s.size, h.file_hash
             FROM collection_status cs
-            JOIN sources s ON s.source = cs.source
-            WHERE cs.collector = ? AND cs.status = 'pending'
+            JOIN sources s ON s.id = cs.source_id
+            JOIN hashes h ON h.id = s.hash_id
+            WHERE cs.collector_id = {COLLECTOR_ID} AND cs.status = 'pending'
             LIMIT ?""",
             (collector, limit),
         )
@@ -101,73 +94,103 @@ def read_pending_sources(conn: sqlite3.Connection, collector: str, limit: int) -
         cur.close()
 
 
-_SQL_UPSERT_SOURCES = """INSERT INTO sources (source, file_hash, size, modified, created, collected)
-    VALUES (?, ?, ?, ?, ?, ?)
+_SQL_REGISTER = {
+    "hashes": "INSERT OR IGNORE INTO hashes (file_hash) VALUES (?)",
+    "keys": "INSERT OR IGNORE INTO keys (key) VALUES (?)",
+    "collectors": "INSERT OR IGNORE INTO collectors (name) VALUES (?)",
+}
+
+_SQL_INSERT_PENDING = f"""INSERT INTO collection_status (source_id, collector_id, status, collected_at)
+    SELECT id, {COLLECTOR_ID}, 'pending', NULL FROM sources WHERE source = ?
+    ON CONFLICT(source_id, collector_id) DO UPDATE SET
+        status       = 'pending',
+        collected_at = NULL
+    WHERE collection_status.status != 'pending'"""
+
+_SQL_UPSERT_SOURCES = f"""INSERT INTO sources (source, hash_id, size, modified, created, collected)
+    VALUES (?, {HASH_ID}, ?, ?, ?, ?)
     ON CONFLICT(source) DO UPDATE SET
-        file_hash = excluded.file_hash,
+        hash_id   = excluded.hash_id,
         size      = excluded.size,
         modified  = excluded.modified,
         created   = excluded.created,
         collected = COALESCE(sources.collected, excluded.collected)"""
 
-_SQL_UPSERT_FILES_COALESCE = """INSERT INTO files (path, source, name, aspect_ratio, source_extension)
-    VALUES (?, ?, ?, ?, ?)
+_SQL_UPSERT_FILES_COALESCE = f"""INSERT INTO files (path, source_id, name, aspect_ratio, source_extension)
+    VALUES (?, {SOURCE_ID}, ?, ?, ?)
     ON CONFLICT(path) DO UPDATE SET
-        source       = excluded.source,
+        source_id    = excluded.source_id,
         name         = COALESCE(excluded.name, files.name),
         aspect_ratio = COALESCE(excluded.aspect_ratio, files.aspect_ratio),
         source_extension = excluded.source_extension"""
 
-_SQL_UPSERT_META = """INSERT INTO meta_info (path, key, value, value_num)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(path, key) DO UPDATE SET
+_SQL_UPSERT_META = f"""INSERT INTO meta_info (file_id, key_id, value, value_num)
+    VALUES ({FILE_ID}, {KEY_ID}, ?, ?)
+    ON CONFLICT(file_id, key_id) DO UPDATE SET
         value     = excluded.value,
         value_num = excluded.value_num
     WHERE meta_info.locked = 0"""
 
-_SQL_UPSERT_SOURCE_TAGS = """INSERT INTO tags (file_hash, key, value, value_num)
-    SELECT file_hash, ?, ?, ? FROM sources WHERE source = ?
-    ON CONFLICT(file_hash, key) DO UPDATE SET
+_SQL_UPSERT_SOURCE_TAGS = f"""INSERT INTO tags (hash_id, key_id, value, value_num)
+    SELECT hash_id, {KEY_ID}, ?, ? FROM sources WHERE source = ?
+    ON CONFLICT(hash_id, key_id) DO UPDATE SET
         value     = excluded.value,
         value_num = excluded.value_num
     WHERE tags.locked = 0"""
 
-_SQL_UPSERT_USER_TAGS = """INSERT INTO tags (file_hash, key, value, value_num, locked)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(file_hash, key) DO UPDATE SET
+_SQL_UPSERT_USER_KV = {
+    SCOPE_TAG: f"""INSERT INTO tags (hash_id, key_id, value, value_num, locked)
+    VALUES (?, {KEY_ID}, ?, ?, ?)
+    ON CONFLICT(hash_id, key_id) DO UPDATE SET
         value     = excluded.value,
         value_num = excluded.value_num,
-        locked    = excluded.locked"""
-
-_SQL_UPSERT_USER_META = """INSERT INTO meta_info (path, key, value, value_num, locked)
-    VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(path, key) DO UPDATE SET
+        locked    = excluded.locked""",
+    SCOPE_META_INFO: f"""INSERT INTO meta_info (file_id, key_id, value, value_num, locked)
+    VALUES (?, {KEY_ID}, ?, ?, ?)
+    ON CONFLICT(file_id, key_id) DO UPDATE SET
         value     = excluded.value,
         value_num = excluded.value_num,
-        locked    = excluded.locked"""
+        locked    = excluded.locked""",
+}
 
-_SQL_INSERT_MISSING_PENDING = """INSERT INTO collection_status (source, collector, status, collected_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(source, collector) DO NOTHING"""
+_SQL_INSERT_MISSING_PENDING = f"""INSERT INTO collection_status (source_id, collector_id, status, collected_at)
+    SELECT id, {COLLECTOR_ID}, 'pending', NULL FROM sources WHERE source = ?
+    ON CONFLICT(source_id, collector_id) DO NOTHING"""
 
-_SQL_UPSERT_COLLECTION_STATUS = """INSERT INTO collection_status (source, collector, status, collected_at)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(source, collector) DO UPDATE SET
+_SQL_UPSERT_COLLECTION_STATUS = f"""INSERT INTO collection_status (source_id, collector_id, status, collected_at)
+    VALUES ({SOURCE_ID}, {COLLECTOR_ID}, ?, ?)
+    ON CONFLICT(source_id, collector_id) DO UPDATE SET
         status       = excluded.status,
         collected_at = excluded.collected_at
     WHERE collection_status.status != 'pending'"""
 
-_SQL_REQUEUED_SOURCES = """SELECT cs.source, cs.collector FROM json_each(?) AS j
-    JOIN collection_status AS cs
-        ON cs.source = json_extract(j.value, '$[0]') AND cs.collector = json_extract(j.value, '$[1]')
+_SQL_REQUEUED_SOURCES = """SELECT s.source, c.name FROM json_each(?) AS j
+    JOIN sources AS s ON s.source = json_extract(j.value, '$[0]')
+    JOIN collectors AS c ON c.name = json_extract(j.value, '$[1]')
+    JOIN collection_status AS cs ON cs.source_id = s.id AND cs.collector_id = c.id
     WHERE cs.status = 'pending'"""
 
-_SQL_QUEUE_PEERS = """INSERT INTO collection_status (source, collector, status, collected_at)
-    SELECT source, ?, 'pending', NULL FROM sources WHERE source IN (SELECT value FROM json_each(?))
-    ON CONFLICT(source, collector) DO UPDATE SET
+_SQL_QUEUE_PEERS = f"""INSERT INTO collection_status (source_id, collector_id, status, collected_at)
+    SELECT id, {COLLECTOR_ID}, 'pending', NULL FROM sources WHERE source IN (SELECT value FROM json_each(?))
+    ON CONFLICT(source_id, collector_id) DO UPDATE SET
         status       = 'pending',
         collected_at = NULL
     WHERE collection_status.status != 'pending'"""
+
+_SQL_MIGRATE_TAGS = f"""INSERT INTO tags (hash_id, key_id, value, value_num, locked)
+    SELECT {HASH_ID}, key_id, value, value_num, locked FROM tags WHERE hash_id = {HASH_ID}
+    ON CONFLICT(hash_id, key_id) DO NOTHING"""
+
+_SQL_SOURCE_HASHES = "SELECT s.source, h.file_hash FROM sources AS s JOIN hashes AS h ON h.id = s.hash_id"
+
+
+def _keys_in(keys: Sequence[str]) -> str:
+    return f"key_id IN (SELECT id FROM keys WHERE key IN ({placeholders(keys)}))"
+
+
+def _source_ids(source_filter: str) -> str:
+    return f"SELECT id FROM sources WHERE {source_filter}"
+
 
 class FileDB:
     def __init__(self, db_path: str | Path):
@@ -282,6 +305,10 @@ class FileDB:
             raise
         AppLogger.warning(f"New DB created at: {self.db_path}")
 
+    @staticmethod
+    def _register(cur, table: str, names: Iterable[str]):
+        cur.executemany(_SQL_REGISTER[table], [(name,) for name in dict.fromkeys(names)])
+
     def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]], deleted: Callable[[str], bool] | None = None):
         if self.peer_finder is None:
             return
@@ -301,6 +328,7 @@ class FileDB:
     @staticmethod
     def _queue_peers(cur, found: dict[str, set[str]]) -> dict[str, int]:
         counts = {}
+        FileDB._register(cur, "collectors", found)
         for name, sources in found.items():
             cur.execute(_SQL_QUEUE_PEERS, (name, json.dumps(list(sources))))
             if cur.rowcount > 0:
@@ -379,12 +407,9 @@ class FileDB:
                     if cur.rowcount == 0:
                         missing.append(new)
                         continue
-                    for old_path, new_path in path_map.items():
-                        if old_path != new_path:
-                            cur.execute("UPDATE files SET path = ? WHERE path = ?", (new_path, old_path))
                     cur.executemany(
-                        "UPDATE files SET name = ? WHERE path = ?",
-                        [(display_name(new_path), new_path) for new_path in path_map.values()],
+                        "UPDATE files SET path = ?, name = ? WHERE path = ?",
+                        [(new_path, display_name(new_path), old_path) for old_path, new_path in path_map.items()],
                     )
                 self._collect_peers(cur, new_paths, found)
                 renamed = set(new_paths).difference(missing)
@@ -402,7 +427,10 @@ class FileDB:
         cur = self.read_conn.cursor()
         try:
             for chunk in chunked(dict.fromkeys(str(path) for path in paths if path)):
-                for source, file_hash, size in cur.execute(f"SELECT source, file_hash, size FROM sources WHERE source IN ({placeholders(chunk)})", chunk):
+                for source, file_hash, size in cur.execute(
+                    f"SELECT s.source, h.file_hash, s.size FROM sources AS s JOIN hashes AS h ON h.id = s.hash_id WHERE s.source IN ({placeholders(chunk)})",
+                    chunk,
+                ):
                     result[source] = (file_hash, size)
         finally:
             cur.close()
@@ -412,7 +440,7 @@ class FileDB:
     def _renamed_file_paths(cur, old: str, new: str) -> dict[str, str]:
         prefix = old + VIRTUAL_PATH_SEPARATOR
         rows = cur.execute(
-            "SELECT path FROM files WHERE source = ? AND (path = ? OR path LIKE ? ESCAPE '\\')",
+            f"SELECT path FROM files WHERE source_id = {SOURCE_ID} AND (path = ? OR path LIKE ? ESCAPE '\\')",
             (old, old, f"{escape_like(prefix)}%"),
         ).fetchall()
         paths: dict[str, str] = {}
@@ -424,20 +452,15 @@ class FileDB:
         return paths
 
     @staticmethod
-    def _ensure_hash_indexes(cur, source_entries):
-        file_hashes = {fid for _, fid, *_ in source_entries if fid}
-        if file_hashes:
-            cur.executemany(
-                "INSERT OR IGNORE INTO hash_index (file_hash) VALUES (?)",
-                [(h,) for h in file_hashes],
-            )
+    def _register_hashes(cur, source_entries):
+        FileDB._register(cur, "hashes", (file_hash for _, file_hash, *_ in source_entries if file_hash))
 
     @staticmethod
     def _hash_changes(cur, source_entries) -> list[tuple[str, str, str]]:
         new_hash_by_path = {e[0]: e[1] for e in source_entries if e[0] and e[1]}
         old_hash_by_path: dict[str, str] = {}
         for chunk in chunked(new_hash_by_path):
-            for src, fh in cur.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({placeholders(chunk)})", chunk).fetchall():
+            for src, fh in cur.execute(f"{_SQL_SOURCE_HASHES} WHERE s.source IN ({placeholders(chunk)})", chunk).fetchall():
                 if fh:
                     old_hash_by_path[src] = fh
         return [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
@@ -446,13 +469,7 @@ class FileDB:
     def _migrate_tags(cur, migrations: list[tuple[str, str, str]]):
         if not migrations:
             return
-        for _, new_hash, old_hash in migrations:
-            cur.execute(
-                """INSERT INTO tags (file_hash, key, value, value_num, locked)
-                SELECT ?, key, value, value_num, locked FROM tags WHERE file_hash = ?
-                ON CONFLICT(file_hash, key) DO NOTHING""",
-                (new_hash, old_hash),
-            )
+        cur.executemany(_SQL_MIGRATE_TAGS, [(new_hash, old_hash) for _, new_hash, old_hash in migrations])
         AppLogger.debug(f"[DB] Migrated tags for {len(migrations)} sources with content change")
 
     @staticmethod
@@ -486,10 +503,10 @@ class FileDB:
                 changed = [path for path, _, _ in migrations]
                 found: dict[str, set[str]] = {}
                 self._collect_peers(cur, changed, found)
-                self._ensure_hash_indexes(cur, migrations)
+                self._register_hashes(cur, migrations)
                 self._migrate_tags(cur, migrations)
                 cur.executemany(
-                    "UPDATE sources SET file_hash = ? WHERE source = ?",
+                    f"UPDATE sources SET hash_id = {HASH_ID} WHERE source = ?",
                     [(new_hash, path) for path, new_hash, _ in migrations],
                 )
                 self._collect_peers(cur, changed, found)
@@ -501,6 +518,11 @@ class FileDB:
         AppLogger.debug(f"[DB] Updated file_hash for {len(changed)} sources")
         return changed
 
+    def _upsert_meta(self, cur, meta_info_entries):
+        if meta_info_entries:
+            self._register(cur, "keys", (key for _, key, *_ in meta_info_entries))
+            cur.executemany(_SQL_UPSERT_META, meta_info_entries)
+
     @profiler.profile
     def upsert_sources(self, source_entries, image_entries, meta_info_entries=(), *, pending: Mapping[str, Sequence[str]] | None = None):
         with self._write_lock, self.conn:
@@ -509,14 +531,13 @@ class FileDB:
                 sources = [entry[0] for entry in source_entries]
                 found: dict[str, set[str]] = {}
                 self._collect_peers(cur, sources, found)
-                self._ensure_hash_indexes(cur, source_entries)
+                self._register_hashes(cur, source_entries)
                 self._migrate_tags(cur, self._hash_changes(cur, source_entries))
                 cur.executemany(_SQL_UPSERT_SOURCES, source_entries)
                 image_entries = self._normalize_file_entries(image_entries)
                 if image_entries:
                     cur.executemany(_SQL_UPSERT_FILES_COALESCE, image_entries)
-                if meta_info_entries:
-                    cur.executemany(_SQL_UPSERT_META, meta_info_entries)
+                self._upsert_meta(cur, meta_info_entries)
                 self._collect_peers(cur, sources, found)
                 queued = self._insert_pending_by_name(cur, pending) + Counter(self._queue_peers(cur, found))
             finally:
@@ -537,11 +558,12 @@ class FileDB:
                 )
                 if image_entries:
                     cur.executemany(_SQL_UPSERT_FILES_COALESCE, image_entries)
-                if meta_info_entries:
-                    cur.executemany(_SQL_UPSERT_META, meta_info_entries)
+                self._upsert_meta(cur, meta_info_entries)
                 if tag_entries:
+                    self._register(cur, "keys", (key for _, key, *_ in tag_entries))
                     cur.executemany(_SQL_UPSERT_SOURCE_TAGS, [(key, value, num, source) for source, key, value, num in tag_entries])
                 if collector_status_entries:
+                    self._register(cur, "collectors", (collector for _, collector, *_ in collector_status_entries))
                     cur.executemany(_SQL_UPSERT_COLLECTION_STATUS, collector_status_entries)
                 self._delete_result_keys(cur, deletes)
                 removed_children = self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries) if cleanup else 0
@@ -555,10 +577,10 @@ class FileDB:
     def _delete_result_keys(cur, deletes: Iterable[tuple[str, str | None, Sequence[str], Sequence[str]]]):
         for path, source, meta_keys, tag_keys in deletes:
             if meta_keys:
-                cur.execute(f"DELETE FROM meta_info WHERE path = ? AND key IN ({placeholders(meta_keys)}) AND locked = 0", [path, *meta_keys])
+                cur.execute(f"DELETE FROM meta_info WHERE file_id = {FILE_ID} AND {_keys_in(meta_keys)} AND locked = 0", [path, *meta_keys])
             if source and tag_keys:
                 cur.execute(
-                    f"DELETE FROM tags WHERE file_hash = (SELECT file_hash FROM sources WHERE source = ?) AND key IN ({placeholders(tag_keys)}) AND locked = 0",
+                    f"DELETE FROM tags WHERE hash_id = (SELECT hash_id FROM sources WHERE source = ?) AND {_keys_in(tag_keys)} AND locked = 0",
                     [source, *tag_keys],
                 )
 
@@ -576,7 +598,7 @@ class FileDB:
         deleted = 0
         for (source, extension), keep in keep_by_pair.items():
             rows = cur.execute(
-                "SELECT path FROM files WHERE source = ? AND source_extension = ?",
+                f"SELECT path FROM files WHERE source_id = {SOURCE_ID} AND source_extension = ?",
                 (source, extension),
             ).fetchall()
             stale = [(row[0],) for row in rows if row[0] not in keep]
@@ -630,25 +652,11 @@ class FileDB:
     def _insert_pending_cur(cur, sources, collectors, *, missing_only: bool = False) -> dict[str, int]:
         sql = _SQL_INSERT_MISSING_PENDING if missing_only else _SQL_INSERT_PENDING
         counts: dict[str, int] = {}
-        existing = None
+        FileDB._register(cur, "collectors", collectors)
         for collector in collectors:
-            entries = [(s, collector, "pending", None) for s in sources]
-            cur.execute("SAVEPOINT insert_pending")
-            try:
-                cur.executemany(sql, entries)
-                added = cur.rowcount
-            except sqlite3.IntegrityError:
-                cur.execute("ROLLBACK TO insert_pending")
-                if existing is None:
-                    existing = FileDB._existing_values(cur, "sources", "source", sources)
-                entries = [e for e in entries if e[0] in existing]
-                added = 0
-                if entries:
-                    cur.executemany(sql, entries)
-                    added = cur.rowcount
-            cur.execute("RELEASE insert_pending")
-            if added > 0:
-                counts[collector] = added
+            cur.executemany(sql, [(collector, source) for source in sources])
+            if cur.rowcount > 0:
+                counts[collector] = cur.rowcount
         return counts
 
     def _insert_pending_by_name(self, cur, pending: Mapping[str, Sequence[str]] | None, *, missing_only: bool = False) -> Counter[str]:
@@ -673,7 +681,7 @@ class FileDB:
             cur = self.conn.cursor()
             try:
                 cur.executemany(
-                    "UPDATE collection_status SET status = ? WHERE source = ? AND collector = ? AND status = ?",
+                    f"UPDATE collection_status SET status = ? WHERE source_id = {SOURCE_ID} AND collector_id = {COLLECTOR_ID} AND status = ?",
                     [(new, s, collector, current) for s in sources],
                 )
             finally:
@@ -688,8 +696,8 @@ class FileDB:
             cur = self.conn.cursor()
             try:
                 cur.executemany(
-                    """UPDATE collection_status SET status = 'ok', collected_at = ?
-                    WHERE source = ? AND collector = ? AND status IN ('pending', 'dispatched')""",
+                    f"""UPDATE collection_status SET status = 'ok', collected_at = ?
+                    WHERE source_id = {SOURCE_ID} AND collector_id = {COLLECTOR_ID} AND status IN ('pending', 'dispatched')""",
                     [(now, s, collector) for s in sources],
                 )
             finally:
@@ -704,10 +712,10 @@ class FileDB:
             try:
                 for c in collectors:
                     rows = cur.execute(
-                        """UPDATE collection_status SET status = 'pending'
-                        WHERE collector = ? AND status = 'dispatched'
-                        AND source NOT IN (SELECT value FROM json_each(?))
-                        RETURNING source""",
+                        f"""UPDATE collection_status SET status = 'pending'
+                        WHERE collector_id = {COLLECTOR_ID} AND status = 'dispatched'
+                        AND source_id NOT IN (SELECT s.id FROM json_each(?) AS j JOIN sources AS s ON s.source = j.value)
+                        RETURNING (SELECT source FROM sources WHERE id = source_id)""",
                         (c, json.dumps(sorted(keep.get(c, ())))),
                     ).fetchall()
                     if rows:
@@ -726,23 +734,11 @@ class FileDB:
             with self._write_lock:
                 cur = self.conn.cursor()
                 try:
-                    cur.execute("""
-                        DELETE FROM collection_status
-                        WHERE source NOT IN (SELECT source FROM sources)
-                    """)
-                    cur.execute("""
-                        DELETE FROM meta_info
-                        WHERE path NOT IN (SELECT path FROM files)
-                    """)
-                    cur.execute("""
-                        DELETE FROM tags
-                        WHERE file_hash NOT IN (SELECT file_hash FROM sources);
-                    """)
-                    cur.execute("""
-                        DELETE FROM hash_index
-                        WHERE file_hash NOT IN (SELECT file_hash FROM sources)
-                        AND file_hash NOT IN (SELECT file_hash FROM tags);
-                    """)
+                    cur.execute("DELETE FROM collection_status WHERE source_id NOT IN (SELECT id FROM sources)")
+                    cur.execute("DELETE FROM meta_info WHERE file_id NOT IN (SELECT id FROM files)")
+                    cur.execute("DELETE FROM tags WHERE hash_id NOT IN (SELECT hash_id FROM sources)")
+                    for sql in UNREFERENCED_SQL:
+                        cur.execute(sql)
 
                     self.conn.commit()
 
@@ -771,32 +767,35 @@ class FileDB:
     def _delete_keys_cur(self, cur, keys: list[str]) -> tuple[int, int]:
         meta_deleted = tags_deleted = 0
         for chunk in chunked(keys):
-            cur.execute(f"DELETE FROM meta_info WHERE key IN ({placeholders(chunk)}) AND locked = 0", chunk)
+            cur.execute(f"DELETE FROM meta_info WHERE {_keys_in(chunk)} AND locked = 0", chunk)
             meta_deleted += cur.execute("SELECT changes()").fetchone()[0]
-            cur.execute(f"DELETE FROM tags WHERE key IN ({placeholders(chunk)}) AND locked = 0", chunk)
+            cur.execute(f"DELETE FROM tags WHERE {_keys_in(chunk)} AND locked = 0", chunk)
             tags_deleted += cur.execute("SELECT changes()").fetchone()[0]
         return meta_deleted, tags_deleted
 
     def _delete_collection_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None, *, drop_status: bool) -> tuple[int, int, int]:
-        key_clause, key_arg = "", []
+        key_clause = scoped_key_clause = ""
+        key_arg = []
         if collector:
-            key_clause, key_arg = " AND key LIKE ? ESCAPE '\\'", [f"{escape_like(collector)}.%"]
+            collector_keys = "key_id IN (SELECT id FROM keys WHERE key LIKE ? ESCAPE '\\')"
+            key_clause, scoped_key_clause, key_arg = f" AND {collector_keys}", f" AND +{collector_keys}", [f"{escape_like(collector)}.%"]
         child_clause = "source_extension = ?" if collector else "source_extension IS NOT NULL"
         child_arg = [collector] if collector else []
-        cs_clause = " AND collector = ?" if collector else ""
+        cs_clause = f" AND collector_id = {COLLECTOR_ID}" if collector else ""
         cs_arg = [collector] if collector else []
         meta_deleted = tags_deleted = child_deleted = 0
         scopes = list(self._source_scopes(sources, prefixes))
         if scopes:
             for source_filter, filter_args in scopes:
-                cur.execute(f"DELETE FROM meta_info WHERE locked = 0{key_clause} AND path IN (SELECT path FROM files WHERE {source_filter})", key_arg + filter_args)
+                scoped_sources = _source_ids(source_filter)
+                cur.execute(f"DELETE FROM meta_info WHERE locked = 0{scoped_key_clause} AND file_id IN (SELECT id FROM files WHERE source_id IN ({scoped_sources}))", key_arg + filter_args)
                 meta_deleted += cur.execute("SELECT changes()").fetchone()[0]
-                cur.execute(f"DELETE FROM tags WHERE locked = 0{key_clause} AND file_hash IN (SELECT file_hash FROM sources WHERE {source_filter})", key_arg + filter_args)
+                cur.execute(f"DELETE FROM tags WHERE locked = 0{scoped_key_clause} AND hash_id IN (SELECT hash_id FROM sources WHERE {source_filter})", key_arg + filter_args)
                 tags_deleted += cur.execute("SELECT changes()").fetchone()[0]
-                cur.execute(f"DELETE FROM files WHERE {child_clause} AND source IN (SELECT source FROM sources WHERE {source_filter})", child_arg + filter_args)
+                cur.execute(f"DELETE FROM files WHERE {child_clause} AND source_id IN ({scoped_sources})", child_arg + filter_args)
                 child_deleted += cur.execute("SELECT changes()").fetchone()[0]
                 if drop_status:
-                    cur.execute(f"DELETE FROM collection_status WHERE ({source_filter}){cs_clause}", filter_args + cs_arg)
+                    cur.execute(f"DELETE FROM collection_status WHERE source_id IN ({scoped_sources}){cs_clause}", filter_args + cs_arg)
         else:
             cur.execute(f"DELETE FROM meta_info WHERE locked = 0{key_clause}", key_arg)
             meta_deleted = cur.execute("SELECT changes()").fetchone()[0]
@@ -809,14 +808,14 @@ class FileDB:
         return meta_deleted, tags_deleted, child_deleted
 
     def _mark_pending_cur(self, cur, collector: str | None, sources: Sequence[str] | None, prefixes: Sequence[str] | None) -> dict[str, int]:
-        collector_clause = " AND collector = ?" if collector else ""
+        collector_clause = f" AND collector_id = {COLLECTOR_ID}" if collector else ""
         collector_args = [collector] if collector else []
-        scopes = [(f" AND ({source_filter})", list(filter_args)) for source_filter, filter_args in self._source_scopes(sources, prefixes)] or [("", [])]
+        scopes = [(f" AND source_id IN ({_source_ids(source_filter)})", list(filter_args)) for source_filter, filter_args in self._source_scopes(sources, prefixes)] or [("", [])]
         counts: Counter[str] = Counter()
         for scope_clause, scope_args in scopes:
             where = f"status != 'pending'{scope_clause}{collector_clause}"
             args = scope_args + collector_args
-            counts.update(dict(cur.execute(f"SELECT collector, COUNT(*) FROM collection_status WHERE {where} GROUP BY collector", args).fetchall()))
+            counts.update(dict(cur.execute(f"SELECT c.name, COUNT(*) FROM collection_status JOIN collectors AS c ON c.id = collector_id WHERE {where} GROUP BY c.name", args).fetchall()))
             cur.execute(f"UPDATE collection_status SET status = 'pending', collected_at = NULL WHERE {where}", args)
         return dict(counts)
 
@@ -898,7 +897,8 @@ class FileDB:
         spec = scope_spec(scope)
         table = spec.table
         target_col = spec.target_column
-        upsert_sql = _SQL_UPSERT_USER_TAGS if scope == SCOPE_TAG else _SQL_UPSERT_USER_META
+        upsert_sql = _SQL_UPSERT_USER_KV[scope]
+        valid_renames = [rename for rename in renames if rename[0] and rename[1] and rename[0] != rename[1]]
         results: dict[str, tuple[str, list[str], list[str]]] = {}
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
@@ -907,24 +907,24 @@ class FileDB:
                 paths_list = list(paths)
                 missing = [p for p in paths_list if p not in target_by_path]
                 if missing:
-                    reason = "file_hash" if target_col == "file_hash" else "path"
+                    reason = "file_hash" if scope == SCOPE_TAG else "path"
                     AppLogger.warning(f"[DB] apply_user_kv: {len(missing)} paths have no {reason} (skipped)")
                 upsert_keys = [k for (k, _v, _vn, _lk) in upserts]
-                for path, target_id in target_by_path.items():
+                if target_by_path:
+                    self._register(cur, "keys", chain((new_key for _, new_key, *_ in valid_renames), () if lock_only else upsert_keys))
+                for path, (target, target_id) in target_by_path.items():
                     applied: list[str] = []
                     deleted: list[str] = []
-                    for old_key, new_key, value, value_num, locked in renames:
-                        if not old_key or not new_key or old_key == new_key:
-                            continue
+                    for old_key, new_key, value, value_num, locked in valid_renames:
                         exists = cur.execute(
-                            f"SELECT 1 FROM {table} WHERE {target_col} = ? AND key = ?",
+                            f"SELECT 1 FROM {table} WHERE {target_col} = ? AND key_id = {KEY_ID}",
                             (target_id, new_key),
                         ).fetchone()
                         if exists:
                             AppLogger.warning(f"[DB] apply_user_kv: rename collision skipped {old_key}->{new_key}")
                             continue
                         cur.execute(
-                            f"UPDATE {table} SET key = ?, value = ?, value_num = ?, locked = ? WHERE {target_col} = ? AND key = ?",
+                            f"UPDATE {table} SET key_id = {KEY_ID}, value = ?, value_num = ?, locked = ? WHERE {target_col} = ? AND key_id = {KEY_ID}",
                             (new_key, value, value_num, locked, target_id, old_key),
                         )
                         if cur.execute("SELECT changes()").fetchone()[0] > 0:
@@ -934,33 +934,36 @@ class FileDB:
                         if lock_only:
                             for k, _v, _vn, lk in upserts:
                                 cur.execute(
-                                    f"UPDATE {table} SET locked = ? WHERE {target_col} = ? AND key = ?",
+                                    f"UPDATE {table} SET locked = ? WHERE {target_col} = ? AND key_id = {KEY_ID}",
                                     (lk, target_id, k),
                                 )
                                 if cur.execute("SELECT changes()").fetchone()[0] > 0:
                                     applied.append(k)
                         else:
-                            entries = [(target_id, k, v, vn, lk) for (k, v, vn, lk) in upserts]
-                            cur.executemany(upsert_sql, entries)
+                            cur.executemany(upsert_sql, [(target_id, k, v, vn, lk) for (k, v, vn, lk) in upserts])
                             applied.extend(upsert_keys)
                     if deletes:
-                        key_ph = placeholders(deletes)
-                        cur.execute(
-                            f"DELETE FROM {table} WHERE {target_col} = ? AND key IN ({key_ph}) AND locked = 0",
-                            [target_id] + list(deletes),
-                        )
-                        if cur.execute("SELECT changes()").fetchone()[0] > 0:
-                            rows = cur.execute(
-                                f"SELECT key FROM {table} WHERE {target_col} = ? AND key IN ({key_ph})",
-                                [target_id] + list(deletes),
-                            ).fetchall()
-                            remaining = {r[0] for r in rows}
-                            deleted.extend(k for k in deletes if k not in remaining)
-                    results[path] = (target_id, applied, deleted)
+                        deleted.extend(self._delete_target_keys(cur, table, target_col, target_id, deletes))
+                    results[path] = (target, applied, deleted)
             finally:
                 cur.close()
         AppLogger.info(f"[DB] apply_user_kv scope={scope} paths={len(paths_list)} resolved={len(results)} renames={len(renames)} upserts={len(upserts)} deletes={len(deletes)}")
         return results
+
+    @staticmethod
+    def _delete_target_keys(cur, table: str, target_col: str, target_id: int, keys: list[str]) -> list[str]:
+        cur.execute(f"DELETE FROM {table} WHERE {target_col} = ? AND {_keys_in(keys)} AND locked = 0", [target_id, *keys])
+        if cur.execute("SELECT changes()").fetchone()[0] == 0:
+            return []
+        return [key for key in keys if key not in FileDB._kept_target_keys(cur, table, target_col, target_id, keys)]
+
+    @staticmethod
+    def _kept_target_keys(cur, table: str, target_col: str, target_id: int, keys: list[str]) -> set[str]:
+        rows = cur.execute(
+            f"SELECT k.key FROM {table} AS t JOIN keys AS k ON k.id = t.key_id WHERE t.{target_col} = ? AND k.key IN ({placeholders(keys)})",
+            [target_id, *keys],
+        )
+        return {key for (key,) in rows}
 
     def _delete_user_kv_all_scopes(self, paths: Sequence[str], deletes: list[str]) -> dict[str, tuple[str, list[str], list[str]]]:
         deletes = [str(key).strip() for key in deletes if str(key).strip()]
@@ -971,36 +974,17 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                tag_targets = self._resolve_user_kv_targets(cur, SCOPE_TAG, paths_list)
-                meta_targets = self._resolve_user_kv_targets(cur, SCOPE_META_INFO, paths_list)
-                key_ph = placeholders(deletes)
+                targets = {scope: self._resolve_user_kv_targets(cur, scope, paths_list) for scope in (SCOPE_TAG, SCOPE_META_INFO)}
                 for path in paths_list:
                     remaining_any: set[str] = set()
-                    tag_target = tag_targets.get(path)
-                    if tag_target:
-                        cur.execute(
-                            f"DELETE FROM tags WHERE file_hash = ? AND key IN ({key_ph}) AND locked = 0",
-                            [tag_target] + deletes,
-                        )
-                        rows = cur.execute(
-                            f"SELECT key FROM tags WHERE file_hash = ? AND key IN ({key_ph})",
-                            [tag_target] + deletes,
-                        ).fetchall()
-                        remaining_any.update(row[0] for row in rows)
-                    meta_target = meta_targets.get(path)
-                    if meta_target:
-                        cur.execute(
-                            f"DELETE FROM meta_info WHERE path = ? AND key IN ({key_ph}) AND locked = 0",
-                            [meta_target] + deletes,
-                        )
-                        rows = cur.execute(
-                            f"SELECT key FROM meta_info WHERE path = ? AND key IN ({key_ph})",
-                            [meta_target] + deletes,
-                        ).fetchall()
-                        remaining_any.update(row[0] for row in rows)
-                    if tag_target or meta_target:
+                    found = [(scope, targets[scope][path]) for scope in (SCOPE_TAG, SCOPE_META_INFO) if path in targets[scope]]
+                    for scope, (_, target_id) in found:
+                        spec = scope_spec(scope)
+                        cur.execute(f"DELETE FROM {spec.table} WHERE {spec.target_column} = ? AND {_keys_in(deletes)} AND locked = 0", [target_id, *deletes])
+                        remaining_any |= self._kept_target_keys(cur, spec.table, spec.target_column, target_id, deletes)
+                    if found:
                         deleted = [key for key in deletes if key not in remaining_any]
-                        results[path] = (tag_target or meta_target or path, [], sorted(deleted))
+                        results[path] = (found[0][1][0], [], sorted(deleted))
             finally:
                 cur.close()
         AppLogger.info(f"[DB] apply_user_kv scope=* paths={len(paths_list)} resolved={len(results)} deletes={len(deletes)}")
@@ -1046,25 +1030,24 @@ class FileDB:
         }
 
     @staticmethod
-    def _resolve_user_kv_targets(cur, scope: str, paths: Sequence[str]) -> dict[str, str]:
-        result: dict[str, str] = {}
+    def _resolve_user_kv_targets(cur, scope: str, paths: Sequence[str]) -> dict[str, tuple[str, int]]:
+        result: dict[str, tuple[str, int]] = {}
         for chunk in chunked(paths):
             ph = placeholders(chunk)
             if scope == SCOPE_TAG:
                 rows = cur.execute(
-                    f"""SELECT i.path, s.file_hash
-                    FROM files AS i
-                    JOIN sources AS s ON s.source = i.source
-                    WHERE i.path IN ({ph})""",
+                    f"""SELECT f.path, h.file_hash, s.hash_id
+                    FROM files AS f
+                    JOIN sources AS s ON s.id = f.source_id
+                    JOIN hashes AS h ON h.id = s.hash_id
+                    WHERE f.path IN ({ph})""",
                     chunk,
                 ).fetchall()
-                for path, file_hash in rows:
-                    if file_hash:
-                        result[path] = file_hash
             else:
-                rows = cur.execute(f"SELECT path FROM files WHERE path IN ({ph})", chunk).fetchall()
-                for (path,) in rows:
-                    result[path] = path
+                rows = cur.execute(f"SELECT path, path, id FROM files WHERE path IN ({ph})", chunk).fetchall()
+            for path, target, target_id in rows:
+                if target:
+                    result[path] = (target, target_id)
         return result
 
     def find_sources_with_trigger_keys(self, trigger_keys: tuple[str, ...], parser_status_name: str) -> list[str]:
@@ -1072,38 +1055,26 @@ class FileDB:
             return []
         source_columns, meta_keys = _split_trigger_keys(trigger_keys)
         found: list[str] = []
+        unprocessed = f"NOT IN (SELECT source_id FROM collection_status WHERE collector_id = {COLLECTOR_ID})"
         cur = self.read_conn.cursor()
         try:
             if meta_keys:
-                key_ph = placeholders(meta_keys)
                 cur.execute(
-                    f"""SELECT i.source FROM meta_info mi
-                    JOIN files i ON i.path = mi.path
-                    WHERE mi.key IN ({key_ph})
-                    AND i.source NOT IN (
-                        SELECT cs.source FROM collection_status cs
-                        WHERE cs.collector = ?
-                    )
+                    f"""SELECT s.source FROM meta_info mi
+                    JOIN files f ON f.id = mi.file_id
+                    JOIN sources s ON s.id = f.source_id
+                    WHERE mi.{_keys_in(meta_keys)}
+                    AND s.id {unprocessed}
                     UNION
                     SELECT s.source FROM tags t
-                    JOIN sources s ON s.file_hash = t.file_hash
-                    WHERE t.key IN ({key_ph})
-                    AND s.source NOT IN (
-                        SELECT cs.source FROM collection_status cs
-                        WHERE cs.collector = ?
-                    )""",
+                    JOIN sources s ON s.hash_id = t.hash_id
+                    WHERE t.{_keys_in(meta_keys)}
+                    AND s.id {unprocessed}""",
                     meta_keys + [parser_status_name] + meta_keys + [parser_status_name],
                 )
                 found.extend(row[0] for row in cur.fetchall())
             if source_columns:
-                cur.execute(
-                    """SELECT s.source FROM sources s
-                    WHERE s.source NOT IN (
-                        SELECT cs.source FROM collection_status cs
-                        WHERE cs.collector = ?
-                    )""",
-                    (parser_status_name,),
-                )
+                cur.execute(f"SELECT s.source FROM sources s WHERE s.id {unprocessed}", (parser_status_name,))
                 found.extend(row[0] for row in cur.fetchall())
         finally:
             cur.close()
@@ -1114,30 +1085,33 @@ class FileDB:
             return {}
         source_columns, meta_keys = _split_trigger_keys(trigger_keys)
         result: dict[str, dict[str, str]] = {}
-        key_ph = placeholders(meta_keys)
-        column_sql = ", ".join(f"s.{column}" for column in source_columns)
+        column_sql = ", ".join("h.file_hash" if column == "file_hash" else f"s.{column}" for column in source_columns)
         cur = self.read_conn.cursor()
         try:
             for chunk in chunked(sources):
                 src_ph = placeholders(chunk)
                 if meta_keys:
                     cur.execute(
-                        f"SELECT path, key, value FROM meta_info WHERE path IN ({src_ph}) AND key IN ({key_ph})",
+                        f"""SELECT f.path, k.key, mi.value FROM files f
+                        CROSS JOIN meta_info mi ON mi.file_id = f.id
+                        JOIN keys k ON k.id = mi.key_id
+                        WHERE f.path IN ({src_ph}) AND mi.{_keys_in(meta_keys)}""",
                         chunk + meta_keys,
                     )
                     for path, key, value in cur.fetchall():
                         result.setdefault(path, {})[key] = value
                     cur.execute(
-                        f"""SELECT i.path, t.key, t.value FROM tags t
-                        JOIN sources s ON s.file_hash = t.file_hash
-                        JOIN files i ON i.source = s.source
-                        WHERE i.path IN ({src_ph}) AND t.key IN ({key_ph})""",
+                        f"""SELECT f.path, k.key, t.value FROM files f
+                        CROSS JOIN sources s ON s.id = f.source_id
+                        CROSS JOIN tags t ON t.hash_id = s.hash_id
+                        JOIN keys k ON k.id = t.key_id
+                        WHERE f.path IN ({src_ph}) AND t.{_keys_in(meta_keys)}""",
                         chunk + meta_keys,
                     )
                     for path, key, value in cur.fetchall():
                         result.setdefault(path, {})[key] = value
                 if source_columns:
-                    cur.execute(f"SELECT s.source, {column_sql} FROM sources s WHERE s.source IN ({src_ph})", chunk)
+                    cur.execute(f"SELECT s.source, {column_sql} FROM sources s JOIN hashes h ON h.id = s.hash_id WHERE s.source IN ({src_ph})", chunk)
                     for row in cur.fetchall():
                         values = result.setdefault(row[0], {})
                         for index, column in enumerate(source_columns, start=1):

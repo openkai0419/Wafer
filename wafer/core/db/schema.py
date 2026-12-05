@@ -4,6 +4,12 @@ from ..logs import AppLogger
 
 SCHEMA_VERSION = 2
 
+HASH_ID = "(SELECT id FROM hashes WHERE file_hash = ?)"
+KEY_ID = "(SELECT id FROM keys WHERE key = ?)"
+COLLECTOR_ID = "(SELECT id FROM collectors WHERE name = ?)"
+SOURCE_ID = "(SELECT id FROM sources WHERE source = ?)"
+FILE_ID = "(SELECT id FROM files WHERE path = ?)"
+
 TABLES = (
     (
         "hashes",

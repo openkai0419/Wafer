@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .schema import KEY_ID
+
 
 SCOPE_TAG = "tag"
 SCOPE_META_INFO = "meta_info"
@@ -33,18 +35,18 @@ _SPECS = {
     SCOPE_TAG: KeyValueScopeSpec(
         scope=SCOPE_TAG,
         table="tags",
-        target_column="file_hash",
-        key_column="t.key",
-        path_column="i.path",
-        from_clause="tags AS t JOIN sources AS s ON s.file_hash = t.file_hash JOIN files AS i ON i.source = s.source",
+        target_column="hash_id",
+        key_column="k.key",
+        path_column="f.path",
+        from_clause="tags AS t JOIN keys AS k ON k.id = t.key_id JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id",
     ),
     SCOPE_META_INFO: KeyValueScopeSpec(
         scope=SCOPE_META_INFO,
         table="meta_info",
-        target_column="path",
-        key_column="mi.key",
-        path_column="mi.path",
-        from_clause="meta_info AS mi",
+        target_column="file_id",
+        key_column="k.key",
+        path_column="f.path",
+        from_clause="meta_info AS mi JOIN keys AS k ON k.id = mi.key_id JOIN files AS f ON f.id = mi.file_id",
     ),
 }
 
@@ -60,34 +62,43 @@ _CONVERSION_SPECS = {
     SCOPE_TAG: KeyValueConversionSpec(
         from_scope=SCOPE_META_INFO,
         to_scope=SCOPE_TAG,
-        affected_rows_sql=("SELECT mi.path AS path, s.file_hash AS target_id FROM meta_info AS mi JOIN files AS i ON i.path = mi.path LEFT JOIN sources AS s ON s.source = i.source WHERE mi.key = ?"),
+        affected_rows_sql=(
+            "SELECT f.path AS path, h.file_hash AS target_id FROM meta_info AS mi "
+            "JOIN files AS f ON f.id = mi.file_id JOIN sources AS s ON s.id = f.source_id JOIN hashes AS h ON h.id = s.hash_id "
+            f"WHERE mi.key_id = {KEY_ID}"
+        ),
         insert_sql=(
-            "INSERT INTO tags (file_hash, key, value, value_num, locked) "
-            "SELECT s.file_hash, mi.key, mi.value, mi.value_num, mi.locked "
+            "INSERT INTO tags (hash_id, key_id, value, value_num, locked) "
+            "SELECT s.hash_id, mi.key_id, mi.value, mi.value_num, mi.locked "
             "FROM meta_info AS mi "
-            "JOIN files AS i ON i.path = mi.path "
-            "JOIN sources AS s ON s.source = i.source "
-            "WHERE mi.key = ? AND s.file_hash IS NOT NULL "
-            "ON CONFLICT(file_hash, key) DO UPDATE SET "
+            "JOIN files AS f ON f.id = mi.file_id "
+            "JOIN sources AS s ON s.id = f.source_id "
+            f"WHERE mi.key_id = {KEY_ID} "
+            "ORDER BY f.path "
+            "ON CONFLICT(hash_id, key_id) DO UPDATE SET "
             "locked = CASE WHEN tags.locked != 0 OR excluded.locked != 0 THEN 1 ELSE 0 END"
         ),
-        delete_sql="DELETE FROM meta_info WHERE key = ? AND locked = 0",
+        delete_sql=f"DELETE FROM meta_info WHERE key_id = {KEY_ID} AND locked = 0",
     ),
     SCOPE_META_INFO: KeyValueConversionSpec(
         from_scope=SCOPE_TAG,
         to_scope=SCOPE_META_INFO,
-        affected_rows_sql=("SELECT i.path AS path, s.file_hash AS target_id FROM tags AS t JOIN sources AS s ON s.file_hash = t.file_hash JOIN files AS i ON i.source = s.source WHERE t.key = ?"),
+        affected_rows_sql=(
+            "SELECT f.path AS path, h.file_hash AS target_id FROM tags AS t "
+            "JOIN hashes AS h ON h.id = t.hash_id JOIN sources AS s ON s.hash_id = t.hash_id JOIN files AS f ON f.source_id = s.id "
+            f"WHERE t.key_id = {KEY_ID}"
+        ),
         insert_sql=(
-            "INSERT INTO meta_info (path, key, value, value_num, locked) "
-            "SELECT i.path, t.key, t.value, t.value_num, t.locked "
+            "INSERT INTO meta_info (file_id, key_id, value, value_num, locked) "
+            "SELECT f.id, t.key_id, t.value, t.value_num, t.locked "
             "FROM tags AS t "
-            "JOIN sources AS s ON s.file_hash = t.file_hash "
-            "JOIN files AS i ON i.source = s.source "
-            "WHERE t.key = ? "
-            "ON CONFLICT(path, key) DO UPDATE SET "
+            "JOIN sources AS s ON s.hash_id = t.hash_id "
+            "JOIN files AS f ON f.source_id = s.id "
+            f"WHERE t.key_id = {KEY_ID} "
+            "ON CONFLICT(file_id, key_id) DO UPDATE SET "
             "locked = CASE WHEN meta_info.locked != 0 OR excluded.locked != 0 THEN 1 ELSE 0 END"
         ),
-        delete_sql="DELETE FROM tags WHERE key = ? AND locked = 0",
+        delete_sql=f"DELETE FROM tags WHERE key_id = {KEY_ID} AND locked = 0",
     ),
 }
 

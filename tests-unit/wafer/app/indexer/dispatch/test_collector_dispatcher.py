@@ -9,6 +9,7 @@ from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.core.db.db_utils import open_readonly
+from test_support.db_rows import status_rows
 from wafer.plugin.collector.handler import collector_resolver
 
 
@@ -52,7 +53,7 @@ def real_db_dispatcher(tmp_path, monkeypatch):
 
 
 def _statuses(writer):
-    return dict(writer.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'exif'").fetchall())
+    return {source: status for source, collector, status, _ in status_rows(writer.conn) if collector == "exif"}
 
 
 def _sent_paths(dispatcher):

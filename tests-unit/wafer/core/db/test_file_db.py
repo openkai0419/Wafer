@@ -12,6 +12,7 @@ from wafer.core.db.file_db import (
     source_tree_condition,
 )
 from wafer.core.common.virtual_paths import build_virtual_path
+from test_support.db_rows import file_rows, meta_rows, source_rows, status_rows, tag_rows
 
 
 def source_stats(conn):
@@ -138,8 +139,8 @@ def test_source_tree_condition_searches_the_source_indexes(tmp_path):
     db.start()
     db.initialize_database()
     condition, args = source_tree_condition("/root/dir")
-    for table in ("sources", "collection_status"):
-        plan = " ".join(row[3] for row in db.conn.execute(f"EXPLAIN QUERY PLAN SELECT * FROM {table} WHERE {condition}", args))
+    for sql in (f"SELECT * FROM sources WHERE {condition}", f"SELECT * FROM collection_status WHERE source_id IN (SELECT id FROM sources WHERE {condition})"):
+        plan = " ".join(row[3] for row in db.conn.execute(f"EXPLAIN QUERY PLAN {sql}", args))
         assert "SCAN" not in plan, plan
     db.close()
 
@@ -210,12 +211,9 @@ def test_upsert_results(tmp_path):
     )
     row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path='c:/a.jpg'").fetchone()
     assert row[0] == 1.5
-    cs_row = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src1' AND collector='exif'").fetchone()
-    assert cs_row[0] == "ok"
-    meta_row = db.read_conn.execute("SELECT value FROM meta_info WHERE path='c:/a.jpg' AND key='width'").fetchone()
-    assert meta_row[0] == "1920"
-    tag_row = db.read_conn.execute("SELECT value FROM tags WHERE file_hash='hash1' AND key='rating'").fetchone()
-    assert tag_row[0] == "5"
+    assert status_rows(db.read_conn) == [("src1", "exif", "ok", 2.0)]
+    assert meta_rows(db.read_conn) == [("c:/a.jpg", "width", "1920", 1920.0, 0)]
+    assert tag_rows(db.read_conn) == [("hash1", "rating", "5", 5.0, 0)]
     db.close()
 
 
@@ -238,9 +236,9 @@ def test_upsert_results_skips_unregistered_entries_and_keeps_the_rest(tmp_path, 
 
     conn = db.read_conn
     assert [r[0] for r in conn.execute("SELECT path FROM files ORDER BY path")] == ["c:/a.zip", "c:/a.zip::1.png"]
-    assert conn.execute("SELECT path, value FROM meta_info").fetchall() == [("c:/a.zip", "1")]
-    assert conn.execute("SELECT file_hash, value FROM tags").fetchall() == [("hash1", "v")]
-    assert conn.execute("SELECT source, status FROM collection_status").fetchall() == [("c:/a.zip", "ok")]
+    assert meta_rows(conn) == [("c:/a.zip", "zip.entries", "1", 1.0, 0)]
+    assert tag_rows(conn) == [("hash1", "zip.k", "v", None, 0)]
+    assert status_rows(conn) == [("c:/a.zip", "zip", "ok", 1.0)]
     assert len(warnings) == 1 and "1 sources, 2 paths" in warnings[0]
     db.close()
 
@@ -319,18 +317,13 @@ def test_rename_paths_single_file(tmp_path):
     missing = db.rename_paths([("c:/old/img.jpg", "c:/new/img.jpg")])
     assert missing == []
     assert db.read_conn.execute("SELECT COUNT(*) FROM sources WHERE source='c:/old/img.jpg'").fetchone()[0] == 0
-    src_row = db.read_conn.execute("SELECT file_hash, size FROM sources WHERE source='c:/new/img.jpg'").fetchone()
-    assert src_row == ("hash1", 100)
+    assert [row[:3] for row in source_rows(db.read_conn)] == [("c:/new/img.jpg", "hash1", 100)]
     file_row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path='c:/new/img.jpg'").fetchone()
     assert file_row[0] == 1.5
-    meta_row = db.read_conn.execute("SELECT value FROM meta_info WHERE path='c:/new/img.jpg' AND key='width'").fetchone()
-    assert meta_row[0] == "1920"
-    assert db.read_conn.execute("SELECT COUNT(*) FROM meta_info WHERE path='c:/old/img.jpg'").fetchone()[0] == 0
-    tag_row = db.read_conn.execute("SELECT value FROM tags WHERE file_hash='hash1' AND key='rating'").fetchone()
-    assert tag_row[0] == "5"
-    cs_row = db.read_conn.execute("SELECT source FROM collection_status WHERE source='c:/new/img.jpg'").fetchone()
-    assert cs_row is not None
-    assert db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE source='c:/old/img.jpg'").fetchone()[0] == 0
+    assert {path for path, *_ in meta_rows(db.read_conn)} == {"c:/new/img.jpg"}
+    assert ("c:/new/img.jpg", "width", "1920", 1920.0, 0) in meta_rows(db.read_conn)
+    assert tag_rows(db.read_conn) == [("hash1", "rating", "5", 5.0, 0)]
+    assert status_rows(db.read_conn) == [("c:/new/img.jpg", "exif", "pending", None)]
     db.close()
 
 
@@ -376,9 +369,9 @@ def test_rename_paths_updates_virtual_children_by_source_prefix(tmp_path):
     db.rename_paths([(source, new_source)])
 
     assert db.read_conn.execute("SELECT COUNT(*) FROM files WHERE path = ?", (child,)).fetchone()[0] == 0
-    row = db.read_conn.execute("SELECT source, source_extension FROM files WHERE path = ?", (new_child,)).fetchone()
-    assert row == (new_source, "zip")
-    assert db.read_conn.execute("SELECT source FROM collection_status WHERE collector='zip' AND source = ?", (new_source,)).fetchone() is not None
+    files = {path: (source, extension) for path, source, _, _, extension in file_rows(db.read_conn)}
+    assert files[new_child] == (new_source, "zip")
+    assert status_rows(db.read_conn, new_source) == [(new_source, "zip", "pending", None)]
     assert db.read_conn.execute("SELECT path FROM files WHERE path = ?", (other_child,)).fetchone()[0] == other_child
     assert db.read_conn.execute("SELECT name FROM files WHERE path = ?", (new_child,)).fetchone()[0] == "a%b::c.png"
     assert db.read_conn.execute("SELECT name FROM files WHERE path = ?", (new_source,)).fetchone()[0] == "renamed.zip"
@@ -432,8 +425,7 @@ def test_rename_paths_batch(tmp_path):
     assert "c:/new/b.jpg" in prev
     assert "c:/dir/a.jpg" not in prev
     assert "c:/dir/b.jpg" not in prev
-    meta_a = db.read_conn.execute("SELECT value FROM meta_info WHERE path='c:/new/a.jpg' AND key='k'").fetchone()
-    assert meta_a[0] == "v1"
+    assert meta_rows(db.read_conn, "c:/new/a.jpg") == [("c:/new/a.jpg", "k", "v1", None, 0)]
     db.close()
 
 
@@ -472,8 +464,7 @@ def test_rename_paths_replaces_a_registered_destination(tmp_path):
     missing = db.rename_paths([("c:/z.zip", "c:/zz.zip"), ("c:/a.png", "c:/b.png")])
 
     assert missing == []
-    rows = db.read_conn.execute("SELECT source, file_hash FROM sources ORDER BY source").fetchall()
-    assert rows == [("c:/b.png", "hash_a"), ("c:/zz.zip", "hash_z")]
+    assert [row[:2] for row in source_rows(db.read_conn)] == [("c:/b.png", "hash_a"), ("c:/zz.zip", "hash_z")]
     assert db.read_conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0] == 0
     db.close()
 
@@ -489,6 +480,23 @@ def test_rename_paths_keeps_the_destination_when_the_source_is_unknown(tmp_path)
     assert missing == ["c:/b.png"]
     assert db.read_conn.execute("SELECT source FROM sources").fetchall() == [("c:/b.png",)]
     db.close()
+
+
+def _status(db, source, collector="exif"):
+    (status,) = [status for _, name, status, _ in status_rows(db.read_conn, source) if name == collector]
+    return status
+
+
+def _statuses(db, collector):
+    return [(status, collected_at) for _, name, status, collected_at in status_rows(db.read_conn) if name == collector]
+
+
+def _meta_keys(db, path=None):
+    return sorted(key for _, key, *_ in meta_rows(db.read_conn, path))
+
+
+def _tag_keys(db, file_hash=None):
+    return sorted(key for _, key, *_ in tag_rows(db.read_conn, file_hash))
 
 
 def _setup_db_with_pending(tmp_path, sources_count=3):
@@ -508,8 +516,7 @@ def test_mark_dispatched(tmp_path):
     pending = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(pending) == 1
     assert pending[0][0] == "src2"
-    dispatched = db.read_conn.execute("SELECT source FROM collection_status WHERE status='dispatched' ORDER BY source").fetchall()
-    assert [r[0] for r in dispatched] == ["src0", "src1"]
+    assert [source for source, _, status, _ in status_rows(db.read_conn) if status == "dispatched"] == ["src0", "src1"]
     db.close()
 
 
@@ -523,11 +530,9 @@ def test_mark_dispatched_empty(tmp_path):
 
 def test_mark_dispatched_only_affects_pending(tmp_path):
     db = _setup_db_with_pending(tmp_path)
-    db.conn.execute("UPDATE collection_status SET status='ok' WHERE source='src0'")
-    db.conn.commit()
+    db.mark_collected(["src0"], "exif")
     db.mark_dispatched(["src0", "src1"], "exif")
-    ok = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
-    assert ok[0] == "ok"
+    assert _status(db, "src0") == "ok"
     db.close()
 
 
@@ -546,27 +551,24 @@ def test_reset_stale_keeps_the_given_sources_dispatched(tmp_path):
     db.mark_dispatched(["src0", "src1"], "exif")
     reset = db.reset_stale(["exif"], keep={"exif": {"src0"}})
     assert reset == {"exif": ["src1"]}
-    status = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
-    assert status[0] == "dispatched"
+    assert _status(db, "src0") == "dispatched"
     db.close()
 
 
 def test_reset_stale_does_not_affect_ok(tmp_path):
     db = _setup_db_with_pending(tmp_path)
-    db.conn.execute("UPDATE collection_status SET status='ok' WHERE source='src0'")
-    db.conn.commit()
+    db.mark_collected(["src0"], "exif")
     db.mark_dispatched(["src1"], "exif")
     reset = db.reset_stale(["exif"])
     assert reset == {"exif": ["src1"]}
-    ok = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
-    assert ok[0] == "ok"
+    assert _status(db, "src0") == "ok"
     db.close()
 
 
 def _write_exif_result(db):
     db.upsert_results([], [("src0", "exif.w", "1", 1.0)], [], [("src0", "exif", "ok", 2.0)])
-    status = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE source='src0' AND collector='exif'").fetchone()
-    meta = db.read_conn.execute("SELECT value FROM meta_info WHERE path='src0' AND key='exif.w'").fetchone()
+    (status,) = [(status, collected_at) for _, name, status, collected_at in status_rows(db.read_conn, "src0") if name == "exif"]
+    (meta,) = [(value,) for _, key, value, *_ in meta_rows(db.read_conn, "src0") if key == "exif.w"]
     return status, meta
 
 
@@ -697,11 +699,7 @@ def _setup_db_with_collected(tmp_path, collectors=("exif",)):
     for coll in collectors:
         db.insert_pending(["src0", "src1"], [coll])
         db.mark_dispatched(["src0", "src1"], coll)
-        db.conn.execute(
-            "UPDATE collection_status SET status='ok', collected_at=1.0 WHERE collector=?",
-            (coll,),
-        )
-        db.conn.commit()
+        db.upsert_results([], [], [], [("src0", coll, "ok", 1.0), ("src1", coll, "ok", 1.0)], cleanup=False)
     return db
 
 
@@ -724,8 +722,8 @@ def test_reset_collection_delete_deletes_source_extension_children(tmp_path):
     db.reset_collection("zip", delete=True, re_collect=False)
     paths = [row[0] for row in db.read_conn.execute("SELECT path FROM files ORDER BY path").fetchall()]
     assert paths == [source]
-    assert db.read_conn.execute("SELECT COUNT(*) FROM meta_info WHERE path = ?", (child,)).fetchone()[0] == 0
-    assert db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE collector = 'zip'").fetchone()[0] == 0
+    assert meta_rows(db.read_conn, child) == []
+    assert _statuses(db, "zip") == []
     db.close()
 
 
@@ -742,10 +740,8 @@ def test_reset_collection_delete_scoped_by_source_and_collector(tmp_path):
     db = _setup_db_with_collected(tmp_path)
     meta_del, tags_del, child_del, _ = db.reset_collection("exif", sources=["src0"], delete=True, re_collect=False)
     assert (meta_del, tags_del, child_del) == (2, 1, 0)
-    keys = sorted(r[0] for r in db.read_conn.execute("SELECT key FROM meta_info").fetchall())
-    assert keys == ["basic.name", "exif.width"]
-    tags = sorted(r[0] for r in db.read_conn.execute("SELECT key FROM tags").fetchall())
-    assert tags == ["ai.style", "exif.camera"]
+    assert _meta_keys(db) == ["basic.name", "exif.width"]
+    assert _tag_keys(db) == ["ai.style", "exif.camera"]
     db.close()
 
 
@@ -754,10 +750,7 @@ def test_delete_keys_deletes_specific_keys(tmp_path):
     meta_del, tags_del = db.reset_collection(keys=["exif.width"], re_collect=False)[:2]
     assert meta_del == 2
     assert tags_del == 0
-    remaining = db.read_conn.execute("SELECT key FROM meta_info WHERE key = 'exif.width'").fetchall()
-    assert remaining == []
-    kept = db.read_conn.execute("SELECT key FROM meta_info WHERE key = 'exif.height'").fetchall()
-    assert len(kept) == 1
+    assert _meta_keys(db) == ["basic.name", "exif.height"]
     db.close()
 
 
@@ -766,8 +759,7 @@ def test_delete_keys_deletes_from_tags(tmp_path):
     meta_del, tags_del = db.reset_collection(keys=["exif.camera"], re_collect=False)[:2]
     assert meta_del == 0
     assert tags_del == 2
-    remaining = db.read_conn.execute("SELECT key FROM tags WHERE key = 'exif.camera'").fetchall()
-    assert remaining == []
+    assert _tag_keys(db) == ["ai.style"]
     db.close()
 
 
@@ -793,11 +785,7 @@ def test_reset_collection_recollect_by_collector(tmp_path):
     tags_before = db.read_conn.execute("SELECT COUNT(*) FROM tags").fetchone()[0]
     affected = sum(db.reset_collection("exif")[3].values())
     assert affected == 2
-    rows = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE collector='exif'").fetchall()
-    assert len(rows) == 2
-    for status, collected_at in rows:
-        assert status == "pending"
-        assert collected_at is None
+    assert _statuses(db, "exif") == [("pending", None), ("pending", None)]
     assert db.read_conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0] == meta_before
     assert db.read_conn.execute("SELECT COUNT(*) FROM tags").fetchone()[0] == tags_before
     db.close()
@@ -807,10 +795,8 @@ def test_reset_collection_recollect_by_sources(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
     affected = sum(db.reset_collection(sources=["src0"])[3].values())
     assert affected == 2
-    rows = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchall()
-    assert all(status == "pending" for (status,) in rows)
-    other = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src1'").fetchall()
-    assert all(status == "ok" for (status,) in other)
+    assert [status for _, _, status, _ in status_rows(db.read_conn, "src0")] == ["pending", "pending"]
+    assert [status for _, _, status, _ in status_rows(db.read_conn, "src1")] == ["ok", "ok"]
     db.close()
 
 
@@ -851,12 +837,8 @@ def test_reset_collection_delete_and_recollect_atomic(tmp_path):
     assert tags_del == 2
     assert child_del == 0
     assert pending == {"exif": 2}
-    assert [r[0] for r in db.read_conn.execute("SELECT key FROM meta_info").fetchall()] == ["basic.name"]
-    rows = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE collector='exif'").fetchall()
-    assert len(rows) == 2
-    for status, collected_at in rows:
-        assert status == "pending"
-        assert collected_at is None
+    assert _meta_keys(db) == ["basic.name"]
+    assert _statuses(db, "exif") == [("pending", None), ("pending", None)]
     db.close()
 
 
@@ -866,19 +848,18 @@ def test_reset_collection_delete_only_drops_status(tmp_path):
     assert meta_del == 3
     assert tags_del == 2
     assert pending == {}
-    assert db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE collector='exif'").fetchone()[0] == 0
+    assert _statuses(db, "exif") == []
     db.close()
 
 
 def test_reset_collection_keys_delete_recollect_combined(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
     meta_del, tags_del, _, pending = db.reset_collection("exif", keys=["basic.name"], delete=True, re_collect=True)
-    assert ("basic.name",) not in db.read_conn.execute("SELECT key FROM meta_info").fetchall()
+    assert "basic.name" not in _meta_keys(db)
     assert meta_del == 4
     assert tags_del == 2
     assert pending == {"exif": 2}
-    ocr = db.read_conn.execute("SELECT status FROM collection_status WHERE collector='ocr'").fetchall()
-    assert all(status == "ok" for (status,) in ocr)
+    assert _statuses(db, "ocr") == [("ok", 1.0), ("ok", 1.0)]
     db.close()
 
 
@@ -904,10 +885,8 @@ def test_reset_collection_all_collectors_delete_scoped_by_source(tmp_path):
     db = _setup_db_with_collected(tmp_path)
     meta_del, tags_del, child_del, _ = db.reset_collection(None, sources=["src0"], delete=True, re_collect=False)
     assert (meta_del, tags_del, child_del) == (3, 2, 0)
-    keys = sorted(r[0] for r in db.read_conn.execute("SELECT key FROM meta_info").fetchall())
-    assert keys == ["exif.width"]
-    tags = [r[0] for r in db.read_conn.execute("SELECT key FROM tags").fetchall()]
-    assert tags == ["exif.camera"]
+    assert _meta_keys(db) == ["exif.width"]
+    assert _tag_keys(db) == ["exif.camera"]
     db.close()
 
 
@@ -939,12 +918,10 @@ def _setup_prefix_db(tmp_path):
 def test_reset_collection_prefix_scoped_delete_with_special_chars(tmp_path):
     db, sources = _setup_prefix_db(tmp_path)
     db.reset_collection("exif", prefixes=["d_r"], delete=True, re_collect=True)
-    pending = {s for (s,) in db.read_conn.execute("SELECT source FROM collection_status WHERE status='pending'").fetchall()}
-    assert pending == {"d_r", "d_r/child", "d_r/child/deep"}
-    remaining_meta = {r[0] for r in db.read_conn.execute("SELECT path FROM meta_info").fetchall()}
-    assert remaining_meta == {"dXr/img.jpg", "d_r%weird/img.jpg"}
-    ok = {s for (s,) in db.read_conn.execute("SELECT source FROM collection_status WHERE status='ok'").fetchall()}
-    assert ok == {"dXr", "d_r%weird"}
+    statuses = status_rows(db.read_conn)
+    assert {source for source, _, status, _ in statuses if status == "pending"} == {"d_r", "d_r/child", "d_r/child/deep"}
+    assert {path for path, *_ in meta_rows(db.read_conn)} == {"dXr/img.jpg", "d_r%weird/img.jpg"}
+    assert {source for source, _, status, _ in statuses if status == "ok"} == {"dXr", "d_r%weird"}
     db.close()
 
 
@@ -958,15 +935,14 @@ def test_delete_all_sources(tmp_path):
     db.close()
 
 
-def test_ensure_hash_indexes_deduplicates(tmp_path):
+def test_register_hashes_deduplicates(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
     cur = db.conn.cursor()
-    db._ensure_hash_indexes(cur, [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0), ("src3", "hash1", 300, 3.0)])
+    db._register_hashes(cur, [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0), ("src3", "hash1", 300, 3.0)])
     db.conn.commit()
-    rows = db.conn.execute("SELECT COUNT(*) FROM hash_index").fetchone()[0]
-    assert rows == 2
+    assert db.conn.execute("SELECT file_hash FROM hashes ORDER BY file_hash").fetchall() == [("hash1",), ("hash2",)]
     cur.close()
     db.close()
 
@@ -1003,10 +979,7 @@ def test_insert_pending_skips_missing_sources(tmp_path):
         [("c:/a.jpg", "src1", None, None, None)],
     )
     db.insert_pending(["src1", "nonexistent_src"], ["exif"])
-    rows = db.read_conn.execute("SELECT source FROM collection_status WHERE collector='exif'").fetchall()
-    sources = {r[0] for r in rows}
-    assert sources == {"src1"}
-    assert "nonexistent_src" not in sources
+    assert status_rows(db.read_conn) == [("src1", "exif", "pending", None)]
     db.close()
 
 
@@ -1034,24 +1007,15 @@ def test_result_deletes_no_source(tmp_path):
             ("src1", None, ["exif.parameters"], ["wd14.general"]),
         ],
     )
-    cur = db.read_conn.cursor()
-    cur.execute("SELECT key FROM meta_info WHERE path='src1'")
-    meta_keys = {r[0] for r in cur.fetchall()}
-    assert "exif.parameters" not in meta_keys
-    cur.execute("SELECT key FROM tags WHERE file_hash='hash1'")
-    tag_keys = {r[0] for r in cur.fetchall()}
-    assert "wd14.general" in tag_keys
-    cur.close()
+    assert _meta_keys(db, "src1") == ["exif.other"]
+    assert _tag_keys(db, "hash1") == ["wd14.general"]
     db.close()
 
 
 def test_result_deletes_empty(tmp_path):
     db = _setup_db_for_parser(tmp_path)
     db.upsert_results([], [], [], [], [], cleanup=False)
-    cur = db.read_conn.cursor()
-    cur.execute("SELECT COUNT(*) FROM meta_info WHERE path='src1'")
-    assert cur.fetchone()[0] == 2
-    cur.close()
+    assert len(meta_rows(db.read_conn, "src1")) == 2
     db.close()
 
 
@@ -1123,13 +1087,11 @@ def test_get_trigger_metadata_empty(tmp_path):
 
 
 def test_failed_schema_recreate_keeps_the_old_tables(tmp_path):
-    import pytest
-
     path = tmp_path / "test.db"
     conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE hash_index (file_hash TEXT PRIMARY KEY)")
-    conn.execute("CREATE TABLE sources (source TEXT PRIMARY KEY, file_hash TEXT, size INTEGER, modified REAL, created REAL, collected REAL)")
-    conn.execute("INSERT INTO sources (source, file_hash) VALUES ('src1', NULL)")
+    conn.execute("CREATE TABLE hashes (id INTEGER PRIMARY KEY, file_hash TEXT NOT NULL, UNIQUE(file_hash))")
+    conn.execute("CREATE TABLE sources (id INTEGER PRIMARY KEY, source TEXT NOT NULL, hash_id INTEGER, size INTEGER, modified REAL, created REAL, collected REAL, UNIQUE(source))")
+    conn.execute("INSERT INTO sources (source, hash_id) VALUES ('src1', NULL)")
     conn.commit()
     conn.close()
 
@@ -1143,7 +1105,7 @@ def test_failed_schema_recreate_keeps_the_old_tables(tmp_path):
     tables = sorted(r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'"))
     rows = conn.execute("SELECT source FROM sources").fetchall()
     conn.close()
-    assert tables == ["hash_index", "sources"]
+    assert tables == ["hashes", "sources"]
     assert rows == [("src1",)]
 
 
@@ -1195,8 +1157,7 @@ def test_insert_pending_with_nothing_returns_empty(tmp_path):
 
 def test_mark_pending_without_a_collector_counts_each_collector(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ffmpeg"))
-    db.conn.execute("UPDATE collection_status SET status='pending', collected_at=NULL WHERE collector='ffmpeg' AND source='src0'")
-    db.conn.commit()
+    db.insert_pending(["src0"], ["ffmpeg"])
     with db._write_lock, db.conn:
         cur = db.conn.cursor()
         counts = db._mark_pending_cur(cur, None, None, None)
@@ -1258,7 +1219,7 @@ def _archive_with_child(tmp_path):
 
 
 def _file_paths(db, source):
-    return [row[0] for row in db.read_conn.execute("SELECT path FROM files WHERE source = ? ORDER BY path", (source,))]
+    return [path for path, file_source, *_ in file_rows(db.read_conn) if file_source == source]
 
 
 def test_empty_ok_result_deletes_archive_children(tmp_path):
@@ -1313,8 +1274,8 @@ def test_result_writes_status_data_and_deletes_in_one_transaction(tmp_path):
     )
     db.conn.set_trace_callback(None)
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
-    meta = dict(db.read_conn.execute("SELECT key, value FROM meta_info WHERE path = 'src1'"))
-    tags = dict(db.read_conn.execute("SELECT key, value FROM tags WHERE file_hash = 'hash1'"))
+    meta = {key: value for _, key, value, *_ in meta_rows(db.read_conn, "src1")}
+    tags = {key: value for _, key, value, *_ in tag_rows(db.read_conn, "hash1")}
     assert meta.get("exif.width") == "10" and "exif.parameters" not in meta
     assert tags.get("wd14.copyright") == "x" and "wd14.general" not in tags
     db.close()
@@ -1322,7 +1283,7 @@ def test_result_writes_status_data_and_deletes_in_one_transaction(tmp_path):
 
 def test_result_write_is_rolled_back_as_a_whole(tmp_path, monkeypatch):
     db = _setup_db_for_parser(tmp_path)
-    before = db.read_conn.execute("SELECT key, value FROM meta_info ORDER BY key").fetchall()
+    before = meta_rows(db.read_conn)
 
     def broken(cur, deletes):
         raise sqlite3.OperationalError("disk I/O error")
@@ -1330,8 +1291,100 @@ def test_result_write_is_rolled_back_as_a_whole(tmp_path, monkeypatch):
     monkeypatch.setattr(FileDB, "_delete_result_keys", staticmethod(broken))
     with pytest.raises(sqlite3.OperationalError):
         db.upsert_results([], [("src1", "exif.width", "10", 10.0)], [], [("src1", "exif", "ok", 2.0)], [("src1", "src1", ["exif.parameters"], [])])
-    assert db.read_conn.execute("SELECT key, value FROM meta_info ORDER BY key").fetchall() == before
-    assert db.read_conn.execute("SELECT status FROM collection_status WHERE source = 'src1' AND collector = 'exif'").fetchall() in ([], [("pending",)], [("dispatched",)])
+    assert meta_rows(db.read_conn) == before
+    assert status_rows(db.read_conn, "src1") == []
+    db.close()
+
+
+def _open_db(tmp_path):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    return db
+
+
+def test_rename_keeps_meta_rows(tmp_path):
+    db = _open_db(tmp_path)
+    source, new_source = "c:/a.zip", "c:/b.zip"
+    member, new_member = build_virtual_path(source, "x.png"), build_virtual_path(new_source, "x.png")
+    db.upsert_sources(
+        [(source, "h", 1, 1.0, None, None)],
+        [(source, source, None, 1.0, None), (member, source, "x.png", 1.0, "zip")],
+        [(source, "exif.w", "1", 1.0), (member, "exif.w", "2", 2.0)],
+    )
+    db.apply_user_kv([member], [("mark.1", "1", None, 1)], [], scope="meta_info")
+    before = meta_rows(db.read_conn)
+
+    db.rename_paths([(source, new_source)])
+
+    renamed = {source: new_source, member: new_member}
+    assert meta_rows(db.read_conn) == sorted((renamed[path], *rest) for path, *rest in before)
+    assert [path for path, *_ in file_rows(db.read_conn)] == [new_source, new_member]
+    db.close()
+
+
+def test_delete_one_duplicate_keeps_shared_tags(tmp_path):
+    db = _open_db(tmp_path)
+    db.upsert_sources([("a", "h", 1, 1.0, None, None), ("b", "h", 1, 1.0, None, None)], [("a", "a", None, 1.0, None), ("b", "b", None, 1.0, None)])
+    db.upsert_results([], [], [("a", "wd14.k", "v", None)], [])
+    shared = [("h", "wd14.k", "v", None, 0)]
+
+    db.delete_sources(["a"])
+    db.delete_orphans()
+    assert tag_rows(db.read_conn) == shared
+
+    db.delete_sources(["b"])
+    assert tag_rows(db.read_conn) == shared
+    db.delete_orphans()
+    assert tag_rows(db.read_conn) == []
+    db.close()
+
+
+def test_hash_change_carries_tags(tmp_path):
+    db = _open_db(tmp_path)
+    db.upsert_sources([("a", "h1", 1, 1.0, None, None)], [("a", "a", None, 1.0, None)])
+    db.upsert_results([], [], [("a", "wd14.k", "v", None)], [])
+    db.apply_user_kv(["a"], [("mark.1", "1", 1.0, 1)], [], scope="tag")
+
+    assert db.update_source_hashes([("a", "h2", "full_hash", "h1")]) == ["a"]
+
+    assert source_rows(db.read_conn) == [("a", "h2", 1, 1.0, None, None)]
+    assert tag_rows(db.read_conn, "h2") == [("h2", "mark.1", "1", 1.0, 1), ("h2", "wd14.k", "v", None, 0)]
+    db.close()
+
+
+def test_locked_values_survive_reset_and_convert(tmp_path):
+    db = _open_db(tmp_path)
+    db.upsert_sources([("a", "h", 1, 1.0, None, None)], [("a", "a", None, 1.0, None)], [("a", "exif.w", "1", 1.0)])
+    db.upsert_results([], [], [("a", "exif.cam", "C", None)], [("a", "exif", "ok", 1.0)])
+    db.apply_user_kv(["a"], [("exif.w", "9", 9.0, 1)], [], scope="meta_info")
+    db.apply_user_kv(["a"], [("exif.cam", "L", None, 1)], [], scope="tag")
+
+    db.upsert_results([], [("a", "exif.w", "2", 2.0)], [("a", "exif.cam", "D", None)], [("a", "exif", "ok", 2.0)])
+    db.reset_collection("exif", delete=True, re_collect=False)
+    assert meta_rows(db.read_conn) == [("a", "exif.w", "9", 9.0, 1)]
+    assert tag_rows(db.read_conn) == [("h", "exif.cam", "L", None, 1)]
+
+    db.convert_key_scope("exif.w", "tag")
+    db.convert_key_scope("exif.cam", "meta_info")
+
+    assert meta_rows(db.read_conn) == [("a", "exif.cam", "L", None, 1), ("a", "exif.w", "9", 9.0, 1)]
+    assert tag_rows(db.read_conn) == [("h", "exif.cam", "L", None, 1), ("h", "exif.w", "9", 9.0, 1)]
+    db.close()
+
+
+def test_delete_orphans_drops_unused_keys(tmp_path):
+    db = _open_db(tmp_path)
+    db.upsert_sources([("a", "h", 1, 1.0, None, None)], [("a", "a", None, 1.0, None)], [("a", "exif.w", "1", 1.0)])
+    db.upsert_results([], [], [("a", "wd14.k", "v", None)], [("a", "exif", "ok", 1.0), ("a", "wd14", "ok", 1.0)])
+
+    db.reset_collection("exif", delete=True, re_collect=False)
+    db.delete_orphans()
+
+    assert [key for (key,) in db.read_conn.execute("SELECT key FROM keys")] == ["wd14.k"]
+    assert [name for (name,) in db.read_conn.execute("SELECT name FROM collectors")] == ["wd14"]
+    assert status_rows(db.read_conn) == [("a", "wd14", "ok", 1.0)]
+    assert db.read_conn.execute("PRAGMA foreign_key_check").fetchall() == []
     db.close()
 
 

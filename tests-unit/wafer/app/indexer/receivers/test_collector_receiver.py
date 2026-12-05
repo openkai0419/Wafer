@@ -408,7 +408,7 @@ def test_status_none_adds_children_without_removing_the_others(collection_db):
 
     _write(collection_db, CollectorResult(source="/a.zip", path=new_child, name="new.png", status=None))
 
-    paths = {row[0] for row in collection_db._query("SELECT path FROM files WHERE source = ?", "/a.zip")}
+    paths = collection_db.file_paths("/a.zip")
     assert {old_child, new_child} <= paths
 
 

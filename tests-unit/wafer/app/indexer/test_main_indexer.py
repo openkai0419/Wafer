@@ -142,7 +142,7 @@ class TestProgressWiring:
     @patch("wafer.app.indexer.main_indexer.DirectoryScanner")
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
     @patch("wafer.app.indexer.main_indexer.collector_resolver")
-    @patch("wafer.app.indexer.main_indexer.DatabaseWriter")
+    @patch("wafer.app.indexer.main_indexer.FileDB")
     @patch("wafer.app.indexer.main_indexer.SettingDB")
     @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
     @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
@@ -184,7 +184,7 @@ class TestProgressWiring:
     @patch("wafer.app.indexer.main_indexer.TaskScheduler")
     @patch("wafer.app.indexer.main_indexer.parser_resolver")
     @patch("wafer.app.indexer.main_indexer.collector_resolver")
-    @patch("wafer.app.indexer.main_indexer.DatabaseWriter")
+    @patch("wafer.app.indexer.main_indexer.FileDB")
     @patch("wafer.app.indexer.main_indexer.SettingDB")
     @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
     @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
@@ -197,30 +197,28 @@ class TestProgressWiring:
         mock_parsers.names.return_value = []
         mock_setting_db.return_value.get_enabled_collectors.return_value = []
         mock_setting_db.return_value.get_all_folder_settings.return_value = ([], [], [])
-        order = []
+        listeners = []
         writer = mock_writer_cls.return_value
-        writer.watch_pending.side_effect = lambda listener: order.append("watch")
         scanner = MagicMock()
-        scanner.start.side_effect = lambda: order.append("scanner.start")
+        scanner.start.side_effect = lambda: listeners.append(writer.on_pending_added)
         mock_scanner_cls.return_value = scanner
-        mock_dispatcher_cls.side_effect = lambda *a, **k: order.append("dispatcher") or MagicMock()
+        mock_dispatcher_cls.side_effect = lambda *a, **k: listeners.append(writer.on_pending_added) or MagicMock()
         proc = IndexerProcess("test")
         proc.start_watch()
-        writer.watch_pending.assert_called_once()
-        assert order.index("watch") < order.index("dispatcher") < order.index("scanner.start")
+        assert listeners == [proc._progress.add_pending] * 2
 
     def test_real_writer_insert_pending_counts_tracked_names(self, tmp_path):
-        from wafer.app.indexer.db_writer import DatabaseWriter
+        from wafer.core.db.file_db import FileDB
 
-        writer = DatabaseWriter(tmp_path / "test.db")
+        writer = FileDB(tmp_path / "test.db")
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         try:
             progress = ProgressAggregator("test", MagicMock())
             progress.track_pending(["exif"])
-            writer.watch_pending(progress.add_pending)
+            writer.on_pending_added = progress.add_pending
             sources = ["a.png", "b.png"]
-            writer.db.upsert_basic_sources([(p, f"hash-{p}", 1, 1.0) for p in sources], [])
+            writer.upsert_sources([(p, f"hash-{p}", 1, 1.0, None, None) for p in sources], [])
             writer.insert_pending(sources, ["exif"])
             assert progress.total == 2
         finally:
@@ -249,7 +247,7 @@ class TestPeriodicTaskConfig:
         tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
         proc.scheduler.set_idle_base_delay.assert_called_once_with(1260.0)
         assert tasks["retry_stale_dispatched"].idle_delay == 60.0
-        assert tasks["backfill_pending"].idle_delay == 120.0
+        assert "backfill_pending" not in tasks
         assert tasks["idle_rescan"].idle_delay == 300.0
         assert tasks["cleanup_optimize"].idle_delay == 1800.0
 
@@ -300,7 +298,7 @@ class TestIdleTasksWhileRowsAreCollectedAgain:
 
     @pytest.fixture
     def indexer(self, tmp_path, monkeypatch):
-        from wafer.app.indexer.db_writer import DatabaseWriter
+        from wafer.core.db.file_db import FileDB
         from wafer.app.indexer.dispatch import plugin_dispatcher
         from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
         from wafer.app.indexer.runtime import scheduler as scheduler_module
@@ -312,9 +310,9 @@ class TestIdleTasksWhileRowsAreCollectedAgain:
         monkeypatch.setattr(scheduler_module, "time", fake_time)
         monkeypatch.setattr(plugin_dispatcher, "time", fake_time)
 
-        writer = DatabaseWriter(tmp_path / "test.db")
+        writer = FileDB(tmp_path / "test.db")
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         with patch("wafer.app.indexer.main_indexer.Node"):
             proc = IndexerProcess("test")
         proc.scheduler = TaskScheduler()
@@ -332,7 +330,7 @@ class TestIdleTasksWhileRowsAreCollectedAgain:
         writer.close()
 
     def _run(self, proc, now, sources, paused=()):
-        proc.writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
+        proc.writer.upsert_sources([(s, f"hash-{s}", 1, 1.0, None, None) for s in sources], [])
         proc.writer.insert_pending(sources, ["exif"])
         scheduler = proc.scheduler
         node = proc.dispatcher._node
@@ -360,21 +358,18 @@ class TestIdleTasksWhileRowsAreCollectedAgain:
     def test_baseline_without_rows_collected_again(self, indexer):
         proc, now = indexer
         self._run(proc, now, [])
-        assert proc.scanner.backfill_pending.call_count >= 30
         assert proc.folder_watcher.refresh_watch.call_count >= 10
 
     def test_a_row_that_returns_nothing_does_not_hold_off_the_idle_tasks(self, indexer):
         proc, now = indexer
         sent = self._run(proc, now, ["none.png"])
         assert sent.count("none.png") >= 30
-        assert proc.scanner.backfill_pending.call_count >= 30
         assert proc.folder_watcher.refresh_watch.call_count >= 10
 
     def test_a_paused_row_is_not_sent_again_and_does_not_hold_off_the_idle_tasks(self, indexer):
         proc, now = indexer
         sent = self._run(proc, now, ["paused.png"], paused={"paused.png"})
         assert sent.count("paused.png") == 1
-        assert proc.scanner.backfill_pending.call_count >= 30
         assert proc.folder_watcher.refresh_watch.call_count >= 10
 
 
@@ -546,12 +541,13 @@ class TestRecollectDispatch:
         proc.writer = MagicMock()
         proc._progress = MagicMock()
         proc.parser_names = ["p1", "p2"]
-        order.attach_mock(proc.writer.set_parsers, "writer_set_parsers")
+        order.attach_mock(mock_resolver.peer_finder, "peer_finder")
         order.attach_mock(proc.scanner.set_parsers, "set_parsers")
         order.attach_mock(proc.scanner.backfill_pending, "backfill")
         proc._recollect_dispatch()
-        assert [c[0] for c in order.mock_calls] == ["writer_set_parsers", "refresh", "set_parsers", "backfill"]
-        proc.writer.set_parsers.assert_called_once_with(["p1", "p2"])
+        assert [c[0] for c in order.mock_calls] == ["peer_finder", "refresh", "set_parsers", "backfill"]
+        mock_resolver.peer_finder.assert_called_once_with(["p1", "p2"])
+        assert proc.writer.peer_finder is mock_resolver.peer_finder.return_value
         proc.scanner.set_parsers.assert_called_once_with([("p1", ("p1.k",)), ("p2", ("p2.k",))])
         proc._progress.send_event.assert_called_with("meta.updated")
 
@@ -564,7 +560,7 @@ class TestRecollectDispatch:
         proc.writer = MagicMock()
         proc._progress = MagicMock()
         proc._recollect_dispatch()
-        proc.writer.set_parsers.assert_called_once_with([])
+        mock_resolver.peer_finder.assert_called_once_with([])
         mock_resolver.refresh_trigger_keys.assert_not_called()
         proc.scanner.set_parsers.assert_not_called()
         proc.scanner.backfill_pending.assert_called_once_with()

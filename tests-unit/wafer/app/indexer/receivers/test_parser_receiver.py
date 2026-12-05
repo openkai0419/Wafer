@@ -197,7 +197,7 @@ def test_flush_applies_hash_updates_before_writing_and_retriggers():
 
     hash_updates = [("/a.png", "full1", "_test_det_a", None)]
     writer.update_source_hashes.assert_called_once_with(hash_updates)
-    assert writer.mock_calls.index(call.update_source_hashes(hash_updates)) < writer.mock_calls.index(call.upsert_parser_results([], [], [("/a.png", "_test_det_a", "ok", ANY)], []))
+    assert writer.mock_calls.index(call.update_source_hashes(hash_updates)) < writer.mock_calls.index(call.upsert_results([], [], [], [("/a.png", "_test_det_a", "ok", ANY)], [], cleanup=False))
     assert trigger.call_args[0][0] == {"/a.png": {"file_hash"}}
 
 
@@ -285,9 +285,8 @@ def test_each_result_message_ends_one_batch_of_its_parser():
 
 
 def _write(collection_db, *results: ParserResult):
-    from wafer.app.indexer.receivers.parser_receiver import _write_batched
-
-    _write_batched(collection_db.writer, _parse_batch([{**r.to_dict(), "parser": "_test_det_a"} for r in results]))
+    data = _parse_batch([{**r.to_dict(), "parser": "_test_det_a"} for r in results])
+    collection_db.writer.upsert_results([], data["meta_info_entries"], data["tag_entries"], data["collector_status"], data["delete_entries"], cleanup=False)
 
 
 def test_result_to_dict_keeps_status_none():
@@ -314,7 +313,7 @@ def test_status_none_writes_another_source_without_touching_its_status(collectio
     collection_db.add_source("/b.png", "h1")
     collection_db.add_source("/c.png", "h2")
     collection_db.dispatch("/a.png", "_test_det_a")
-    collection_db.writer.upsert_parser_results([], [], [("/b.png", "_test_det_a", "ok", 1.0)])
+    collection_db.writer.upsert_results([], [], [], [("/b.png", "_test_det_a", "ok", 1.0)], cleanup=False)
 
     _write(
         collection_db,
@@ -393,7 +392,7 @@ def test_many_results_from_one_path_count_once(aggregator):
 
 def test_ticket_closes_when_the_write_raises(aggregator):
     writer = MagicMock()
-    writer.upsert_parser_results.side_effect = RuntimeError("boom")
+    writer.upsert_results.side_effect = RuntimeError("boom")
     receiver, ticket = _parser_receiver(aggregator, writer)
     receiver.handle_result(_StubMsg({"parser": "p", "results": _results(1)}))
     with pytest.raises(RuntimeError):
@@ -431,7 +430,7 @@ def test_malformed_message_is_dropped_at_flush_and_the_others_are_written(aggreg
 
     receiver._flush()
 
-    _, _, collector_status, _ = writer.upsert_parser_results.call_args[0]
+    _, _, _, collector_status, _ = writer.upsert_results.call_args[0]
     assert [cs[:3] for cs in collector_status] == [("a", "p", "ok")]
     assert good_ticket.closed and bad_ticket.closed
     assert "malformed" in caplog.text
@@ -462,7 +461,7 @@ def test_hash_is_written_only_over_the_hash_the_batch_was_sent_with(collection_d
     collection_db.add_source("/a.png", "p1")
     collection_db.dispatch("/a.png", _FakeHashWriter.NAME)
     collection_db.add_source("/a.png", "p2")
-    collection_db.writer.upsert_parser_results([], [("/a.png", "_test_det_a.t", "x", None)], [])
+    collection_db.writer.upsert_results([], [], [("/a.png", "_test_det_a.t", "x", None)], [], cleanup=False)
     sent = SentBatch(sent_at=0.0, deadline=0.0, ticket=None, file_hashes={"/a.png": sent_hash})
     receiver = ParserReceiver(MagicMock(), collection_db.writer, MagicMock(), on_batch_done=lambda *a: sent)
 

@@ -9,9 +9,8 @@ from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.receivers.collector_receiver import (
     CollectorReceiver,
     _parse_batch,
-    _write_batched,
 )
-from wafer.app.indexer.receivers._batch_utils import BATCH_SIZE
+from wafer.app.indexer.receivers._batch_utils import ROWS_PER_WRITE
 from wafer.core.common.virtual_paths import build_virtual_path
 from wafer.plugin.collector.base import CollectorResult
 
@@ -30,7 +29,6 @@ def _make_receiver():
     scheduler = MagicMock()
     writer = MagicMock()
     writer.upsert_results.return_value = 0
-    writer.cleanup_source_extensions.return_value = 0
     progress = MagicMock()
     receiver = CollectorReceiver(scheduler, writer, progress)
     return receiver, scheduler, writer, progress
@@ -60,14 +58,28 @@ def test_plain_metadata_is_only_a_metadata_update(no_flush_delay):
     assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
 
 
-def test_write_batched_returns_the_removed_children_of_every_chunk():
-    writer = MagicMock()
-    writer.upsert_results.return_value = 0
-    writer.cleanup_source_extensions.return_value = 3
-    data = {"collector_status": [("/s", "zip", "ok", 1.0)] * (BATCH_SIZE + 1), "image_entries": [], "meta_info_entries": [], "tag_entries": []}
-    assert _write_batched(writer, data) == 3
-    writer.upsert_results.return_value = 4
-    assert _write_batched(writer, {**data, "collector_status": [("/s", "zip", "ok", 1.0)]}) == 4
+def test_flush_writes_each_source_whole_in_chunks_of_rows(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    half = ROWS_PER_WRITE // 2
+    results = [{"source": f"/{name}.png", "status": True, "meta_info": {f"k{i}": i for i in range(half)}} for name in "abc"]
+    receiver.handle_result(_StubMsg({"collector": "exif", "results": results}))
+    scheduler.submit.call_args[0][0].run()
+
+    calls = writer.upsert_results.call_args_list
+    assert [sorted({cs[0] for cs in c.args[3]}) for c in calls] == [["/a.png"], ["/b.png"], ["/c.png"]]
+    assert [len(c.args[1]) for c in calls] == [half] * 3
+    assert all(c.kwargs == {} for c in calls)
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["meta.updated"]
+
+
+def test_flush_reports_children_removed_by_any_chunk(no_flush_delay):
+    receiver, scheduler, writer, progress = _make_receiver()
+    writer.upsert_results.side_effect = [0, 1]
+    results = [{"source": f"/{name}.zip", "status": True, "meta_info": {f"k{i}": i for i in range(ROWS_PER_WRITE)}} for name in "ab"]
+    receiver.handle_result(_StubMsg({"collector": "zip", "results": results}))
+    scheduler.submit.call_args[0][0].run()
+    assert writer.upsert_results.call_count == 2
+    assert [c.args[0] for c in progress.send_event.call_args_list] == ["files.updated", "meta.updated"]
 
 
 class _Node:
@@ -179,22 +191,6 @@ def test_flush_writes_only_the_later_result_for_the_same_source(no_flush_delay):
     _, meta, _, collector_status = writer.upsert_results.call_args[0]
     assert meta == []
     assert sorted(cs[:3] for cs in collector_status) == [("a", "exif", "fail"), ("b", "exif", "ok")]
-
-
-def test_write_batched_runs_source_extension_cleanup_after_chunks():
-    writer = MagicMock()
-    image_entries = [(f"p{i}", "src", 1.0, "zip") for i in range(BATCH_SIZE + 1)]
-    collector_status = [("src", "zip", "ok", 1.0)]
-    data = {
-        "image_entries": image_entries,
-        "meta_info_entries": [],
-        "tag_entries": [],
-        "collector_status": collector_status,
-    }
-    _write_batched(writer, data)
-    assert writer.upsert_results.call_count == 2
-    assert all(call.kwargs == {"cleanup": False} for call in writer.upsert_results.call_args_list)
-    writer.cleanup_source_extensions.assert_called_once_with(image_entries, collector_status)
 
 
 def test_parse_batch_ok_status():
@@ -347,7 +343,8 @@ def test_flush_waits_outside_the_scheduler_lane(monkeypatch):
 
 
 def _write(collection_db, *results: CollectorResult):
-    _write_batched(collection_db.writer, _parse_batch([{**r.to_dict(), "collector": "_test_coll"} for r in results]))
+    data = _parse_batch([{**r.to_dict(), "collector": "_test_coll"} for r in results])
+    collection_db.writer.upsert_results(data["image_entries"], data["meta_info_entries"], data["tag_entries"], data["collector_status"])
 
 
 def test_result_to_dict_keeps_status_none():

@@ -9,7 +9,6 @@ from wafer.core.common.paths import normalize_path
 
 def _make_scanner(tmp_path, collectors=None):
     from wafer.core.db.file_db import FileDB
-    from wafer.app.indexer.db_writer import DatabaseWriter
 
     db_path = tmp_path / "test.db"
     db = FileDB(db_path)
@@ -129,12 +128,22 @@ def test_start_stop(tmp_path):
     assert scanner._read_conn is None
 
 
-def test_load_existing_sources_empty(tmp_path):
+def test_compare_with_empty_db_treats_every_file_as_new(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scanner.start()
-    result = scanner._load_existing_sources()
-    assert result == {}
+    assert scanner._compare_with_db({"/a.jpg": (1.0, 1, 1.0)}, None) == ([], [], {"/a.jpg"})
     scanner.stop()
+
+
+def test_compare_with_db_streams_rows_and_limits_a_partial_scan_to_its_folders(tmp_path):
+    scanner, *_ = _scanner_with_sources(tmp_path, ["c:/in/same.jpg", "c:/in/edited.jpg", "c:/in/gone.jpg", "c:/out/kept.jpg"])
+    file_info = {"c:/in/same.jpg": (0.0, 1, 0.0), "c:/in/edited.jpg": (5.0, 1, 0.0), "c:/in/new.jpg": (0.0, 1, 0.0)}
+    scanner.start()
+    try:
+        modified, removed, unseen = scanner._compare_with_db(file_info, lambda path: path.startswith("c:/in/"))
+    finally:
+        scanner.stop()
+    assert (modified, removed, unseen) == (["c:/in/edited.jpg"], ["c:/in/gone.jpg"], {"c:/in/new.jpg"})
 
 
 def test_full_scan_with_files(tmp_path):
@@ -248,7 +257,6 @@ def test_submit_pending_no_collectors(tmp_path):
 
 def test_backfill_tasks_not_cancellable(tmp_path):
     from wafer.core.db.file_db import FileDB
-    from wafer.app.indexer.db_writer import DatabaseWriter
 
     db_path = tmp_path / "test.db"
     db = FileDB(db_path)
@@ -322,7 +330,7 @@ def test_backfill_parsers_inserts_pending(tmp_path):
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, [])
     scanner.set_parsers([("nai", ("exif.comment",))])
@@ -354,7 +362,7 @@ def test_backfill_parsers_skips_existing_status(tmp_path):
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, [])
     scanner.set_parsers([("nai", ("exif.comment",))])
@@ -411,11 +419,11 @@ def test_backfill_parsers_covers_source_key_parsers(tmp_path):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([("/a.jpg", "h1", 100, 1.0)], [("/a.jpg", "/a.jpg", 1.0)])
+    db.upsert_sources([("/a.jpg", "h1", 100, 1.0, None, None)], [("/a.jpg", "/a.jpg", None, 1.0, None)])
 
     scheduler = MagicMock()
     writer = MagicMock()
-    writer.db = db
+    writer.find_sources_with_trigger_keys = db.find_sources_with_trigger_keys
     scanner = DirectoryScanner(db_path, scheduler, writer, MagicMock(), [])
     scanner.set_parsers([("full_hash", ("file_hash",))])
     scanner.start()
@@ -429,6 +437,8 @@ def test_backfill_parsers_covers_source_key_parsers(tmp_path):
 
 
 def test_full_scan_reports_changed_and_removed_files_but_not_new_ones(tmp_path, monkeypatch):
+    from wafer.app.indexer import scanner as scanner_module
+
     scanner, _, _, progress = _make_scanner(tmp_path)
     scanner.start()
     scan_dir = tmp_path / "data"
@@ -438,7 +448,7 @@ def test_full_scan_reports_changed_and_removed_files_but_not_new_ones(tmp_path, 
     same, edited, new = (normalize_path(str(scan_dir / n)) for n in ("same.txt", "edited.txt", "new.txt"))
     gone = normalize_path(str(scan_dir / "gone.txt"))
     current = {p: info[:2] for p, info in scanner._scan_directory(str(scan_dir))}
-    monkeypatch.setattr(scanner, "_load_existing_sources", lambda: {same: current[same], edited: (0.0, 1), gone: (0.0, 1)})
+    monkeypatch.setattr(scanner_module, "iter_source_stats", lambda conn: iter([(same, *current[same]), (edited, 0.0, 1), (gone, 0.0, 1)]))
 
     scanner._do_full_scan([str(scan_dir)])
 
@@ -454,7 +464,7 @@ def _scanner_with_sources(tmp_path, sources, collectors=None):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([(s, f"h{i}", 1, 0.0) for i, s in enumerate(sources)], [(s, s, 1.0) for s in sources])
+    db.upsert_sources([(s, f"h{i}", 1, 0.0, None, None) for i, s in enumerate(sources)], [(s, s, None, 1.0, None) for s in sources])
     db.close()
     progress = MagicMock()
     scanner = DirectoryScanner(db_path, MagicMock(), MagicMock(), progress, collectors)
@@ -740,15 +750,15 @@ def test_progress_run_does_not_finish_between_the_walk_and_the_diff(tmp_path, mo
     scanner, _, progress, node = _scanner_with_real_progress(tmp_path, monkeypatch)
     root = tmp_path / "data"
     _write(root / "a.txt")
-    original = scanner._load_existing_sources
+    original = scanner._compare_with_db
     seen = {}
 
-    def recording_load():
+    def recording_compare(*args):
         seen["timer"] = progress._timer
         seen["total"] = progress.total
-        return original()
+        return original(*args)
 
-    scanner._load_existing_sources = recording_load
+    scanner._compare_with_db = recording_compare
     scanner.start()
 
     scanner._do_full_scan([str(root)])
@@ -782,3 +792,25 @@ def test_progress_run_does_not_finish_between_registration_and_pending(tmp_path,
 
     assert seen["timer"] is None
     scanner.stop()
+
+
+@pytest.mark.parametrize(("max_rows", "interval", "sizes"), [(500, 3600.0, [400, 800]), (5000, 0.0, [400, 400, 400]), (5000, 3600.0, [400, 800])])
+def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max_rows, interval, sizes):
+    from wafer.app.indexer import scanner as scanner_module
+    from wafer.app.indexer.runtime.task import CancelToken
+    from wafer.core.platform.thumbnails import FileThumbnailer
+
+    monkeypatch.setattr(scanner_module, "REGISTER_MAX_ROWS", max_rows)
+    monkeypatch.setattr(scanner_module, "REGISTER_INTERVAL", interval)
+    monkeypatch.setattr(FileThumbnailer, "get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, scheduler, writer, _ = _make_scanner(tmp_path)
+    paths = [f"c:/{i}.jpg" for i in range(1200)]
+    ticket = MagicMock()
+
+    scanner._register_and_submit(paths, {p: (1.0, 1, 1.0) for p in paths}, CancelToken(), ticket)
+
+    for task in [c.args[0] for c in scheduler.submit.call_args_list if c.args[0].name == "upsert_sources"]:
+        task.run()
+    assert [len(c.args[0]) for c in writer.upsert_sources.call_args_list] == sizes
+    assert [c.args[0] for c in ticket.split.call_args_list] == sizes
+    assert [e[0] for c in writer.upsert_sources.call_args_list for e in c.args[0]] == paths

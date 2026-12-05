@@ -1,3 +1,4 @@
+import pytest
 import sqlite3
 import threading
 
@@ -9,12 +10,16 @@ from wafer.core.db.file_db import (
     _expected_table_signature,
     _TABLES,
     count_pending_sources,
-    read_existing_sources,
+    iter_source_stats,
     read_pending_sources,
     schema_columns,
     source_tree_condition,
 )
 from wafer.core.common.virtual_paths import build_virtual_path
+
+
+def source_stats(conn):
+    return {source: (modified, size) for source, modified, size in iter_source_stats(conn)}
 
 
 def test_filedb_start_exit(tmp_path):
@@ -64,7 +69,7 @@ def _index_names(db_path):
         return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
 
 
-def test_value_indexes_are_not_created_and_old_ones_are_dropped(tmp_path):
+def test_value_indexes_are_not_created(tmp_path):
     db_path = tmp_path / "test.db"
     db = FileDB(db_path)
     db.start()
@@ -72,15 +77,6 @@ def test_value_indexes_are_not_created_and_old_ones_are_dropped(tmp_path):
     db.close()
     assert {"idx_meta_info_key_value", "idx_tags_key_value"}.isdisjoint(_index_names(db_path))
     assert {"idx_meta_info_key_fid", "idx_meta_info_key_num", "idx_tags_key_fid", "idx_tags_key_num"} <= _index_names(db_path)
-
-    with sqlite3.connect(db_path) as conn:
-        conn.execute("CREATE INDEX idx_meta_info_key_value ON meta_info(key, value)")
-        conn.execute("CREATE INDEX idx_tags_key_value ON tags(key, value)")
-    db = FileDB(db_path)
-    db.start()
-    db.initialize_database()
-    db.close()
-    assert {"idx_meta_info_key_value", "idx_tags_key_value"}.isdisjoint(_index_names(db_path))
 
 
 def test_schema_columns_match_the_created_tables(tmp_path):
@@ -106,12 +102,12 @@ def test_filedb_upsert_and_load(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    sources = [("src1", "hash1", 100, 1.0)]
-    images = [("c:/test/img.jpg", "src1", 1.5)]
+    sources = [("src1", "hash1", 100, 1.0, None, None)]
+    images = [("c:/test/img.jpg", "src1", None, 1.5, None)]
     metas = [("c:/test/img.jpg", "dpi", "72", None)]
-    db.upsert_basic_sources(sources, images, metas)
-    db.upsert_collection_results([], [], [("src1", "rating", "5", 5.0)], [])
-    prev = db.load_existing_sources()
+    db.upsert_sources(sources, images, metas)
+    db.upsert_results([], [], [("src1", "rating", "5", 5.0)], [])
+    prev = source_stats(db.read_conn)
     assert "src1" in prev
     assert prev["src1"] == (1.0, 100)
     db.close()
@@ -121,10 +117,10 @@ def test_filedb_delete_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    sources = [("src1", "hash1", 100, 1.0)]
-    db.upsert_basic_sources(sources, [])
-    db.delete_sources_by_paths(["src1"])
-    prev = db.load_existing_sources()
+    sources = [("src1", "hash1", 100, 1.0, None, None)]
+    db.upsert_sources(sources, [])
+    db.delete_sources(["src1"])
+    prev = source_stats(db.read_conn)
     assert "src1" not in prev
     db.close()
 
@@ -134,16 +130,16 @@ def test_filedb_delete_sources_by_path_prefixes(tmp_path):
     db.start()
     db.initialize_database()
     sources = [
-        ("/root/dir/a.jpg", "hash1", 100, 1.0),
-        ("/root/dir/nested/b.jpg", "hash2", 100, 1.0),
-        ("/root/dir2/c.jpg", "hash3", 100, 1.0),
+        ("/root/dir/a.jpg", "hash1", 100, 1.0, None, None),
+        ("/root/dir/nested/b.jpg", "hash2", 100, 1.0, None, None),
+        ("/root/dir2/c.jpg", "hash3", 100, 1.0, None, None),
     ]
-    images = [(source, source, 1.0) for source, *_ in sources]
-    db.upsert_basic_sources(sources, images)
+    images = [(source, source, None, 1.0, None) for source, *_ in sources]
+    db.upsert_sources(sources, images)
 
-    db.delete_sources_by_path_prefixes(["/root/dir"])
+    db.delete_source_trees(["/root/dir"])
 
-    prev = db.load_existing_sources()
+    prev = source_stats(db.read_conn)
     assert set(prev) == {"/root/dir2/c.jpg"}
     rows = db.conn.execute("SELECT path FROM files ORDER BY path").fetchall()
     assert rows == [("/root/dir2/c.jpg",)]
@@ -155,17 +151,16 @@ def test_filedb_delete_sources_by_path_prefixes_escapes_like(tmp_path):
     db.start()
     db.initialize_database()
     sources = [
-        ("/root/a_%/file.jpg", "hash1", 100, 1.0),
-        ("/root/aX%/file.jpg", "hash2", 100, 1.0),
+        ("/root/a_%/file.jpg", "hash1", 100, 1.0, None, None),
+        ("/root/aX%/file.jpg", "hash2", 100, 1.0, None, None),
     ]
-    db.upsert_basic_sources(sources, [(source, source, 1.0) for source, *_ in sources])
+    db.upsert_sources(sources, [(source, source, None, 1.0, None) for source, *_ in sources])
 
-    db.delete_sources_by_path_prefixes(["/root/a_%"])
+    db.delete_source_trees(["/root/a_%"])
 
-    prev = db.load_existing_sources()
+    prev = source_stats(db.read_conn)
     assert set(prev) == {"/root/aX%/file.jpg"}
     db.close()
-
 
 
 def test_source_tree_condition_searches_the_source_indexes(tmp_path):
@@ -178,21 +173,22 @@ def test_source_tree_condition_searches_the_source_indexes(tmp_path):
         assert "SCAN" not in plan, plan
     db.close()
 
+
 def test_schema_no_change_preserves_data(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", 1.0)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, 1.0, None)],
         [("c:/a.jpg", "k", "v", None)],
     )
-    db.upsert_collection_results([], [], [("src1", "tag", "val", None)], [])
+    db.upsert_results([], [], [("src1", "tag", "val", None)], [])
     db.close()
     db2 = FileDB(tmp_path / "test.db")
     db2.start()
     db2.initialize_database()
-    prev = db2.load_existing_sources()
+    prev = source_stats(db2.read_conn)
     assert "src1" in prev
     db2.close()
 
@@ -201,9 +197,9 @@ def test_schema_change_recreates_and_preserves_rows(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", 1.0)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, 1.0, None)],
     )
     db.conn.execute("ALTER TABLE sources ADD COLUMN extra_col TEXT")
     db.conn.commit()
@@ -211,7 +207,7 @@ def test_schema_change_recreates_and_preserves_rows(tmp_path):
     db2 = FileDB(tmp_path / "test.db")
     db2.start()
     db2.initialize_database()
-    prev = db2.load_existing_sources()
+    prev = source_stats(db2.read_conn)
     assert prev == {"src1": (1.0, 100)}
     cols = [r[1] for r in db2.conn.execute("PRAGMA table_info('sources')").fetchall()]
     assert "extra_col" not in cols
@@ -222,9 +218,9 @@ def test_schema_change_cascades_to_children_without_data_loss(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", 1.0)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, 1.0, None)],
         [("c:/a.jpg", "k", "v", None)],
     )
     db.conn.execute("ALTER TABLE sources ADD COLUMN extra_col TEXT")
@@ -266,10 +262,10 @@ def test_upsert_basic_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    sources = [("src1", "hash1", 100, 1.0)]
-    images = [("c:/a.jpg", "src1", None)]
-    db.upsert_basic_sources(sources, images)
-    prev = db.load_existing_sources()
+    sources = [("src1", "hash1", 100, 1.0, None, None)]
+    images = [("c:/a.jpg", "src1", None, None, None)]
+    db.upsert_sources(sources, images)
+    prev = source_stats(db.read_conn)
     assert "src1" in prev
     row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path='c:/a.jpg'").fetchone()
     assert row[0] is None
@@ -280,13 +276,13 @@ def test_upsert_basic_sources_preserves_existing_aspect(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", 1.5)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, 1.5, None)],
     )
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 2.0)],
-        [("c:/a.jpg", "src1", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 2.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None)],
     )
     row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path='c:/a.jpg'").fetchone()
     assert row[0] == 1.5
@@ -297,12 +293,12 @@ def test_upsert_collection_results(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None)],
     )
-    db.upsert_collection_results(
-        [("c:/a.jpg", "src1", 1.5)],
+    db.upsert_results(
+        [("c:/a.jpg", "src1", None, 1.5, None)],
         [("c:/a.jpg", "width", "1920", 1920.0)],
         [("src1", "rating", "5", 5.0)],
         [("src1", "exif", "ok", 2.0)],
@@ -326,9 +322,9 @@ def test_upsert_collection_results_skips_unregistered_entries_and_keeps_the_rest
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([("c:/a.zip", "hash1", 100, 1.0)], [("c:/a.zip", "c:/a.zip", None)])
+    db.upsert_sources([("c:/a.zip", "hash1", 100, 1.0, None, None)], [("c:/a.zip", "c:/a.zip", None, None, None)])
 
-    db.upsert_collection_results(
+    db.upsert_results(
         [("c:/a.zip::1.png", "c:/a.zip", "1.png", 1.0, "zip"), ("//?/c:/a.zip::1.png", "//?/c:/a.zip", "1.png", 1.0, "zip")],
         [("c:/a.zip", "zip.entries", "1", 1.0), ("//?/c:/a.zip", "zip.entries", "1", 1.0), ("c:/deleted.png", "exif.w", "1", 1.0)],
         [("c:/a.zip", "zip.k", "v", None), ("//?/c:/a.zip", "zip.k", "v", None)],
@@ -348,12 +344,12 @@ def test_insert_pending_collection(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0)],
-        [("c:/a.jpg", "src1", None), ("c:/b.jpg", "src2", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None), ("src2", "hash2", 200, 2.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None), ("c:/b.jpg", "src2", None, None, None)],
     )
-    db.insert_pending_collection(["src1", "src2"], ["exif"])
-    rows = db.get_pending_sources("exif")
+    db.insert_pending(["src1", "src2"], ["exif"])
+    rows = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(rows) == 2
     sources = {r[0] for r in rows}
     assert sources == {"src1", "src2"}
@@ -364,11 +360,11 @@ def test_pending_sources_carry_what_a_dispatch_batch_needs(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([("src1", "hash1", 100, 1.0)], [("c:/a.jpg", "src1", None)])
-    db.insert_pending_collection(["src1"], ["exif"])
-    assert db.get_pending_sources("exif") == [("src1", 1.0, 100, "hash1")]
+    db.upsert_sources([("src1", "hash1", 100, 1.0, None, None)], [("c:/a.jpg", "src1", None, None, None)])
+    db.insert_pending(["src1"], ["exif"])
+    assert read_pending_sources(db.read_conn, "exif", 5000) == [("src1", 1.0, 100, "hash1")]
     assert read_pending_sources(db.read_conn, "exif", 10) == [("src1", 1.0, 100, "hash1")]
-    assert read_existing_sources(db.read_conn) == {"src1": (1.0, 100)}
+    assert source_stats(db.read_conn) == {"src1": (1.0, 100)}
     db.close()
 
 
@@ -376,14 +372,14 @@ def test_get_pending_sources_excludes_completed(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0)],
-        [("c:/a.jpg", "src1", None), ("c:/b.jpg", "src2", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None), ("src2", "hash2", 200, 2.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None), ("c:/b.jpg", "src2", None, None, None)],
     )
-    db.insert_pending_collection(["src1", "src2"], ["exif"])
+    db.insert_pending(["src1", "src2"], ["exif"])
     db.mark_dispatched(["src1"], "exif")
-    db.upsert_collection_results([], [], [], [("src1", "exif", "ok", 1.0)])
-    rows = db.get_pending_sources("exif")
+    db.upsert_results([], [], [], [("src1", "exif", "ok", 1.0)])
+    rows = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(rows) == 1
     assert rows[0][0] == "src2"
     db.close()
@@ -393,12 +389,12 @@ def test_collection_status_cascade_delete(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None)],
     )
-    db.insert_pending_collection(["src1"], ["exif"])
-    db.delete_sources_by_paths(["src1"])
+    db.insert_pending(["src1"], ["exif"])
+    db.delete_sources(["src1"])
     rows = db.conn.execute("SELECT COUNT(*) FROM collection_status").fetchone()[0]
     assert rows == 0
     db.close()
@@ -408,13 +404,13 @@ def test_rename_paths_single_file(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("c:/old/img.jpg", "hash1", 100, 1.0)],
-        [("c:/old/img.jpg", "c:/old/img.jpg", 1.5)],
+    db.upsert_sources(
+        [("c:/old/img.jpg", "hash1", 100, 1.0, None, None)],
+        [("c:/old/img.jpg", "c:/old/img.jpg", None, 1.5, None)],
         [("c:/old/img.jpg", "width", "1920", 1920.0), ("c:/old/img.jpg", "name", "img.jpg", None), ("c:/old/img.jpg", "path", "c:/old/img.jpg", None)],
     )
-    db.upsert_collection_results([], [], [("c:/old/img.jpg", "rating", "5", 5.0)], [])
-    db.insert_pending_collection(["c:/old/img.jpg"], ["exif"])
+    db.upsert_results([], [], [("c:/old/img.jpg", "rating", "5", 5.0)], [])
+    db.insert_pending(["c:/old/img.jpg"], ["exif"])
     missing = db.rename_paths([("c:/old/img.jpg", "c:/new/img.jpg")])
     assert missing == []
     assert db.read_conn.execute("SELECT COUNT(*) FROM sources WHERE source='c:/old/img.jpg'").fetchone()[0] == 0
@@ -437,9 +433,9 @@ def test_load_source_signatures(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("c:/a.jpg", "hash_a", 100, 1.0), ("c:/b.jpg", "hash_b", 200, 2.0)],
-        [("c:/a.jpg", "c:/a.jpg", 1.0), ("c:/b.jpg", "c:/b.jpg", 1.0)],
+    db.upsert_sources(
+        [("c:/a.jpg", "hash_a", 100, 1.0, None, None), ("c:/b.jpg", "hash_b", 200, 2.0, None, None)],
+        [("c:/a.jpg", "c:/a.jpg", None, 1.0, None), ("c:/b.jpg", "c:/b.jpg", None, 1.0, None)],
     )
 
     signatures = db.load_source_signatures(["c:/a.jpg", "c:/missing.jpg", "c:/b.jpg", "c:/a.jpg"])
@@ -458,8 +454,8 @@ def test_rename_paths_updates_virtual_children_by_source_prefix(tmp_path):
     new_child = build_virtual_path(new_source, "folder/a%b::c.png")
     other_source = "c:/data/archive.zip2"
     other_child = build_virtual_path(other_source, "folder/a.png")
-    db.upsert_basic_sources(
-        [(source, "hash_zip", 100, 1.0), (other_source, "hash_other", 200, 2.0)],
+    db.upsert_sources(
+        [(source, "hash_zip", 100, 1.0, None, None), (other_source, "hash_other", 200, 2.0, None, None)],
         [
             (source, source, "archive.zip", 1.0, None),
             (child, source, "a%b::c.png", 1.5, "zip"),
@@ -471,7 +467,7 @@ def test_rename_paths_updates_virtual_children_by_source_prefix(tmp_path):
             (child, "path", child, None),
         ],
     )
-    db.insert_pending_collection([source, other_source], ["zip"])
+    db.insert_pending([source, other_source], ["zip"])
     db.rename_paths([(source, new_source)])
 
     assert db.read_conn.execute("SELECT COUNT(*) FROM files WHERE path = ?", (child,)).fetchone()[0] == 0
@@ -491,17 +487,17 @@ def test_collection_results_return_how_many_archive_children_they_removed(tmp_pa
     source = "c:/data/archive.zip"
     kept = build_virtual_path(source, "a.png")
     gone = build_virtual_path(source, "b.png")
-    db.upsert_basic_sources(
-        [(source, "hash_zip", 100, 1.0)],
+    db.upsert_sources(
+        [(source, "hash_zip", 100, 1.0, None, None)],
         [(source, source, "archive.zip", 1.0, None), (kept, source, "a.png", 1.0, "zip"), (gone, source, "b.png", 1.0, "zip")],
         [],
     )
     status = [(source, "zip", "ok", 1.0)]
 
-    assert db.upsert_collection_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 1
-    assert db.upsert_collection_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 0
-    assert db.upsert_collection_results([], [], [], status, cleanup=False) == 0
-    assert db.cleanup_source_extension_children([], status) == 1
+    assert db.upsert_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 1
+    assert db.upsert_results([(kept, source, "a.png", 1.0, "zip")], [], [], status) == 0
+    assert db.upsert_results([], [], [], status, cleanup=False) == 0
+    assert db.upsert_results([], [], [], status) == 1
     db.close()
 
 
@@ -509,14 +505,14 @@ def test_rename_paths_batch(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
+    db.upsert_sources(
         [
-            ("c:/dir/a.jpg", "hash_a", 100, 1.0),
-            ("c:/dir/b.jpg", "hash_b", 200, 2.0),
+            ("c:/dir/a.jpg", "hash_a", 100, 1.0, None, None),
+            ("c:/dir/b.jpg", "hash_b", 200, 2.0, None, None),
         ],
         [
-            ("c:/dir/a.jpg", "c:/dir/a.jpg", 1.0),
-            ("c:/dir/b.jpg", "c:/dir/b.jpg", 2.0),
+            ("c:/dir/a.jpg", "c:/dir/a.jpg", None, 1.0, None),
+            ("c:/dir/b.jpg", "c:/dir/b.jpg", None, 2.0, None),
         ],
         [("c:/dir/a.jpg", "k", "v1", None), ("c:/dir/b.jpg", "k", "v2", None)],
     )
@@ -526,7 +522,7 @@ def test_rename_paths_batch(tmp_path):
             ("c:/dir/b.jpg", "c:/new/b.jpg"),
         ]
     )
-    prev = db.load_existing_sources()
+    prev = source_stats(db.read_conn)
     assert "c:/new/a.jpg" in prev
     assert "c:/new/b.jpg" in prev
     assert "c:/dir/a.jpg" not in prev
@@ -540,8 +536,8 @@ def test_rename_paths_updates_filename(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("c:/dir/old_name.jpg", "hash1", 100, 1.0)],
+    db.upsert_sources(
+        [("c:/dir/old_name.jpg", "hash1", 100, 1.0, None, None)],
         [("c:/dir/old_name.jpg", "c:/dir/old_name.jpg", "old_name.jpg", 1.0, None)],
         [("c:/dir/old_name.jpg", "path", "c:/dir/old_name.jpg", None)],
     )
@@ -561,13 +557,12 @@ def test_rename_paths_nonexistent_source(tmp_path):
     db.close()
 
 
-
 def test_rename_paths_replaces_a_registered_destination(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    sources = [("c:/a.png", "hash_a", 1, 1.0), ("c:/b.png", "hash_b", 2, 2.0), ("c:/z.zip", "hash_z", 3, 3.0)]
-    db.upsert_basic_sources(sources, [(source, source, 1.0) for source, *_ in sources], [("c:/b.png", "k", "old b", None)])
+    sources = [("c:/a.png", "hash_a", 1, 1.0, None, None), ("c:/b.png", "hash_b", 2, 2.0, None, None), ("c:/z.zip", "hash_z", 3, 3.0, None, None)]
+    db.upsert_sources(sources, [(source, source, None, 1.0, None) for source, *_ in sources], [("c:/b.png", "k", "old b", None)])
 
     missing = db.rename_paths([("c:/z.zip", "c:/zz.zip"), ("c:/a.png", "c:/b.png")])
 
@@ -582,7 +577,7 @@ def test_rename_paths_keeps_the_destination_when_the_source_is_unknown(tmp_path)
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources([("c:/b.png", "hash_b", 2, 2.0)], [("c:/b.png", "c:/b.png", 1.0)])
+    db.upsert_sources([("c:/b.png", "hash_b", 2, 2.0, None, None)], [("c:/b.png", "c:/b.png", None, 1.0, None)])
 
     missing = db.rename_paths([("c:/a.png", "c:/b.png")])
 
@@ -590,21 +585,22 @@ def test_rename_paths_keeps_the_destination_when_the_source_is_unknown(tmp_path)
     assert db.read_conn.execute("SELECT source FROM sources").fetchall() == [("c:/b.png",)]
     db.close()
 
+
 def _setup_db_with_pending(tmp_path, sources_count=3):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    srcs = [(f"src{i}", f"h{i}", 100, 1.0) for i in range(sources_count)]
-    imgs = [(f"src{i}", f"src{i}", 1.0) for i in range(sources_count)]
-    db.upsert_basic_sources(srcs, imgs)
-    db.insert_pending_collection([f"src{i}" for i in range(sources_count)], ["exif"])
+    srcs = [(f"src{i}", f"h{i}", 100, 1.0, None, None) for i in range(sources_count)]
+    imgs = [(f"src{i}", f"src{i}", None, 1.0, None) for i in range(sources_count)]
+    db.upsert_sources(srcs, imgs)
+    db.insert_pending([f"src{i}" for i in range(sources_count)], ["exif"])
     return db
 
 
 def test_mark_dispatched(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched(["src0", "src1"], "exif")
-    pending = db.get_pending_sources("exif")
+    pending = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(pending) == 1
     assert pending[0][0] == "src2"
     dispatched = db.read_conn.execute("SELECT source FROM collection_status WHERE status='dispatched' ORDER BY source").fetchall()
@@ -615,7 +611,7 @@ def test_mark_dispatched(tmp_path):
 def test_mark_dispatched_empty(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched([], "exif")
-    pending = db.get_pending_sources("exif")
+    pending = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(pending) == 3
     db.close()
 
@@ -633,9 +629,9 @@ def test_mark_dispatched_only_affects_pending(tmp_path):
 def test_reset_stale_dispatched(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched(["src0", "src1"], "exif")
-    reset = db.reset_stale_dispatched(["exif"])
+    reset = db.reset_stale(["exif"])
     assert {name: sorted(sources) for name, sources in reset.items()} == {"exif": ["src0", "src1"]}
-    pending = db.get_pending_sources("exif")
+    pending = read_pending_sources(db.read_conn, "exif", 5000)
     assert len(pending) == 3
     db.close()
 
@@ -643,7 +639,7 @@ def test_reset_stale_dispatched(tmp_path):
 def test_reset_stale_dispatched_keeps_the_given_sources_dispatched(tmp_path):
     db = _setup_db_with_pending(tmp_path)
     db.mark_dispatched(["src0", "src1"], "exif")
-    reset = db.reset_stale_dispatched(["exif"], keep={"exif": {"src0"}})
+    reset = db.reset_stale(["exif"], keep={"exif": {"src0"}})
     assert reset == {"exif": ["src1"]}
     status = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
     assert status[0] == "dispatched"
@@ -655,7 +651,7 @@ def test_reset_stale_dispatched_does_not_affect_ok(tmp_path):
     db.conn.execute("UPDATE collection_status SET status='ok' WHERE source='src0'")
     db.conn.commit()
     db.mark_dispatched(["src1"], "exif")
-    reset = db.reset_stale_dispatched(["exif"])
+    reset = db.reset_stale(["exif"])
     assert reset == {"exif": ["src1"]}
     ok = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchone()
     assert ok[0] == "ok"
@@ -663,7 +659,7 @@ def test_reset_stale_dispatched_does_not_affect_ok(tmp_path):
 
 
 def _write_exif_result(db):
-    db.upsert_collection_results([], [("src0", "exif.w", "1", 1.0)], [], [("src0", "exif", "ok", 2.0)])
+    db.upsert_results([], [("src0", "exif.w", "1", 1.0)], [], [("src0", "exif", "ok", 2.0)])
     status = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE source='src0' AND collector='exif'").fetchone()
     meta = db.read_conn.execute("SELECT value FROM meta_info WHERE path='src0' AND key='exif.w'").fetchone()
     return status, meta
@@ -672,7 +668,7 @@ def _write_exif_result(db):
 def test_result_keeps_requeued_pending_row(tmp_path):
     db = _setup_db_with_pending(tmp_path, 1)
     db.mark_dispatched(["src0"], "exif")
-    db.insert_pending_collection(["src0"], ["exif"])
+    db.insert_pending(["src0"], ["exif"])
 
     assert _write_exif_result(db) == (("pending", None), ("1",))
     db.close()
@@ -700,10 +696,10 @@ def test_concurrent_writes_no_error(tmp_path):
     db.start()
     db.initialize_database()
     count = 50
-    srcs = [(f"src{i}", f"h{i}", 100, 1.0) for i in range(count)]
-    imgs = [(f"src{i}", f"src{i}", 1.0) for i in range(count)]
-    db.upsert_basic_sources(srcs, imgs)
-    db.insert_pending_collection([f"src{i}" for i in range(count)], ["exif"])
+    srcs = [(f"src{i}", f"h{i}", 100, 1.0, None, None) for i in range(count)]
+    imgs = [(f"src{i}", f"src{i}", None, 1.0, None) for i in range(count)]
+    db.upsert_sources(srcs, imgs)
+    db.insert_pending([f"src{i}" for i in range(count)], ["exif"])
     errors = []
     barrier = threading.Barrier(2)
 
@@ -717,9 +713,9 @@ def test_concurrent_writes_no_error(tmp_path):
     def writer_b():
         try:
             barrier.wait()
-            db.upsert_basic_sources(
-                [(f"src_new{i}", f"hn{i}", 200, 2.0) for i in range(10)],
-                [(f"src_new{i}", f"src_new{i}", 1.0) for i in range(10)],
+            db.upsert_sources(
+                [(f"src_new{i}", f"hn{i}", 200, 2.0, None, None) for i in range(10)],
+                [(f"src_new{i}", f"src_new{i}", None, 1.0, None) for i in range(10)],
             )
         except Exception as e:
             errors.append(e)
@@ -755,7 +751,7 @@ def test_checkpoint_during_writes_from_other_threads_fails_nothing(tmp_path, mon
         try:
             for _ in range(100):
                 db.mark_dispatched(sources, "exif")
-                db.reset_stale_dispatched(["exif"])
+                db.reset_stale(["exif"])
         except Exception as e:
             failures.append(f"writer: {type(e).__name__}: {e}")
         finally:
@@ -763,7 +759,7 @@ def test_checkpoint_during_writes_from_other_threads_fails_nothing(tmp_path, mon
 
     def checkpointer():
         while writing.is_set():
-            db.try_checkpoint("PASSIVE")
+            db.checkpoint("PASSIVE")
 
     threads = [threading.Thread(target=writer), threading.Thread(target=checkpointer)]
     for t in threads:
@@ -778,8 +774,8 @@ def _setup_db_with_collected(tmp_path, collectors=("exif",)):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    srcs = [("src0", "h0", 100, 1.0), ("src1", "h1", 200, 2.0)]
-    imgs = [("c:/a.jpg", "src0", 1.5), ("c:/b.jpg", "src1", 1.0)]
+    srcs = [("src0", "h0", 100, 1.0, None, None), ("src1", "h1", 200, 2.0, None, None)]
+    imgs = [("c:/a.jpg", "src0", None, 1.5, None), ("c:/b.jpg", "src1", None, 1.0, None)]
     metas = [
         ("c:/a.jpg", "exif.width", "1920", 1920.0),
         ("c:/a.jpg", "exif.height", "1080", 1080.0),
@@ -791,10 +787,10 @@ def _setup_db_with_collected(tmp_path, collectors=("exif",)):
         ("src1", "exif.camera", "Nikon", None),
         ("src0", "ai.style", "portrait", None),
     ]
-    db.upsert_basic_sources(srcs, imgs, metas)
-    db.upsert_collection_results([], [], tags, [])
+    db.upsert_sources(srcs, imgs, metas)
+    db.upsert_results([], [], tags, [])
     for coll in collectors:
-        db.insert_pending_collection(["src0", "src1"], [coll])
+        db.insert_pending(["src0", "src1"], [coll])
         db.mark_dispatched(["src0", "src1"], coll)
         db.conn.execute(
             "UPDATE collection_status SET status='ok', collected_at=1.0 WHERE collector=?",
@@ -810,11 +806,11 @@ def test_reset_collection_delete_deletes_source_extension_children(tmp_path):
     db.initialize_database()
     source = "archive.zip"
     child = build_virtual_path(source, "folder/image.png")
-    db.upsert_basic_sources(
-        [(source, "hash_zip", 100, 1.0)],
-        [(source, source, 1.0)],
+    db.upsert_sources(
+        [(source, "hash_zip", 100, 1.0, None, None)],
+        [(source, source, None, 1.0, None)],
     )
-    db.upsert_collection_results(
+    db.upsert_results(
         [(child, source, "image.png", 1.0, "zip")],
         [(child, "path", child, None)],
         [],
@@ -850,7 +846,7 @@ def test_reset_collection_delete_scoped_by_source_and_collector(tmp_path):
 
 def test_delete_keys_deletes_specific_keys(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    meta_del, tags_del = db.delete_keys(["exif.width"])
+    meta_del, tags_del = db.reset_collection(keys=["exif.width"], re_collect=False)[:2]
     assert meta_del == 2
     assert tags_del == 0
     remaining = db.read_conn.execute("SELECT key FROM meta_info WHERE key = 'exif.width'").fetchall()
@@ -862,7 +858,7 @@ def test_delete_keys_deletes_specific_keys(tmp_path):
 
 def test_delete_keys_deletes_from_tags(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    meta_del, tags_del = db.delete_keys(["exif.camera"])
+    meta_del, tags_del = db.reset_collection(keys=["exif.camera"], re_collect=False)[:2]
     assert meta_del == 0
     assert tags_del == 2
     remaining = db.read_conn.execute("SELECT key FROM tags WHERE key = 'exif.camera'").fetchall()
@@ -872,7 +868,7 @@ def test_delete_keys_deletes_from_tags(tmp_path):
 
 def test_delete_keys_empty_list(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    meta_del, tags_del = db.delete_keys([])
+    meta_del, tags_del = db.reset_collection(keys=[], re_collect=False)[:2]
     assert meta_del == 0
     assert tags_del == 0
     db.close()
@@ -880,17 +876,17 @@ def test_delete_keys_empty_list(tmp_path):
 
 def test_delete_keys_no_match(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    meta_del, tags_del = db.delete_keys(["nonexistent.key"])
+    meta_del, tags_del = db.reset_collection(keys=["nonexistent.key"], re_collect=False)[:2]
     assert meta_del == 0
     assert tags_del == 0
     db.close()
 
 
-def test_recollect_by_collector(tmp_path):
+def test_reset_collection_recollect_by_collector(tmp_path):
     db = _setup_db_with_collected(tmp_path)
     meta_before = db.read_conn.execute("SELECT COUNT(*) FROM meta_info").fetchone()[0]
     tags_before = db.read_conn.execute("SELECT COUNT(*) FROM tags").fetchone()[0]
-    affected = db.recollect("exif")
+    affected = sum(db.reset_collection("exif")[3].values())
     assert affected == 2
     rows = db.read_conn.execute("SELECT status, collected_at FROM collection_status WHERE collector='exif'").fetchall()
     assert len(rows) == 2
@@ -902,9 +898,9 @@ def test_recollect_by_collector(tmp_path):
     db.close()
 
 
-def test_recollect_by_sources(tmp_path):
+def test_reset_collection_recollect_by_sources(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
-    affected = db.recollect(sources=["src0"])
+    affected = sum(db.reset_collection(sources=["src0"])[3].values())
     assert affected == 2
     rows = db.read_conn.execute("SELECT status FROM collection_status WHERE source='src0'").fetchall()
     assert all(status == "pending" for (status,) in rows)
@@ -913,32 +909,32 @@ def test_recollect_by_sources(tmp_path):
     db.close()
 
 
-def test_recollect_collector_and_sources(tmp_path):
+def test_reset_collection_recollect_collector_and_sources(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
-    affected = db.recollect("exif", sources=["src0"])
+    affected = sum(db.reset_collection("exif", sources=["src0"])[3].values())
     assert affected == 1
     db.close()
 
 
-def test_recollect_by_prefixes(tmp_path):
+def test_reset_collection_recollect_by_prefixes(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    affected = db.recollect(prefixes=["src0"])
+    affected = sum(db.reset_collection(prefixes=["src0"])[3].values())
     assert affected == 1
     db.close()
 
 
-def test_recollect_all(tmp_path):
+def test_reset_collection_recollect_all(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
-    affected = db.recollect()
+    affected = sum(db.reset_collection()[3].values())
     assert affected == 4
     rows = db.read_conn.execute("SELECT status FROM collection_status").fetchall()
     assert all(status == "pending" for (status,) in rows)
     db.close()
 
 
-def test_recollect_no_match(tmp_path):
+def test_reset_collection_recollect_no_match(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    affected = db.recollect("nonexistent")
+    affected = sum(db.reset_collection("nonexistent")[3].values())
     assert affected == 0
     db.close()
 
@@ -1024,11 +1020,11 @@ def _setup_prefix_db(tmp_path):
     db.start()
     db.initialize_database()
     sources = ["d_r", "d_r/child", "d_r/child/deep", "dXr", "d_r%weird"]
-    srcs = [(s, f"h{i}", 100, 1.0) for i, s in enumerate(sources)]
-    imgs = [(f"{s}/img.jpg", s, 1.0) for s in sources]
+    srcs = [(s, f"h{i}", 100, 1.0, None, None) for i, s in enumerate(sources)]
+    imgs = [(f"{s}/img.jpg", s, None, 1.0, None) for s in sources]
     metas = [(f"{s}/img.jpg", "exif.width", "10", 10.0) for s in sources]
-    db.upsert_basic_sources(srcs, imgs, metas)
-    db.insert_pending_collection(sources, ["exif"])
+    db.upsert_sources(srcs, imgs, metas)
+    db.insert_pending(sources, ["exif"])
     db.mark_dispatched(sources, "exif")
     db.conn.execute("UPDATE collection_status SET status='ok', collected_at=1.0")
     db.conn.commit()
@@ -1061,7 +1057,7 @@ def test_ensure_hash_indexes_deduplicates(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    cur = db.get_writer_cursor()
+    cur = db.conn.cursor()
     db._ensure_hash_indexes(cur, [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0), ("src3", "hash1", 300, 3.0)])
     db.conn.commit()
     rows = db.conn.execute("SELECT COUNT(*) FROM hash_index").fetchone()[0]
@@ -1097,11 +1093,11 @@ def test_insert_pending_collection_skips_missing_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0)],
-        [("c:/a.jpg", "src1", None)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None)],
+        [("c:/a.jpg", "src1", None, None, None)],
     )
-    db.insert_pending_collection(["src1", "nonexistent_src"], ["exif"])
+    db.insert_pending(["src1", "nonexistent_src"], ["exif"])
     rows = db.read_conn.execute("SELECT source FROM collection_status WHERE collector='exif'").fetchall()
     sources = {r[0] for r in rows}
     assert sources == {"src1"}
@@ -1113,23 +1109,27 @@ def _setup_db_for_parser(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
-    db.upsert_basic_sources(
-        [("src1", "hash1", 100, 1.0), ("src2", "hash2", 200, 2.0)],
-        [("src1", "src1", 1.0), ("src2", "src2", 1.5)],
+    db.upsert_sources(
+        [("src1", "hash1", 100, 1.0, None, None), ("src2", "hash2", 200, 2.0, None, None)],
+        [("src1", "src1", None, 1.0, None), ("src2", "src2", None, 1.5, None)],
         [("src1", "exif.parameters", "steps:20", None), ("src1", "exif.other", "val", None), ("src2", "exif.parameters", "steps:30", None)],
     )
-    db.upsert_collection_results([], [], [("src1", "wd14.general", "cat", None)], [])
+    db.upsert_results([], [], [("src1", "wd14.general", "cat", None)], [])
     return db
 
 
-def test_delete_meta_and_tags_by_keys_no_source(tmp_path):
+def test_result_deletes_no_source(tmp_path):
     db = _setup_db_for_parser(tmp_path)
-    db.delete_meta_and_tags_by_keys(
+    db.upsert_results(
+        [],
+        [],
+        [],
+        [],
         [
             ("src1", None, ["exif.parameters"], ["wd14.general"]),
-        ]
+        ],
     )
-    cur = db.get_reader_cursor()
+    cur = db.read_conn.cursor()
     cur.execute("SELECT key FROM meta_info WHERE path='src1'")
     meta_keys = {r[0] for r in cur.fetchall()}
     assert "exif.parameters" not in meta_keys
@@ -1140,10 +1140,10 @@ def test_delete_meta_and_tags_by_keys_no_source(tmp_path):
     db.close()
 
 
-def test_delete_meta_and_tags_by_keys_empty(tmp_path):
+def test_result_deletes_empty(tmp_path):
     db = _setup_db_for_parser(tmp_path)
-    db.delete_meta_and_tags_by_keys([])
-    cur = db.get_reader_cursor()
+    db.upsert_results([], [], [], [], [], cleanup=False)
+    cur = db.read_conn.cursor()
     cur.execute("SELECT COUNT(*) FROM meta_info WHERE path='src1'")
     assert cur.fetchone()[0] == 2
     cur.close()
@@ -1159,8 +1159,8 @@ def test_find_sources_with_trigger_keys(tmp_path):
 
 def test_find_sources_with_trigger_keys_excludes_processed(tmp_path):
     db = _setup_db_for_parser(tmp_path)
-    db.insert_pending_collection(["src1"], ["sd_meta"])
-    db.upsert_collection_results([], [], [], [("src1", "sd_meta", "ok", 1.0)])
+    db.insert_pending(["src1"], ["sd_meta"])
+    db.upsert_results([], [], [], [("src1", "sd_meta", "ok", 1.0)])
     sources = db.find_sources_with_trigger_keys(("exif.parameters",), "sd_meta")
     assert "src1" not in sources
     assert "src2" in sources
@@ -1180,15 +1180,15 @@ def test_find_sources_with_trigger_keys_returns_the_archive_for_its_entries(tmp_
     db.initialize_database()
     archive = "c:/a.zip"
     entry = build_virtual_path(archive, "x.png")
-    db.upsert_basic_sources(
-        [(archive, "hash_zip", 100, 1.0)],
-        [(archive, archive, 1.0), (entry, archive, 1.0)],
+    db.upsert_sources(
+        [(archive, "hash_zip", 100, 1.0, None, None)],
+        [(archive, archive, None, 1.0, None), (entry, archive, None, 1.0, None)],
         [(entry, "exif.parameters", "steps:20", None)],
     )
-    db.upsert_collection_results([], [], [(archive, "wd14.general", "cat", None)], [])
+    db.upsert_results([], [], [(archive, "wd14.general", "cat", None)], [])
 
     assert db.find_sources_with_trigger_keys(("exif.parameters", "wd14.general"), "sd_meta") == [archive]
-    db.insert_pending_collection([archive], ["sd_meta"])
+    db.insert_pending([archive], ["sd_meta"])
     assert db.find_sources_with_trigger_keys(("exif.parameters", "wd14.general"), "sd_meta") == []
     db.close()
 
@@ -1247,44 +1247,44 @@ def _db_with_sources(tmp_path, count=2):
     db.start()
     db.initialize_database()
     names = [chr(ord("a") + i) for i in range(count)]
-    db.upsert_basic_sources([(n, f"h{n}", 1, 1.0) for n in names], [(f"c:/{n}.jpg", n, None) for n in names])
+    db.upsert_sources([(n, f"h{n}", 1, 1.0, None, None) for n in names], [(f"c:/{n}.jpg", n, None, None, None) for n in names])
     return db
 
 
 def test_insert_pending_counts_only_rows_that_become_pending(tmp_path):
     db = _db_with_sources(tmp_path)
-    assert db.insert_pending_collection(["a", "b"], ["exif"]) == {"exif": 2}
-    assert db.insert_pending_collection(["a", "b"], ["exif"]) == {}
+    assert db.insert_pending(["a", "b"], ["exif"]) == {"exif": 2}
+    assert db.insert_pending(["a", "b"], ["exif"]) == {}
     db.mark_dispatched(["a"], "exif")
-    assert db.insert_pending_collection(["a"], ["exif"]) == {"exif": 1}
+    assert db.insert_pending(["a"], ["exif"]) == {"exif": 1}
     db.close()
 
 
 def test_insert_pending_counts_per_collector(tmp_path):
     db = _db_with_sources(tmp_path)
-    assert db.insert_pending_collection(["a", "b"], ["exif", "ffmpeg"]) == {"exif": 2, "ffmpeg": 2}
+    assert db.insert_pending(["a", "b"], ["exif", "ffmpeg"]) == {"exif": 2, "ffmpeg": 2}
     db.mark_dispatched(["a"], "ffmpeg")
-    assert db.insert_pending_collection(["a", "b"], ["exif", "ffmpeg"]) == {"ffmpeg": 1}
+    assert db.insert_pending(["a", "b"], ["exif", "ffmpeg"]) == {"ffmpeg": 1}
     db.close()
 
 
 def test_insert_pending_counts_rows_reset_from_ok(tmp_path):
     db = _setup_db_with_collected(tmp_path)
-    assert db.insert_pending_collection(["src0", "src1"], ["exif"]) == {"exif": 2}
+    assert db.insert_pending(["src0", "src1"], ["exif"]) == {"exif": 2}
     db.close()
 
 
 def test_insert_pending_counts_only_existing_sources_after_integrity_error(tmp_path):
     db = _db_with_sources(tmp_path, 1)
-    assert db.insert_pending_collection(["a", "missing"], ["exif"]) == {"exif": 1}
-    assert db.insert_pending_collection(["a", "missing"], ["exif"]) == {}
+    assert db.insert_pending(["a", "missing"], ["exif"]) == {"exif": 1}
+    assert db.insert_pending(["a", "missing"], ["exif"]) == {}
     db.close()
 
 
 def test_insert_pending_with_nothing_returns_empty(tmp_path):
     db = _db_with_sources(tmp_path)
-    assert db.insert_pending_collection([], ["exif"]) == {}
-    assert db.insert_pending_collection(["a"], []) == {}
+    assert db.insert_pending([], ["exif"]) == {}
+    assert db.insert_pending(["a"], []) == {}
     db.close()
 
 
@@ -1312,18 +1312,18 @@ def test_mark_pending_counts_by_scope(tmp_path):
     db.close()
 
 
-def test_recollect_returns_the_total_of_new_pending_rows(tmp_path):
+def test_reset_collection_recollect_returns_the_total_of_new_pending_rows(tmp_path):
     db = _setup_db_with_collected(tmp_path, collectors=("exif", "ocr"))
-    assert db.recollect() == 4
-    assert db.recollect() == 0
+    assert sum(db.reset_collection()[3].values()) == 4
+    assert sum(db.reset_collection()[3].values()) == 0
     db.close()
 
 
 def test_count_pending_sources(tmp_path):
     db = _db_with_sources(tmp_path, 3)
     assert count_pending_sources(db.read_conn, "exif") == 0
-    db.insert_pending_collection(["a", "b", "c"], ["exif"])
-    db.insert_pending_collection(["a"], ["ffmpeg"])
+    db.insert_pending(["a", "b", "c"], ["exif"])
+    db.insert_pending(["a"], ["ffmpeg"])
     db.mark_dispatched(["c"], "exif")
     assert count_pending_sources(db.read_conn, "exif") == 2
     assert count_pending_sources(db.read_conn, "ffmpeg") == 1
@@ -1338,4 +1338,93 @@ def test_mark_pending_counts_a_row_once_for_overlapping_scopes(tmp_path, monkeyp
         counts = db._mark_pending_cur(cur, None, None, ["x"])
         cur.close()
     assert counts == {"exif": 2, "ffmpeg": 2}
+    db.close()
+
+
+def _archive_with_child(tmp_path):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    source = "/a.zip"
+    child = build_virtual_path(source, "old.png")
+    db.upsert_sources([(source, "hash_zip", 100, 1.0, None, None)], [(source, source, None, 1.0, None)])
+    db.upsert_results([(child, source, "old.png", 1.0, "zip")], [], [], [(source, "zip", "ok", 2.0)])
+    return db, source, child
+
+
+def _file_paths(db, source):
+    return [row[0] for row in db.read_conn.execute("SELECT path FROM files WHERE source = ? ORDER BY path", (source,))]
+
+
+def test_empty_ok_result_deletes_archive_children(tmp_path):
+    db, source, _ = _archive_with_child(tmp_path)
+    db.upsert_results([], [], [], [(source, "zip", "ok", 3.0)])
+    assert _file_paths(db, source) == [source]
+    db.close()
+
+
+def test_failed_result_keeps_archive_children(tmp_path):
+    db, source, child = _archive_with_child(tmp_path)
+    db.upsert_results([], [], [], [(source, "zip", "fail", 3.0)])
+    assert _file_paths(db, source) == [source, child]
+    db.close()
+
+
+def test_new_pending_rows_are_reported_but_stale_resets_are_not(tmp_path):
+    db = _db_with_sources(tmp_path, 1)
+    seen = []
+    db.on_pending_added = seen.append
+    db.insert_pending(["a"], ["exif"])
+    db.mark_dispatched(["a"], "exif")
+    db.reset_stale(["exif"])
+    db.unmark_dispatched(["a"], "exif")
+    assert seen == [{"exif": 1}]
+    db.close()
+
+
+def test_reset_collection_reports_new_pending_rows(tmp_path):
+    db = _db_with_sources(tmp_path, 1)
+    db.insert_pending(["a"], ["exif"])
+    db.mark_collected(["a"], "exif")
+    seen = []
+    db.on_pending_added = seen.append
+    assert db.reset_collection("exif")[3] == {"exif": 1}
+    db.reset_collection("exif")
+    assert seen == [{"exif": 1}]
+    db.close()
+
+
+def test_result_writes_status_data_and_deletes_in_one_transaction(tmp_path):
+    db = _setup_db_for_parser(tmp_path)
+    statements = []
+    db.conn.set_trace_callback(statements.append)
+    db.upsert_results(
+        [],
+        [("src1", "exif.width", "10", 10.0)],
+        [("src1", "wd14.copyright", "x", None)],
+        [("src1", "exif", "ok", 2.0)],
+        [("src1", "src1", ["exif.parameters"], ["wd14.general"])],
+        cleanup=False,
+    )
+    db.conn.set_trace_callback(None)
+    assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
+    meta = dict(db.read_conn.execute("SELECT key, value FROM meta_info WHERE path = 'src1'"))
+    tags = dict(db.read_conn.execute("SELECT key, value FROM tags WHERE file_hash = 'hash1'"))
+    assert meta.get("exif.width") == "10" and "exif.parameters" not in meta
+    assert tags.get("wd14.copyright") == "x" and "wd14.general" not in tags
+    db.close()
+
+
+def test_result_write_is_rolled_back_as_a_whole(tmp_path, monkeypatch):
+    db = _setup_db_for_parser(tmp_path)
+    before = db.read_conn.execute("SELECT key, value FROM meta_info ORDER BY key").fetchall()
+
+    def broken(cur, deletes):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(FileDB, "_delete_result_keys", staticmethod(broken))
+    with pytest.raises(sqlite3.OperationalError):
+        db.upsert_results([], [("src1", "exif.width", "10", 10.0)], [], [("src1", "exif", "ok", 2.0)], [("src1", "src1", ["exif.parameters"], [])])
+    assert db.read_conn.execute("SELECT key, value FROM meta_info ORDER BY key").fetchall() == before
+    assert db.read_conn.execute("SELECT status FROM collection_status WHERE source = 'src1' AND collector = 'exif'").fetchall() in ([], [("pending",)], [("dispatched",)])
     db.close()

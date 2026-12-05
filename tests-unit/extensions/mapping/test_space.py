@@ -499,9 +499,9 @@ def test_count_placed_counts_files_mapped_by_the_preset_version(tmp_path):
     db.start()
     db.initialize_database()
     paths = [f"c:/{i}.png" for i in range(5)]
-    db.upsert_basic_sources([(p, f"h{i}", 1, 1.0) for i, p in enumerate(paths)], [(p, p, 1.0) for p in paths])
+    db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(paths)], [(p, p, None, 1.0, None) for p in paths])
     versions = ["3", "3", "3", "2", "30"]
-    db.upsert_collection_results([], [(p, KEY_MODEL, v, try_float(v)) for p, v in zip(paths, versions)], [], [])
+    db.upsert_results([], [(p, KEY_MODEL, v, try_float(v)) for p, v in zip(paths, versions)], [], [])
     db.conn.commit()
     db.close()
     assert space.count_placed(db_path, preset(3)) == 3

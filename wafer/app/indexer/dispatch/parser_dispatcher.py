@@ -17,7 +17,7 @@ class ParserDispatcher(PluginDispatcher):
             batch["metadata"] = {}
             return batch
         paths = batch["paths"]
-        metadata = self._writer.db.get_trigger_metadata(paths, trigger_keys)
+        metadata = self._writer.get_trigger_metadata(paths, trigger_keys)
         untriggered = [p for p in paths if p not in metadata]
         if untriggered:
             # Marked here, not through the scheduler: a mark that runs later would overwrite

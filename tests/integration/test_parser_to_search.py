@@ -5,7 +5,7 @@ import time
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NoSort
@@ -28,7 +28,7 @@ def _create_nai_image(path, prompt="a cat", model="nai-v3", seed=42):
 
 
 def _run_exif_collector(db):
-    pending = db.get_pending_sources("exiftool")
+    pending = read_pending_sources(db.read_conn, "exiftool", 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -46,7 +46,7 @@ def _run_exif_collector(db):
 
 def _write_collector_results(db, results):
     data = _parse_collector_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],
@@ -130,7 +130,7 @@ class TestParserToDBPipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             collector_results = _run_exif_collector(h.db)
             _write_collector_results(h.db, collector_results)
@@ -154,7 +154,7 @@ class TestParserToDBPipeline:
                 }
             ]
             parsed = _parse_parser_batch(parser_results)
-            h.db.upsert_collection_results(
+            h.db.upsert_results(
                 [],
                 parsed["meta_info_entries"],
                 parsed.get("tag_entries", []),
@@ -178,7 +178,7 @@ class TestParserToDBPipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             collector_results = _run_exif_collector(h.db)
             _write_collector_results(h.db, collector_results)
@@ -193,7 +193,7 @@ class TestParserToDBPipeline:
                 }
             ]
             parsed = _parse_parser_batch(parser_results)
-            h.db.upsert_collection_results(
+            h.db.upsert_results(
                 [],
                 parsed["meta_info_entries"],
                 parsed.get("tag_entries", []),

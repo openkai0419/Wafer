@@ -8,13 +8,12 @@ import time
 from pathlib import Path
 from collections.abc import Callable, Iterable, Sequence
 
-from ...core.db.db_utils import build_basic_entries, escape_like, open_readonly
-from ...core.db.file_db import SOURCE_TRIGGER_KEYS, read_existing_sources
+from ...core.db.db_utils import build_basic_entries, chunked, escape_like, open_readonly, placeholders
+from ...core.db.file_db import SOURCE_TRIGGER_KEYS, FileDB, iter_source_stats
 from ...core.logs import AppLogger
 from ...core.common.folder_scan import JunctionFilter
 from ...core.common.paths import child_prefix, is_staging_file, normalize_path
 from ...core.profiling import profiler
-from .db_writer import DatabaseWriter
 from .receivers.parser_receiver import trigger_parser_pending
 from ...core.db.path_scope import compile_ignore_patterns
 from .watch.path_scope import contains_path_prefix, normalize_prefixes
@@ -23,6 +22,8 @@ from .runtime.scheduler import TaskScheduler
 from .runtime.task import CancelToken, Task, TaskPriority
 
 _CHUNK = 400
+REGISTER_MAX_ROWS = 5000
+REGISTER_INTERVAL = 2.0
 _LIKE_SUFFIX = "s.source LIKE ? ESCAPE '\\'"
 
 
@@ -31,7 +32,7 @@ class DirectoryScanner:
         self,
         db_path: str | Path,
         scheduler: TaskScheduler,
-        writer: DatabaseWriter,
+        writer: FileDB,
         progress: ProgressAggregator,
         collectors: list[tuple[str, list[str]]] | None = None,
     ):
@@ -153,12 +154,9 @@ class DirectoryScanner:
             if token.is_cancelled:
                 return
 
-            previous = self._load_existing_sources()
-            if partial:
-                in_roots = _under_any(normalize_path(p) for p in root_paths)
-                previous = {p: v for p, v in previous.items() if in_roots(p)}
-            added_or_modified = [p for p in file_info if p not in previous or file_info[p][:2] != previous[p]]
-            removed = [p for p in previous if p not in file_info]
+            modified, removed, unseen = self._compare_with_db(file_info, _under_any(normalize_path(p) for p in root_paths) if partial else None)
+            changed = set(modified)
+            added_or_modified = [p for p in file_info if p in unseen or p in changed]
             if unreadable and removed:
                 in_unreadable = _under_any(unreadable)
                 kept = [p for p in removed if in_unreadable(p)]
@@ -170,13 +168,13 @@ class DirectoryScanner:
             apply.add(len(added_or_modified) + len(removed))
             log = AppLogger.info if added_or_modified or removed else AppLogger.debug
             log(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
-            self._progress.send_files_changed(modified=[p for p in added_or_modified if p in previous], removed=removed)
+            self._progress.send_files_changed(modified=modified, removed=removed)
 
             if removed:
-                for i in range(0, len(removed), _CHUNK):
+                chunks = list(chunked(removed, _CHUNK))
+                for index, chunk in enumerate(chunks):
                     if token.is_cancelled:
                         return
-                    chunk = removed[i : i + _CHUNK]
                     self._scheduler.submit(
                         Task.create(
                             "delete_sources",
@@ -184,20 +182,32 @@ class DirectoryScanner:
                             run=lambda c=chunk: self._writer.delete_sources(c),
                             cancel_token=token,
                             ticket=apply.split(len(chunk)),
+                            on_complete=(lambda: self._progress.send_event("files.updated")) if index == len(chunks) - 1 else None,
                         )
                     )
-                self._scheduler.submit(
-                    Task.create(
-                        "checkpoint",
-                        priority=TaskPriority.SCAN,
-                        run=lambda: self._writer.checkpoint("PASSIVE"),
-                        cancel_token=token,
-                        on_complete=lambda: self._progress.send_event("files.updated"),
-                    )
-                )
 
             if added_or_modified:
                 self._register_and_submit(added_or_modified, file_info, token, apply)
+
+    def _compare_with_db(self, file_info: dict[str, tuple], in_scope: Callable[[str], bool] | None) -> tuple[list[str], list[str], set[str]]:
+        unseen = set(file_info)
+        modified: list[str] = []
+        removed: list[str] = []
+        try:
+            for source, mtime, size in iter_source_stats(self._read_conn):
+                if in_scope is not None and not in_scope(source):
+                    continue
+                info = file_info.get(source)
+                if info is None:
+                    removed.append(source)
+                    continue
+                unseen.discard(source)
+                if info[:2] != (mtime, size):
+                    modified.append(source)
+        except Exception as e:
+            AppLogger.warning(f"[Scanner] Failed to load existing sources: {e}", exc=e)
+            return [], [], set(file_info)
+        return modified, removed, unseen
 
     @profiler.profile
     def _do_update_files(self, file_paths: list[str]):
@@ -219,16 +229,12 @@ class DirectoryScanner:
             return
 
         previous: dict[str, tuple] = {}
-        keys = list(stat_info.keys())
         cur = self._read_conn.cursor()
-        for i in range(0, len(keys), _CHUNK):
-            chunk = keys[i : i + _CHUNK]
-            cur.execute(
-                f"SELECT source, modified, size FROM sources WHERE source IN ({','.join(['?'] * len(chunk))})",
-                chunk,
-            )
-            previous.update({row[0]: (row[1], row[2]) for row in cur.fetchall()})
-        cur.close()
+        try:
+            for chunk in chunked(stat_info):
+                previous.update((source, (mtime, size)) for source, mtime, size in cur.execute(f"SELECT source, modified, size FROM sources WHERE source IN ({placeholders(chunk)})", chunk))
+        finally:
+            cur.close()
 
         to_update = [p for p, (mt, sz, ct) in stat_info.items() if p not in previous or (mt, sz) != previous[p]]
         self._progress.send_files_changed(modified=[p for p in to_update if p in previous])
@@ -244,25 +250,36 @@ class DirectoryScanner:
         from ...core.platform.thumbnails import FileThumbnailer
 
         now = time.time()
-        for i in range(0, len(paths), _CHUNK):
+        source_entries: list[tuple] = []
+        file_entries: list[tuple] = []
+        last_write = float("-inf")
+        for chunk in chunked(paths, _CHUNK):
             if token.is_cancelled:
                 return
-            chunk = paths[i : i + _CHUNK]
-            aspect_map = FileThumbnailer.get_aspect_ratios(chunk)
-            source_entries, file_entries = build_basic_entries(chunk, file_info, aspect_map, now)
-            self._scheduler.submit(
-                Task.create(
-                    "upsert_sources",
-                    priority=TaskPriority.SCAN,
-                    run=lambda se=source_entries, ie=file_entries: self._writer.upsert_sources(se, ie, ()),
-                    cancel_token=token,
-                    ticket=ticket.split(len(chunk)),
-                    on_complete=lambda: self._progress.send_event("files.updated"),
-                )
-            )
+            sources, files = build_basic_entries(chunk, file_info, FileThumbnailer.get_aspect_ratios(chunk), now)
+            source_entries += sources
+            file_entries += files
+            if len(source_entries) >= REGISTER_MAX_ROWS or time.monotonic() - last_write >= REGISTER_INTERVAL:
+                self._submit_upsert(source_entries, file_entries, token, ticket)
+                source_entries, file_entries = [], []
+                last_write = time.monotonic()
+        if source_entries:
+            self._submit_upsert(source_entries, file_entries, token, ticket)
         self._submit_pending_by_extension(paths)
         self._submit_pending_by_source_keys(paths)
         AppLogger.info(f"[Scanner] Registered {len(paths)} files")
+
+    def _submit_upsert(self, source_entries: list[tuple], file_entries: list[tuple], token: CancelToken, ticket: ProgressTicket):
+        self._scheduler.submit(
+            Task.create(
+                "upsert_sources",
+                priority=TaskPriority.SCAN,
+                run=lambda: self._writer.upsert_sources(source_entries, file_entries),
+                cancel_token=token,
+                ticket=ticket.split(len(source_entries)),
+                on_complete=lambda: self._progress.send_event("files.updated"),
+            )
+        )
 
     def _submit_pending_by_source_keys(self, paths: list[str]):
         keys = {key for _, trigger_keys in self._parsers for key in trigger_keys if key in SOURCE_TRIGGER_KEYS}
@@ -310,7 +327,7 @@ class DirectoryScanner:
         if not to_remove:
             return
         token = self._current_token
-        chunks = [to_remove[i : i + _CHUNK] for i in range(0, len(to_remove), _CHUNK)]
+        chunks = list(chunked(to_remove, _CHUNK))
         last_idx = len(chunks) - 1
         with self._progress.open("remove_excluded", len(to_remove)) as ticket:
             for idx, chunk in enumerate(chunks):
@@ -342,8 +359,7 @@ class DirectoryScanner:
                 sources = [row[0] for row in cur.fetchall()]
                 if not sources:
                     continue
-                for i in range(0, len(sources), _CHUNK):
-                    chunk = sources[i : i + _CHUNK]
+                for chunk in chunked(sources, _CHUNK):
                     self._scheduler.submit(
                         Task.create(
                             "insert_pending",
@@ -362,11 +378,10 @@ class DirectoryScanner:
         for status_name, trigger_keys in self._parsers:
             if not trigger_keys:
                 continue
-            sources = self._writer.db.find_sources_with_trigger_keys(trigger_keys, status_name)
+            sources = self._writer.find_sources_with_trigger_keys(trigger_keys, status_name)
             if not sources:
                 continue
-            for i in range(0, len(sources), _CHUNK):
-                chunk = sources[i : i + _CHUNK]
+            for chunk in chunked(sources, _CHUNK):
                 self._scheduler.submit(
                     Task.create(
                         "insert_pending",
@@ -376,13 +391,6 @@ class DirectoryScanner:
                     )
                 )
             AppLogger.debug(f'[Scanner] Backfill parser: {len(sources)} pending for "{status_name}"')
-
-    def _load_existing_sources(self) -> dict[str, tuple[float, int]]:
-        try:
-            return read_existing_sources(self._read_conn)
-        except Exception as e:
-            AppLogger.warning(f"[Scanner] Failed to load existing sources: {e}", exc=e)
-            return {}
 
     def _scan_directory(self, root_path: str, unreadable: list[str] | None = None):
         return scan_directory(root_path, self._is_excluded, None, unreadable, self._junctions([root_path]))

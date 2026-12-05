@@ -7,11 +7,11 @@ import threading
 import time
 from bisect import bisect_right
 from collections import Counter
-from itertools import chain, islice
+from itertools import chain
 from pathlib import Path
 from collections.abc import Callable, Iterable, Sequence
 
-from .db_utils import apply_read_pragmas, apply_write_pragmas, connect_with_retry, escape_like
+from .db_utils import apply_read_pragmas, apply_write_pragmas, chunked, connect_with_retry, escape_like, placeholders
 from .key_value import SCOPE_ALL, SCOPE_META_INFO, SCOPE_TAG, conversion_spec, normalize_data_scope, scope_spec
 from .query import path_prefix_bounds, path_prefix_condition
 from ...constants import VIRTUAL_PATH_SEPARATOR
@@ -104,8 +104,6 @@ _VIEWS = (
 )
 
 _INDEXES_SQL = """
-    DROP INDEX IF EXISTS idx_meta_info_key_value;
-    DROP INDEX IF EXISTS idx_tags_key_value;
     CREATE INDEX IF NOT EXISTS idx_sources_file_hash ON sources(file_hash);
     CREATE INDEX IF NOT EXISTS idx_files_source ON files(source);
     CREATE INDEX IF NOT EXISTS idx_files_source_extension ON files(source_extension, source);
@@ -153,17 +151,10 @@ def in_any_tree(trees: Sequence[str]) -> Callable[[str], bool]:
     return contains
 
 
-def _chunked(values: Iterable, size: int = 900):
-    iterator = iter(values)
-    while chunk := list(islice(iterator, size)):
-        yield chunk
-
-
-def read_existing_sources(conn: sqlite3.Connection) -> dict[str, tuple[float, int]]:
+def iter_source_stats(conn: sqlite3.Connection) -> Iterable[tuple[str, float, int]]:
     cur = conn.cursor()
     try:
-        cur.execute("SELECT source, modified, size FROM sources")
-        return {source: (mtime, size) for source, mtime, size in cur.fetchall()}
+        yield from cur.execute("SELECT source, modified, size FROM sources")
     finally:
         cur.close()
 
@@ -307,7 +298,7 @@ class FileDB:
         self.read_conn: sqlite3.Connection | None = None
         self._write_lock = threading.Lock()
         self.peer_finder: PeerFinder | None = None
-        self.on_peers_queued: Callable[[dict[str, int]], None] | None = None
+        self.on_pending_added: Callable[[dict[str, int]], None] | None = None
 
     @profiler.profile
     def start(self):
@@ -324,7 +315,7 @@ class FileDB:
 
     @profiler.profile
     def close(self):
-        self.try_checkpoint()
+        self.checkpoint()
         if self.conn:
             self.conn.close()
             self.conn = None
@@ -332,13 +323,7 @@ class FileDB:
             self.read_conn.close()
             self.read_conn = None
 
-    def get_writer_cursor(self):
-        return self.conn.cursor()
-
-    def get_reader_cursor(self):
-        return self.read_conn.cursor()
-
-    def try_checkpoint(self, mode: str = "TRUNCATE"):
+    def checkpoint(self, mode: str = "TRUNCATE"):
         try:
             with self._write_lock:
                 conn = self.conn or self.read_conn
@@ -418,7 +403,6 @@ class FileDB:
 
     @profiler.profile
     def _ensure_schema(self):
-        self._ensure_compatible_schema_migrations()
         changed = self._detect_changed_tables()
         for name, _ in reversed(_VIEWS):
             self.conn.execute(f"DROP VIEW IF EXISTS {name}")
@@ -433,22 +417,6 @@ class FileDB:
             self.conn.execute(sql)
         self.conn.commit()
         self.conn.executescript(_INDEXES_SQL)
-
-    def _ensure_compatible_schema_migrations(self):
-        self._add_missing_column("files", "source_extension", "source_extension TEXT")
-        self._add_missing_column("meta_info", "locked", "locked INTEGER NOT NULL DEFAULT 0")
-        self._add_missing_column("tags", "locked", "locked INTEGER NOT NULL DEFAULT 0")
-
-    def _add_missing_column(self, table: str, column: str, column_sql: str):
-        row = self.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
-        if not row:
-            return
-        columns = {r[1] for r in self.conn.execute(f"PRAGMA table_info('{table}')").fetchall()}
-        if column in columns:
-            return
-        self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {column_sql}")
-        self.conn.commit()
-        AppLogger.info(f"[Schema] Added {table}.{column}")
 
     def _detect_changed_tables(self):
         changed = set()
@@ -501,18 +469,10 @@ class FileDB:
             self.conn.isolation_level = isolation_level
             self.conn.execute("PRAGMA foreign_keys=ON")
 
-    @profiler.profile
-    def load_existing_sources(self) -> dict[str, tuple[float, int]]:
-        try:
-            return read_existing_sources(self.read_conn)
-        except Exception as e:
-            AppLogger.warning(f"Failed to load previous data from DB: {e}", exc=e)
-            return {}
-
     def _collect_peers(self, cur, sources: Iterable[str], found: dict[str, set[str]], deleted: Callable[[str], bool] | None = None):
         if self.peer_finder is None:
             return
-        for chunk in _chunked(sources, PEER_CHUNK):
+        for chunk in chunked(sources, PEER_CHUNK):
             for name, peers in self.peer_finder(cur, chunk).items():
                 found.setdefault(name, set()).update(peers if deleted is None else (peer for peer in peers if not deleted(peer)))
 
@@ -536,12 +496,12 @@ class FileDB:
             AppLogger.debug(f"[DB] Re-queued peers: {', '.join(f'{name}={count}' for name, count in counts.items())}")
         return counts
 
-    def _report_queued_peers(self, counts: dict[str, int]):
-        if counts and self.on_peers_queued is not None:
-            self.on_peers_queued(counts)
+    def _report_pending(self, counts: dict[str, int]):
+        if counts and self.on_pending_added is not None:
+            self.on_pending_added(counts)
 
     @profiler.profile
-    def delete_sources_by_paths(self, paths: Sequence[str]) -> None:
+    def delete_sources(self, paths: Sequence[str]) -> None:
         if not paths:
             return
         with self._write_lock, self.conn:
@@ -555,10 +515,10 @@ class FileDB:
                 queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        self._report_queued_peers(queued)
+        self._report_pending(queued)
 
     @profiler.profile
-    def delete_sources_by_path_prefixes(self, paths: Sequence[str]) -> None:
+    def delete_source_trees(self, paths: Sequence[str]) -> None:
         prefixes = tuple(dict.fromkeys(p for p in paths if p))
         if not prefixes:
             return
@@ -582,7 +542,7 @@ class FileDB:
                 queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        self._report_queued_peers(queued)
+        self._report_pending(queued)
 
     @profiler.profile
     def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
@@ -617,24 +577,17 @@ class FileDB:
                 queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        self._report_queued_peers(queued)
+        self._report_pending(queued)
         return missing
 
     def load_source_signatures(self, paths: Sequence[str]) -> dict[str, tuple[str, int | None]]:
         if not paths:
             return {}
         result: dict[str, tuple[str, int | None]] = {}
-        cur = self.get_reader_cursor()
+        cur = self.read_conn.cursor()
         try:
-            unique_paths = list(dict.fromkeys(str(path) for path in paths if path))
-            for start in range(0, len(unique_paths), 900):
-                chunk = unique_paths[start : start + 900]
-                placeholders = ",".join(["?"] * len(chunk))
-                rows = cur.execute(
-                    f"SELECT source, file_hash, size FROM sources WHERE source IN ({placeholders})",
-                    chunk,
-                ).fetchall()
-                for source, file_hash, size in rows:
+            for chunk in chunked(dict.fromkeys(str(path) for path in paths if path)):
+                for source, file_hash, size in cur.execute(f"SELECT source, file_hash, size FROM sources WHERE source IN ({placeholders(chunk)})", chunk):
                     result[source] = (file_hash, size)
         finally:
             cur.close()
@@ -668,10 +621,8 @@ class FileDB:
     def _hash_changes(cur, source_entries) -> list[tuple[str, str, str]]:
         new_hash_by_path = {e[0]: e[1] for e in source_entries if e[0] and e[1]}
         old_hash_by_path: dict[str, str] = {}
-        for chunk in _chunked(new_hash_by_path):
-            ph = ",".join(["?"] * len(chunk))
-            rows = cur.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({ph})", chunk).fetchall()
-            for src, fh in rows:
+        for chunk in chunked(new_hash_by_path):
+            for src, fh in cur.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({placeholders(chunk)})", chunk).fetchall():
                 if fh:
                     old_hash_by_path[src] = fh
         return [(p, new_hash_by_path[p], old) for p, old in old_hash_by_path.items() if new_hash_by_path[p] != old]
@@ -693,32 +644,10 @@ class FileDB:
     def _normalize_file_entries(image_entries):
         entries = []
         for entry in image_entries or []:
-            n = len(entry)
-            if n == 5:
-                path, source, name, aspect, source_extension = entry
-            elif n == 3:
-                path, source, aspect = entry
-                name = None
-                source_extension = None
-            else:
-                raise ValueError(f"file entry must be (path, source, aspect) or (path, source, name, aspect, source_extension): got {entry!r}")
+            path, source, name, aspect, source_extension = entry
             if not name:
                 name = display_name(path) if path else None
             entries.append((path, source, name, aspect, source_extension or None))
-        return entries
-
-    @staticmethod
-    def _normalize_source_entries(source_entries):
-        entries = []
-        for entry in source_entries or []:
-            n = len(entry)
-            if n == 6:
-                entries.append(tuple(entry))
-            elif n == 4:
-                src, fh, size, mtime = entry
-                entries.append((src, fh, size, mtime, None, None))
-            else:
-                raise ValueError(f"source entry must be (source, file_hash, size, modified) or include (created, collected): got {entry!r}")
         return entries
 
     @profiler.profile
@@ -751,16 +680,15 @@ class FileDB:
                 queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        self._report_queued_peers(queued)
+        self._report_pending(queued)
         AppLogger.debug(f"[DB] Updated file_hash for {len(changed)} sources")
         return changed
 
     @profiler.profile
-    def upsert_basic_sources(self, source_entries, image_entries, meta_info_entries=()):
+    def upsert_sources(self, source_entries, image_entries, meta_info_entries=()):
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                source_entries = self._normalize_source_entries(source_entries)
                 sources = [entry[0] for entry in source_entries]
                 found: dict[str, set[str]] = {}
                 self._collect_peers(cur, sources, found)
@@ -776,10 +704,10 @@ class FileDB:
                 queued = self._queue_peers(cur, found)
             finally:
                 cur.close()
-        self._report_queued_peers(queued)
+        self._report_pending(queued)
 
     @profiler.profile
-    def upsert_collection_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, *, cleanup: bool = True) -> int:
+    def upsert_results(self, image_entries, meta_info_entries, tag_entries, collector_status_entries, deletes=(), *, cleanup: bool = True) -> int:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
@@ -798,21 +726,23 @@ class FileDB:
                     cur.executemany(_SQL_UPSERT_SOURCE_TAGS, [(key, value, num, source) for source, key, value, num in tag_entries])
                 if collector_status_entries:
                     cur.executemany(_SQL_UPSERT_COLLECTION_STATUS, collector_status_entries)
+                self._delete_result_keys(cur, deletes)
                 if cleanup:
                     return self._delete_missing_source_extension_children(cur, image_entries, collector_status_entries)
                 return 0
             finally:
                 cur.close()
 
-    @profiler.profile
-    def cleanup_source_extension_children(self, image_entries, collector_status_entries) -> int:
-        with self._write_lock, self.conn:
-            cur = self.conn.cursor()
-            try:
-                entries = self._normalize_file_entries(image_entries)
-                return self._delete_missing_source_extension_children(cur, entries, collector_status_entries)
-            finally:
-                cur.close()
+    @staticmethod
+    def _delete_result_keys(cur, deletes: Iterable[tuple[str, str | None, Sequence[str], Sequence[str]]]):
+        for path, source, meta_keys, tag_keys in deletes:
+            if meta_keys:
+                cur.execute(f"DELETE FROM meta_info WHERE path = ? AND key IN ({placeholders(meta_keys)}) AND locked = 0", [path, *meta_keys])
+            if source and tag_keys:
+                cur.execute(
+                    f"DELETE FROM tags WHERE file_hash = (SELECT file_hash FROM sources WHERE source = ?) AND key IN ({placeholders(tag_keys)}) AND locked = 0",
+                    [source, *tag_keys],
+                )
 
     def _delete_missing_source_extension_children(self, cur, image_entries, collector_status_entries) -> int:
         ok_pairs = {(src, collector) for src, collector, status, *_ in (collector_status_entries or []) if src and collector and status == "ok"}
@@ -861,13 +791,12 @@ class FileDB:
     @staticmethod
     def _existing_values(cur, table, column, values):
         found = set()
-        for chunk in _chunked(values):
-            placeholders = ",".join(["?"] * len(chunk))
-            found.update(row[0] for row in cur.execute(f"SELECT {column} FROM {table} WHERE {column} IN ({placeholders})", chunk))
+        for chunk in chunked(values):
+            found.update(row[0] for row in cur.execute(f"SELECT {column} FROM {table} WHERE {column} IN ({placeholders(chunk)})", chunk))
         return found
 
     @profiler.profile
-    def insert_pending_collection(self, sources, collectors) -> dict[str, int]:
+    def insert_pending(self, sources, collectors) -> dict[str, int]:
         counts: dict[str, int] = {}
         if not sources or not collectors:
             return counts
@@ -895,11 +824,8 @@ class FileDB:
                         counts[collector] = added
             finally:
                 cur.close()
+        self._report_pending(counts)
         return counts
-
-    @profiler.profile
-    def get_pending_sources(self, collector, limit=5000):
-        return read_pending_sources(self.read_conn, collector, limit)
 
     @profiler.profile
     def mark_dispatched(self, sources, collector):
@@ -915,12 +841,10 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                for i in range(0, len(sources), 900):
-                    chunk = sources[i : i + 900]
-                    cur.executemany(
-                        "UPDATE collection_status SET status = ? WHERE source = ? AND collector = ? AND status = ?",
-                        [(new, s, collector, current) for s in chunk],
-                    )
+                cur.executemany(
+                    "UPDATE collection_status SET status = ? WHERE source = ? AND collector = ? AND status = ?",
+                    [(new, s, collector, current) for s in sources],
+                )
             finally:
                 cur.close()
 
@@ -932,18 +856,16 @@ class FileDB:
         with self._write_lock, self.conn:
             cur = self.conn.cursor()
             try:
-                for i in range(0, len(sources), 900):
-                    chunk = sources[i : i + 900]
-                    cur.executemany(
-                        """UPDATE collection_status SET status = 'ok', collected_at = ?
-                        WHERE source = ? AND collector = ? AND status IN ('pending', 'dispatched') """,
-                        [(now, s, collector) for s in chunk],
-                    )
+                cur.executemany(
+                    """UPDATE collection_status SET status = 'ok', collected_at = ?
+                    WHERE source = ? AND collector = ? AND status IN ('pending', 'dispatched')""",
+                    [(now, s, collector) for s in sources],
+                )
             finally:
                 cur.close()
 
     @profiler.profile
-    def reset_stale_dispatched(self, collectors, keep=None) -> dict[str, list[str]]:
+    def reset_stale(self, collectors, keep=None) -> dict[str, list[str]]:
         keep = keep or {}
         reset = {}
         with self._write_lock, self.conn:
@@ -967,11 +889,11 @@ class FileDB:
         return reset
 
     @profiler.profile
-    def delete_orphan_records(self):
+    def delete_orphans(self):
         AppLogger.debug("CLEANING UP DATABASE")
         try:
             with self._write_lock:
-                cur = self.get_writer_cursor()
+                cur = self.conn.cursor()
                 try:
                     cur.execute("""
                         DELETE FROM collection_status
@@ -1003,29 +925,24 @@ class FileDB:
         except Exception as e:
             AppLogger.warning(f"DATABASE CLEANUP FAILED: {e}", exc=e)
         else:
-            self.try_checkpoint()
+            self.checkpoint()
             AppLogger.info("[DB] Cleanup and optimize finished")
 
     @staticmethod
     def _source_scopes(sources: Sequence[str] | None, prefixes: Sequence[str] | None):
         if sources:
-            seq = list(dict.fromkeys(s for s in sources if s))
-            for i in range(0, len(seq), 900):
-                chunk = seq[i : i + 900]
-                placeholders = ",".join(["?"] * len(chunk))
-                yield f"source IN ({placeholders})", list(chunk)
+            for chunk in chunked(dict.fromkeys(s for s in sources if s)):
+                yield f"source IN ({placeholders(chunk)})", chunk
         elif prefixes:
             for prefix in dict.fromkeys(p for p in prefixes if p):
                 yield source_tree_condition(prefix)
 
     def _delete_keys_cur(self, cur, keys: list[str]) -> tuple[int, int]:
         meta_deleted = tags_deleted = 0
-        for i in range(0, len(keys), 900):
-            chunk = keys[i : i + 900]
-            placeholders = ",".join(["?"] * len(chunk))
-            cur.execute(f"DELETE FROM meta_info WHERE key IN ({placeholders}) AND locked = 0", chunk)
+        for chunk in chunked(keys):
+            cur.execute(f"DELETE FROM meta_info WHERE key IN ({placeholders(chunk)}) AND locked = 0", chunk)
             meta_deleted += cur.execute("SELECT changes()").fetchone()[0]
-            cur.execute(f"DELETE FROM tags WHERE key IN ({placeholders}) AND locked = 0", chunk)
+            cur.execute(f"DELETE FROM tags WHERE key IN ({placeholders(chunk)}) AND locked = 0", chunk)
             tags_deleted += cur.execute("SELECT changes()").fetchone()[0]
         return meta_deleted, tags_deleted
 
@@ -1080,29 +997,6 @@ class FileDB:
             return f"{len(prefixes)} folders"
         return "all sources"
 
-    def delete_keys(self, keys: list[str]) -> tuple[int, int]:
-        if not keys:
-            return 0, 0
-        with self._write_lock, self.conn:
-            cur = self.conn.cursor()
-            try:
-                meta_deleted, tags_deleted = self._delete_keys_cur(cur, keys)
-            finally:
-                cur.close()
-        AppLogger.info(f"[DB] Deleted keys ({len(keys)}): meta={meta_deleted}, tags={tags_deleted}")
-        return meta_deleted, tags_deleted
-
-    def recollect(self, collector: str | None = None, sources: Sequence[str] | None = None, prefixes: Sequence[str] | None = None) -> int:
-        with self._write_lock, self.conn:
-            cur = self.conn.cursor()
-            try:
-                counts = self._mark_pending_cur(cur, collector, sources, prefixes)
-            finally:
-                cur.close()
-        affected = sum(counts.values())
-        AppLogger.info(f"[DB] Recollect reset: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, affected={affected}")
-        return affected
-
     def reset_collection(
         self,
         collector: str | None = None,
@@ -1138,6 +1032,7 @@ class FileDB:
         AppLogger.info(
             f"[DB] Reset collection: collector={collector or '*'}, {self._scope_label(sources, prefixes)}, keys={len(keys) if keys else 0}, delete={delete}, re_collect={re_collect}, children={child_deleted}, meta={meta_deleted}, tags={tags_deleted}, pending={sum(pending.values())}"
         )
+        self._report_pending(pending)
         return meta_deleted, tags_deleted, child_deleted, pending
 
     def delete_all_sources(self) -> int:
@@ -1150,29 +1045,6 @@ class FileDB:
                 cur.close()
         AppLogger.debug(f"[DB] Deleted all sources (forget whole DB): {affected}")
         return affected
-
-    def delete_meta_and_tags_by_keys(self, delete_entries: list[tuple[str, str | None, list[str], list[str]]]):
-        if not delete_entries:
-            return
-        with self._write_lock, self.conn:
-            cur = self.conn.cursor()
-            try:
-                for path, source, meta_keys, tag_keys in delete_entries:
-                    if meta_keys:
-                        placeholders = ",".join(["?"] * len(meta_keys))
-                        cur.execute(
-                            f"DELETE FROM meta_info WHERE path = ? AND key IN ({placeholders}) AND locked = 0",
-                            [path] + list(meta_keys),
-                        )
-                    if source and tag_keys:
-                        placeholders = ",".join(["?"] * len(tag_keys))
-                        cur.execute(
-                            f"""DELETE FROM tags WHERE file_hash = (SELECT file_hash FROM sources WHERE source = ?)
-                            AND key IN ({placeholders}) AND locked = 0""",
-                            [source] + list(tag_keys),
-                        )
-            finally:
-                cur.close()
 
     def apply_user_kv(
         self,
@@ -1241,14 +1113,14 @@ class FileDB:
                             cur.executemany(upsert_sql, entries)
                             applied.extend(upsert_keys)
                     if deletes:
-                        placeholders = ",".join(["?"] * len(deletes))
+                        key_ph = placeholders(deletes)
                         cur.execute(
-                            f"DELETE FROM {table} WHERE {target_col} = ? AND key IN ({placeholders}) AND locked = 0",
+                            f"DELETE FROM {table} WHERE {target_col} = ? AND key IN ({key_ph}) AND locked = 0",
                             [target_id] + list(deletes),
                         )
                         if cur.execute("SELECT changes()").fetchone()[0] > 0:
                             rows = cur.execute(
-                                f"SELECT key FROM {table} WHERE {target_col} = ? AND key IN ({placeholders})",
+                                f"SELECT key FROM {table} WHERE {target_col} = ? AND key IN ({key_ph})",
                                 [target_id] + list(deletes),
                             ).fetchall()
                             remaining = {r[0] for r in rows}
@@ -1270,28 +1142,28 @@ class FileDB:
             try:
                 tag_targets = self._resolve_user_kv_targets(cur, SCOPE_TAG, paths_list)
                 meta_targets = self._resolve_user_kv_targets(cur, SCOPE_META_INFO, paths_list)
-                placeholders = ",".join(["?"] * len(deletes))
+                key_ph = placeholders(deletes)
                 for path in paths_list:
                     remaining_any: set[str] = set()
                     tag_target = tag_targets.get(path)
                     if tag_target:
                         cur.execute(
-                            f"DELETE FROM tags WHERE file_hash = ? AND key IN ({placeholders}) AND locked = 0",
+                            f"DELETE FROM tags WHERE file_hash = ? AND key IN ({key_ph}) AND locked = 0",
                             [tag_target] + deletes,
                         )
                         rows = cur.execute(
-                            f"SELECT key FROM tags WHERE file_hash = ? AND key IN ({placeholders})",
+                            f"SELECT key FROM tags WHERE file_hash = ? AND key IN ({key_ph})",
                             [tag_target] + deletes,
                         ).fetchall()
                         remaining_any.update(row[0] for row in rows)
                     meta_target = meta_targets.get(path)
                     if meta_target:
                         cur.execute(
-                            f"DELETE FROM meta_info WHERE path = ? AND key IN ({placeholders}) AND locked = 0",
+                            f"DELETE FROM meta_info WHERE path = ? AND key IN ({key_ph}) AND locked = 0",
                             [meta_target] + deletes,
                         )
                         rows = cur.execute(
-                            f"SELECT key FROM meta_info WHERE path = ? AND key IN ({placeholders})",
+                            f"SELECT key FROM meta_info WHERE path = ? AND key IN ({key_ph})",
                             [meta_target] + deletes,
                         ).fetchall()
                         remaining_any.update(row[0] for row in rows)
@@ -1342,31 +1214,11 @@ class FileDB:
             "targets": targets,
         }
 
-    def apply_user_meta_info(
-        self,
-        paths: Sequence[str],
-        upserts: list[tuple[str, str, float | None, int]],
-        deletes: list[str],
-        *,
-        lock_only: bool = False,
-        renames: list[tuple[str, str, str, float | None, int]] | None = None,
-    ) -> dict[str, tuple[str, list[str], list[str]]]:
-        return self.apply_user_kv(
-            paths,
-            upserts,
-            deletes,
-            scope="meta_info",
-            lock_only=lock_only,
-            renames=renames,
-        )
-
     @staticmethod
     def _resolve_user_kv_targets(cur, scope: str, paths: Sequence[str]) -> dict[str, str]:
         result: dict[str, str] = {}
-        paths_list = list(paths)
-        for i in range(0, len(paths_list), 900):
-            chunk = paths_list[i : i + 900]
-            ph = ",".join(["?"] * len(chunk))
+        for chunk in chunked(paths):
+            ph = placeholders(chunk)
             if scope == SCOPE_TAG:
                 rows = cur.execute(
                     f"""SELECT i.path, s.file_hash
@@ -1389,14 +1241,14 @@ class FileDB:
             return []
         source_columns, meta_keys = _split_trigger_keys(trigger_keys)
         found: list[str] = []
-        cur = self.get_reader_cursor()
+        cur = self.read_conn.cursor()
         try:
             if meta_keys:
-                placeholders = ",".join(["?"] * len(meta_keys))
+                key_ph = placeholders(meta_keys)
                 cur.execute(
                     f"""SELECT i.source FROM meta_info mi
                     JOIN files i ON i.path = mi.path
-                    WHERE mi.key IN ({placeholders})
+                    WHERE mi.key IN ({key_ph})
                     AND i.source NOT IN (
                         SELECT cs.source FROM collection_status cs
                         WHERE cs.collector = ?
@@ -1404,7 +1256,7 @@ class FileDB:
                     UNION
                     SELECT s.source FROM tags t
                     JOIN sources s ON s.file_hash = t.file_hash
-                    WHERE t.key IN ({placeholders})
+                    WHERE t.key IN ({key_ph})
                     AND s.source NOT IN (
                         SELECT cs.source FROM collection_status cs
                         WHERE cs.collector = ?
@@ -1431,14 +1283,12 @@ class FileDB:
             return {}
         source_columns, meta_keys = _split_trigger_keys(trigger_keys)
         result: dict[str, dict[str, str]] = {}
-        key_ph = ",".join(["?"] * len(meta_keys))
+        key_ph = placeholders(meta_keys)
         column_sql = ", ".join(f"s.{column}" for column in source_columns)
-        cur = self.get_reader_cursor()
+        cur = self.read_conn.cursor()
         try:
-            chunk_size = 900
-            for i in range(0, len(sources), chunk_size):
-                chunk = sources[i : i + chunk_size]
-                src_ph = ",".join(["?"] * len(chunk))
+            for chunk in chunked(sources):
+                src_ph = placeholders(chunk)
                 if meta_keys:
                     cur.execute(
                         f"SELECT path, key, value FROM meta_info WHERE path IN ({src_ph}) AND key IN ({key_ph})",

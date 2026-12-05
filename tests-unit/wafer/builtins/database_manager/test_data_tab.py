@@ -496,11 +496,11 @@ class TestLoadFromDbs:
         fdb = FileDB(fdb_path)
         fdb.start()
         fdb.initialize_database()
-        fdb.upsert_basic_sources(
-            [("src0", "h0", 100, 1.0)],
-            [("c:/a.jpg", "src0", 1.5)],
+        fdb.upsert_sources(
+            [("src0", "h0", 100, 1.0, None, None)],
+            [("c:/a.jpg", "src0", None, 1.5, None)],
         )
-        fdb.upsert_collection_results(
+        fdb.upsert_results(
             [],
             [("c:/a.jpg", "exif.width", "1920", 1920)],
             [],

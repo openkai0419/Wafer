@@ -1,6 +1,6 @@
 """Production indexing stack harness for tests.
 
-Wraps DatabaseWriter + TaskScheduler + DirectoryScanner lifecycle.
+Wraps FileDB + TaskScheduler + DirectoryScanner lifecycle.
 Contains only orchestration and waiting glue — no indexing logic.
 """
 
@@ -28,25 +28,23 @@ class ScanHarness:
 
     @property
     def db(self):
-        return self.writer.db
+        return self.writer
 
     def __enter__(self):
-        from wafer.app.indexer.db_writer import DatabaseWriter
+        from wafer.core.db.file_db import FileDB
         from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
         from wafer.app.indexer.scanner import DirectoryScanner
         from wafer.app.indexer.runtime.scheduler import TaskScheduler
 
-        self.writer = DatabaseWriter(self._db_path)
+        self.writer = FileDB(self._db_path)
         self.writer.start()
-        self.writer.initialize()
+        self.writer.initialize_database()
 
         node = _StubNode()
         progress = ProgressAggregator(self._db_path.stem, node)
 
         self.scheduler = TaskScheduler()
-        self.scanner = DirectoryScanner(
-            self._db_path, self.scheduler, self.writer, progress, self._collectors
-        )
+        self.scanner = DirectoryScanner(self._db_path, self.scheduler, self.writer, progress, self._collectors)
 
         self.scheduler.start()
         self.scanner.start()

@@ -28,11 +28,11 @@ class RecordingFinder:
 
 
 def _register(database, *sources, file_hash="h1"):
-    database.upsert_basic_sources([(source, file_hash, 10, 1.0) for source in sources], [(source, source, 1.0) for source in sources])
+    database.upsert_sources([(source, file_hash, 10, 1.0, None, None) for source in sources], [(source, source, None, 1.0, None) for source in sources])
 
 
 def _status(database, source, collector):
-    cur = database.get_reader_cursor()
+    cur = database.read_conn.cursor()
     try:
         row = cur.execute("SELECT status FROM collection_status WHERE source = ? AND collector = ?", (source, collector)).fetchone()
     finally:
@@ -41,7 +41,7 @@ def _status(database, source, collector):
 
 
 def _mark_ok(database, source, *collectors):
-    database.upsert_collection_results([], [], [], [(source, collector, "ok", 1.0) for collector in collectors])
+    database.upsert_results([], [], [], [(source, collector, "ok", 1.0) for collector in collectors])
 
 
 def test_upsert_calls_peers_before_and_after_with_db_state(db):
@@ -70,9 +70,9 @@ def test_deleted_sources_are_not_queued(db):
     _register(db, "a", "b")
     db.peer_finder = RecordingFinder({"duplicate": {"a", "b", "missing"}})
 
-    db.delete_sources_by_paths(["a"])
+    db.delete_sources(["a"])
 
-    cur = db.get_reader_cursor()
+    cur = db.read_conn.cursor()
     rows = cur.execute("SELECT source, collector, status FROM collection_status").fetchall()
     cur.close()
     assert rows == [("b", "duplicate", "pending")]
@@ -83,7 +83,7 @@ def test_delete_by_paths_calls_peers_only_before(db):
     finder = RecordingFinder()
     db.peer_finder = finder
 
-    db.delete_sources_by_paths(["a"])
+    db.delete_sources(["a"])
 
     assert finder.calls == [{"a": "h1"}]
 
@@ -93,7 +93,7 @@ def test_delete_by_prefix_passes_sources_under_folder(db):
     finder = RecordingFinder()
     db.peer_finder = finder
 
-    db.delete_sources_by_path_prefixes(["root", "file.png"])
+    db.delete_source_trees(["root", "file.png"])
 
     assert sorted(source for call in finder.calls for source in call) == ["file.png", "root/sub/y.png", "root/x.png"]
     assert all(file_hash == "h1" for call in finder.calls for file_hash in call.values())
@@ -105,7 +105,7 @@ def test_delete_by_prefix_reads_folder_in_chunks(db):
     finder = RecordingFinder()
     db.peer_finder = finder
 
-    db.delete_sources_by_path_prefixes(["root"])
+    db.delete_source_trees(["root"])
 
     assert sorted(len(call) for call in finder.calls) == [1, PEER_CHUNK]
 
@@ -136,7 +136,7 @@ def test_delete_by_prefix_does_not_hold_deleted_peers(db, queued):
     _register(db, *(f"root/sub/{i:04d}.png" for i in range(2 * PEER_CHUNK + 1)), "root.png", "keep.png", "root0/x.png", "rootx")
     db.peer_finder = same_hash_finder
 
-    db.delete_sources_by_path_prefixes(["root", "root.png"])
+    db.delete_source_trees(["root", "root.png"])
 
     assert queued[-1] == {"duplicate": {"keep.png", "root0/x.png", "rootx"}}
     assert _status(db, "keep.png", "duplicate") == "pending"
@@ -146,7 +146,7 @@ def test_delete_by_nested_prefixes_drops_peers_inside_either(db, queued):
     _register(db, "a/x.png", "a/b/y.png", "a/b/c/z.png", "keep.png")
     db.peer_finder = same_hash_finder
 
-    db.delete_sources_by_path_prefixes(["a/b", "a", "a/b/c"])
+    db.delete_source_trees(["a/b", "a", "a/b/c"])
 
     assert queued[-1] == {"duplicate": {"keep.png"}}
     assert _status(db, "keep.png", "duplicate") == "pending"
@@ -156,7 +156,7 @@ def test_delete_by_prefix_keeps_siblings_sharing_the_name(db, queued):
     _register(db, "a/x.png", "a_b/x.png", "ab", "a.png", "a b/x.png", "a0/x.png")
     db.peer_finder = same_hash_finder
 
-    db.delete_sources_by_path_prefixes(["a"])
+    db.delete_source_trees(["a"])
 
     assert queued[-1] == {"duplicate": {"a_b/x.png", "ab", "a.png", "a b/x.png", "a0/x.png"}}
 
@@ -165,7 +165,7 @@ def test_delete_by_prefix_matches_folders_after_unrelated_siblings(db, queued):
     _register(db, "a b/x.png", "a/c/y.png", "a/x.png", "keep.png")
     db.peer_finder = same_hash_finder
 
-    db.delete_sources_by_path_prefixes(["a b", "a", "a/c"])
+    db.delete_source_trees(["a b", "a", "a/c"])
 
     assert queued[-1] == {"duplicate": {"keep.png"}}
 
@@ -188,7 +188,7 @@ NAMES = [
 @pytest.mark.parametrize("prefixes", [["c:/root"], ["c:/root/"], ["c:/root", "c:/root/sub"], ["c:/root/sub", "c:/root b", "c:/root"], ["c:/日本", "c:/z", "c:/root0"]])
 def test_in_any_tree_matches_source_tree_condition(db, prefixes):
     _register(db, *NAMES)
-    cur = db.get_reader_cursor()
+    cur = db.read_conn.cursor()
     expected = set()
     for prefix in prefixes:
         condition, args = source_tree_condition(prefix)
@@ -207,7 +207,7 @@ def test_delete_by_paths_does_not_hold_deleted_peers(db, queued):
     _register(db, *doomed, "keep")
     db.peer_finder = same_hash_finder
 
-    db.delete_sources_by_paths(doomed)
+    db.delete_sources(doomed)
 
     assert queued[-1] == {"duplicate": {"keep"}}
 
@@ -270,9 +270,21 @@ def test_no_finder_changes_nothing(db):
     _register(db, "a", file_hash="h2")
     db.update_source_hashes([("b", "full1", "full_hash", "h1")])
     db.rename_paths([("a", "c")])
-    db.delete_sources_by_paths(["b"])
-    db.delete_sources_by_path_prefixes(["c"])
+    db.delete_sources(["b"])
+    db.delete_source_trees(["c"])
 
-    cur = db.get_reader_cursor()
+    cur = db.read_conn.cursor()
     assert cur.execute("SELECT COUNT(*) FROM collection_status").fetchone()[0] == 0
     cur.close()
+
+
+def test_pending_rows_from_peers_are_reported(db):
+    _register(db, "a", "b", "c")
+    db.mark_collected(["a"], "duplicate")
+    db.peer_finder = RecordingFinder({"duplicate": {"a"}})
+    seen = []
+    db.on_pending_added = seen.append
+
+    db.delete_sources(["c"])
+
+    assert seen == [{"duplicate": 1}]

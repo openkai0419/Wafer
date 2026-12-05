@@ -4,13 +4,13 @@ from ...core.common.paths import data_db_path, setting_db_path
 from ...core.profiling import profiler
 from ...core.logs import AppLogger
 from ...core.db.db_utils import remove_orphan_databases, delete_database_files
+from ...core.db.file_db import FileDB
 from ...core.db.setting_db import SettingDB
 from ...plugin.collector.handler import collector_resolver
 from ...plugin.parser.handler import parser_resolver
 from ...core.ipc.node import Node
 from ...core.ipc.transport import BROKER_LOST_TIMEOUT
 from .receivers.collector_receiver import CollectorReceiver
-from .db_writer import DatabaseWriter
 from .dispatch.parser_dispatcher import ParserDispatcher
 from .receivers.parser_receiver import ParserReceiver
 from .dispatch.collector_dispatcher import CollectorDispatcher
@@ -68,9 +68,9 @@ class IndexerProcess:
         db_path = data_db_path(self.db_name)
         is_new = not os.path.exists(db_path)
 
-        self.writer = DatabaseWriter(db_path)
+        self.writer = FileDB(db_path)
         self.writer.start()
-        self.writer.initialize()
+        self.writer.initialize_database()
 
         all_collectors = collector_resolver.summary()
         enabled = self.setting_db.get_enabled_collectors()
@@ -99,7 +99,7 @@ class IndexerProcess:
         progress = ProgressAggregator(self.db_name, self.zmq)
         self._progress = progress
         progress.start_stall_watch()
-        self.writer.watch_pending(progress.add_pending)
+        self.writer.on_pending_added = progress.add_pending
 
         self.scanner = DirectoryScanner(db_path, self.scheduler, self.writer, progress, collectors)
 
@@ -165,7 +165,7 @@ class IndexerProcess:
                 create_task=lambda: Task.create(
                     "checkpoint",
                     priority=TaskPriority.MAINTENANCE,
-                    run=lambda: self.writer.checkpoint("TRUNCATE"),
+                    run=lambda: self.writer.checkpoint(),
                 ),
             )
         )
@@ -178,18 +178,6 @@ class IndexerProcess:
                     "reset_stale",
                     priority=TaskPriority.RETRY,
                     run=self._retry_stale_dispatched,
-                ),
-            )
-        )
-        self.scheduler.add_periodic_task(
-            PeriodicTask(
-                name="backfill_pending",
-                interval=60 * 10.0,
-                idle_delay=60 * 2.0,
-                create_task=lambda: Task.create(
-                    "backfill_pending",
-                    priority=TaskPriority.RETRY,
-                    run=lambda: self._request_backfill(),
                 ),
             )
         )
@@ -350,7 +338,7 @@ class IndexerProcess:
         )
 
     def refresh_parser_triggers(self):
-        self.writer.set_parsers(self.parser_names)
+        self.writer.peer_finder = parser_resolver.peer_finder(self.parser_names)
         if not self.scanner or not self.parser_names:
             return
         parser_resolver.refresh_trigger_keys()

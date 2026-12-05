@@ -5,12 +5,15 @@ from PIL import Image
 
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.hashes import fast_signature_hash
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, iter_source_stats, read_pending_sources
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.collector.base import CollectorResult
-from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
 from test_support.scan_harness import ScanHarness
+
+
+def source_stats(conn):
+    return {source: (modified, size) for source, modified, size in iter_source_stats(conn)}
 
 
 def _get_exif_plugin():
@@ -33,7 +36,7 @@ def _get_file_info(path):
 
 
 def _run_collector_for_pending(db, plugin, collector_name):
-    pending = db.get_pending_sources(collector_name)
+    pending = read_pending_sources(db.read_conn, collector_name, 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -73,15 +76,15 @@ class TestImagePipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
-            prev = h.db.load_existing_sources()
+            prev = source_stats(h.db.read_conn)
             assert norm in prev
 
             file_row = h.db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path=?", (norm,)).fetchone()
             assert file_row is not None
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             assert len(pending) == 1
             assert pending[0][0] == norm
 
@@ -98,7 +101,7 @@ class TestImagePipeline:
             ).fetchone()
             assert dispatched[0] == "dispatched"
 
-            writer = DatabaseWriter(str(db_path))
+            writer = FileDB(str(db_path))
             writer.start()
             _write_results_sync(writer, results, "exiftool")
             writer.close()
@@ -121,7 +124,7 @@ class TestImagePipeline:
                 ).fetchone()
                 assert cs[0] == "ok"
 
-                no_pending = db.get_pending_sources("exiftool")
+                no_pending = read_pending_sources(db.read_conn, "exiftool", 5000)
                 assert len(no_pending) == 0
             finally:
                 db.close()
@@ -139,13 +142,13 @@ class TestImagePipeline:
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(file_dir, expected=1)
 
-            prev = h.db.load_existing_sources()
+            prev = source_stats(h.db.read_conn)
             assert norm in prev
 
             name_row = h.db.read_conn.execute("SELECT name FROM files WHERE path=?", (norm,)).fetchone()
             assert name_row[0] == "readme.txt"
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             assert len(pending) == 0
 
     def test_mixed_files_extension_filter(self, tmp_path):
@@ -165,12 +168,12 @@ class TestImagePipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(mix_dir, expected=4)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 2)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 2)
 
             all_files = h.db.read_conn.execute("SELECT path FROM files").fetchall()
             assert len(all_files) == 4
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             pending_paths = {r[0] for r in pending}
             assert normalize_path(str(jpg_path)) in pending_paths
             assert normalize_path(str(png_path)) in pending_paths
@@ -183,7 +186,7 @@ class TestImagePipeline:
             ok_results = [r for r in results if r["status"] is True]
             assert len(ok_results) == 2
 
-            writer = DatabaseWriter(str(db_path))
+            writer = FileDB(str(db_path))
             writer.start()
             _write_results_sync(writer, results, "exiftool")
             writer.close()
@@ -257,12 +260,12 @@ class TestImagePipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(file_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
             plugin = _get_exif_plugin()()
             results = _run_collector_for_pending(h.db, plugin, "exiftool")
 
-            writer = DatabaseWriter(str(db_path))
+            writer = FileDB(str(db_path))
             writer.start()
             _write_results_sync(writer, results, "exiftool")
             writer.close()
@@ -284,9 +287,9 @@ class TestImagePipeline:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan(file_dir)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             assert len(pending) == 1
             assert pending[0][0] == norm
 
@@ -306,9 +309,9 @@ class TestDispatcherSimulation:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=5)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 5)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 5)
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             assert len(pending) == 5
 
             pending_paths = [r[0] for r in pending]
@@ -326,7 +329,7 @@ class TestDispatcherSimulation:
                 r["collector"] = "exiftool"
                 results.append(r)
 
-            writer = DatabaseWriter(str(db_path))
+            writer = FileDB(str(db_path))
             writer.start()
             _write_results_sync(writer, results, "exiftool")
             writer.close()
@@ -337,7 +340,7 @@ class TestDispatcherSimulation:
                 ok_count = db.read_conn.execute("SELECT count(*) FROM collection_status WHERE collector='exiftool' AND status='ok'").fetchone()[0]
                 assert ok_count == 5
 
-                pending_after = db.get_pending_sources("exiftool")
+                pending_after = read_pending_sources(db.read_conn, "exiftool", 5000)
                 assert len(pending_after) == 0
 
                 for p in paths:
@@ -358,18 +361,18 @@ class TestDispatcherSimulation:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(img_dir, expected=1)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 1)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 1)
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             paths = [r[0] for r in pending]
             h.db.mark_dispatched(paths, "exiftool")
 
             dispatched = h.db.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='dispatched'").fetchone()[0]
             assert dispatched == 1
 
-            h.db.reset_stale_dispatched(["exiftool"])
+            h.db.reset_stale(["exiftool"])
 
-            restored = h.db.get_pending_sources("exiftool")
+            restored = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             assert len(restored) == 1
 
 
@@ -386,7 +389,7 @@ class TestWriterCollectorField:
         db.conn.commit()
         db.close()
 
-        writer = DatabaseWriter(str(db_path))
+        writer = FileDB(str(db_path))
         writer.start()
 
         results = [

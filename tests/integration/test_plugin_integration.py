@@ -1,3 +1,4 @@
+from wafer.core.db.file_db import read_pending_sources
 import os
 import struct
 from pathlib import Path
@@ -284,7 +285,7 @@ class TestIndexingWithVariousFileTypes:
 
         with ScanHarness(db_path, collectors=collectors) as h:
             h.scan_and_wait(mixed_dir, expected=10)
-            assert h.wait_for(lambda: len(h.db.get_pending_sources("exiftool")) >= 5)
+            assert h.wait_for(lambda: len(read_pending_sources(h.db.read_conn, "exiftool", 5000)) >= 5)
 
             all_files = h.db.read_conn.execute("SELECT path FROM files").fetchall()
             assert len(all_files) == 10
@@ -292,7 +293,7 @@ class TestIndexingWithVariousFileTypes:
             all_sources = h.db.read_conn.execute("SELECT source FROM sources").fetchall()
             assert len(all_sources) == 10
 
-            pending = h.db.get_pending_sources("exiftool")
+            pending = read_pending_sources(h.db.read_conn, "exiftool", 5000)
             pending_paths = {row[0] for row in pending}
             for img_name in ["photo.jpg", "icon.png", "bitmap.bmp", "web.webp", "anim.gif"]:
                 norm = normalize_path(str(mixed_dir / img_name))

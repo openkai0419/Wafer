@@ -225,7 +225,8 @@ def test_flush_only_deleted():
     writer.delete_source_trees.assert_called_once()
 
 
-def test_flush_infers_move_from_delete_create(tmp_path):
+def test_flush_infers_move_from_delete_create(tmp_path, monkeypatch):
+    from wafer.app.indexer.watch import folder_watcher
     from wafer.app.indexer.watch.folder_watcher import _MOVE_INFER_WINDOW
     from wafer.core.common.paths import normalize_path
 
@@ -237,7 +238,7 @@ def test_flush_infers_move_from_delete_create(tmp_path):
     new_path.write_bytes(b"same")
     wf, scheduler, writer, scanner, _ = _make_watcher()
     _set_scope(wf, [root])
-    writer.infer_moved_sources.return_value = [(normalize_path(str(old_path)), normalize_path(str(new_path)))]
+    monkeypatch.setattr(folder_watcher, "infer_moved_sources", lambda db, old, new: [(normalize_path(str(old_path)), normalize_path(str(new_path)))])
 
     wf._flush({str(new_path)}, {str(old_path)}, {}, created={str(new_path)})
 
@@ -348,7 +349,9 @@ def test_flush_buffers_delete_until_move_window_expires(tmp_path):
     writer.delete_source_trees.assert_called_once()
 
 
-def test_flush_updates_unmatched_create_while_delete_is_buffered(tmp_path):
+def test_flush_updates_unmatched_create_while_delete_is_buffered(tmp_path, monkeypatch):
+    from wafer.app.indexer.watch import folder_watcher
+
     root = tmp_path / "watched"
     root.mkdir()
     old_path = root / "a.jpg"
@@ -356,7 +359,7 @@ def test_flush_updates_unmatched_create_while_delete_is_buffered(tmp_path):
     new_path.write_bytes(b"new")
     wf, scheduler, writer, scanner, _ = _make_watcher()
     _set_scope(wf, [root])
-    writer.infer_moved_sources.return_value = []
+    monkeypatch.setattr(folder_watcher, "infer_moved_sources", lambda db, old, new: [])
 
     wf._flush({str(new_path)}, {str(old_path)}, {}, created={str(new_path)})
 
@@ -498,7 +501,6 @@ def test_is_in_scope_skips_normalize_when_no_ignore_pattern(monkeypatch):
     wf._is_in_scope("./photo.jpg")
 
     assert calls == []
-
 
 
 @patch("wafer.app.indexer.watch.folder_watcher.Observer")
@@ -848,3 +850,74 @@ def test_watch_rename_and_remove_close_their_tickets(monkeypatch, tmp_path):
         assert finished()
     finally:
         scheduler.stop()
+
+
+def _registered_db(tmp_path, entries):
+    from wafer.core.db.file_db import FileDB
+
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    db.upsert_sources(*entries)
+    return db
+
+
+def _stat_entries(paths):
+    from wafer.core.common.paths import normalize_path
+    from wafer.core.db.db_utils import build_basic_entries
+
+    norms = [normalize_path(str(path)) for path in paths]
+    info = {norm: (path.stat().st_mtime, path.stat().st_size, path.stat().st_ctime) for norm, path in zip(norms, paths)}
+    return build_basic_entries(norms, info, dict.fromkeys(norms, 1.0), 1.0)
+
+
+def test_infer_moved_sources_matches_delete_create_by_signature(tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import infer_moved_sources
+    from wafer.core.common.paths import normalize_path
+
+    old_path = tmp_path / "old.jpg"
+    new_path = tmp_path / "sub" / "old.jpg"
+    new_path.parent.mkdir()
+    old_path.write_bytes(b"same-content" * 128)
+    db = _registered_db(tmp_path, _stat_entries([old_path]))
+    old_path.rename(new_path)
+    try:
+        assert infer_moved_sources(db, [str(old_path)], [str(new_path)]) == [(normalize_path(str(old_path)), normalize_path(str(new_path)))]
+    finally:
+        db.close()
+
+
+def test_infer_moved_sources_skips_ambiguous_duplicates(tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import infer_moved_sources
+
+    olds = [tmp_path / "a.jpg", tmp_path / "b.jpg"]
+    news = [tmp_path / "new_a.jpg", tmp_path / "new_b.jpg"]
+    for path in olds:
+        path.write_bytes(b"same-content" * 128)
+    db = _registered_db(tmp_path, _stat_entries(olds))
+    for old, new in zip(olds, news):
+        old.rename(new)
+    try:
+        assert infer_moved_sources(db, [str(p) for p in olds], [str(p) for p in news]) == []
+    finally:
+        db.close()
+
+
+def test_infer_moved_sources_matches_full_hash_sources(tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import infer_moved_sources
+    from wafer.core.common.hashes import full_hash
+    from wafer.core.common.paths import normalize_path
+
+    old_path = tmp_path / "old.jpg"
+    other = tmp_path / "other.jpg"
+    new_path = tmp_path / "sub" / "old.jpg"
+    new_path.parent.mkdir()
+    old_path.write_bytes(b"same-content" * 128)
+    other.write_bytes(b"x" * 10)
+    old_norm = normalize_path(str(old_path))
+    db = _registered_db(tmp_path, ([(old_norm, full_hash(str(old_path)), old_path.stat().st_size, 1.0, None, None)], [(old_norm, old_norm, None, 1.0, None)]))
+    old_path.rename(new_path)
+    try:
+        assert infer_moved_sources(db, [str(old_path)], [str(new_path), str(other)]) == [(old_norm, normalize_path(str(new_path)))]
+    finally:
+        db.close()

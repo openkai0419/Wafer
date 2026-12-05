@@ -34,8 +34,8 @@ def populated_db(tmp_path):
         path = f"{d}/img_{i:04d}.jpg"
         source = path
         fhash = f"hash_{i:04d}"
-        sources.append((source, fhash, 1000 + i, float(1700000000 + i)))
-        images.append((path, source, 1.5))
+        sources.append((source, fhash, 1000 + i, float(1700000000 + i), None, None))
+        images.append((path, source, None, 1.5, None))
         metas.append((path, "dpi", f"{72 + (i % 4) * 24}", None))
         metas.append((path, "Comment", f"photo number {i}", None))
         if i % 3 == 0:
@@ -43,8 +43,8 @@ def populated_db(tmp_path):
         tags.append((source, "rating", f"{(i % 5) + 1}", float((i % 5) + 1)))
         if i % 2 == 0:
             tags.append((source, "category", "landscape" if i < 100 else "office", None))
-    db.upsert_basic_sources(sources, images, metas)
-    db.upsert_collection_results([], [], tags, [])
+    db.upsert_sources(sources, images, metas)
+    db.upsert_results([], [], tags, [])
     db.conn.execute("ANALYZE")
     db.conn.commit()
     db.close()
@@ -69,12 +69,12 @@ def special_db(tmp_path):
         ("C:/data/sub_dir/nested.jpg", "nested.jpg", "h8", "nested"),
     ]
     for path, name, fhash, comment in special_names:
-        sources.append((path, fhash, 100, 1.0))
-        images.append((path, path, 1.5))
+        sources.append((path, fhash, 100, 1.0, None, None))
+        images.append((path, path, None, 1.5, None))
         metas.append((path, "Comment", comment, None))
         tags.append((path, "rating", "3", 3.0))
-    db.upsert_basic_sources(sources, images, metas)
-    db.upsert_collection_results([], [], tags, [])
+    db.upsert_sources(sources, images, metas)
+    db.upsert_results([], [], tags, [])
     db.conn.execute("ANALYZE")
     db.conn.commit()
     db.close()
@@ -91,10 +91,10 @@ def contained_db(tmp_path):
     child_a = build_virtual_path(archive, "a.png")
     child_b = build_virtual_path(archive, "nested/b.png")
     plain = "C:/photos/plain.png"
-    db.upsert_basic_sources(
+    db.upsert_sources(
         [
-            (archive, "hash_zip", 1000, 1.0),
-            (plain, "hash_plain", 2000, 2.0),
+            (archive, "hash_zip", 1000, 1.0, None, None),
+            (plain, "hash_plain", 2000, 2.0, None, None),
         ],
         [
             (archive, archive, "temp.zip", 1.0, None),
@@ -232,8 +232,8 @@ class TestFileSearchEngineSourceChildren:
         db.initialize_database()
         archive = "C:/archives/legacy.zip"
         child = build_virtual_path(archive, "legacy.png")
-        db.upsert_basic_sources(
-            [(archive, "hash_zip", 1000, 1.0)],
+        db.upsert_sources(
+            [(archive, "hash_zip", 1000, 1.0, None, None)],
             [
                 (archive, archive, "legacy.zip", 1.0, None),
                 (child, archive, "legacy.png", 1.0, None),
@@ -616,9 +616,9 @@ def tied_engine(tmp_path):
     db.start()
     db.initialize_database()
     files = [("C:/t/b/x.jpg", 10.0), ("C:/t/other/z.jpg", 10.0), ("C:/t/a/y.jpg", 20.0), ("C:/t/c/x.jpg", 10.0), ("C:/t/a/x.jpg", 10.0)]
-    db.upsert_basic_sources(
-        [(path, f"hash_{i}", 100, modified) for i, (path, modified) in enumerate(files)],
-        [(path, path, 1.0) for path, _ in files],
+    db.upsert_sources(
+        [(path, f"hash_{i}", 100, modified, None, None) for i, (path, modified) in enumerate(files)],
+        [(path, path, None, 1.0, None) for path, _ in files],
     )
     db.conn.commit()
     db.close()
@@ -734,7 +734,7 @@ class TestDirectoryFilterCondition:
         db.start()
         db.initialize_database()
         files = ["C:/p/a/1.jpg", "C:/p/a b/2.jpg", "C:/p/a0/3.jpg", "C:/p/a-/4.jpg", "C:/p/ab/5.jpg", "C:/p/a/sub/6.jpg"]
-        db.upsert_basic_sources([(p, f"h{i}", 1, 1.0) for i, p in enumerate(files)], [(p, p, 1.0) for p in files])
+        db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(files)], [(p, p, None, 1.0, None) for p in files])
         db.conn.commit()
         db.close()
         engine = FileSearchEngine(db_path)
@@ -753,7 +753,7 @@ class TestDirectoryFilterCondition:
         db.start()
         db.initialize_database()
         files = ["D:/a.jpg", "D:/x/b.jpg", "E:/c.jpg"]
-        db.upsert_basic_sources([(p, f"h{i}", 1, 1.0) for i, p in enumerate(files)], [(p, p, 1.0) for p in files])
+        db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(files)], [(p, p, None, 1.0, None) for p in files])
         db.conn.commit()
         db.close()
         engine = FileSearchEngine(db_path)
@@ -824,8 +824,8 @@ def shared_key_engine(tmp_path):
     db.start()
     db.initialize_database()
     files = ["C:/s/a.jpg", "C:/s/b.jpg", "C:/s/c.jpg", "C:/t/d.jpg"]
-    db.upsert_basic_sources([(p, f"h{i}", 1, 1.0) for i, p in enumerate(files)], [(p, p, 1.0) for p in files])
-    db.upsert_collection_results(
+    db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(files)], [(p, p, None, 1.0, None) for p in files])
+    db.upsert_results(
         [],
         [("C:/s/a.jpg", "shared", "m", None), ("C:/s/b.jpg", "shared", "m", None), ("C:/t/d.jpg", "shared", "m", None), ("C:/t/d.jpg", "also", "m", None), ("C:/s/a.jpg", "meta_only", "m", None)],
         [("C:/s/b.jpg", "shared", "t", None), ("C:/s/c.jpg", "shared", "t", None), ("C:/t/d.jpg", "also", "t", None), ("C:/s/c.jpg", "also", "t", None)],

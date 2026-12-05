@@ -11,8 +11,7 @@ import pytest
 from extensions.duplicate.duplicate import SAME_NAME, TAG, DuplicateParser
 from extensions.duplicate.full_hash import FULL_HASH_LENGTH, FullHashParser
 from extensions.mapping.parser import MappingParser
-from wafer.app.indexer import db_writer
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.app.indexer.dispatch.plugin_dispatcher import SentBatch
 from wafer.app.indexer.receivers import parser_receiver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch as parse_collector_batch
@@ -40,13 +39,12 @@ def indexer(tmp_path, monkeypatch):
     resolver = ParserResolver()
     for cls in PARSERS:
         resolver.registry.register(cls)
-    monkeypatch.setattr(db_writer, "parser_resolver", resolver)
     monkeypatch.setattr(parser_receiver, "parser_resolver", resolver)
     monkeypatch.setattr(parser_receiver, "FLUSH_DELAY", 0)
-    writer = DatabaseWriter(db_path)
+    writer = FileDB(db_path)
     writer.start()
-    writer.initialize()
-    writer.set_parsers([cls.NAME for cls in PARSERS])
+    writer.initialize_database()
+    writer.peer_finder = resolver.peer_finder([cls.NAME for cls in PARSERS])
     batches: dict[str, SentBatch] = {}
     receiver = ParserReceiver(MagicMock(), writer, MagicMock(), on_batch_done=lambda parser, batch_id, paused: batches.pop(batch_id, None))
     yield SimpleNamespace(writer=writer, receiver=receiver, batches=batches)
@@ -116,7 +114,7 @@ def _rename(indexer, path, new_path):
 
 
 def _read(indexer, sql, params=()):
-    cur = indexer.writer.db.get_reader_cursor()
+    cur = indexer.writer.read_conn.cursor()
     try:
         return cur.execute(sql, params).fetchall()
     finally:
@@ -136,7 +134,7 @@ def _status(indexer, source, parser):
 
 
 def _requeued(indexer, parser):
-    return sorted(source for source, *_ in indexer.writer.db.get_pending_sources(parser))
+    return sorted(source for source, *_ in read_pending_sources(indexer.writer.read_conn, parser, 5000))
 
 
 def _dispatch(indexer, plugin, sources):

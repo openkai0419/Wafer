@@ -14,7 +14,7 @@ from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.builtins.mark.filter import MarkFilter
 from wafer.plugin.collector.handler import collector_resolver
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB
 from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.watch.folder_watcher import FolderWatcher
@@ -64,9 +64,9 @@ def _build_watcher_stack(tmp_path):
     collectors = collector_resolver.summary()
     node = _StubNode()
     progress = ProgressAggregator("test", node)
-    writer = DatabaseWriter(db_path)
+    writer = FileDB(db_path)
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     scheduler = TaskScheduler()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
     watcher = FolderWatcher(scheduler, writer, scanner, progress)
@@ -84,13 +84,13 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 1)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 1)
 
             _create_test_image(img_dir / "new_file.jpg", 200, 100)
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 2, timeout=20.0)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2, timeout=20.0)
 
             norm = normalize_path(str(img_dir / "new_file.jpg"))
-            row = writer.db.read_conn.execute("SELECT source FROM sources WHERE source=?", (norm,)).fetchone()
+            row = writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (norm,)).fetchone()
             assert row is not None
         finally:
             watcher.stop()
@@ -111,10 +111,10 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 2)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 
             remove.unlink()
-            assert _wait_for_condition(lambda: _source_count(writer.db) == 1, timeout=20.0)
+            assert _wait_for_condition(lambda: _source_count(writer) == 1, timeout=20.0)
 
             engine = FileSearchEngine(str(db_path))
             paths, _, _ = SearchComposer().execute(engine, [], NoSort, True)
@@ -138,14 +138,14 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 1)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 1)
 
             old_path.rename(new_path)
             old_norm = normalize_path(str(old_path))
             new_norm = normalize_path(str(new_path))
 
             def rename_reflected():
-                row = writer.db.read_conn.execute("SELECT source FROM sources WHERE source=?", (new_norm,)).fetchone()
+                row = writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (new_norm,)).fetchone()
                 return row is not None
 
             assert _wait_for_condition(rename_reflected, timeout=20.0)
@@ -176,14 +176,14 @@ class TestFsWatchToDb:
             watcher.start([str(img_dir)])
             old_norm = normalize_path(str(old_path))
             new_norm = normalize_path(str(new_path))
-            assert _wait_for_condition(lambda: writer.db.read_conn.execute("SELECT source FROM sources WHERE source=?", (old_norm,)).fetchone() is not None)
-            writer.db.apply_user_meta_info([old_norm], [("mark.1", "1", None, 1)], [])
+            assert _wait_for_condition(lambda: writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (old_norm,)).fetchone() is not None)
+            writer.apply_user_kv([old_norm], [("mark.1", "1", None, 1)], [], scope="meta_info")
 
             shutil.move(str(old_path), str(new_path))
-            assert _wait_for_condition(lambda: writer.db.read_conn.execute("SELECT source FROM sources WHERE source=?", (new_norm,)).fetchone() is not None, timeout=20.0)
+            assert _wait_for_condition(lambda: writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (new_norm,)).fetchone() is not None, timeout=20.0)
 
-            assert writer.db.read_conn.execute("SELECT COUNT(*) FROM meta_info WHERE path=?", (old_norm,)).fetchone()[0] == 0
-            row = writer.db.read_conn.execute("SELECT value, locked FROM meta_info WHERE path=? AND key='mark.1'", (new_norm,)).fetchone()
+            assert writer.read_conn.execute("SELECT COUNT(*) FROM meta_info WHERE path=?", (old_norm,)).fetchone()[0] == 0
+            row = writer.read_conn.execute("SELECT value, locked FROM meta_info WHERE path=? AND key='mark.1'", (new_norm,)).fetchone()
             assert row == ("1", 1)
 
             engine = FileSearchEngine(str(db_path))
@@ -219,9 +219,9 @@ class TestFsWatchToDb:
         try:
             watcher.start([str(img_dir)])
             norm = normalize_path(str(target))
-            size_of = lambda: writer.db.read_conn.execute("SELECT size FROM sources WHERE source=?", (norm,)).fetchone()
+            size_of = lambda: writer.read_conn.execute("SELECT size FROM sources WHERE source=?", (norm,)).fetchone()
             assert _wait_for_condition(lambda: size_of() is not None)
-            writer.db.apply_user_meta_info([norm], [("mark.1", "1", None, 1)], [])
+            writer.apply_user_kv([norm], [("mark.1", "1", None, 1)], [], scope="meta_info")
 
             _create_test_image(temp, 300, 200, fmt="PNG")
             assert ctypes.windll.kernel32.ReplaceFileW(str(target), str(temp), None, 0, None, None)
@@ -229,8 +229,8 @@ class TestFsWatchToDb:
 
             assert _wait_for_condition(lambda: size_of() == (new_size,), timeout=20.0)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
-            assert _sources(writer.db) == [norm]
-            row = writer.db.read_conn.execute("SELECT value FROM meta_info WHERE path=? AND key='mark.1'", (norm,)).fetchone()
+            assert _sources(writer) == [norm]
+            row = writer.read_conn.execute("SELECT value FROM meta_info WHERE path=? AND key='mark.1'", (norm,)).fetchone()
             assert row == ("1",)
         finally:
             watcher.stop()
@@ -249,17 +249,17 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: len(_sources(writer.db)) == 3)
+            assert _wait_for_condition(lambda: len(_sources(writer)) == 3)
             first = normalize_path(str(img_dir / "1.png"))
-            writer.db.apply_user_meta_info([first], [("mark.1", "1", None, 1)], [])
+            writer.apply_user_kv([first], [("mark.1", "1", None, 1)], [], scope="meta_info")
 
             for i in (3, 2, 1):
                 os.rename(img_dir / f"{i}.png", img_dir / f"{i + 1}.png")
 
             expected = [normalize_path(str(img_dir / f"{i}.png")) for i in (2, 3, 4)]
-            assert _wait_for_condition(lambda: _sources(writer.db) == expected, timeout=20.0)
+            assert _wait_for_condition(lambda: _sources(writer) == expected, timeout=20.0)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
-            marked = writer.db.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall()
+            marked = writer.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall()
             assert marked == [(expected[0],)]
         finally:
             watcher.stop()
@@ -281,14 +281,14 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 2)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 
             shutil.move(str(src_dir), str(dst_dir))
             expected = {
                 normalize_path(str(dst_dir / "one.jpg")),
                 normalize_path(str(dst_dir / "nested" / "two.jpg")),
             }
-            assert _wait_for_condition(lambda: set(_sources(writer.db)) == expected, timeout=20.0)
+            assert _wait_for_condition(lambda: set(_sources(writer)) == expected, timeout=20.0)
         finally:
             watcher.stop()
             scanner.stop()
@@ -310,10 +310,10 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 2)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 
             shutil.move(str(src_dir), str(outside / "dir"))
-            assert _wait_for_condition(lambda: _source_count(writer.db) == 0, timeout=20.0)
+            assert _wait_for_condition(lambda: _source_count(writer) == 0, timeout=20.0)
         finally:
             watcher.stop()
             scanner.stop()
@@ -336,10 +336,10 @@ class TestFsWatchToDb:
         try:
             watcher.set_ignore_paths([str(ignored)])
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 2)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 
             shutil.move(str(src_dir), str(ignored / "dir"))
-            assert _wait_for_condition(lambda: _source_count(writer.db) == 0, timeout=20.0)
+            assert _wait_for_condition(lambda: _source_count(writer) == 0, timeout=20.0)
         finally:
             watcher.stop()
             scanner.stop()
@@ -357,10 +357,10 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 1)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 1)
 
             norm = normalize_path(str(img_path))
-            row_before = writer.db.read_conn.execute("SELECT modified, size FROM sources WHERE source=?", (norm,)).fetchone()
+            row_before = writer.read_conn.execute("SELECT modified, size FROM sources WHERE source=?", (norm,)).fetchone()
             old_mtime = row_before[0]
             old_size = row_before[1]
 
@@ -368,7 +368,7 @@ class TestFsWatchToDb:
             assert os.path.getsize(img_path) != old_size
 
             def modification_detected():
-                row = writer.db.read_conn.execute("SELECT modified, size FROM sources WHERE source=?", (norm,)).fetchone()
+                row = writer.read_conn.execute("SELECT modified, size FROM sources WHERE source=?", (norm,)).fetchone()
                 if row is None:
                     return False
                 return row[0] != old_mtime or row[1] != old_size
@@ -402,7 +402,7 @@ class TestFsWatchToDb:
 
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) == 3)
+            assert _wait_for_condition(lambda: _source_count(writer) == 3)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
 
             _create_test_image(edited, 300, 200, fmt="PNG")
@@ -439,7 +439,7 @@ class TestFsWatchToDb:
 
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) == 1)
+            assert _wait_for_condition(lambda: _source_count(writer) == 1)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
 
             (img_dir / "new").mkdir()
@@ -469,13 +469,13 @@ class TestFsWatchToDb:
         scanner.start()
         try:
             watcher.start([str(img_dir)])
-            assert _wait_for_condition(lambda: _source_count(writer.db) >= 3 and len(full_scans) >= 1)
+            assert _wait_for_condition(lambda: _source_count(writer) >= 3 and len(full_scans) >= 1)
 
             watcher.rescan_all()
             assert _wait_for_condition(lambda: len(full_scans) >= 2)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
 
-            count = _source_count(writer.db)
+            count = _source_count(writer)
             assert count == 3
         finally:
             watcher.stop()

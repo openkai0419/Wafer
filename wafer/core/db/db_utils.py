@@ -4,8 +4,9 @@ import os
 import sqlite3
 import stat
 import time
+from itertools import islice
 from pathlib import Path
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from ..common.paths import data_db_path, list_data_db_names, list_setting_db_names
 from ..common.hashes import fast_signature_hash
@@ -14,10 +15,23 @@ from ..logs import AppLogger
 from .cache_limit import process_db_cache_limit_mb
 
 WAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
+PAGE_CACHE_KIB = 50000
+SQL_CHUNK = 900
+
+
+def chunked(values: Iterable, size: int = SQL_CHUNK):
+    iterator = iter(values)
+    while chunk := list(islice(iterator, size)):
+        yield chunk
+
+
+def placeholders(values: Sequence) -> str:
+    return ",".join("?" * len(values))
 
 
 def _apply_process_cache_limit(conn: sqlite3.Connection):
     conn.execute(f"PRAGMA soft_heap_limit={process_db_cache_limit_mb() * 1024 * 1024}")
+    conn.execute(f"PRAGMA cache_size=-{PAGE_CACHE_KIB}")
 
 
 def apply_write_pragmas(conn: sqlite3.Connection):
@@ -33,7 +47,6 @@ def apply_read_pragmas(conn: sqlite3.Connection):
     _apply_process_cache_limit(conn)
     conn.execute("PRAGMA query_only=ON")
     conn.execute("PRAGMA temp_store=MEMORY")
-    conn.execute("PRAGMA cache_size=-50000")
     conn.execute("PRAGMA mmap_size=536870912")
     conn.execute("PRAGMA foreign_keys=ON")
 

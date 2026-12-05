@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from wafer.app.indexer.receivers import _batch_utils
 from wafer.app.indexer.receivers._batch_utils import (
     ResultBuffer,
+    chunks_by_source,
     latest_results,
     try_float,
     try_parse_datetime,
@@ -78,7 +79,7 @@ def test_result_buffer_append_drain():
     assert buf.append([a_new]) is False
     messages, count, tickets = buf.drain()
     assert count == 3
-    assert buf.parse(messages)["items"] == [b, a_new]
+    assert list(buf.parse(messages)) == [{"items": [b, a_new]}]
     assert tickets == []
 
 
@@ -97,7 +98,7 @@ def test_result_buffer_drops_only_the_malformed_message_and_keeps_it_as_the_late
 
     messages, count, tickets = buf.drain()
 
-    assert buf.parse(messages)["items"] == [b, c]
+    assert list(buf.parse(messages)) == [{"items": [b, c]}]
     assert count == 4
     assert tickets == [t1, t2, t3]
 
@@ -136,5 +137,39 @@ def test_result_buffer_drain_returns_tickets_once():
     buf.append([_result("b")])
     buf.append([_result("c")], t2)
     messages, count, tickets = buf.drain()
-    assert (buf.parse(messages), count, tickets) == ({"n": 3}, 3, [t1, t2])
+    assert (list(buf.parse(messages)), count, tickets) == ([{"n": 3}], 3, [t1, t2])
     assert buf.drain() == ([], 0, [])
+
+
+def _rows(source, keys):
+    return {"source": source, "meta_info": {f"m{i}": i for i in range(keys)}, "tags": {"t": 1}}
+
+
+def test_chunks_by_source_keeps_every_result_of_a_source_in_one_chunk():
+    a1, b, a2, c = _rows("a", 3), _rows("b", 3), _rows("a", 3), _rows("c", 3)
+    assert list(chunks_by_source([a1, b, a2, c], rows_per_chunk=10)) == [[a1, a2], [b, c]]
+
+
+def test_chunks_by_source_does_not_split_a_source_larger_than_a_chunk():
+    big, small = _rows("big", 50), _rows("small", 1)
+    assert list(chunks_by_source([small, big], rows_per_chunk=10)) == [[small], [big]]
+
+
+def test_chunks_by_source_keeps_results_without_a_text_source_apart():
+    odd1, odd2 = {"source": ["x"]}, {"source": ["x"]}
+    assert list(chunks_by_source([odd1, odd2], rows_per_chunk=1)) == [[odd1], [odd2]]
+
+
+def test_malformed_result_is_dropped_only_from_its_chunk():
+    def parse(results):
+        if any(r.get("bad") for r in results):
+            raise ValueError("bad")
+        return [r["source"] for r in results]
+
+    buf = ResultBuffer(parse, "parser")
+    rows = [_rows(name, 4) for name in "abc"]
+    buf.append(rows[:2])
+    buf.append([{**_rows("d", 4), "bad": True}])
+    buf.append(rows[2:])
+    messages, _, _ = buf.drain()
+    assert list(buf.parse(messages)) == [["a", "b", "c"]]

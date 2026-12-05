@@ -3,12 +3,12 @@ from __future__ import annotations
 import threading
 import time
 from typing import Any
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC
 
 from ....core.logs import AppLogger
 
-BATCH_SIZE = 900
+ROWS_PER_WRITE = 5000
 FLUSH_DELAY = 4.0
 
 _DATETIME_FORMATS = (
@@ -71,6 +71,33 @@ def latest_results(messages: list[list[dict]], plugin_field: str) -> list[dict]:
     return [r for i, results in enumerate(messages) for r, key in zip(results, keys[i]) if key is None or last_message[key] == i]
 
 
+def merge_source_keys(into: dict[str, set[str]], source_keys: dict[str, set[str]]):
+    for source, keys in source_keys.items():
+        into.setdefault(source, set()).update(keys)
+
+
+def result_rows(result: dict) -> int:
+    return 1 + sum(len(values) for values in (result.get("meta_info"), result.get("tags")) if isinstance(values, dict))
+
+
+def chunks_by_source(results: list[dict], rows_per_chunk: int = ROWS_PER_WRITE) -> Iterator[list[dict]]:
+    groups: dict[object, list[dict]] = {}
+    for r in results:
+        source = r.get("source")
+        groups.setdefault(source if isinstance(source, str) else id(r), []).append(r)
+    chunk: list[dict] = []
+    rows = 0
+    for group in groups.values():
+        group_rows = sum(map(result_rows, group))
+        if chunk and rows + group_rows > rows_per_chunk:
+            yield chunk
+            chunk, rows = [], 0
+        chunk.extend(group)
+        rows += group_rows
+    if chunk:
+        yield chunk
+
+
 class ResultBuffer:
     def __init__(self, parse: Callable[[list[dict]], dict], plugin_field: str):
         self._parse = parse
@@ -103,13 +130,16 @@ class ResultBuffer:
             self._flush_scheduled = False
         return messages, count, tickets
 
-    def parse(self, messages: list[list[dict]]) -> dict:
-        latest = latest_results(messages, self._plugin_field)
-        try:
-            return self._parse(latest)
-        except Exception:
-            kept = {id(r) for r in latest}
-            return self._parse([r for results in messages for r in self._parsable([r for r in results if id(r) in kept])])
+    def parse(self, messages: list[list[dict]]) -> Iterator[dict]:
+        message_of = {id(r): i for i, results in enumerate(messages) for r in results}
+        for chunk in chunks_by_source(latest_results(messages, self._plugin_field)):
+            try:
+                yield self._parse(chunk)
+            except Exception:
+                by_message: dict[int, list[dict]] = {}
+                for r in chunk:
+                    by_message.setdefault(message_of[id(r)], []).append(r)
+                yield self._parse([r for i in sorted(by_message) for r in self._parsable(by_message[i])])
 
     def _parsable(self, results: list[dict]) -> list[dict]:
         try:

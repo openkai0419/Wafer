@@ -3,11 +3,10 @@ import os
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB
+from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.collector.base import CollectorResult, BaseCollectorPlugin
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
-from wafer.app.indexer.db_writer import DatabaseWriter
 from test_support.scan_harness import ScanHarness
 
 
@@ -21,7 +20,7 @@ def _file_info(path):
 
 
 def _run_collector(db, plugin_cls, collector_name):
-    pending = db.get_pending_sources(collector_name)
+    pending = read_pending_sources(db.read_conn, collector_name, 5000)
     if not pending:
         return []
     paths = [row[0] for row in pending]
@@ -41,7 +40,7 @@ def _write_results(db, results):
     for r in results:
         db.mark_dispatched([r["source"]], r["collector"])
     data = _parse_batch(results)
-    db.upsert_collection_results(
+    db.upsert_results(
         data["image_entries"],
         data["meta_info_entries"],
         data["tag_entries"],

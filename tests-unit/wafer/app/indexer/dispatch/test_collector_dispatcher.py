@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB
 from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
@@ -33,11 +33,11 @@ class _BusyLane:
 @pytest.fixture
 def real_db_dispatcher(tmp_path, monkeypatch):
     monkeypatch.setattr(progress_aggregator, "FINISH_DELAY", 60.0)
-    writer = DatabaseWriter(tmp_path / "test.db")
+    writer = FileDB(tmp_path / "test.db")
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     sources = ["src0", "src1", "src2"]
-    writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
+    writer.upsert_sources([(s, f"hash-{s}", 1, 1.0, None, None) for s in sources], [])
     writer.insert_pending(sources, ["exif"])
     lane = _BusyLane()
     dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", lane, writer, ProgressAggregator("testdb", MagicMock()), plugins=["exif"])
@@ -52,7 +52,7 @@ def real_db_dispatcher(tmp_path, monkeypatch):
 
 
 def _statuses(writer):
-    return dict(writer.db.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'exif'").fetchall())
+    return dict(writer.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'exif'").fetchall())
 
 
 def _sent_paths(dispatcher):
@@ -68,7 +68,7 @@ def test_source_set_pending_again_is_not_taken_back_by_a_late_mark(real_db_dispa
 
     dispatcher._dispatch_pending()
     sent = _sent_paths(dispatcher)[0]
-    writer.db.upsert_collection_results([], [], [], [(s, "exif", "ok", 1.0) for s in sent])
+    writer.upsert_results([], [], [], [(s, "exif", "ok", 1.0) for s in sent])
     writer.insert_pending(sent, ["exif"])
     lane.run_all()
 
@@ -255,11 +255,11 @@ def test_terminate_workers_skips_fallback_when_graceful_stop_succeeds(tmp_path):
 def capped_dispatcher(tmp_path):
     from wafer.app.indexer.dispatch.plugin_dispatcher import MAX_IN_FLIGHT_BATCHES
 
-    writer = DatabaseWriter(tmp_path / "test.db")
+    writer = FileDB(tmp_path / "test.db")
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     sources = [f"src{i}" for i in range(MAX_IN_FLIGHT_BATCHES + 2)]
-    writer.db.upsert_basic_sources([(s, f"hash-{s}", 1, 1.0) for s in sources], [])
+    writer.upsert_sources([(s, f"hash-{s}", 1, 1.0, None, None) for s in sources], [])
     writer.insert_pending(sources, ["exif"])
     dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", MagicMock(), writer, MagicMock(), plugins=["exif"])
     dispatcher._node = MagicMock()
@@ -395,7 +395,7 @@ def test_a_new_row_among_retried_ones_is_activity(one_by_one):
     dispatcher, writer, lane = one_by_one
     _send_all_without_results(dispatcher)
     dispatcher.retry_stale()
-    writer.db.upsert_basic_sources([("src3", "hash-src3", 1, 1.0)], [])
+    writer.upsert_sources([("src3", "hash-src3", 1, 1.0, None, None)], [])
     writer.insert_pending(["src3"], ["exif"])
     lane.note_activity.reset_mock()
     total = dispatcher._progress.total
@@ -633,7 +633,7 @@ def test_rows_queued_right_after_an_empty_read_stay_open(real_db_dispatcher):
     progress = dispatcher._progress
     sources = ["src0", "src1", "src2"]
     writer.mark_collected(sources, "exif")
-    writer.watch_pending(progress.add_pending)
+    writer.on_pending_added = progress.add_pending
 
     def read_then_queue(status_name, limit):
         writer.insert_pending(sources, ["exif"])

@@ -13,7 +13,6 @@ from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
-from wafer.app.indexer.db_writer import DatabaseWriter
 from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.runtime.task import Task, TaskPriority
@@ -63,9 +62,9 @@ class TestScannerSchedulerPipeline:
         collectors = collector_resolver.summary()
         node = _StubNode()
         progress = ProgressAggregator("test", node)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
 
@@ -74,19 +73,19 @@ class TestScannerSchedulerPipeline:
         try:
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] >= 5,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] >= 5,
                 timeout=15.0,
             )
 
-            count = writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0]
+            count = writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0]
             assert count == 5
 
-            files_count = writer.db.read_conn.execute("SELECT count(*) FROM files").fetchone()[0]
+            files_count = writer.read_conn.execute("SELECT count(*) FROM files").fetchone()[0]
             assert files_count == 5
 
             for i in range(5):
                 norm = normalize_path(str(img_dir / f"img_{i}.jpg"))
-                row = writer.db.read_conn.execute("SELECT source FROM sources WHERE source=?", (norm,)).fetchone()
+                row = writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (norm,)).fetchone()
                 assert row is not None
         finally:
             scanner.stop()
@@ -101,9 +100,9 @@ class TestScannerSchedulerPipeline:
         collectors = collector_resolver.summary()
         node = _StubNode()
         progress = ProgressAggregator("test", node)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
 
@@ -112,24 +111,24 @@ class TestScannerSchedulerPipeline:
         try:
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 1,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 1,
                 timeout=10.0,
             )
 
             _create_test_image(img_dir / "added.jpg", 120, 90)
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 2,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 2,
                 timeout=10.0,
             )
 
             (img_dir / "original.jpg").unlink()
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 1,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] == 1,
                 timeout=10.0,
             )
-            remaining = writer.db.read_conn.execute("SELECT source FROM sources").fetchone()[0]
+            remaining = writer.read_conn.execute("SELECT source FROM sources").fetchone()[0]
             assert remaining == normalize_path(str(img_dir / "added.jpg"))
         finally:
             scanner.stop()
@@ -148,9 +147,9 @@ class TestScannerSchedulerPipeline:
         collectors = collector_resolver.summary()
         node = _StubNode()
         progress = ProgressAggregator("test", node)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
         scanner.set_exclude_paths([str(skip_dir)])
@@ -161,16 +160,16 @@ class TestScannerSchedulerPipeline:
         try:
             scanner.request_scan([str(root)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] >= 1,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0] >= 1,
                 timeout=10.0,
             )
             assert _wait_for_condition(lambda: len(full_scans) >= 1)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
 
-            count = writer.db.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0]
+            count = writer.read_conn.execute("SELECT count(*) FROM sources").fetchone()[0]
             assert count == 1
 
-            row = writer.db.read_conn.execute("SELECT source FROM sources").fetchone()
+            row = writer.read_conn.execute("SELECT source FROM sources").fetchone()
             norm_skip = normalize_path(str(skip_dir))
             assert "keep" in row[0]
             assert not row[0].startswith(norm_skip)
@@ -187,9 +186,9 @@ class TestScannerSchedulerPipeline:
         collectors = collector_resolver.summary()
         node = _StubNode()
         progress = ProgressAggregator("test", node)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
 
@@ -198,18 +197,18 @@ class TestScannerSchedulerPipeline:
         try:
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='pending'").fetchone()[0] >= 1,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='pending'").fetchone()[0] >= 1,
                 timeout=10.0,
             )
 
-            writer.db.conn.execute("DELETE FROM collection_status")
-            writer.db.conn.commit()
+            writer.conn.execute("DELETE FROM collection_status")
+            writer.conn.commit()
 
-            assert writer.db.read_conn.execute("SELECT count(*) FROM collection_status").fetchone()[0] == 0
+            assert writer.read_conn.execute("SELECT count(*) FROM collection_status").fetchone()[0] == 0
 
             scanner.backfill_pending()
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='pending'").fetchone()[0] >= 1,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='pending'").fetchone()[0] >= 1,
                 timeout=10.0,
             )
         finally:
@@ -218,9 +217,9 @@ class TestScannerSchedulerPipeline:
 
     def test_task_priority_ordering(self, tmp_path):
         db_path = tmp_path / "test.db"
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scheduler.start()
 
@@ -276,9 +275,9 @@ class TestScannerSchedulerPipeline:
         collectors = collector_resolver.summary()
         node = _StubNode()
         progress = ProgressAggregator("test", node)
-        writer = DatabaseWriter(db_path)
+        writer = FileDB(db_path)
         writer.start()
-        writer.initialize()
+        writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
 
@@ -287,7 +286,7 @@ class TestScannerSchedulerPipeline:
         try:
             scanner.request_scan([str(img_dir)])
             assert _wait_for_condition(
-                lambda: writer.db.read_conn.execute("SELECT count(*) FROM files").fetchone()[0] >= 2,
+                lambda: writer.read_conn.execute("SELECT count(*) FROM files").fetchone()[0] >= 2,
                 timeout=10.0,
             )
         finally:
@@ -332,10 +331,10 @@ def test_progress_runs_from_scan_through_collection_to_the_end(tmp_path, monkeyp
     db_path = tmp_path / "test.db"
     node = _RecordingNode()
     progress = ProgressAggregator("test", node)
-    writer = DatabaseWriter(db_path)
+    writer = FileDB(db_path)
     writer.start()
-    writer.initialize()
-    writer.watch_pending(progress.add_pending)
+    writer.initialize_database()
+    writer.on_pending_added = progress.add_pending
     scheduler = TaskScheduler()
     scheduler.start()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)

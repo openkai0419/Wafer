@@ -2,7 +2,7 @@ import shutil
 
 import pytest
 
-from wafer.app.indexer.db_writer import DatabaseWriter
+from wafer.core.db.file_db import FileDB
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.scanner import DirectoryScanner
@@ -53,9 +53,9 @@ def watched_panel(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr(widget_module, "query_sources", lambda db_path, entries: [])
     progress = ProgressAggregator("test", node)
     db_path = tmp_path / "test.db"
-    writer = DatabaseWriter(db_path)
+    writer = FileDB(db_path)
     writer.start()
-    writer.initialize()
+    writer.initialize_database()
     scheduler = TaskScheduler()
     scanner = DirectoryScanner(db_path, scheduler, writer, progress, collector_resolver.summary())
     watcher = FolderWatcher(scheduler, writer, scanner, progress)

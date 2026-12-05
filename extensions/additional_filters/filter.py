@@ -135,8 +135,8 @@ class DateRangeFilter(BaseFilterPlugin):
         target_key = params.get("target_key", "modified")
         if target_key in _KNOWN_DATE_KEYS:
             return f"(SELECT s.{target_key} FROM sources AS s WHERE s.id = {files_alias}.source_id) {range_sql}", bounds
-        meta_match = f"mi.file_id = {files_alias}.id AND mi.key_id = {KEY_ID} AND mi.value_num {range_sql}"
-        return f"EXISTS (SELECT 1 FROM meta_info AS mi WHERE {meta_match})", [target_key, *bounds]
+        set_sql, set_params = cls.build_file_query(params, normalize_path)
+        return f"{files_alias}.id IN ({set_sql})", set_params
 
     @classmethod
     def _date_range(cls, params) -> tuple[str, list] | None:

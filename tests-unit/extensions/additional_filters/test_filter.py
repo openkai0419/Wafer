@@ -288,6 +288,18 @@ class TestQueryExecution:
         assert "photo1.jpg" in result
         assert "photo2.jpg" not in result
 
+    def test_meta_key_ignores_other_keys_and_files_without_the_key(self, tmp_path):
+        files = ["in.jpg", "out.jpg", "other_key.jpg", "none.jpg"]
+        meta = [
+            ("in.jpg", "exiftool.DateTimeOriginal", "", 1_700_000_000.0),
+            ("out.jpg", "exiftool.DateTimeOriginal", "", 1_500_000_000.0),
+            ("other_key.jpg", "exiftool.CreateDate", "", 1_700_000_000.0),
+        ]
+        db = _setup_db(tmp_path, files=files, meta_num=meta)
+        params = {"target_key": "exiftool.DateTimeOriginal", "mode": "range", "range_from": "", "range_to": "2023/01/01"}
+        assert _query(db, params) == {"in.jpg"}
+        assert _query(db, {**params, "range_from": "2023/01/01", "range_to": ""}) == {"out.jpg"}
+
     def test_null_value_num_excluded(self, tmp_path):
         files = ["a.png"]
         meta = [("a.png", "exiftool.LensMake", "Canon", None)]

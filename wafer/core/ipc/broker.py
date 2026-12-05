@@ -410,34 +410,14 @@ class Broker:
                     self._restore_due = None
             if not (sessions or webui_joined or settled):
                 return
+            open_now = self.active_viewer_slot_ids() if settled else None
+            webui_connected = settled and self.is_webui_connected()
+            webui = None
+            if open_now or webui_connected:
+                webui = webui_connected
+            elif webui_joined:
+                webui = True
             try:
-                store = self._get_workspace_store()
-                if sessions:
-                    self._record_viewers_joined(store, sessions)
-                if webui_joined:
-                    self._record_restore_webui(store, True)
-                if settled:
-                    self._record_open_windows(store)
+                self._get_workspace_store().record_windows(joined=sessions, open_now=open_now, webui=None if self._restore_webui_kept else webui)
             except Exception as e:
                 AppLogger.warning("recording the open windows for the next start failed", exc=e)
-
-    def _record_viewers_joined(self, store, sessions: list[str]):
-        restore = store.get_restore_slot_ids()
-        if any(s not in restore for s in sessions):
-            store.set_restore_slot_ids(restore + [s for s in dict.fromkeys(sessions) if s not in restore])
-        active = store.get_active_slot_ids()
-        if any(s not in active for s in sessions):
-            store.set_active_slot_ids(active + [s for s in dict.fromkeys(sessions) if s not in active])
-
-    def _record_open_windows(self, store):
-        active = self.active_viewer_slot_ids()
-        webui_connected = self.is_webui_connected()
-        store.set_active_slot_ids(active)
-        if active:
-            store.set_restore_slot_ids(list(active))
-        if active or webui_connected:
-            self._record_restore_webui(store, webui_connected)
-
-    def _record_restore_webui(self, store, value: bool):
-        if not self._restore_webui_kept and store.get_restore_webui() != value:
-            store.set_restore_webui(value)

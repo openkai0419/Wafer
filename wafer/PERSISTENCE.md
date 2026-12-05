@@ -52,7 +52,7 @@ wafer の永続化クラスは「**スコープ**」と「**用途**」の 2 軸
 
 - **「最後に開いた DB」を `app_settings` に書かない。** WindowSlot ごとに違うため、`WorkspaceStore.get_last_used_database_name()` から取る。
 - **右クリックメニュー（Open with Wafer）のオン・オフを `app_settings` に書かない。** レジストリのキー（`HKCU\Software\Classes\*\shell\Wafer`）そのものが記録（`core/platform/explorer_menu.py`）。
-- **「どの Workspace が開いているか」を `workspace.json`（`active_slot_ids`）に書いて判定しない。** 真実は `.temp/workspaces/<slot_id>.lock` の OS ファイルロック（`core/platform/workspace_lock.py`）。プロセスが落ちれば OS がロックを外すので古い記録が残らない。
+- **「どの Workspace が開いているか」「起動して最初のウィンドウか」を `workspace.json` に書いて判定しない。** 真実は `.temp/workspaces/<slot_id>.lock` の OS ファイルロック（`core/platform/workspace_lock.py`。`WorkspaceStore.open_slot_ids()`）。プロセスが落ちれば OS がロックを外すので古い記録が残らない（過去バグ：記録した `active_slot_ids` が Quit All や Tray の強制終了で残り、次の起動で更新確認が出なかった）。最初のウィンドウかは claim の時に他の Workspace のロックが無いかで決める（`WorkspaceLock.first_window`）。`workspace.json` に書くのは Preset・各ウィンドウの状態・次に開くもの（`restore_slot_ids` / `restore_webui`）だけ。
 - **プラグイン設定を `app_settings` に書かない。** プラグインごとに `PluginConfig` を用意する（wd14 / florence / exiftool が参考実装）。例外は、開いている全 Viewer へすぐ反映したい Viewer 専用の値で、`<拡張名>/キー` で `app_settings` に置いて `key_changed` で受ける（color のパレット数、animated のキャッシュ上限）。
 - **`StateStore` は永続化しない。** 自分で JSON を書こうとしないこと。`WindowSlot` に渡すだけのインメモリレジストリ。
 - **`action_group` の「現在チェックされている項目」を保持しない。** 状態は UI/データ側が真実で、コマンドの `checked` リゾルバ経由で都度問い合わせる。

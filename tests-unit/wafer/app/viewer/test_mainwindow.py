@@ -67,11 +67,84 @@ class TestSlotRenamed:
         assert win._slot_entry.name == "Old"
         win._update_title.assert_not_called()
 
-    def test_slot_renamed_before_slot_is_acquired_is_ignored(self):
+    def test_slot_renamed_before_the_slot_is_loaded_keeps_no_entry(self):
         win = self._make_win()
         win._slot_entry = None
         win._on_slot_renamed("s1", "New")
-        win._update_title.assert_not_called()
+        assert win._slot_entry is None
+
+    def test_renaming_does_not_change_the_entry_a_background_save_holds(self):
+        win = self._make_win()
+        held = win._slot_entry
+        win.set_slot_name("New")
+        assert (held.name, win._slot_entry.name) == ("Old", "New")
+
+
+class TestSaveSlot:
+    def _make_win(self, ready=True):
+        import threading
+
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+            from wafer.core.store.workspace import WindowSlot
+
+            win = MainWindow.__new__(MainWindow)
+            win.slot_id = "s1"
+            win._slot_ready = ready
+            win._slot_entry = WindowSlot(slot_id="s1", name="Work") if ready else None
+            win._slot_version = 0
+            win._slot_write_lock = threading.Lock()
+            win._workspace_store = MagicMock()
+            win._dispatcher = MagicMock()
+            win.ui_coord = MagicMock()
+            win.path_coord = MagicMock()
+            win.query_coord = MagicMock()
+            win.ui_coord.capture.return_value = {"window_state": {"g": 1}}
+            win.path_coord.capture.return_value = {"database_name": "db"}
+            win.query_coord.capture.return_value = {"bars": []}
+            return win
+
+    def queued(self, win):
+        return [c.args[0] for c in win._dispatcher.post.call_args_list]
+
+    def test_captures_now_and_writes_in_the_background(self):
+        win = self._make_win()
+        win.save_slot()
+        win._workspace_store.save_slot.assert_not_called()
+        self.queued(win)[0]()
+        saved = win._workspace_store.save_slot.call_args.args[0]
+        assert (saved.slot_id, saved.name, saved.ui, saved.path, saved.query) == ("s1", "Work", {"window_state": {"g": 1}}, {"database_name": "db"}, {"bars": []})
+
+    def test_wait_writes_before_returning(self):
+        win = self._make_win()
+        win.save_slot(wait=True)
+        win._dispatcher.post.assert_not_called()
+        win._workspace_store.save_slot.assert_called_once()
+
+    def test_an_older_background_write_never_overwrites_a_newer_one(self):
+        win = self._make_win()
+        win.save_slot()
+        win.ui_coord.capture.return_value = {"window_state": {"g": 2}}
+        win.save_slot(wait=True)
+        self.queued(win)[0]()
+        assert [c.args[0].ui for c in win._workspace_store.save_slot.call_args_list] == [{"window_state": {"g": 2}}]
+
+    def test_then_runs_after_the_write(self):
+        win = self._make_win()
+        order = MagicMock()
+        win._workspace_store = order.store
+        win.save_slot(then=order.then)
+        order.then.assert_not_called()
+        self.queued(win)[0]()
+        assert [name for name, *_ in order.mock_calls] == ["store.save_slot", "then"]
+
+    def test_before_the_slot_is_loaded_only_then_runs(self):
+        win = self._make_win(ready=False)
+        then = MagicMock()
+        win.save_slot(then=then)
+        self.queued(win)[0]()
+        win._workspace_store.save_slot.assert_not_called()
+        then.assert_called_once_with()
 
 
 class TestSearchResultDiffCheck:
@@ -515,13 +588,13 @@ class TestPanelLayoutReset:
             win = MainWindow.__new__(MainWindow)
             win._layout_manager = MagicMock()
             win._layout_manager.reset_floating_positions.return_value = 2
-            win._save_slot = MagicMock()
+            win.save_slot = MagicMock()
 
             result = win.reset_floating_positions()
 
         assert result == 2
         win._layout_manager.reset_floating_positions.assert_called_once_with()
-        win._save_slot.assert_called_once_with()
+        win.save_slot.assert_called_once_with()
 
     def test_reset_floating_positions_skips_save_when_none(self):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
@@ -530,13 +603,13 @@ class TestPanelLayoutReset:
             win = MainWindow.__new__(MainWindow)
             win._layout_manager = MagicMock()
             win._layout_manager.reset_floating_positions.return_value = 0
-            win._save_slot = MagicMock()
+            win.save_slot = MagicMock()
 
             result = win.reset_floating_positions()
 
         assert result == 0
         win._layout_manager.reset_floating_positions.assert_called_once_with()
-        win._save_slot.assert_not_called()
+        win.save_slot.assert_not_called()
 
 
 class TestFilesChanged:
@@ -727,7 +800,7 @@ class TestWorkspaceLock:
         win = self._make_win()
         order = MagicMock()
         win.slot_id = "s1"
-        win._save_slot = order._save_slot
+        win.save_slot = order.save_slot
         win._workspace_lock = order.workspace_lock
         win.close = MagicMock()
 
@@ -735,7 +808,7 @@ class TestWorkspaceLock:
             win.close_by_restart()
 
         assert order.mock_calls == [
-            call._save_slot(),
+            call.save_slot(wait=True),
             call.workspace_lock.release(),
             call.new_main("--viewer", "--slot", "s1"),
         ]
@@ -756,22 +829,26 @@ class TestWorkspaceLock:
         assert parameter.default is inspect.Parameter.empty
         assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
 
-    def test_slot_is_acquired_for_the_locked_workspace(self):
+    @pytest.mark.parametrize("stored", [True, False])
+    def test_the_locked_workspace_is_loaded_without_writing(self, stored):
         from wafer.core.store.workspace import WindowSlot
 
         win = self._make_win()
-        entry = WindowSlot(slot_id="s1")
+        win.slot_id = "s1"
+        entry = WindowSlot(slot_id="s1", name="Work")
         win._workspace_store = MagicMock()
-        win._workspace_store.acquire_slot.return_value = ("s1", entry)
+        win._workspace_store.get_slot.return_value = entry if stored else None
         win._dispatcher = MagicMock()
         win._dispatcher.post.side_effect = lambda task, priority: task()
         win._dispatcher.invoke.side_effect = lambda callback: callback()
-        win._on_slot_acquired = MagicMock()
+        win._on_slot_loaded = MagicMock()
 
-        win._acquire_slot_async("s1")
+        win._load_slot_async()
 
-        win._workspace_store.acquire_slot.assert_called_once_with("s1")
-        win._on_slot_acquired.assert_called_once_with("s1", entry)
+        win._workspace_store.get_slot.assert_called_once_with("s1")
+        loaded = win._on_slot_loaded.call_args.args[0]
+        assert (loaded.slot_id, loaded.name) == ("s1", "Work" if stored else "")
+        assert not [c for c in win._workspace_store.mock_calls if c[0].startswith(("save", "update", "create"))]
 
     def test_on_close_releases_lock_after_stopping_ipc(self):
         from wafer.app.lifecycle import CloseReason
@@ -781,7 +858,7 @@ class TestWorkspaceLock:
         win._closed = False
         win._folder_callout = None
         win._close_reason = CloseReason.SHUTDOWN
-        win._save_slot = MagicMock()
+        win.save_slot = MagicMock()
         win._layout_manager = MagicMock()
         win._bridge = order.bridge
         win._workspace_lock = order.workspace_lock
@@ -796,10 +873,11 @@ class TestWorkspaceLock:
 
         assert "event" not in vars(MainWindow)
 
-    def test_slot_acquired_always_restores_from_the_slot(self):
+    def test_a_loaded_slot_always_restores_from_the_slot(self):
         from wafer.core.store.workspace import WindowSlot
 
         win = self._make_win()
+        win.slot_id = "s1"
         win.start_ipc_listener = MagicMock()
         win._update_title = MagicMock()
         win.workspace_toolbar_widget = MagicMock()
@@ -811,9 +889,8 @@ class TestWorkspaceLock:
 
         with patch("wafer.app.startup.StartupTasks") as tasks:
             tasks.return_value.run.side_effect = lambda on_ready: on_ready(prompt)
-            win._on_slot_acquired("s1", entry)
+            win._on_slot_loaded(entry)
 
-        assert win.slot_id == "s1"
         win._restore_from_slot.assert_called_once_with(entry, on_complete=ANY)
         win.reload_database.assert_not_called()
 
@@ -831,9 +908,10 @@ class TestOpenRequest:
             win.refresh_search = MagicMock()
             return win
 
-    def _acquire_slot(self, win, prompt):
+    def _load_slot(self, win, prompt):
         from wafer.core.store.workspace import WindowSlot
 
+        win.slot_id = "s1"
         win._workspace_lock = MagicMock()
         win.start_ipc_listener = MagicMock()
         win._update_title = MagicMock()
@@ -843,7 +921,7 @@ class TestOpenRequest:
         win._restore_from_slot = lambda entry, on_complete: restored.append(on_complete)
         with patch("wafer.app.startup.StartupTasks") as tasks:
             tasks.return_value.run.side_effect = lambda on_ready: on_ready(prompt)
-            win._on_slot_acquired("s1", WindowSlot(slot_id="s1"))
+            win._on_slot_loaded(WindowSlot(slot_id="s1"))
         return restored
 
     def test_open_path_request_switches_database_first(self):
@@ -880,7 +958,7 @@ class TestOpenRequest:
         win = self._make_win(slot_restored=False, open_request=OpenRequest("C:/x.png", "b"))
         order = MagicMock()
         win.open_path_request = order.open_path_request
-        restored = self._acquire_slot(win, order.prompt)
+        restored = self._load_slot(win, order.prompt)
         order.open_path_request.assert_not_called()
 
         restored[0]()
@@ -894,7 +972,7 @@ class TestOpenRequest:
         win = self._make_win(slot_restored=False)
         win.open_path_request = MagicMock()
         prompt = MagicMock()
-        restored = self._acquire_slot(win, prompt)
+        restored = self._load_slot(win, prompt)
         restored[0]()
         win.open_path_request.assert_not_called()
         prompt.assert_called_once_with()

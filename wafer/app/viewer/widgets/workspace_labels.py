@@ -21,9 +21,8 @@ def format_iso(value: str) -> str:
 
 
 def slot_summary(slot: WindowSlot) -> str:
-    path = slot.path if isinstance(slot.path, dict) else {}
-    database = str(path.get("database_name") or t("No database"))
-    selected = [str(p) for p in (path.get("selected") or []) if p]
+    database = slot.path.get("database_name") or t("No database")
+    selected = [p for p in slot.path.get("selected") or [] if p]
     if not selected:
         return database
     first = PurePath(selected[0]).name or selected[0]
@@ -33,12 +32,12 @@ def slot_summary(slot: WindowSlot) -> str:
 
 
 def slot_title(slot: WindowSlot) -> str:
-    return str(getattr(slot, "name", "") or "").strip() or slot_summary(slot)
+    return slot.name.strip() or slot_summary(slot)
 
 
 def slot_subtitle(slot: WindowSlot) -> str:
     updated = format_iso(slot.updated_at)
-    if str(getattr(slot, "name", "") or "").strip():
+    if slot.name.strip():
         summary = slot_summary(slot)
         return f"{summary} / {updated}" if updated else summary
     return updated

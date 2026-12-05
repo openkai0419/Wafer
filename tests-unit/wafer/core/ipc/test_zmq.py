@@ -672,7 +672,7 @@ class TestProfileTracking:
             node.stop()
             broker.stop()
 
-    def test_viewer_connect_updates_restore_and_active(self, tmp_path):
+    def test_viewer_connect_updates_restore(self, tmp_path):
         broker, store = self._make_broker(tmp_path, slot_ids=["anon-1"])
         broker.start()
         try:
@@ -680,7 +680,7 @@ class TestProfileTracking:
             node.session_id = "anon-1"
             node.start(broker.port)
             assert node.wait_registered(timeout=3.0)
-            assert _wait_until(lambda: "anon-1" in store.get_restore_slot_ids() and "anon-1" in store.get_active_slot_ids())
+            assert _wait_until(lambda: "anon-1" in store.get_restore_slot_ids())
         finally:
             node.stop()
             broker.stop()
@@ -699,7 +699,7 @@ class TestProfileTracking:
             n2.session_id = "anon-2"
             n2.start(broker.port)
             n2.wait_registered(timeout=3.0)
-            assert _wait_until(lambda: {"anon-1", "anon-2"} <= set(store.get_active_slot_ids()))
+            assert _wait_until(lambda: {"anon-1", "anon-2"} <= set(store.get_restore_slot_ids()))
 
             n1.stop()
             assert _wait_until(
@@ -724,11 +724,12 @@ class TestProfileTracking:
             n2.session_id = "anon-2"
             n2.start(broker.port)
             n2.wait_registered(timeout=3.0)
-            assert _wait_until(lambda: {"anon-1", "anon-2"} <= set(store.get_active_slot_ids()))
+            assert _wait_until(lambda: {"anon-1", "anon-2"} <= set(store.get_restore_slot_ids()))
 
             n1.stop()
             n2.stop()
-            assert _wait_until(lambda: store.get_active_slot_ids() == [], timeout=broker._restore_debounce_sec + 3.0)
+            assert _wait_until(lambda: broker.peer_counts().get("viewer", 0) == 0, timeout=3.0)
+            broker._record_workspace(math.inf)
 
             restore = store.get_restore_slot_ids()
             assert "anon-1" in restore
@@ -808,8 +809,7 @@ class TestProfileTracking:
         broker._restore_debounce_sec = 0.2
         broker.set_workspace_store_factory(
             lambda: SimpleNamespace(
-                set_active_slot_ids=lambda ids: calls.append(("active", list(ids))),
-                set_restore_slot_ids=lambda ids: calls.append(("restore", list(ids))),
+                record_windows=lambda **changes: calls.append(changes),
             )
         )
         broker.start()
@@ -829,7 +829,7 @@ class TestRestoreWebUI:
     def _make_broker(self, tmp_path, *, restore_webui=False):
         store_path = str(tmp_path / "workspace.json")
         store = WorkspaceStore(path=store_path)
-        store.set_restore_webui(restore_webui)
+        store.record_windows(webui=restore_webui)
         broker = Broker()
         broker._restore_debounce_sec = 0.05
         broker.set_workspace_store_factory(lambda: WorkspaceStore(path=store_path))

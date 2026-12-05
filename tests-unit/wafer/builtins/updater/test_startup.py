@@ -3,7 +3,6 @@ import pytest
 from wafer.builtins.updater import startup
 from wafer.builtins.updater.service import UpdateCheckResult, UpdateInfo
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
-from wafer.core.store.workspace import WorkspaceStore
 
 
 class _Dispatcher:
@@ -40,8 +39,8 @@ class _Manager:
 
 
 class _MainWindow:
-    def __init__(self, slot_id, manager):
-        self.slot_id = slot_id
+    def __init__(self, first_window, manager):
+        self.first_window = first_window
         self._layout_manager = manager
         self._dispatcher = _Dispatcher()
 
@@ -82,11 +81,7 @@ def _register_main_window(window):
     return restore
 
 
-def test_startup_check_shows_only_for_first_viewer_in_generation(tmp_path, monkeypatch):
-    store = WorkspaceStore(path=str(tmp_path / "ws.json"))
-    first, _ = store.acquire_slot()
-    second, _ = store.acquire_slot()
-    monkeypatch.setattr(startup.WorkspaceStore, "instance", staticmethod(lambda: store))
+def test_startup_check_shows_only_in_the_first_window_of_a_start(monkeypatch):
     monkeypatch.setattr(startup.state, "is_auto_check_enabled", lambda: True)
     monkeypatch.setattr(startup.state, "skipped_version", lambda: "")
     monkeypatch.setattr(startup.state, "record_latest_result", lambda version: None)
@@ -95,8 +90,8 @@ def test_startup_check_shows_only_for_first_viewer_in_generation(tmp_path, monke
     first_manager = _Manager()
     second_manager = _Manager()
 
-    first_window = _MainWindow(first, first_manager)
-    second_window = _MainWindow(second, second_manager)
+    first_window = _MainWindow(True, first_manager)
+    second_window = _MainWindow(False, second_manager)
 
     restore = _register_main_window(first_window)
     try:
@@ -114,16 +109,13 @@ def test_startup_check_shows_only_for_first_viewer_in_generation(tmp_path, monke
     assert second_manager.visible is False
 
 
-def test_startup_check_does_not_show_skipped_version(tmp_path, monkeypatch):
-    store = WorkspaceStore(path=str(tmp_path / "ws.json"))
-    first, _ = store.acquire_slot()
-    monkeypatch.setattr(startup.WorkspaceStore, "instance", staticmethod(lambda: store))
+def test_startup_check_does_not_show_skipped_version(monkeypatch):
     monkeypatch.setattr(startup.state, "is_auto_check_enabled", lambda: True)
     monkeypatch.setattr(startup.state, "skipped_version", lambda: "0.6.19")
     monkeypatch.setattr(startup.state, "record_latest_result", lambda version: None)
     monkeypatch.setattr(startup, "check_for_updates", lambda: _new_result())
     manager = _Manager()
-    window = _MainWindow(first, manager)
+    window = _MainWindow(True, manager)
     restore = _register_main_window(window)
     try:
         startup.run_startup_update_check()
@@ -133,14 +125,11 @@ def test_startup_check_does_not_show_skipped_version(tmp_path, monkeypatch):
     assert manager.visible is False
 
 
-def test_startup_check_respects_auto_check_disabled(tmp_path, monkeypatch):
-    store = WorkspaceStore(path=str(tmp_path / "ws.json"))
-    first, _ = store.acquire_slot()
-    monkeypatch.setattr(startup.WorkspaceStore, "instance", staticmethod(lambda: store))
+def test_startup_check_respects_auto_check_disabled(monkeypatch):
     monkeypatch.setattr(startup.state, "is_auto_check_enabled", lambda: False)
     monkeypatch.setattr(startup, "check_for_updates", lambda: _new_result())
     manager = _Manager()
-    window = _MainWindow(first, manager)
+    window = _MainWindow(True, manager)
     restore = _register_main_window(window)
     try:
         startup.run_startup_update_check()
@@ -148,7 +137,6 @@ def test_startup_check_respects_auto_check_disabled(tmp_path, monkeypatch):
         restore()
 
     assert manager.visible is False
-    assert store.claim_viewer_startup_once(startup.STARTUP_SCOPE, first) is True
 
 
 def _swap_instance(name, value):

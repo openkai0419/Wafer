@@ -1,4 +1,6 @@
+import threading
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6 import QtCore, QtWidgets
 from shiboken6 import isValid
@@ -59,7 +61,10 @@ class MainWindow(QtWidgets.QMainWindow):
         self._workspace_lock = workspace_lock
         self._workspace_store = WorkspaceStore.instance()
         self.slot_id = workspace_lock.slot_id
+        self.first_window = workspace_lock.first_window
         self._slot_entry: WindowSlot | None = None
+        self._slot_version = 0
+        self._slot_write_lock = threading.Lock()
         self._close_reason = CloseReason.NORMAL
         self._slot_ready = False
         self._slot_restored = False
@@ -95,21 +100,20 @@ class MainWindow(QtWidgets.QMainWindow):
         self._closed = False
         self.setup_ui()
         self._show_loading()
-        self._acquire_slot_async(self.slot_id)
+        self._load_slot_async()
         apply_window_identity(self.winId())
         WinIdWatcher(self, self._workspace_lock.set_window)
 
-    def _acquire_slot_async(self, requested_id):
-        store = self._workspace_store
+    def _load_slot_async(self):
+        store, slot_id = self._workspace_store, self.slot_id
 
         def task():
-            sid, entry = store.acquire_slot(requested_id)
-            self._dispatcher.invoke(lambda: self._on_slot_acquired(sid, entry))
+            entry = store.get_slot(slot_id) or WindowSlot(slot_id=slot_id)
+            self._dispatcher.invoke(lambda: self._on_slot_loaded(entry))
 
         self._dispatcher.post(task, priority=9)
 
-    def _on_slot_acquired(self, sid, entry):
-        self.slot_id = sid
+    def _on_slot_loaded(self, entry):
         self._slot_entry = entry
         self._slot_ready = True
         AppLogger.info(f"New Window Running : {APP_NAME} (slot={self.slot_id})")
@@ -271,6 +275,15 @@ class MainWindow(QtWidgets.QMainWindow):
     def _update_title(self):
         name = self._slot_entry.name if self._slot_entry else ""
         self.setWindowTitle(window_title(name, self.folder_view.get_selected_paths(), self.database_name or ""))
+
+    def set_slot_name(self, name: str) -> None:
+        if self._slot_entry is not None:
+            self._slot_entry = replace(self._slot_entry, name=name)
+        self._update_title()
+
+    def send(self, topic: str, payload=None, *, dst: str) -> None:
+        if self._node is not None:
+            self._node.send(topic, payload, dst=dst)
 
     @qt_debounce(200)
     def refresh_db_selector(self):
@@ -464,12 +477,12 @@ class MainWindow(QtWidgets.QMainWindow):
     def reset_panel_layout_to_default(self):
         default_layout = self._load_default_layout()
         self._layout_manager.reset_to_default(default_layout)
-        self._save_slot()
+        self.save_slot()
 
     def reset_floating_positions(self):
         count = self._layout_manager.reset_floating_positions()
         if count:
-            self._save_slot()
+            self.save_slot()
         return count
 
     def _on_layout_mode_changed(self, mode):
@@ -626,38 +639,31 @@ class MainWindow(QtWidgets.QMainWindow):
     def _perform_system_restart(self, include_self=False):
         from ...core.platform.process import AppProcess
 
-        node = getattr(self, "_node", None)
         others = []
-        if node:
+        if self._node:
             store = self._workspace_store
-            active_ids = store.get_active_slot_ids()
-            own_sid = self.slot_id
-            restore_ids = active_ids if include_self else [sid for sid in active_ids if sid != own_sid]
+            open_ids = store.open_slot_ids()
+            restore_ids = open_ids if include_self else [sid for sid in open_ids if sid != self.slot_id]
             if restore_ids:
                 store.set_restore_slot_ids(restore_ids)
             others = AppProcess.list_viewers()
-            for sid in active_ids:
-                if sid != own_sid:
-                    node.send("slot.restart", sid, dst="viewer")
+            self._restart_other_viewers(open_ids)
 
         AppProcess.terminate_cmd("--tray", wait=True)
         AppProcess.wait_procs_then_kill(others)
         AppProcess.new_main("--tray")
 
-    def _restart_other_viewers(self):
-        node = getattr(self, "_node", None)
-        if not node:
-            return
-        store = self._workspace_store
-        active_ids = store.get_active_slot_ids()
-        for sid in active_ids:
+    def _restart_other_viewers(self, open_ids: list[str] | None = None):
+        if open_ids is None:
+            open_ids = self._workspace_store.open_slot_ids()
+        for sid in open_ids:
             if sid != self.slot_id:
-                node.send("slot.restart", sid, dst="viewer")
+                self.send("slot.restart", sid, dst="viewer")
 
     @QtCore.Slot()
     def close_by_restart(self):
         self._close_reason = CloseReason.RESTART
-        self._save_slot()
+        self.save_slot(wait=True)
         self.release_workspace()
         from ...core.platform.process import AppProcess
 
@@ -730,10 +736,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     @QtCore.Slot(str, str)
     def _on_slot_renamed(self, slot_id: str, name: str):
-        if slot_id != self.slot_id or self._slot_entry is None:
-            return
-        self._slot_entry.name = name
-        self._update_title()
+        if slot_id == self.slot_id:
+            self.set_slot_name(name)
 
     @QtCore.Slot()
     def _on_app_shutdown(self):
@@ -788,15 +792,26 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.path_coord.restore(entry.path, on_complete=after_path)
 
-    def _save_slot(self):
-        if not self._slot_ready or not self.slot_id:
-            return
-        entry = self._slot_entry or WindowSlot(slot_id=self.slot_id)
-        entry.ui = self.ui_coord.capture()
-        entry.path = self.path_coord.capture()
-        entry.query = self.query_coord.capture()
-        self._workspace_store.save_slot(entry)
-        self._slot_entry = entry
+    def save_slot(self, then: Callable[[], None] | None = None, *, wait: bool = False) -> None:
+        """Capture the window now and write it in the background (here with `wait`); `then` runs after the write."""
+        entry = None
+        if self._slot_ready:
+            entry = replace(self._slot_entry, ui=self.ui_coord.capture(), path=self.path_coord.capture(), query=self.query_coord.capture())
+            self._slot_entry = entry
+            self._slot_version += 1
+        version = self._slot_version
+
+        def write():
+            with self._slot_write_lock:
+                if entry is not None and version == self._slot_version:
+                    self._workspace_store.save_slot(entry)
+            if then is not None:
+                then()
+
+        if wait:
+            write()
+        else:
+            self._dispatcher.post(write)
 
     def closeEvent(self, event):
         self.on_close()
@@ -810,7 +825,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._folder_callout.close()
             self._folder_callout = None
         try:
-            self._save_slot()
+            self.save_slot(wait=True)
             app_settings.commit()
             t.dump_missing_keys()
         except Exception as e:

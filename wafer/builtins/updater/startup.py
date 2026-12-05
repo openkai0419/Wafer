@@ -7,14 +7,10 @@ from ..._version import __version__
 from ...qt.commands.binding.instance_registry import InstanceRegistry
 from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.thread import utility_pool
-from ...core.store.workspace import WorkspaceStore
 from ...core.logs import AppLogger
 from . import stage, state
 from .service import check_for_updates, should_notify_update
 from .widget import PANEL_DISPLAY_NAME
-
-
-STARTUP_SCOPE = "updater.auto_panel"
 
 _dispatcher: Dispatcher | None = None
 _apply_dispatcher: Dispatcher | None = None
@@ -49,12 +45,9 @@ def _resolve_dispatcher() -> Dispatcher | None:
     global _dispatcher
     main_window = InstanceRegistry.instance().get_one("MainWindow")
     if main_window is not None:
-        slot_id = str(getattr(main_window, "slot_id", "") or "")
         manager = getattr(main_window, "_layout_manager", None)
         dispatcher = getattr(main_window, "_dispatcher", None)
-        if dispatcher is None or manager is None or not slot_id or PANEL_DISPLAY_NAME not in manager.panel_names():
-            return None
-        if not WorkspaceStore.instance().claim_viewer_startup_once(STARTUP_SCOPE, slot_id):
+        if not main_window.first_window or dispatcher is None or manager is None or PANEL_DISPLAY_NAME not in manager.panel_names():
             return None
         return dispatcher
     parent = InstanceRegistry.instance().get_one("WebUIWindow")

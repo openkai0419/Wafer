@@ -1,293 +1,219 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
 from ...app.viewer.workspace_launch import activate_workspace_window
-from ...qt.commands.bridge import ActionKit
-from ...qt.commands.command.require import require
 from ...core.lang.manager import t
+from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.platform.workspace_lock import WorkspaceLock
-from ...core.store.workspace import (
-    BarSpec,
-    PathPreset,
-    QueryPreset,
-    UIPreset,
-    WorkspaceStore,
-)
-from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
-from ...core.logs import AppLogger
+from ...core.store.workspace import PathPreset, Preset, QueryPreset, UIPreset, WorkspaceStore
+from ...qt.commands.bridge import ActionKit
+from ...qt.commands.command.require import require
+from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.notifier import Notifier
+from ...qt.common.thread import utility_pool
+from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
+
+_dispatcher: Dispatcher | None = None
 
 
-def _store() -> WorkspaceStore:
+def store() -> WorkspaceStore:
     return WorkspaceStore.instance()
 
 
-def _ask_name(parent, title: str, default: str = "") -> str:
-    name = InputDialog.get_text(
-        "Name:",
-        title=title,
-        buttons=("Save", "Cancel"),
-        parent=parent,
-        default=default,
-    )
-    return (name or "").strip()
+def in_background(work: Callable[[], None]) -> None:
+    global _dispatcher
+    if _dispatcher is None:
+        _dispatcher = Dispatcher(utility_pool)
+    _dispatcher.post(work)
 
 
-def _unique_name(prefix: str, existing: list[str]) -> str:
+def ask_name(parent, title: str, default: str = "") -> str:
+    return (InputDialog.get_text("Name:", title=title, buttons=("Save", "Cancel"), parent=parent, default=default) or "").strip()
+
+
+def unique_name(prefix: str, existing: list[str]) -> str:
     used = set(existing)
     i = 1
-    while True:
-        candidate = f"{prefix} {i}"
-        if candidate not in used:
-            return candidate
+    while f"{prefix} {i}" in used:
         i += 1
+    return f"{prefix} {i}"
 
 
-def _save_preset(w, presets: list, name: str, prefix: str, create, overwrite) -> str:
-    name = (name or "").strip() or _unique_name(prefix, [p.name for p in presets])
-    existing = next((p for p in presets if p.name == name), None)
-    if existing is None:
-        return create(w, name)
-    ok = t("Overwrite")
-    if ConfirmDialog.ask(t('Overwrite "{name}"?', name=name), title=ok, buttons=(ok, t("Cancel")), parent=w) != ok:
-        return ""
-    overwrite(w, existing)
-    return existing.preset_id
+@dataclass(frozen=True)
+class PresetKind:
+    key: str
+    label: str
+    new_name: str
+    preset_class: type[Preset]
+    capture: Callable[[object], Preset]
+
+    @property
+    def command_prefix(self) -> str:
+        return f"{self.key}_preset"
 
 
-def _preset_id_param(list_presets) -> ActionKit.Param:
-    return ActionKit.Param(
-        name="preset_id",
-        value=lambda: [(p.preset_id, p.name) for p in list_presets(_store())],
-        description="Preset",
-        required=True,
-        persist=False,
-    )
-
-
-# ---------- UI preset ----------
-def _create_ui_preset(w, name: str) -> str:
+def capture_ui(w) -> UIPreset:
     state = w.ui_coord.capture()
-    preset = UIPreset(
-        name=name,
-        window_state=state.get("window_state", {}),
-        component_states=state.get("component_states", {}),
-    )
-    _store().save_ui_preset(preset)
-    Notifier.info(f"UI preset saved: {name}")
-    AppLogger.info(f"UI preset saved: {name} ({preset.preset_id})")
+    return UIPreset(window_state=state["window_state"], component_states=state["component_states"])
+
+
+def capture_path(w) -> PathPreset:
+    state = w.path_coord.capture()
+    return PathPreset(database_name=state["database_name"], expanded=state["expanded"], selected=state["selected"])
+
+
+def capture_query(w) -> QueryPreset:
+    state = w.query_coord.capture()
+    return QueryPreset(bars=state["bars"], sort_by=state["sort_by"], ascending=state["ascending"])
+
+
+UI_PRESETS = PresetKind("ui", "UI", "UI", UIPreset, capture_ui)
+PATH_PRESETS = PresetKind("path", "Path", "Path", PathPreset, capture_path)
+QUERY_PRESETS = PresetKind("query", "Query", "Filter", QueryPreset, capture_query)
+PRESET_KINDS = (UI_PRESETS, PATH_PRESETS, QUERY_PRESETS)
+
+
+def find_preset(kind: PresetKind, preset_id: str):
+    preset = store().get_preset(kind.preset_class, preset_id)
+    if preset is None:
+        Notifier.warning(f"{kind.label} preset not found")
+    return preset
+
+
+def write_preset(kind: PresetKind, preset: Preset, done: str) -> str:
+    def work():
+        store().save_preset(preset)
+        Notifier.info(f"{kind.label} preset {done}: {preset.name}")
+        AppLogger.info(f"{kind.label} preset {done}: {preset.name} ({preset.preset_id})")
+
+    in_background(work)
     return preset.preset_id
 
 
-def _overwrite_ui_preset(w, preset: UIPreset) -> None:
-    state = w.ui_coord.capture()
-    if _store().update_ui_preset(preset.preset_id, state.get("window_state", {}), state.get("component_states", {})):
-        Notifier.info(f"UI preset overwritten: {preset.name}")
-        AppLogger.info(f"UI preset overwritten: {preset.name} ({preset.preset_id})")
+def overwrite_preset(kind: PresetKind, w, existing: Preset) -> str:
+    preset = replace(kind.capture(w), preset_id=existing.preset_id, name=existing.name, created_at=existing.created_at)
+    return write_preset(kind, preset, "overwritten")
 
 
-@require(w="MainWindow")
-def ui_preset_save_current(ctx, w, name: str = "") -> str:
-    return _save_preset(w, _store().list_ui_presets(), name, "UI", _create_ui_preset, _overwrite_ui_preset)
+def save_current_preset(kind: PresetKind, w, name: str) -> str:
+    presets = store().list_presets(kind.preset_class)
+    name = name.strip() or unique_name(kind.new_name, [p.name for p in presets])
+    existing = next((p for p in presets if p.name == name), None)
+    if existing is None:
+        return write_preset(kind, replace(kind.capture(w), name=name), "saved")
+    ok = t("Overwrite")
+    if ConfirmDialog.ask(t('Overwrite "{name}"?', name=name), title=ok, buttons=(ok, t("Cancel")), parent=w) != ok:
+        return ""
+    return overwrite_preset(kind, w, existing)
+
+
+def rename_preset(kind: PresetKind, w, preset_id: str, name: str) -> None:
+    preset = store().get_preset(kind.preset_class, preset_id)
+    if preset is None:
+        return
+    name = name.strip() or ask_name(w, f"Rename {kind.label} Preset", default=preset.name)
+    if not name or name == preset.name:
+        return
+
+    def work():
+        if store().rename_preset(kind.preset_class, preset_id, name):
+            Notifier.info(f"Renamed: {name}")
+        else:
+            Notifier.warning(f"Name already exists: {name}")
+
+    in_background(work)
+
+
+def delete_preset(kind: PresetKind, preset_id: str) -> None:
+    def work():
+        if store().delete_preset(kind.preset_class, preset_id):
+            Notifier.info(f"{kind.label} preset deleted")
+
+    in_background(work)
 
 
 @require(w="MainWindow")
 def ui_preset_apply(ctx, w, preset_id: str = "", restore_window_state: bool = True):
-    preset = _store().get_ui_preset(preset_id)
-    if not preset:
-        Notifier.warning("UI preset not found")
+    preset = find_preset(UI_PRESETS, preset_id)
+    if preset is None:
         return
-    w.ui_coord.restore(
-        {"window_state": preset.window_state, "component_states": preset.component_states},
-        skip_window_state=not bool(restore_window_state),
-    )
+    w.ui_coord.restore({"window_state": preset.window_state, "component_states": preset.component_states}, skip_window_state=not restore_window_state)
     Notifier.info(f"UI preset applied: {preset.name}")
 
 
 @require(w="MainWindow")
-def ui_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
-    preset = _store().get_ui_preset(preset_id)
-    if not preset:
-        return
-    name = (name or "").strip() or _ask_name(w, "Rename UI Preset", default=preset.name)
-    if not name or name == preset.name:
-        return
-    if not _store().rename_ui_preset(preset_id, name):
-        Notifier.warning(f"Name already exists: {name}")
-        return
-    Notifier.info(f"Renamed: {name}")
-
-
-def ui_preset_delete(ctx, preset_id: str = ""):
-    if _store().delete_ui_preset(preset_id):
-        Notifier.info("UI preset deleted")
-
-
-@require(w="MainWindow")
-def ui_preset_overwrite(ctx, w, preset_id: str = ""):
-    preset = _store().get_ui_preset(preset_id)
-    if not preset:
-        Notifier.warning("UI preset not found")
-        return
-    _overwrite_ui_preset(w, preset)
-
-
-# ---------- Path preset ----------
-def _create_path_preset(w, name: str) -> str:
-    state = w.path_coord.capture()
-    preset = PathPreset(
-        name=name,
-        database_name=state.get("database_name", ""),
-        expanded=list(state.get("expanded") or []),
-        selected=list(state.get("selected") or []),
-    )
-    _store().save_path_preset(preset)
-    Notifier.info(f"Path preset saved: {name}")
-    AppLogger.info(f"Path preset saved: {name} ({preset.preset_id})")
-    return preset.preset_id
-
-
-def _overwrite_path_preset(w, preset: PathPreset) -> None:
-    state = w.path_coord.capture()
-    if _store().update_path_preset(
-        preset.preset_id,
-        state.get("database_name", ""),
-        list(state.get("expanded") or []),
-        list(state.get("selected") or []),
-    ):
-        Notifier.info(f"Path preset overwritten: {preset.name}")
-        AppLogger.info(f"Path preset overwritten: {preset.name} ({preset.preset_id})")
-
-
-@require(w="MainWindow")
-def path_preset_save_current(ctx, w, name: str = "") -> str:
-    return _save_preset(w, _store().list_path_presets(), name, "Path", _create_path_preset, _overwrite_path_preset)
-
-
-@require(w="MainWindow")
 def path_preset_apply(ctx, w, preset_id: str = ""):
-    preset = _store().get_path_preset(preset_id)
-    if not preset:
-        Notifier.warning("Path preset not found")
+    preset = find_preset(PATH_PRESETS, preset_id)
+    if preset is None:
         return
-    w.path_coord.restore(
-        {
-            "database_name": preset.database_name,
-            "expanded": preset.expanded,
-            "selected": preset.selected,
-        },
-        on_complete=w.on_folder_selected,
-    )
+    w.path_coord.restore({"database_name": preset.database_name, "expanded": preset.expanded, "selected": preset.selected}, on_complete=w.on_folder_selected)
     Notifier.info(f"Path preset applied: {preset.name}")
 
 
 @require(w="MainWindow")
-def path_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
-    preset = _store().get_path_preset(preset_id)
-    if not preset:
-        return
-    name = (name or "").strip() or _ask_name(w, "Rename Path Preset", default=preset.name)
-    if not name or name == preset.name:
-        return
-    if not _store().rename_path_preset(preset_id, name):
-        Notifier.warning(f"Name already exists: {name}")
-        return
-    Notifier.info(f"Renamed: {name}")
-
-
-def path_preset_delete(ctx, preset_id: str = ""):
-    if _store().delete_path_preset(preset_id):
-        Notifier.info("Path preset deleted")
-
-
-@require(w="MainWindow")
-def path_preset_overwrite(ctx, w, preset_id: str = ""):
-    preset = _store().get_path_preset(preset_id)
-    if not preset:
-        Notifier.warning("Path preset not found")
-        return
-    _overwrite_path_preset(w, preset)
-
-
-# ---------- Query preset ----------
-def _create_query_preset(w, name: str) -> str:
-    state = w.query_coord.capture()
-    preset = QueryPreset(
-        name=name,
-        bars=[BarSpec.from_dict(b) for b in (state.get("bars") or [])],
-        sort_by=state.get("sort_by", "none"),
-        ascending=bool(state.get("ascending", False)),
-    )
-    _store().save_query_preset(preset)
-    Notifier.info(f"Query preset saved: {name}")
-    AppLogger.info(f"Query preset saved: {name} ({preset.preset_id})")
-    return preset.preset_id
-
-
-def _overwrite_query_preset(w, preset: QueryPreset) -> None:
-    state = w.query_coord.capture()
-    if _store().update_query_preset(
-        preset.preset_id,
-        [BarSpec.from_dict(b) for b in (state.get("bars") or [])],
-        state.get("sort_by", "none"),
-        bool(state.get("ascending", False)),
-    ):
-        Notifier.info(f"Query preset overwritten: {preset.name}")
-        AppLogger.info(f"Query preset overwritten: {preset.name} ({preset.preset_id})")
-
-
-@require(w="MainWindow")
-def query_preset_save_current(ctx, w, name: str = "") -> str:
-    return _save_preset(w, _store().list_query_presets(), name, "Filter", _create_query_preset, _overwrite_query_preset)
-
-
-@require(w="MainWindow")
 def query_preset_apply(ctx, w, preset_id: str = "", mode: str = "replace", restore_sort: bool = True):
-    preset = _store().get_query_preset(preset_id)
-    if not preset:
-        Notifier.warning("Query preset not found")
+    preset = find_preset(QUERY_PRESETS, preset_id)
+    if preset is None:
         return
-    bars = [b.to_dict() for b in preset.bars]
-    w.search_row_widget.apply_bars(bars, mode=mode if mode in ("replace", "append") else "replace")
+    w.search_row_widget.apply_bars([bar.to_dict() for bar in preset.bars], mode=mode if mode in ("replace", "append") else "replace")
     if restore_sort:
         w.search_row_widget.set_sort(preset.sort_by, preset.ascending)
     w.sync_service_from_ui()
     Notifier.info(f"Query preset applied: {preset.name}")
 
 
-@require(w="MainWindow")
-def query_preset_rename(ctx, w, preset_id: str = "", name: str = ""):
-    preset = _store().get_query_preset(preset_id)
-    if not preset:
-        return
-    name = (name or "").strip() or _ask_name(w, "Rename Query Preset", default=preset.name)
-    if not name or name == preset.name:
-        return
-    if not _store().rename_query_preset(preset_id, name):
-        Notifier.warning(f"Name already exists: {name}")
-        return
-    Notifier.info(f"Renamed: {name}")
+def preset_id_param(kind: PresetKind) -> ActionKit.Param:
+    return ActionKit.Param(
+        name="preset_id",
+        value=lambda: [(p.preset_id, p.name) for p in store().list_presets(kind.preset_class)],
+        description="Preset",
+        required=True,
+        persist=False,
+    )
 
 
-def query_preset_delete(ctx, preset_id: str = ""):
-    if _store().delete_query_preset(preset_id):
-        Notifier.info("Query preset deleted")
+def preset_commands(kind: PresetKind, apply: Callable, apply_params: list[ActionKit.Param]) -> list:
+    @require(w="MainWindow")
+    def save_current(ctx, w, name: str = "") -> str:
+        return save_current_preset(kind, w, name)
 
+    @require(w="MainWindow")
+    def rename(ctx, w, preset_id: str = "", name: str = ""):
+        rename_preset(kind, w, preset_id, name)
 
-@require(w="MainWindow")
-def query_preset_overwrite(ctx, w, preset_id: str = ""):
-    preset = _store().get_query_preset(preset_id)
-    if not preset:
-        Notifier.warning("Query preset not found")
-        return
-    _overwrite_query_preset(w, preset)
+    def delete(ctx, preset_id: str = ""):
+        delete_preset(kind, preset_id)
+
+    @require(w="MainWindow")
+    def overwrite(ctx, w, preset_id: str = ""):
+        existing = find_preset(kind, preset_id)
+        if existing is not None:
+            overwrite_preset(kind, w, existing)
+
+    prefix, label = kind.command_prefix, kind.label
+    return [
+        f":{label}",
+        ActionKit.Command(path=f"{prefix}.save_current", display=f"Save {label} Preset", func=save_current, params=[ActionKit.Param(name="name", value="")]),
+        ActionKit.Command(path=f"{prefix}.apply", display=f"Apply {label} Preset", func=apply, params=[preset_id_param(kind), *apply_params]),
+        ActionKit.Command(
+            path=f"{prefix}.rename",
+            display=f"Rename {label} Preset",
+            func=rename,
+            params=[preset_id_param(kind), ActionKit.Param(name="name", value="", persist=False)],
+        ),
+        ActionKit.Command(path=f"{prefix}.delete", display=f"Delete {label} Preset", func=delete, params=[preset_id_param(kind)]),
+        ActionKit.Command(path=f"{prefix}.overwrite", display=f"Overwrite {label} Preset", func=overwrite, params=[preset_id_param(kind)]),
+    ]
 
 
 @require(w="MainWindow")
 def open_slot(ctx, w, slot_id: str = ""):
     if not slot_id or slot_id == w.slot_id:
         return
-    if _store().get_slot(slot_id) is None:
+    if store().get_slot(slot_id) is None:
         AppLogger.info(f"open_slot: unknown workspace {slot_id}")
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
@@ -299,60 +225,62 @@ def open_slot(ctx, w, slot_id: str = ""):
 
 @require(w="MainWindow")
 def rename_slot(ctx, w, slot_id: str = "", name: str = ""):
-    store = _store()
-    slot = store.get_slot(slot_id)
-    if not slot:
+    slot = store().get_slot(slot_id)
+    if slot is None:
         Notifier.warning("Workspace slot not found")
         return
-    new_name = str(name or "").strip()
-    if not new_name:
-        new_name = _ask_name(w, "Rename Workspace Slot", default=slot.name)
+    new_name = name.strip() or ask_name(w, "Rename Workspace Slot", default=slot.name)
     if not new_name or new_name == slot.name:
         return
-    if store.rename_slot(slot_id, new_name):
-        if slot_id == w.slot_id:
-            w._slot_entry.name = new_name
-            w._update_title()
-        else:
-            w._bridge.node.send("slot.renamed", {"slot_id": slot_id, "name": new_name}, dst="viewer")
-        Notifier.info(f"Workspace slot renamed: {new_name}")
-        AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
+    if slot_id == w.slot_id:
+        w.set_slot_name(new_name)
+    else:
+        w.send("slot.renamed", {"slot_id": slot_id, "name": new_name}, dst="viewer")
+
+    def work():
+        if store().rename_slot(slot_id, new_name):
+            Notifier.info(f"Workspace slot renamed: {new_name}")
+            AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
+
+    in_background(work)
 
 
-@require(w="MainWindow")
-def delete_slot(ctx, w, slot_id: str = ""):
-    store = _store()
-    if not store.get_slot(slot_id):
+def delete_slot(ctx, slot_id: str = ""):
+    if store().get_slot(slot_id) is None:
         Notifier.warning("Workspace slot not found")
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
         AppLogger.info(f"workspace slot not deleted, it is open in a window: {slot_id}")
         Notifier.info(t("Close this workspace's window before deleting it"))
         return
-    if store.forget_slot_snapshot(slot_id):
-        WorkspaceLock.delete_file_if_unused(slot_id)
-        Notifier.info("Workspace slot removed from Recent")
-        AppLogger.info(f"Workspace slot removed from Recent: {slot_id}")
+
+    def work():
+        if store().delete_slot(slot_id):
+            WorkspaceLock.delete_file_if_unused(slot_id)
+            Notifier.info("Workspace slot removed from Recent")
+            AppLogger.info(f"Workspace slot removed from Recent: {slot_id}")
+
+    in_background(work)
 
 
 @require(tb="WorkspaceToolbarWidget")
 def show_ui_popup(ctx, tb):
-    tb.show_ui_popup()
+    tb.show_popup("ui")
 
 
 @require(tb="WorkspaceToolbarWidget")
 def show_path_popup(ctx, tb):
-    tb.show_path_popup()
+    tb.show_popup("path")
 
 
 @require(tb="WorkspaceToolbarWidget")
 def show_filter_popup(ctx, tb):
-    tb.show_filter_popup()
+    tb.show_popup("query")
 
 
 @require(tb="WorkspaceToolbarWidget")
 def show_recent_popup(ctx, tb):
-    tb.show_recent_popup()
+    tb.show_popup("recent")
 
 
 def open_viewer(ctx):
@@ -360,15 +288,12 @@ def open_viewer(ctx):
     if w is None:
         AppProcess.new_main("--viewer", "--pick")
         return
-    w._save_slot()
-    AppProcess.new_main("--viewer", "--pick", "--seed-slot", w.slot_id)
+    w.save_slot(then=lambda: AppProcess.new_main("--viewer", "--pick", "--seed-slot", w.slot_id))
 
 
 @require(w="MainWindow")
 def new_workspace(ctx, w):
-    w._save_slot()
-    slot_id = _store().create_slot_from(w.slot_id)
-    AppProcess.new_main("--viewer", "--slot", slot_id)
+    w.save_slot(then=lambda: AppProcess.new_main("--viewer", "--slot", store().create_slot_from(w.slot_id)))
 
 
 class WorkspaceCommands(ActionKit.MenuBase):
@@ -379,39 +304,12 @@ class WorkspaceCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":Workspace",
-            ActionKit.Command(
-                path="ws.show_ui_popup",
-                display="UI",
-                func=show_ui_popup,
-            ),
-            ActionKit.Command(
-                path="ws.show_path_popup",
-                display="Path",
-                func=show_path_popup,
-            ),
-            ActionKit.Command(
-                path="ws.show_filter_popup",
-                display="Filter",
-                func=show_filter_popup,
-            ),
-            ActionKit.Command(
-                path="ws.show_recent_popup",
-                display="Recent",
-                func=show_recent_popup,
-            ),
-            ActionKit.Command(
-                path="ws.open_slot",
-                display="Open Workspace Slot",
-                func=open_slot,
-                hidden=True,
-                params=[ActionKit.Param(name="slot_id", value="")],
-            ),
-            ActionKit.Command(
-                path="ws.new_workspace",
-                display="New Workspace",
-                func=new_workspace,
-                hidden=True,
-            ),
+            ActionKit.Command(path="ws.show_ui_popup", display="UI", func=show_ui_popup),
+            ActionKit.Command(path="ws.show_path_popup", display="Path", func=show_path_popup),
+            ActionKit.Command(path="ws.show_filter_popup", display="Filter", func=show_filter_popup),
+            ActionKit.Command(path="ws.show_recent_popup", display="Recent", func=show_recent_popup),
+            ActionKit.Command(path="ws.open_slot", display="Open Workspace Slot", func=open_slot, hidden=True, params=[ActionKit.Param(name="slot_id", value="")]),
+            ActionKit.Command(path="ws.new_workspace", display="New Workspace", func=new_workspace, hidden=True),
             ActionKit.Command(
                 path="ws.rename_slot",
                 display="Rename Workspace Slot",
@@ -419,111 +317,15 @@ class WorkspaceCommands(ActionKit.MenuBase):
                 hidden=True,
                 params=[ActionKit.Param(name="slot_id", value=""), ActionKit.Param(name="name", value="")],
             ),
-            ActionKit.Command(
-                path="ws.delete_slot",
-                display="Delete Workspace Slot",
-                func=delete_slot,
-                hidden=True,
-                params=[ActionKit.Param(name="slot_id", value="")],
-            ),
+            ActionKit.Command(path="ws.delete_slot", display="Delete Workspace Slot", func=delete_slot, hidden=True, params=[ActionKit.Param(name="slot_id", value="")]),
             "-",
-            ":UI",
-            ActionKit.Command(
-                path="ui_preset.save_current",
-                display="Save UI Preset",
-                func=ui_preset_save_current,
-                params=[ActionKit.Param(name="name", value="")],
-            ),
-            ActionKit.Command(
-                path="ui_preset.apply",
-                display="Apply UI Preset",
-                func=ui_preset_apply,
-                params=[_preset_id_param(WorkspaceStore.list_ui_presets), ActionKit.Param(name="restore_window_state", value=True)],
-            ),
-            ActionKit.Command(
-                path="ui_preset.rename",
-                display="Rename UI Preset",
-                func=ui_preset_rename,
-                params=[_preset_id_param(WorkspaceStore.list_ui_presets), ActionKit.Param(name="name", value="", persist=False)],
-            ),
-            ActionKit.Command(
-                path="ui_preset.delete",
-                display="Delete UI Preset",
-                func=ui_preset_delete,
-                params=[_preset_id_param(WorkspaceStore.list_ui_presets)],
-            ),
-            ActionKit.Command(
-                path="ui_preset.overwrite",
-                display="Overwrite UI Preset",
-                func=ui_preset_overwrite,
-                params=[_preset_id_param(WorkspaceStore.list_ui_presets)],
-            ),
+            *preset_commands(UI_PRESETS, ui_preset_apply, [ActionKit.Param(name="restore_window_state", value=True)]),
             "-",
-            ":Path",
-            ActionKit.Command(
-                path="path_preset.save_current",
-                display="Save Path Preset",
-                func=path_preset_save_current,
-                params=[ActionKit.Param(name="name", value="")],
-            ),
-            ActionKit.Command(
-                path="path_preset.apply",
-                display="Apply Path Preset",
-                func=path_preset_apply,
-                params=[_preset_id_param(WorkspaceStore.list_path_presets)],
-            ),
-            ActionKit.Command(
-                path="path_preset.rename",
-                display="Rename Path Preset",
-                func=path_preset_rename,
-                params=[_preset_id_param(WorkspaceStore.list_path_presets), ActionKit.Param(name="name", value="", persist=False)],
-            ),
-            ActionKit.Command(
-                path="path_preset.delete",
-                display="Delete Path Preset",
-                func=path_preset_delete,
-                params=[_preset_id_param(WorkspaceStore.list_path_presets)],
-            ),
-            ActionKit.Command(
-                path="path_preset.overwrite",
-                display="Overwrite Path Preset",
-                func=path_preset_overwrite,
-                params=[_preset_id_param(WorkspaceStore.list_path_presets)],
-            ),
+            *preset_commands(PATH_PRESETS, path_preset_apply, []),
             "-",
-            ":Query",
-            ActionKit.Command(
-                path="query_preset.save_current",
-                display="Save Query Preset",
-                func=query_preset_save_current,
-                params=[ActionKit.Param(name="name", value="")],
-            ),
-            ActionKit.Command(
-                path="query_preset.apply",
-                display="Apply Query Preset",
-                func=query_preset_apply,
-                params=[
-                    _preset_id_param(WorkspaceStore.list_query_presets),
-                    ActionKit.Param(name="mode", value="replace"),
-                    ActionKit.Param(name="restore_sort", value=True),
-                ],
-            ),
-            ActionKit.Command(
-                path="query_preset.rename",
-                display="Rename Query Preset",
-                func=query_preset_rename,
-                params=[_preset_id_param(WorkspaceStore.list_query_presets), ActionKit.Param(name="name", value="", persist=False)],
-            ),
-            ActionKit.Command(
-                path="query_preset.delete",
-                display="Delete Query Preset",
-                func=query_preset_delete,
-                params=[_preset_id_param(WorkspaceStore.list_query_presets)],
-            ),
-            ActionKit.Command(
-                path="query_preset.overwrite",
-                display="Overwrite Query Preset",
-                func=query_preset_overwrite,
-                params=[_preset_id_param(WorkspaceStore.list_query_presets)],
+            *preset_commands(
+                QUERY_PRESETS,
+                query_preset_apply,
+                [ActionKit.Param(name="mode", value="replace"), ActionKit.Param(name="restore_sort", value=True)],
             ),
         ]

@@ -201,7 +201,7 @@ class TestRestartIntoLauncher:
         from wafer.core.store.workspace import WorkspaceStore
 
         popen_calls, process = self._install_stubs(monkeypatch)
-        monkeypatch.setattr(WorkspaceStore, "get_active_slot_ids", lambda self: ["s1", "s2"])
+        monkeypatch.setattr(WorkspaceStore, "open_slot_ids", lambda self: ["s1", "s2"])
         monkeypatch.setattr(WorkspaceStore, "set_restore_slot_ids", lambda self, ids: None)
 
         sent: list = []

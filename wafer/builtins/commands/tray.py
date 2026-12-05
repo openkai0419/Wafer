@@ -7,7 +7,6 @@ from ...qt.commands.bridge import ActionKit
 from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.ipc.message import Message
-from ...core.platform.workspace_lock import WorkspaceLock
 from ...core.store.workspace import WorkspaceStore
 
 
@@ -25,7 +24,7 @@ def send_show_toggle(ctx=None, flag: bool = False):
 
 def show_window(ctx=None):
     store = WorkspaceStore.instance()
-    if not WorkspaceLock.open_slot_ids(slot.slot_id for slot in store.list_slots()):
+    if not store.open_slot_ids():
         restore_ids = store.get_restore_slot_ids()
         if restore_ids:
             AppLogger.info(f"restoring {len(restore_ids)} viewer(s): {restore_ids}")

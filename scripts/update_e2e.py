@@ -240,17 +240,15 @@ def logs_contain(folder: Path, text: str) -> bool:
 
 
 def open_workspaces() -> set[str]:
-    from wafer.core.platform.workspace_lock import WorkspaceLock
     from wafer.core.store.workspace import WorkspaceStore
 
-    store = WorkspaceStore.instance()
-    return WorkspaceLock.open_slot_ids(slot.slot_id for slot in store.list_slots())
+    return set(WorkspaceStore.instance().open_slot_ids())
 
 
 def registered_workspaces() -> set[str]:
     from wafer.core.store.workspace import WorkspaceStore
 
-    return set(WorkspaceStore.instance().get_active_slot_ids())
+    return set(WorkspaceStore.instance().get_restore_slot_ids())
 
 
 def background_running() -> bool:

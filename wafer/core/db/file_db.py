@@ -237,6 +237,10 @@ _SQL_UPSERT_USER_META = """INSERT INTO meta_info (path, key, value, value_num, l
         value_num = excluded.value_num,
         locked    = excluded.locked"""
 
+_SQL_INSERT_MISSING_PENDING = """INSERT INTO collection_status (source, collector, status, collected_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(source, collector) DO NOTHING"""
+
 _SQL_UPSERT_COLLECTION_STATUS = """INSERT INTO collection_status (source, collector, status, collected_at)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(source, collector) DO UPDATE SET
@@ -545,7 +549,7 @@ class FileDB:
         self._report_pending(queued)
 
     @profiler.profile
-    def rename_paths(self, pairs: Sequence[tuple[str, str]]) -> list[str]:
+    def rename_paths(self, pairs: Sequence[tuple[str, str]], *, pending: Mapping[str, Sequence[str]] | None = None) -> list[str]:
         if not pairs:
             return []
         missing: list[str] = []
@@ -574,7 +578,9 @@ class FileDB:
                         [(display_name(new_path), new_path) for new_path in path_map.values()],
                     )
                 self._collect_peers(cur, new_paths, found)
-                queued = self._queue_peers(cur, found)
+                renamed = set(new_paths).difference(missing)
+                pending = {name: [path for path in paths if path in renamed] for name, paths in (pending or {}).items()}
+                queued = self._insert_pending_by_name(cur, pending, missing_only=True) + Counter(self._queue_peers(cur, found))
             finally:
                 cur.close()
         self._report_pending(queued)
@@ -812,14 +818,15 @@ class FileDB:
         return counts
 
     @staticmethod
-    def _insert_pending_cur(cur, sources, collectors) -> dict[str, int]:
+    def _insert_pending_cur(cur, sources, collectors, *, missing_only: bool = False) -> dict[str, int]:
+        sql = _SQL_INSERT_MISSING_PENDING if missing_only else _SQL_INSERT_PENDING
         counts: dict[str, int] = {}
         existing = None
         for collector in collectors:
             entries = [(s, collector, "pending", None) for s in sources]
             cur.execute("SAVEPOINT insert_pending")
             try:
-                cur.executemany(_SQL_INSERT_PENDING, entries)
+                cur.executemany(sql, entries)
                 added = cur.rowcount
             except sqlite3.IntegrityError:
                 cur.execute("ROLLBACK TO insert_pending")
@@ -828,18 +835,18 @@ class FileDB:
                 entries = [e for e in entries if e[0] in existing]
                 added = 0
                 if entries:
-                    cur.executemany(_SQL_INSERT_PENDING, entries)
+                    cur.executemany(sql, entries)
                     added = cur.rowcount
             cur.execute("RELEASE insert_pending")
             if added > 0:
                 counts[collector] = added
         return counts
 
-    def _insert_pending_by_name(self, cur, pending: Mapping[str, Sequence[str]] | None) -> Counter[str]:
+    def _insert_pending_by_name(self, cur, pending: Mapping[str, Sequence[str]] | None, *, missing_only: bool = False) -> Counter[str]:
         counts: Counter[str] = Counter()
         for name, sources in (pending or {}).items():
             if sources:
-                counts.update(self._insert_pending_cur(cur, sources, [name]))
+                counts.update(self._insert_pending_cur(cur, sources, [name], missing_only=missing_only))
         return counts
 
     @profiler.profile

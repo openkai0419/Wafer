@@ -83,9 +83,9 @@ def _paste(src, dst):
     return FileExecutor().execute_one(plan, None)
 
 
-def _build_watcher_stack(tmp_path):
+def _build_watcher_stack(tmp_path, collectors=None):
     db_path = tmp_path / "test.db"
-    collectors = collector_resolver.summary()
+    collectors = collector_resolver.summary() if collectors is None else collectors
     node = _StubNode()
     progress = ProgressAggregator("test", node)
     writer = FileDB(db_path)
@@ -260,6 +260,40 @@ class TestFsWatchToDb:
             paths, _, _ = SearchComposer().execute(engine, [(TextFilter, {"keys": ["path"], "keywords": "new_name"}, "OR")], NoSort, True)
             assert len(paths) >= 1
             assert any("new_name" in p for p in paths)
+        finally:
+            watcher.stop()
+            scanner.stop()
+            scheduler.stop()
+            writer.close()
+
+    def test_a_rename_to_another_extension_keeps_the_mark_and_queues_the_new_collectors(self, tmp_path):
+        img_dir = tmp_path / "watched"
+        img_dir.mkdir()
+        old_path = img_dir / "a.txt"
+        new_path = img_dir / "a.png"
+        _create_test_image(old_path, fmt="PNG")
+
+        db_path, writer, scheduler, scanner, watcher = _build_watcher_stack(tmp_path, collectors=[("image", [".png"])])
+        scheduler.start()
+        scanner.start()
+        try:
+            watcher.start([str(img_dir)])
+            old_norm = normalize_path(str(old_path))
+            new_norm = normalize_path(str(new_path))
+            assert _wait_for_condition(lambda: _sources(writer) == [old_norm])
+            assert _wait_for_condition(lambda: scheduler_drained(scheduler))
+            writer.apply_user_kv([old_norm], [("mark.1", "1", None, 1)], [], scope="meta_info")
+            updates = []
+            scanner.request_update = updates.extend
+
+            old_path.rename(new_path)
+
+            def statuses():
+                return writer.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall()
+
+            assert _wait_for_condition(lambda: statuses() == [(new_norm, "image", "pending")], timeout=20.0), statuses()
+            assert _sources(writer) == [new_norm]
+            assert writer.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall() == [(new_norm,)]
         finally:
             watcher.stop()
             scanner.stop()

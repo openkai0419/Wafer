@@ -280,16 +280,23 @@ class DirectoryScanner:
         )
 
     def _pending_rows(self, paths: list[str]) -> dict[str, list[str]]:
+        pending = self._collector_pending_rows(paths)
+        for name, trigger_keys in self._parsers:
+            if any(key in SOURCE_TRIGGER_KEYS for key in trigger_keys):
+                pending[name] = paths
+        return pending
+
+    def pending_after_rename(self, pairs: Sequence[tuple[str, str]]) -> dict[str, list[str]]:
+        return self._collector_pending_rows([new for old, new in pairs if _extension(old) != _extension(new)])
+
+    def _collector_pending_rows(self, paths: list[str]) -> dict[str, list[str]]:
         pending: dict[str, list[str]] = {}
-        if self._collectors:
-            extensions_of = [os.path.splitext(p)[1].lower() for p in paths]
+        if paths and self._collectors:
+            extensions_of = [_extension(p) for p in paths]
             for name, extensions in self._collectors:
                 matched = [p for p, ext in zip(paths, extensions_of) if not extensions or ext in extensions]
                 if matched:
                     pending[name] = matched
-        for name, trigger_keys in self._parsers:
-            if any(key in SOURCE_TRIGGER_KEYS for key in trigger_keys):
-                pending[name] = paths
         return pending
 
     def _submit_remove_excluded(self):
@@ -345,7 +352,7 @@ class DirectoryScanner:
                     ){extension_filter}""",
                     (name, *(f"%{escape_like(ext)}" for ext in extensions)),
                 )
-                sources = [row[0] for row in cur.fetchall()]
+                sources = [row[0] for row in cur.fetchall() if not extensions or _extension(row[0]) in extensions]
                 if sources:
                     self._submit_backfill(name, sources, "backfill:pending")
                     missing[name] = len(sources)
@@ -382,6 +389,10 @@ class DirectoryScanner:
 
 def _counts(missing: dict[str, int]) -> str:
     return ", ".join(f"{name} {count}" for name, count in missing.items())
+
+
+def _extension(path: str) -> str:
+    return os.path.splitext(path)[1].lower()
 
 
 def _get_stat(stat_result):

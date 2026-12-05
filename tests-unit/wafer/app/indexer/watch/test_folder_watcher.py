@@ -245,7 +245,9 @@ def test_flush_infers_move_from_delete_create(tmp_path, monkeypatch):
     task = scheduler.submit.call_args[0][0]
     assert task.name == "rename_paths"
     task.run()
-    writer.rename_paths.assert_called_once_with([(normalize_path(str(old_path)), normalize_path(str(new_path)))])
+    pairs = [(normalize_path(str(old_path)), normalize_path(str(new_path)))]
+    scanner.pending_after_rename.assert_called_once_with(pairs)
+    writer.rename_paths.assert_called_once_with(pairs, pending=scanner.pending_after_rename.return_value)
     assert not scanner.request_update.called
     assert normalize_path(str(old_path)) not in wf._pending_deletes
     assert _MOVE_INFER_WINDOW > 0
@@ -510,6 +512,35 @@ def test_a_copy_published_after_its_staging_file_was_flushed_is_a_new_file(tmp_p
     assert not scheduler.submit.called
     progress.send_files_changed.assert_called_once_with(created=[normalize_path(str(target))])
     assert scanner.request_update.call_args_list[-1][0][0] == [str(target)]
+
+
+def test_a_cut_that_overwrites_never_renames_through_its_staging_name(tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import _EventAccumulator
+    from wafer.core.common.atomic_file import staging_path
+
+    root = tmp_path / "watched"
+    (root / "from").mkdir(parents=True)
+    (root / "to").mkdir()
+    src = root / "from" / "a.png"
+    dst = root / "to" / "a.png"
+    src.write_bytes(b"new")
+    dst.write_bytes(b"old")
+    staged = staging_path(dst)
+    wf, scheduler, writer, scanner, _ = _make_watcher()
+    _set_scope(wf, [root])
+    acc = _EventAccumulator()
+
+    src.rename(staged)
+    acc.on_moved(str(src), str(staged))
+    staged.replace(dst)
+    acc.on_moved(str(staged), str(dst))
+    wf._flush(*acc.drain())
+    for task in [c[0][0] for c in scheduler.submit.call_args_list]:
+        task.run()
+
+    assert not writer.rename_paths.called
+    assert not scanner.pending_after_rename.called
+    assert scanner.request_update.call_args_list[-1][0][0] == [str(dst)]
 
 
 def test_is_in_scope_skips_normalize_when_no_ignore_pattern(monkeypatch):

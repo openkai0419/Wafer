@@ -1461,7 +1461,7 @@ def test_registration_is_rolled_back_with_its_pending_rows(tmp_path, monkeypatch
     db.start()
     db.initialize_database()
 
-    def broken(cur, sources, collectors):
+    def broken(*args, **kwargs):
         raise sqlite3.OperationalError("disk I/O error")
 
     monkeypatch.setattr(FileDB, "_insert_pending_cur", staticmethod(broken))
@@ -1484,4 +1484,49 @@ def test_result_write_adds_the_triggered_pending_rows_in_its_transaction(tmp_pat
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
     assert ("src1", "nai", "pending") in _statuses(db)
     assert seen == [{"nai": 1}]
+    db.close()
+
+
+def _db_with_text_file(tmp_path):
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    db.upsert_sources([("c:/a.txt", "h", 1, 1.0, None, None)], [("c:/a.txt", "c:/a.txt", None, 1.0, None)])
+    db.upsert_results([], [], [], [("c:/a.txt", "color", "ok", 1.0)])
+    return db
+
+
+def test_rename_adds_only_the_missing_pending_rows_of_the_new_name(tmp_path):
+    db = _db_with_text_file(tmp_path)
+    seen = []
+    db.on_pending_added = seen.append
+
+    missing = db.rename_paths([("c:/a.txt", "c:/a.png")], pending={"exif": ["c:/a.png"], "color": ["c:/a.png"]})
+
+    assert missing == []
+    assert _statuses(db) == [("c:/a.png", "color", "ok"), ("c:/a.png", "exif", "pending")]
+    assert seen == [{"exif": 1}]
+    db.close()
+
+
+def test_rename_is_rolled_back_with_its_pending_rows(tmp_path, monkeypatch):
+    db = _db_with_text_file(tmp_path)
+
+    def broken(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(FileDB, "_insert_pending_cur", staticmethod(broken))
+    with pytest.raises(sqlite3.OperationalError):
+        db.rename_paths([("c:/a.txt", "c:/a.png")], pending={"exif": ["c:/a.png"]})
+    assert [row[0] for row in db.read_conn.execute("SELECT source FROM sources")] == ["c:/a.txt"]
+    db.close()
+
+
+def test_rename_adds_no_pending_rows_to_a_name_it_did_not_rename(tmp_path):
+    db = _db_with_text_file(tmp_path)
+
+    missing = db.rename_paths([("c:/unknown.wafer-partial", "c:/a.txt")], pending={"exif": ["c:/a.txt"]})
+
+    assert missing == ["c:/a.txt"]
+    assert _statuses(db) == [("c:/a.txt", "color", "ok")]
     db.close()

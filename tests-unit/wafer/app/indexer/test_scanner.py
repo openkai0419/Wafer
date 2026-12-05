@@ -270,6 +270,21 @@ def test_registration_writes_the_pending_rows_of_source_key_parsers_in_the_same_
     assert pending == [{"full_hash": paths}]
 
 
+def test_a_rename_queues_the_collectors_of_a_new_extension_only(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path, [("exif", [".png", ".jpg"]), ("text", [".txt"]), ("any", [])])
+    scanner.set_parsers([("full_hash", ("file_hash",))])
+
+    pending = scanner.pending_after_rename([("/a.txt", "/a.png"), ("/b.png", "/c.png"), ("/d.PNG", "/d.jpg"), ("/e.png", "/e.TXT")])
+
+    assert pending == {"exif": ["/a.png", "/d.jpg"], "text": ["/e.TXT"], "any": ["/a.png", "/d.jpg", "/e.TXT"]}
+
+
+def test_a_rename_that_keeps_every_extension_queues_nothing(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path, [("exif", [".png"]), ("any", [])])
+
+    assert scanner.pending_after_rename([("/a.png", "/b.PNG"), ("/x/c.txt", "/y/c.txt")]) == {}
+
+
 def test_registration_without_collectors_or_parsers_adds_no_pending_rows(tmp_path, monkeypatch):
     tasks, _, pending = _register(tmp_path, monkeypatch, ["/a.jpg"], collectors=[("exif", [".png"])])
 
@@ -910,6 +925,19 @@ def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
     harness.scanner._do_backfill()
 
     assert harness.wait_for(lambda: not _sources_without(harness, "image") and not _sources_without(harness, "full_hash"))
+    assert logged == []
+
+
+def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registration_does(monkeypatch, harness):
+    _register_without_pending_rows(harness, ["/x/.png", "/x/..png"])
+    logged = _record_logs(monkeypatch)
+
+    harness.scanner._do_backfill(warn_if_missing=True)
+
+    assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
+    assert harness.wait_for_idle()
+    assert sorted(_sources_without(harness, "image")) == ["/x/..png", "/x/.png"]
+    assert "image" not in harness.scanner._pending_rows(["/x/.png", "/x/..png"])
     assert logged == []
 
 

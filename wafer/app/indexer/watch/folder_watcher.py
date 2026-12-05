@@ -451,7 +451,7 @@ class FolderWatcher:
         return self._ignore_pattern_re.match(normalize_path(path)) is None
 
     def _rename_with_fallback(self, pairs):
-        missing = self._writer.rename_paths(pairs)
+        missing = self._writer.rename_paths(pairs, pending=self._scanner.pending_after_rename(pairs))
         if missing:
             AppLogger.debug(f"watcher rename fallback scan: {len(missing)} files had no source row")
             self._scanner.request_update(missing)

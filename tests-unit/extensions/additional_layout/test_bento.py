@@ -1,5 +1,6 @@
 import time
 
+from extensions.additional_layout import bento
 from extensions.additional_layout._geometry import edges
 from extensions.additional_layout.bento import BentoCalculator
 
@@ -67,11 +68,39 @@ def test_no_overlap_inside_all_orientations():
 
 def test_each_full_band_has_one_big_block():
     rects = layout([1.0] * 300)
-    bigs = big_rects(rects)
-    ys = sorted(r.y() for r in bigs)
-    assert all(abs(b - a - (bigs[0].height() + SPACING)) <= 1 for a, b in zip(ys, ys[1:]))
-    full_bands = max(band_of(rects))
-    assert len(bigs) >= full_bands
+    bands = band_of(rects)
+    big_bands = [band for r, band in zip(rects, bands) if r in big_rects(rects)]
+    for band in range(max(bands)):
+        assert big_bands.count(band) == 1
+
+
+def test_two_columns_skip_the_big_block():
+    rects = layout([16 / 9] * 20, container=200)
+    assert not all(abs(r.width() - r.height()) <= 1 for r in rects)
+
+
+def test_infinite_aspect():
+    assert len(layout([1.0, float("inf"), 1.0])) == 3
+
+
+def test_blocks_without_tall_or_big_still_place_everything(monkeypatch):
+    kept = tuple(block for block in bento.BLOCKS if block.name not in ("tall", "big"))
+    monkeypatch.setattr(bento, "BLOCKS", kept)
+    for n in range(1, 21):
+        assert len(layout(mixed_aspects(n))) == n
+
+
+def test_band_height_follows_blocks(monkeypatch):
+    monkeypatch.setattr(bento, "BLOCKS", (bento.Block("single", 1, (bento.Slot(0, 0, 1, 1),)),))
+    rects = layout([1.0] * 40)
+    ys = sorted({r.y() for r in rects})
+    assert all(b - a <= rects[0].height() + SPACING + 1 for a, b in zip(ys, ys[1:]))
+
+
+def test_big_position_is_a_fraction_of_the_free_columns(monkeypatch):
+    monkeypatch.setattr(bento, "BIG_POSITIONS", (1.0,))
+    bigs = big_rects(layout([1.0] * 100))
+    assert all(r.x() + r.width() == CONTAINER for r in bigs)
 
 
 def test_big_block_position_cycles():

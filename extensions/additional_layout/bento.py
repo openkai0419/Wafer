@@ -11,11 +11,10 @@ Slot = namedtuple("Slot", "col row width height")
 Block = namedtuple("Block", "name width slots")
 
 CELL_SIZE_RATIO = 0.5
-BAND_CELLS = 2
 SLOT_BONUS = 0.25
 REPEAT_PENALTY = 0.15
 BIG_BLOCK = "big"
-BIG_POSITIONS = ("start", "end", "middle")
+BIG_POSITIONS = (0.0, 1.0, 0.5)
 
 BLOCKS = (
     Block("tall", 1, (Slot(0, 0, 1, 2),)),
@@ -28,15 +27,15 @@ BLOCKS = (
 )
 
 
-def big_column(band, cols, big_width):
-    if cols < big_width:
+def band_cells():
+    return max(slot.row + slot.height for block in BLOCKS for slot in block.slots)
+
+
+def big_column(band, cols, big):
+    if big is None or cols <= big.width or not BIG_POSITIONS:
         return None
     position = BIG_POSITIONS[band % len(BIG_POSITIONS)]
-    if position == "start":
-        return 0
-    if position == "end":
-        return cols - big_width
-    return (cols - big_width) // 2
+    return int(position * (cols - big.width) + 0.5)
 
 
 def slot_log_aspects(block, cell, spacing, hz):
@@ -84,11 +83,13 @@ class BentoCalculator(BaseLayoutCalculator):
         sec_edges = edges(cols, container, spacing)
         cell = max(1.0, (container + spacing) / cols - spacing)
         row_pitch = cell + spacing
-        band_pitch = BAND_CELLS * row_pitch
+        rows = band_cells()
+        band_pitch = rows * row_pitch
 
-        log_ar = [math.log(a) if a and a > 0 else 0.0 for a in aspects]
-        big = next(block for block in BLOCKS if block.name == BIG_BLOCK)
+        log_ar = [math.log(a) if a and math.isfinite(a) and a > 0 else 0.0 for a in aspects]
+        big = next((block for block in BLOCKS if block.name == BIG_BLOCK), None)
         choices = [(block, slot_log_aspects(block, cell, spacing, hz)) for block in BLOCKS if block is not big]
+        fallback = Block("fallback", 1, (Slot(0, 0, 1, rows),))
 
         cells = []
         index = 0
@@ -97,7 +98,7 @@ class BentoCalculator(BaseLayoutCalculator):
             if self._cancelled:
                 return
             band_start = band * band_pitch
-            big_col = big_column(band, cols, big.width)
+            big_col = big_column(band, cols, big)
             col = 0
             previous = None
             while col < cols and index < n:
@@ -105,7 +106,7 @@ class BentoCalculator(BaseLayoutCalculator):
                     block = big
                 else:
                     end = big_col if big_col is not None and col < big_col else cols
-                    block = cheapest_block(choices, log_ar, index, n - index, end - col, previous)
+                    block = cheapest_block(choices, log_ar, index, n - index, end - col, previous) or fallback
                 for slot in block.slots:
                     sec = sec_edges[col + slot.col]
                     sec_size = sec_edges[col + slot.col + slot.width] - sec - spacing

@@ -380,8 +380,40 @@ class FileSearchEngine:
     def get_all_metadata_with_locks(self, path):
         if not self._connect_if_needed():
             return {}, {}, None, {}, {}
+        conn = self.conn
+        conn.execute("BEGIN")
+        try:
+            return read_metadata_with_locks(conn.cursor(), self._normalize_path(path))
+        finally:
+            conn.commit()
+
+    @profiler.profile
+    def get_collection_status(self, path):
+        if not self._connect_if_needed():
+            return []
         cur = self.conn.cursor()
         norm_path = self._normalize_path(path)
+        rows = cur.execute(
+            """SELECT c.name AS collector, cs.status, cs.collected_at, s.modified
+            FROM files f
+            JOIN sources s ON s.id = f.source_id
+            JOIN collection_status cs ON cs.source_id = s.id
+            JOIN collectors c ON c.id = cs.collector_id
+            WHERE f.path = ?
+              AND cs.status IN ('ok', 'fail')
+            ORDER BY c.name""",
+            (norm_path,),
+        ).fetchall()
+        result = []
+        for r in rows:
+            status = r["status"]
+            if status == "ok" and (r["collected_at"] is None or r["modified"] is None or r["collected_at"] < r["modified"]):
+                continue
+            result.append((r["collector"], status))
+        return result
+
+
+def read_metadata_with_locks(cur: sqlite3.Cursor, norm_path: str):
         file_row = cur.execute(
             """
             SELECT f.id, f.path, f.name, s.source, f.aspect_ratio, f.source_extension,
@@ -424,28 +456,3 @@ class FileSearchEngine:
         ).fetchall()
         tags_with_lock = {r["key"]: (r["value"], bool(r["locked"])) for r in tag_rows}
         return source_record, file_record, file_hash, tags_with_lock, meta_info
-
-    @profiler.profile
-    def get_collection_status(self, path):
-        if not self._connect_if_needed():
-            return []
-        cur = self.conn.cursor()
-        norm_path = self._normalize_path(path)
-        rows = cur.execute(
-            """SELECT c.name AS collector, cs.status, cs.collected_at, s.modified
-            FROM files f
-            JOIN sources s ON s.id = f.source_id
-            JOIN collection_status cs ON cs.source_id = s.id
-            JOIN collectors c ON c.id = cs.collector_id
-            WHERE f.path = ?
-              AND cs.status IN ('ok', 'fail')
-            ORDER BY c.name""",
-            (norm_path,),
-        ).fetchall()
-        result = []
-        for r in rows:
-            status = r["status"]
-            if status == "ok" and (r["collected_at"] is None or r["modified"] is None or r["collected_at"] < r["modified"]):
-                continue
-            result.append((r["collector"], status))
-        return result

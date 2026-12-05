@@ -133,6 +133,34 @@ class TestEngineLookupMethods:
         assert tags_with_lock["rating"] == ("5", False)
         assert meta["name"] == ("image.png", False)
 
+    def test_metadata_is_read_from_one_snapshot_when_the_last_file_is_replaced(self, db_path):
+        writer = FileDB(db_path)
+        writer.start()
+        writer.initialize_database()
+        paths = [np("C:/a/1.png"), np("C:/a/2.png"), np("C:/b/3.png")]
+        writer.upsert_sources([(p, f"h{i}", 1, 1.0, 1.0, None) for i, p in enumerate(paths)], [(p, p, None, 1.0, None) for p in paths], [(p, "exif.model", f"model-of-{p}", None) for p in paths])
+        target, newcomer = paths[-1], np("C:/c/9.png")
+        engine = FileSearchEngine(db_path)
+        assert engine._connect_if_needed()
+        replaced = []
+
+        def replace_target_before_meta_is_read(sql):
+            if "meta_info" in sql and not replaced:
+                writer.delete_sources([target])
+                writer.upsert_sources([(newcomer, "h9", 1, 1.0, 1.0, None)], [(newcomer, newcomer, None, 1.0, None)], [(newcomer, "exif.model", "model-of-the-other-file", None)])
+                replaced.append(writer.conn.execute("SELECT id FROM files WHERE path = ?", (newcomer,)).fetchone()[0])
+
+        engine.conn.set_trace_callback(replace_target_before_meta_is_read)
+        try:
+            _, file_rec, file_hash, _, meta = engine.get_all_metadata_with_locks(target)
+        finally:
+            engine.conn.set_trace_callback(None)
+            engine.close()
+            writer.close()
+        assert replaced == [len(paths)]
+        assert (file_rec["path"], file_hash) == (target, "h2")
+        assert meta == {"exif.model": (f"model-of-{target}", False)}
+
     def test_get_all_metadata_empty(self, tmp_path):
         db_path = str(tmp_path / "empty.db")
         db = FileDB(db_path)

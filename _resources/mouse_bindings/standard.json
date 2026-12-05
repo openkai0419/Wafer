@@ -69,6 +69,10 @@
         "GridView": {
           "id": "grid.range_select_at_pos",
           "args": {}
+        },
+        "*": {
+          "id": "file.open_with",
+          "args": {}
         }
       }
     },
@@ -381,6 +385,10 @@
         "VideoView": {
           "id": "vview.toggle_fit_mode",
           "args": {}
+        },
+        "GridView": {
+          "id": "grid.toggle_at_pos",
+          "args": {}
         }
       }
     },
@@ -426,8 +434,8 @@
         "modifiers": []
       },
       "scopes": {
-        "GridView": {
-          "id": "grid.move_to_next_row",
+        "*": {
+          "id": "file.scroll_to_file",
           "args": {}
         }
       }
@@ -442,8 +450,24 @@
         "modifiers": []
       },
       "scopes": {
-        "GridView": {
-          "id": "grid.move_to_prev_row",
+        "*": {
+          "id": "file.select_path",
+          "args": {}
+        }
+      }
+    },
+    {
+      "key": {
+        "button": "RIGHT",
+        "click": "SINGLE",
+        "held": [],
+        "modifiers": [
+          "SHIFT"
+        ]
+      },
+      "scopes": {
+        "*": {
+          "id": "file.shell_context_menu",
           "args": {}
         }
       }

@@ -35,6 +35,9 @@ class Message:
             return None
         try:
             header = msgpack.unpackb(frames[0], raw=False)
+            if not cls.is_header(header):
+                AppLogger.debug(f"Message.from_frames: dropped a message whose header is not a Wafer header: {header!r:.200}")
+                return None
             payload = cls.decode_payload(frames[1]) if with_payload else None
         except Exception as e:
             AppLogger.debug(f"Message.from_frames failed: {e}")
@@ -47,6 +50,13 @@ class Message:
             payload=payload,
             request_id=header.get("r"),
         )
+
+    @staticmethod
+    def is_header(header: Any) -> bool:
+        if not isinstance(header, dict):
+            return False
+        request_id = header.get("r")
+        return all(isinstance(header.get(key, ""), str) for key in ("t", "s", "d", "db")) and (request_id is None or isinstance(request_id, str))
 
     @staticmethod
     def decode_payload(frame: bytes) -> Any:

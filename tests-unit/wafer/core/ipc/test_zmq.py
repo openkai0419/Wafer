@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import msgpack
 import pytest
 import zmq
 
@@ -81,6 +82,15 @@ class TestMessage:
     def test_from_frames_invalid(self):
         assert Message.from_frames([b"only_one"]) is None
         assert Message.from_frames([]) is None
+
+    @pytest.mark.parametrize(
+        "header",
+        [[1, 2], "text", None, {"t": 1}, {"t": "a", "s": b"x"}, {"t": "a", "d": ["viewer"]}, {"t": "a", "db": 3}, {"t": "a", "r": 5}],
+    )
+    def test_from_frames_rejects_a_header_that_is_not_a_wafer_header(self, header):
+        frames = (msgpack.packb(header, use_bin_type=True), msgpack.packb(None))
+        assert Message.from_frames(frames) is None
+        assert Message.from_frames(frames, with_payload=False) is None
 
     def test_payload_types(self):
         for value in [42, 3.14, True, None, [1, 2], {"a": "b"}, "text"]:
@@ -544,6 +554,7 @@ class TestStalledNode:
         finally:
             if node:
                 node._dealer.close(linger=0)
+                node._ctx.term()
             sender.stop()
             broker.stop()
 
@@ -568,6 +579,7 @@ class TestStalledNode:
         finally:
             if node:
                 node._dealer.close(linger=0)
+                node._ctx.term()
             sender.stop()
             broker.stop()
 
@@ -736,6 +748,45 @@ class TestProfileTracking:
         finally:
             node.stop()
             broker.stop()
+
+    def test_a_burst_sent_right_before_stop_all_arrives(self):
+        broker = Broker()
+        broker.start()
+        received = []
+        receiver = Node("viewer")
+        receiver.subscribe("burst", lambda m: received.append(len(m.payload)) or True)
+        sender = Node("indexer")
+        try:
+            receiver.start(broker.port)
+            sender.start(broker.port)
+            assert receiver.wait_registered(timeout=3.0) and sender.wait_registered(timeout=3.0)
+            for _ in range(150):
+                sender.send("burst", b"a" * 100_000, dst="viewer")
+            started = time.monotonic()
+            sender.stop()
+            assert time.monotonic() - started < 1.5
+            assert _wait_until(lambda: len(received) == 150, timeout=5.0)
+        finally:
+            sender.stop()
+            receiver.stop()
+            broker.stop()
+
+    def test_stop_after_the_broker_went_away_returns_within_the_linger(self):
+        broker = Broker()
+        broker.start()
+        node = Node("indexer")
+        try:
+            node.start(broker.port)
+            assert node.wait_registered(timeout=3.0)
+            broker.stop()
+            for _ in range(50):
+                node.send("burst", b"a" * 100_000, dst="viewer")
+            started = time.monotonic()
+            node.stop()
+            assert time.monotonic() - started < node_module.LEAVE_LINGER_MS / 1000 + 0.5
+            assert not node._io_thread.is_alive()
+        finally:
+            node.stop()
 
     def test_unregister_sent_on_stop(self):
         broker = Broker()
@@ -1155,6 +1206,77 @@ class TestBrokerIdentity:
             viewer.stop()
             broker.stop()
 
+    @pytest.mark.parametrize(
+        "frames",
+        [
+            [msgpack.packb([1, 2]), msgpack.packb(None)],
+            [msgpack.packb({"t": 7, "s": "probe-1", "d": "viewer"}), msgpack.packb(None)],
+            [msgpack.packb({"t": "ping", "s": "probe-1", "d": ["viewer"]}), msgpack.packb(None)],
+            [bytes([0xC1]), msgpack.packb(None)],
+        ],
+    )
+    def test_a_malformed_message_leaves_the_broker_routing(self, frames, raw_dealer, flush_ipc, caplog_applogger):
+        broker = Broker()
+        broker.start()
+        received = []
+        sender = Node("indexer")
+        viewer = Node("viewer")
+        try:
+            raw_dealer(broker.port).send_multipart(frames)
+            viewer.subscribe("ping", lambda m: received.append(m.payload) or True)
+            sender.start(broker.port)
+            viewer.start(broker.port)
+            assert sender.wait_registered(3.0) and viewer.wait_registered(3.0)
+            sender.send("ping", "after", dst="viewer")
+            flush_ipc(sender, viewer)
+            assert received == ["after"]
+            assert broker._io_thread.is_alive()
+        finally:
+            sender.stop()
+            viewer.stop()
+            broker.stop()
+
+    def test_a_register_the_broker_cannot_handle_leaves_it_routing(self, raw_dealer, flush_ipc, caplog_applogger):
+        broker = Broker()
+        broker.start()
+        received = []
+        sender = Node("indexer")
+        viewer = Node("viewer")
+        try:
+            sock = raw_dealer(broker.port)
+            sock.send_multipart(list(Message.build("mgmt.register", {"role": "probe", "db": [["x"]], "app": "wafer", "profile": broker.profile or ""}, src="probe-1", dst="broker").to_frames()))
+            viewer.subscribe("ping", lambda m: received.append(m.payload) or True)
+            sender.start(broker.port)
+            viewer.start(broker.port)
+            assert sender.wait_registered(3.0) and viewer.wait_registered(3.0)
+            sender.send("ping", "after", dst="viewer")
+            flush_ipc(sender, viewer)
+            assert received == ["after"]
+            assert any("probe-1" in text for text in caplog_applogger.warnings)
+        finally:
+            sender.stop()
+            viewer.stop()
+            broker.stop()
+
+    def test_a_node_ignores_a_malformed_message_from_the_broker(self, flush_ipc):
+        broker = Broker()
+        broker.start()
+        received = []
+        viewer = Node("viewer")
+        viewer.subscribe("ping", lambda m: received.append(m.payload) or True)
+        try:
+            viewer.start(broker.port)
+            assert viewer.wait_registered(3.0)
+            ident = viewer.node_id.encode()
+            broker._inject_q.put((ident, (msgpack.packb([1, 2]), msgpack.packb(None))))
+            broker.dispatch(Message.build("ping", "after", dst="viewer"))
+            assert _wait_until(lambda: received == ["after"])
+            flush_ipc(viewer)
+            assert viewer._io_thread.is_alive()
+        finally:
+            viewer.stop()
+            broker.stop()
+
     def test_profiled_broker_never_binds_default_port(self, monkeypatch):
         _worst_random_draw(monkeypatch)
         requested = _free_port()
@@ -1515,7 +1637,7 @@ class TestIdleWakeups:
     def test_lazy_sends_wake_once_half_the_queue_is_waiting(self, monkeypatch):
         node = Node("viewer")
         wakes: list[int] = []
-        monkeypatch.setattr(node._waker, "wake", lambda: wakes.append(node._out_q.qsize()))
+        monkeypatch.setattr(node._waker, "wake", lambda: wakes.append(node._lazy_q.qsize()))
         try:
             for _ in range(node_module.LAZY_WAKE_AT - 1):
                 node.send("probe.log", lazy=True)

@@ -49,9 +49,9 @@ def port_file_for(profile: str | None) -> Path:
     return profile_data_root(profile) / "ipc" / "broker.json"
 
 
-def close_socket(sock: zmq.Socket) -> None:
+def close_socket(sock: zmq.Socket, *, linger_ms: int = 0) -> None:
     try:
-        sock.close(linger=0)
+        sock.close(linger=linger_ms)
     except zmq.ZMQError as e:
         AppLogger.debug(f"close_socket failed: {e}")
 

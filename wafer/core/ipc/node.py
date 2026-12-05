@@ -3,7 +3,7 @@ import math
 import os
 import time
 import threading
-from collections import deque
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 from queue import Empty, Queue
 from typing import Any
@@ -38,6 +38,9 @@ _OUTBOX_POLL = 30.0
 LAZY_WAKE_AT = NODE_QUEUE_MAX // 2
 COALESCE_INTERVAL = 0.2
 DROP_WARN_INTERVAL = 10.0
+LEAVE_LINGER_MS = 500
+NOT_CONNECTED = "while it was not connected to the Tray (Broker), which may be restarting"
+BROKER_SLOW = "because it sends faster than the Broker takes them"
 
 _Frames = tuple[bytes, bytes]
 _CoalesceKey = tuple[str, str, str]
@@ -64,7 +67,7 @@ class Node:
         self.session_id: str = ""
         self._handlers: dict[str, Callable[[Message], bool]] = {}
 
-        self._ctx = zmq.Context.instance()
+        self._ctx: zmq.Context | None = None
         self._dealer: zmq.Socket | None = None
         self._current_port: int = 0
         self._connected_stamp: tuple[int, bytes] | None = None
@@ -74,12 +77,14 @@ class Node:
         self._last_connect_time: float = 0.0
 
         self._out_q: Queue = Queue(maxsize=NODE_QUEUE_MAX)
+        self._lazy_q: Queue = Queue(maxsize=NODE_QUEUE_MAX)
         self._unsent: deque[_Frames] = deque()
         self._coalesced: dict[_CoalesceKey, _Frames] = {}
         self._coalesced_sent_at: dict[_CoalesceKey, float] = {}
         self._coalesce_lock = threading.Lock()
-        self._dropped = 0
+        self._drops: defaultdict[str, Counter[str]] = defaultdict(Counter)
         self._drop_warned_at: float | None = None
+        self._drop_lock = threading.Lock()
         self._waker = Waker()
         self._sentinel = object()
         self._pending: dict[str, Queue] = {}
@@ -159,13 +164,14 @@ class Node:
 
     def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", coalesce: bool = False, lazy: bool = False):
         """coalesce: per (topic, dst, db) only the latest is sent, at most every COALESCE_INTERVAL (progress, update notices).
-        lazy: do not wake the IO thread; the message leaves with the next wake or heartbeat (log forwarding)."""
+        lazy: do not wake the IO thread; the message leaves with the next wake or heartbeat (log forwarding).
+        Lazy messages wait in their own queue, so a flood of them drops only lazy ones and never the others."""
         db = db or self.default_db
         frames = Message.build(topic, payload, src=self.node_id, dst=dst, db=db).to_frames()
         if coalesce:
             self._put_coalesced((topic, dst, db), frames)
         else:
-            self._put_out(frames, wake=not lazy)
+            self._put_out(frames, lazy=lazy)
 
     def reply(self, request: Message, payload: Any = None):
         self._put_out(request.reply(payload).to_frames())
@@ -177,20 +183,29 @@ class Node:
         if first:
             self._waker.wake()
 
-    def _put_out(self, item: Any, *, wake: bool = True):
-        if try_put(self._out_q, item):
-            self._note_drop()
-        if wake or self._out_q.qsize() >= LAZY_WAKE_AT:
+    def _put_out(self, item: Any, *, lazy: bool = False):
+        queue = self._lazy_q if lazy else self._out_q
+        if try_put(queue, item):
+            self._note_drop(lazy=lazy)
+        if not lazy or queue.qsize() >= LAZY_WAKE_AT:
             self._waker.wake()
 
-    def _note_drop(self):
-        self._dropped += 1
-        now = time.monotonic()
-        if self._drop_warned_at is not None and now - self._drop_warned_at < DROP_WARN_INTERVAL:
-            return
-        self._drop_warned_at = now
-        dropped, self._dropped = self._dropped, 0
-        AppLogger.warning(f"IPC: dropped {dropped} unsent message(s) of {self.node_id}; it sends faster than the broker takes them")
+    def _note_drop(self, *, lazy: bool):
+        cause = BROKER_SLOW if self._registered.is_set() else NOT_CONNECTED
+        with self._drop_lock:
+            self._drops[cause]["log line(s)" if lazy else "message(s)"] += 1
+        self._report_drops(time.monotonic())
+
+    def _report_drops(self, now: float, *, force: bool = False):
+        with self._drop_lock:
+            if not self._drops:
+                return
+            if not force and self._drop_warned_at is not None and now - self._drop_warned_at < DROP_WARN_INTERVAL:
+                return
+            drops, self._drops = self._drops, defaultdict(Counter)
+            self._drop_warned_at = now
+        clauses = [" and ".join(f"{count} {kind}" for kind, count in kinds.items()) + f" {cause}" for cause, kinds in drops.items()]
+        AppLogger.warning(f"IPC: {self.node_id} dropped {'; '.join(clauses)}")
 
     def send_reliable(self, topic: str, payload: Any = None, *, dst: str, db: str = ""):
         self._open_outbox().push(topic, payload, dst, db)
@@ -279,6 +294,8 @@ class Node:
             remove_outbox_batch_from(db_path, ids)
 
     def _create_socket(self) -> zmq.Socket:
+        if self._ctx is None:
+            self._ctx = zmq.Context()
         sock = self._ctx.socket(zmq.DEALER)
         sock.setsockopt(zmq.SNDTIMEO, ZMQ_SNDTIMEO_MS)
         sock.setsockopt(zmq.IMMEDIATE, 1)
@@ -470,6 +487,7 @@ class Node:
                 except Exception as e:
                     AppLogger.warning(f"node heartbeat failed, retrying next tick (node={self.node_id})", exc=e)
                 next_tick = now + HEARTBEAT_INTERVAL
+                self._report_drops(now)
                 if self._check_broker_lost(now):
                     break
             dealer = self._dealer
@@ -501,6 +519,10 @@ class Node:
                 break
 
         self._leave_broker()
+        self._report_drops(time.monotonic(), force=True)
+        if self._ctx is not None:
+            self._ctx.term()
+            self._ctx = None
 
     def _send_pending(self, dealer: zmq.Socket) -> bool:
         """Send what is waiting; True once stop() asked to leave. A broker that takes no more keeps the rest for POLLOUT."""
@@ -509,6 +531,7 @@ class Node:
         batch, stopping = drain_queue(self._out_q, self._sentinel)
         self._unsent.extend(batch)
         self._unsent.extend(self._take_coalesced(time.monotonic()))
+        self._unsent.extend(drain_queue(self._lazy_q, self._sentinel)[0])
         self._flush_unsent(dealer)
         return stopping
 
@@ -531,7 +554,8 @@ class Node:
             batch, _ = drain_queue(self._out_q, self._sentinel)
             self._unsent.extend(batch)
             self._unsent.extend(self._take_coalesced(time.monotonic(), all_of_them=True))
+            self._unsent.extend(drain_queue(self._lazy_q, self._sentinel)[0])
             if not self._flush_unsent(dealer):
                 AppLogger.debug(f"node stopping with {len(self._unsent)} message(s) unsent, the broker is not taking them (node={self.node_id})")
         self._send_to_broker("mgmt.unregister")
-        close_socket(dealer)
+        close_socket(dealer, linger_ms=LEAVE_LINGER_MS)

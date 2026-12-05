@@ -67,6 +67,7 @@ class Broker:
         self._by_node_id: dict[str, bytes] = {}
         self._pruned: dict[bytes, tuple[_PeerInfo, float]] = {}
         self._refused: set[bytes] = set()
+        self._unreadable_senders: set[bytes] = set()
         self._drops: dict[bytes, tuple[int, float | None]] = {}
         self._lock = threading.RLock()
 
@@ -216,6 +217,7 @@ class Broker:
     def _route(self, ident: bytes, frames: list[bytes]):
         msg = Message.from_frames(frames, with_payload=False)
         if msg is None:
+            self._note_unreadable(ident)
             return
         topic = msg.topic
 
@@ -248,6 +250,12 @@ class Broker:
 
         for target in self._resolve_targets(msg, sender_ident=ident if topic != "dev.log" else None):
             self._deliver(target, frames)
+
+    def _note_unreadable(self, ident: bytes):
+        if ident in self._unreadable_senders:
+            return
+        self._unreadable_senders.add(ident)
+        AppLogger.warning(f"broker: ignored messages it cannot read from {ident!r}; the sender is not this Wafer (another program or version on port {self.port})")
 
     def _register(self, ident: bytes, msg: Message, payload_frame: bytes):
         try:
@@ -340,13 +348,19 @@ class Broker:
                     except zmq.ZMQError:
                         break
                     if len(frames) >= 3:
-                        self._route(frames[0], frames[1:])
+                        self._route_or_drop(frames[0], frames[1:])
 
             injected, stopping = drain_queue(self._inject_q, self._sentinel)
             for ident, frames in injected:
                 self._deliver(ident, frames)
             if stopping:
                 break
+
+    def _route_or_drop(self, ident: bytes, frames: list[bytes]):
+        try:
+            self._route(ident, frames)
+        except Exception as e:
+            AppLogger.warning(f"broker: dropped a message from {ident!r} that could not be routed; the other messages are still routed", exc=e)
 
     def _housekeeping_loop(self):
         timeout = HOUSEKEEPING_INTERVAL

@@ -7,22 +7,6 @@ _mouse_preset: str = "standard"
 _key_preset: str = "standard"
 
 
-def set_presets(*, mouse: str | None = None, key: str | None = None) -> None:
-    global _mouse_preset, _key_preset
-    if mouse is not None:
-        _mouse_preset = mouse
-    if key is not None:
-        _key_preset = key
-
-
-def get_mouse_preset() -> str:
-    return _mouse_preset
-
-
-def get_key_preset() -> str:
-    return _key_preset
-
-
 def get_mouse_preset_path() -> str:
     return str(get_resource_path() / "mouse_bindings" / f"{_mouse_preset}.json")
 

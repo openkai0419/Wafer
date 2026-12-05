@@ -3,7 +3,6 @@ import json
 from wafer.qt.commands.binding.key.store import KeyBindingStore
 from wafer.qt.commands.binding.key.sequence import Key
 from wafer.qt.commands.command.payload import CommandPayload
-from wafer.qt.commands.binding.presets import set_presets
 
 
 def test_key_store_save_load_roundtrip(tmp_path):
@@ -40,14 +39,11 @@ def test_key_store_diff_saves_deletions(tmp_path, monkeypatch):
     seed_json = {"items": [{"key": k.to_dict(), "scopes": {"*": {"id": "viewer.close", "args": {}}}}]}
     (seed_dir / "test_preset.json").write_text(json.dumps(seed_json), encoding="utf-8")
     monkeypatch.setattr("wafer.qt.commands.binding.presets.get_resource_path", lambda: tmp_path)
-    set_presets(key="test_preset")
-    try:
-        store = KeyBindingStore.instance()
-        store.set_all({})
-        p = tmp_path / "keys_diff.json"
-        store.save_to_file(str(p))
-        store._data = store._seed_data()
-        assert store.load_from_file(str(p))
-        assert store.get_all() == {}
-    finally:
-        set_presets(key="standard")
+    monkeypatch.setattr("wafer.qt.commands.binding.presets._key_preset", "test_preset")
+    store = KeyBindingStore.instance()
+    store.set_all({})
+    p = tmp_path / "keys_diff.json"
+    store.save_to_file(str(p))
+    store._data = store._seed_data()
+    assert store.load_from_file(str(p))
+    assert store.get_all() == {}

@@ -189,6 +189,28 @@ def test_reset_to_defaults_drops_the_draft_and_selects_all(open_editor, binding_
     assert saved_items(binding_files.key_bindings) == {}
 
 
+def test_reset_to_defaults_drops_bindings_saved_earlier(open_editor, binding_files):
+    binding_files.key_bindings.parent.mkdir(parents=True, exist_ok=True)
+    binding_files.key_bindings.write_text(
+        json.dumps({"items": [
+            {"key": Key("Control", "Q").to_dict(), "scopes": {"*": payload("fv.next_file")}},
+            {"key": Key("Control", "A").to_dict(), "scopes": {"GridView": payload("fv.next_file")}},
+        ]}),
+        encoding="utf-8",
+    )
+    KeyBindingStore.instance().load_from_file(str(binding_files.key_bindings))
+
+    def scenario(dialog):
+        saved_shown = "Control+Q" in section_titles(dialog)
+        dialog.btn_reset_all.click()
+        state = saved_shown, section_titles(dialog), sorted(section(dialog, "Control+A").override_edits)
+        press_ok(dialog)
+        return state
+
+    assert open_editor(scenario) == (True, ALL_SECTIONS, ["MappingView"])
+    assert saved_items(binding_files.key_bindings) == {}
+
+
 def test_search_shows_only_the_bindings_of_the_chosen_command(open_editor, ui):
     def scenario(dialog):
         dialog._on_search_select(CommandPayload("grid.select_all"))

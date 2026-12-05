@@ -73,3 +73,14 @@ class TestResetDraftToSeed:
         merged = editor._merged_data()
         assert "k1" in merged
         assert merged["k1"]["*"].id == "default"
+
+    def test_drops_keys_and_scopes_only_the_store_has(self, qtbot):
+        store = _make_store({"k1": {"*": _pay("default"), "GridView": _pay("custom")}, "k3": {"*": _pay("saved")}})
+        store._seed_data.return_value = {"k1": {"*": _pay("default")}}
+        editor = BindingEditorBase.__new__(BindingEditorBase)
+        editor._store = store
+        editor._draft = DraftOverlay()
+        editor.scopes = []
+        editor._reset_draft_to_seed()
+        merged = editor._merged_data()
+        assert {key: {scope: p.id for scope, p in scopes.items()} for key, scopes in merged.items()} == {"k1": {"*": "default"}}

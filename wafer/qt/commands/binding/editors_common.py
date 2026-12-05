@@ -128,8 +128,9 @@ class BindingEditorBase(QtWidgets.QDialog):
             AppLogger.warning(f"{type(self).__name__} save failed", exc=e)
 
     def _reset_draft_to_seed(self) -> None:
+        dropped = {key: {} for key in self._store.get_all()}
         self._draft = DraftOverlay()
-        self._draft.replace_all(self._store._seed_data())
+        self._draft.replace_all({**dropped, **self._store._seed_data()})
 
 
 class ScopedPayloadSectionBase(QtWidgets.QGroupBox):

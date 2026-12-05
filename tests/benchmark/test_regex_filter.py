@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from wafer.core.db.db_utils import apply_read_pragmas, apply_write_pragmas
+from wafer.core.db.db_utils import apply_read_pragmas
+from wafer.core.db.file_db import FileDB
 
 
 SIZES = [1000, 5000, 10000, 50000]
@@ -21,42 +22,15 @@ HIT_RATIO = 0.1
 
 def _setup_db(tmp_path, n):
     db_path = tmp_path / f"bench_{n}.db"
-    conn = sqlite3.connect(str(db_path))
-    apply_write_pragmas(conn)
-    conn.execute("CREATE TABLE IF NOT EXISTS hash_index (file_hash TEXT PRIMARY KEY)")
-    conn.execute("""CREATE TABLE IF NOT EXISTS sources (
-        source TEXT PRIMARY KEY,
-        file_hash TEXT NOT NULL,
-        size INTEGER, modified REAL,
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash))""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS files (
-        path TEXT PRIMARY KEY,
-        source TEXT NOT NULL,
-        aspect_ratio REAL,
-        FOREIGN KEY(source) REFERENCES sources(source))""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS meta_info (
-        path TEXT NOT NULL, key TEXT NOT NULL, value TEXT, value_num REAL,
-        PRIMARY KEY(path, key),
-        FOREIGN KEY(path) REFERENCES files(path))""")
-    conn.execute("""CREATE TABLE IF NOT EXISTS tags (
-        file_hash TEXT NOT NULL, key TEXT NOT NULL, value TEXT, value_num REAL,
-        PRIMARY KEY(file_hash, key),
-        FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash))""")
-    conn.execute("""CREATE VIEW IF NOT EXISTS files_full AS
-        SELECT i.path, i.source, i.aspect_ratio,
-               s.file_hash, s.size, s.modified
-        FROM files i JOIN sources s ON s.source = i.source""")
-    conn.executescript("""
-        CREATE INDEX IF NOT EXISTS idx_meta_info_key_fid ON meta_info(key, path);
-        CREATE INDEX IF NOT EXISTS idx_tags_key_fid ON tags(key, file_hash);
-    """)
+    db = FileDB(db_path)
+    db.start()
+    db.initialize_database()
 
     hit_count = int(n * HIT_RATIO)
     sources_rows = []
     files_rows = []
     meta_rows = []
     tag_rows = []
-    hash_rows = []
 
     for i in range(n):
         fhash = hashlib.md5(f"file_{i}".encode()).hexdigest()
@@ -68,22 +42,27 @@ def _setup_db(tmp_path, n):
             path = f"c:/photos/dir_{i % 100}/normal_photo_{i}.jpg"
             meta_val = f"tag_normal_description_{i}"
         name = os.path.basename(path)
-        hash_rows.append((fhash,))
-        sources_rows.append((source, fhash, 1024 * i, float(i)))
-        files_rows.append((path, source, 1.5))
+        sources_rows.append((source, fhash, 1024 * i, float(i), None, None))
+        files_rows.append((path, source, name, 1.5, None))
         meta_rows.append((path, "path", path, None))
         meta_rows.append((path, "name", name, None))
         meta_rows.append((path, "description", meta_val, None))
-        tag_rows.append((fhash, "category", meta_val, None))
+        tag_rows.append((source, "category", meta_val, None))
 
-    conn.executemany("INSERT INTO hash_index VALUES (?)", hash_rows)
-    conn.executemany("INSERT INTO sources VALUES (?,?,?,?)", sources_rows)
-    conn.executemany("INSERT INTO files VALUES (?,?,?)", files_rows)
-    conn.executemany("INSERT INTO meta_info VALUES (?,?,?,?)", meta_rows)
-    conn.executemany("INSERT INTO tags VALUES (?,?,?,?)", tag_rows)
-    conn.commit()
-    conn.close()
+    db.upsert_sources(sources_rows, files_rows, meta_rows)
+    db.upsert_results([], [], tag_rows, [])
+    db.close()
     return db_path
+
+
+META_VALUES_SQL = """SELECT f.path, m.value FROM meta_info AS m
+    JOIN keys AS k ON k.id = m.key_id
+    JOIN files AS f ON f.id = m.file_id"""
+
+TAG_VALUES_SQL = """SELECT f.path, t.value FROM tags AS t
+    JOIN keys AS k ON k.id = t.key_id
+    JOIN sources AS s ON s.hash_id = t.hash_id
+    JOIN files AS f ON f.source_id = s.id"""
 
 
 def _open_readonly(db_path):
@@ -134,16 +113,13 @@ def approach_a_post_filter_meta(conn, pattern, keys):
 
     if keys:
         placeholders = ",".join("?" for _ in keys)
-        meta_rows = conn.execute(f"SELECT path, value FROM meta_info WHERE key IN ({placeholders})", keys).fetchall()
+        meta_rows = conn.execute(f"{META_VALUES_SQL} WHERE k.key IN ({placeholders})", keys).fetchall()
         for r in meta_rows:
             if compiled.search(r["value"] or ""):
                 matched_paths.add(r["path"])
 
         tag_rows = conn.execute(
-            f"""SELECT i.path, t.value FROM tags AS t
-                JOIN sources AS s ON s.file_hash = t.file_hash
-                JOIN files AS i ON i.source = s.source
-                WHERE t.key IN ({placeholders})""",
+            f"{TAG_VALUES_SQL} WHERE k.key IN ({placeholders})",
             keys,
         ).fetchall()
         for r in tag_rows:
@@ -169,16 +145,13 @@ def approach_b_like_then_post_filter_meta(conn, pattern, like_hint, keys):
 
     if keys:
         placeholders = ",".join("?" for _ in keys)
-        meta_rows = conn.execute(f"SELECT path, value FROM meta_info WHERE key IN ({placeholders}) AND value LIKE ? ESCAPE '\\'", [*keys, f"%{esc}%"]).fetchall()
+        meta_rows = conn.execute(f"{META_VALUES_SQL} WHERE k.key IN ({placeholders}) AND m.value LIKE ? ESCAPE '\\'", [*keys, f"%{esc}%"]).fetchall()
         for r in meta_rows:
             if compiled.search(r["value"] or ""):
                 matched_paths.add(r["path"])
 
         tag_rows = conn.execute(
-            f"""SELECT i.path, t.value FROM tags AS t
-                JOIN sources AS s ON s.file_hash = t.file_hash
-                JOIN files AS i ON i.source = s.source
-                WHERE t.key IN ({placeholders}) AND t.value LIKE ? ESCAPE '\\' """,
+            f"{TAG_VALUES_SQL} WHERE k.key IN ({placeholders}) AND t.value LIKE ? ESCAPE '\\'",
             [*keys, f"%{esc}%"],
         ).fetchall()
         for r in tag_rows:
@@ -202,15 +175,10 @@ def approach_c_sql_regexp_meta(conn, pattern, keys):
 
     if keys:
         placeholders = ",".join("?" for _ in keys)
-        parts.append(f"SELECT path FROM meta_info WHERE key IN ({placeholders}) AND value REGEXP ?")
+        parts.append(f"SELECT path FROM ({META_VALUES_SQL} WHERE k.key IN ({placeholders}) AND m.value REGEXP ?)")
         params.extend(keys)
         params.append(pattern)
-        parts.append(
-            f"""SELECT i.path FROM tags AS t
-                JOIN sources AS s ON s.file_hash = t.file_hash
-                JOIN files AS i ON i.source = s.source
-                WHERE t.key IN ({placeholders}) AND t.value REGEXP ?"""
-        )
+        parts.append(f"SELECT path FROM ({TAG_VALUES_SQL} WHERE k.key IN ({placeholders}) AND t.value REGEXP ?)")
         params.extend(keys)
         params.append(pattern)
 

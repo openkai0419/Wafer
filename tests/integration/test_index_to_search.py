@@ -11,6 +11,7 @@ from wafer.builtins.sorts import NaturalNameSort, NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
+from test_support.db_rows import meta_rows
 from test_support.scan_harness import ScanHarness
 
 
@@ -133,11 +134,11 @@ class TestIndexToSearch:
         db = FileDB(db_path)
         db.start()
         norm = normalize_path(str(jpg_path))
-        meta_rows = db.read_conn.execute("SELECT key FROM meta_info WHERE path=?", (norm,)).fetchall()
+        stored_meta = meta_rows(db.read_conn, norm)
         db.close()
 
-        assert meta_rows
-        key_name = meta_rows[0][0]
+        assert stored_meta
+        key_name = stored_meta[0][1]
         all_paths, _, _ = SearchComposer().execute(engine, [(TextFilter, {"keys": [key_name]}, "OR")], NoSort, True)
         assert norm in all_paths
 

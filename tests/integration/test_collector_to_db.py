@@ -11,6 +11,7 @@ from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
+from test_support.db_rows import collector_status, count_status
 from test_support.scan_harness import ScanHarness
 
 
@@ -94,12 +95,7 @@ class TestCollectorPrefixAutoApply:
             results = _run_collector(h.db, plugin_cls, "exiftool")
             _write_results(h.db, results)
 
-            row = h.db.read_conn.execute(
-                "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-                (norm,),
-            ).fetchone()
-            assert row is not None
-            assert row[0] == "ok"
+            assert collector_status(h.db.read_conn, norm, "exiftool") == "ok"
 
 
 class TestCollectorToSearch:
@@ -147,8 +143,7 @@ class TestCollectorToSearch:
             for r in results:
                 assert r["status"] is True
 
-            rows = h.db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE collector='exiftool' AND status='ok'").fetchone()
-            assert rows[0] == 3
+            assert count_status(h.db.read_conn, "exiftool", "ok") == 3
 
         engine = FileSearchEngine(str(db_path))
         paths, _, _ = SearchComposer().execute(engine, [], NoSort, True)

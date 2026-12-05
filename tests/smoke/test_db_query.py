@@ -14,28 +14,14 @@ def _setup_db(tmp_path, files=None, meta=None, tags=None):
     db.start()
     db.initialize_database()
 
-    cur = db.conn.cursor()
-    for path, source, fhash, size, modified, aspect in files or []:
-        cur.execute("INSERT OR IGNORE INTO hash_index (file_hash) VALUES (?)", (fhash,))
-        cur.execute(
-            "INSERT OR REPLACE INTO sources (source, file_hash, size, modified) VALUES (?,?,?,?)",
-            (source, fhash, size, modified),
-        )
-        cur.execute(
-            "INSERT OR REPLACE INTO files (path, source, aspect_ratio) VALUES (?,?,?)",
-            (path, source, aspect),
-        )
-    for path, key, value in meta or []:
-        cur.execute(
-            "INSERT OR REPLACE INTO meta_info (path, key, value, value_num) VALUES (?,?,?,NULL)",
-            (path, key, value),
-        )
-    for fhash, key, value in tags or []:
-        cur.execute(
-            "INSERT OR REPLACE INTO tags (file_hash, key, value, value_num) VALUES (?,?,?,NULL)",
-            (fhash, key, value),
-        )
-    db.conn.commit()
+    files = files or []
+    db.upsert_sources(
+        [(source, fhash, size, modified, None, None) for _, source, fhash, size, modified, _ in files],
+        [(path, source, None, aspect, None) for path, source, _, _, _, aspect in files],
+        [(path, key, value, None) for path, key, value in meta or []],
+    )
+    source_of_hash = {fhash: source for _, source, fhash, *_ in files}
+    db.upsert_results([], [], [(source_of_hash[fhash], key, value, None) for fhash, key, value in tags or []], [])
     db.close()
     return str(db_path)
 

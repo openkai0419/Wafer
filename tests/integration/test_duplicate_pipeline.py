@@ -127,7 +127,7 @@ def _read(indexer, sql, params=()):
 
 
 def _file_info(indexer, source):
-    return _read(indexer, "SELECT modified, size, file_hash FROM sources WHERE source = ?", (source,))[0]
+    return _read(indexer, "SELECT s.modified, s.size, h.file_hash FROM sources s JOIN hashes h ON h.id = s.hash_id WHERE s.source = ?", (source,))[0]
 
 
 def _hash_of(indexer, source):
@@ -135,7 +135,7 @@ def _hash_of(indexer, source):
 
 
 def _status(indexer, source, parser):
-    return _read(indexer, "SELECT status FROM collection_status WHERE source = ? AND collector = ?", (source, parser))[0][0]
+    return _read(indexer, "SELECT cs.status FROM collection_status cs JOIN sources s ON s.id = cs.source_id JOIN collectors c ON c.id = cs.collector_id WHERE s.source = ? AND c.name = ?", (source, parser))[0][0]
 
 
 def _requeued(indexer, parser):
@@ -174,8 +174,8 @@ def _drain(indexer, *plugins):
 
 
 def _flags(indexer):
-    duplicated = {source for (source,) in _read(indexer, "SELECT s.source FROM tags t JOIN sources s ON s.file_hash = t.file_hash WHERE t.key = ?", (TAG_KEY,))}
-    same_named = {path for (path,) in _read(indexer, "SELECT path FROM meta_info WHERE key = ?", (SAME_NAME_KEY,))}
+    duplicated = {source for (source,) in _read(indexer, "SELECT s.source FROM tags t JOIN keys k ON k.id = t.key_id JOIN sources s ON s.hash_id = t.hash_id WHERE k.key = ?", (TAG_KEY,))}
+    same_named = {path for (path,) in _read(indexer, "SELECT f.path FROM meta_info m JOIN keys k ON k.id = m.key_id JOIN files f ON f.id = m.file_id WHERE k.key = ?", (SAME_NAME_KEY,))}
     return {source: {flag for flag, flagged in ((TAG, duplicated), (SAME_NAME, same_named)) if source in flagged} for (source,) in _read(indexer, "SELECT source FROM sources")}
 
 
@@ -405,7 +405,7 @@ def test_collector_tags_survive_full_hash_replacing_hash_in_flight(indexer, hash
 
     assert _read(
         indexer,
-        "SELECT t.value FROM tags t JOIN sources s ON s.file_hash = t.file_hash WHERE s.source = ? AND t.key = 'wd14.tags'",
+        "SELECT t.value FROM tags t JOIN keys k ON k.id = t.key_id JOIN sources s ON s.hash_id = t.hash_id WHERE s.source = ? AND k.key = 'wd14.tags'",
         (source,),
     ) == [("1girl",)]
-    assert _read(indexer, "SELECT COUNT(*) FROM tags WHERE file_hash = ?", (dispatched_hash,)) == [(0,)]
+    assert _read(indexer, "SELECT COUNT(*) FROM tags t JOIN hashes h ON h.id = t.hash_id WHERE h.file_hash = ?", (dispatched_hash,)) == [(0,)]

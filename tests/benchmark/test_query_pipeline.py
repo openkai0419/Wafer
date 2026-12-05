@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from wafer.builtins.filters import TextFilter
+from wafer.builtins.filters import DirectoryFilter, TextFilter
 from wafer.builtins.sorts import NaturalNameSort, NoSort
-from wafer.core.db.schema import ensure_schema
 from wafer.core.db.db_utils import apply_read_pragmas
-from wafer.core.db.query import FileSearchEngine
+from wafer.core.db.file_db import FileDB
+from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
+from wafer.core.db.schema import is_current_schema
 from wafer.plugin.query.composer import SearchComposer
 from test_support.app_data import REAL_APP_DATA_DIR
 
@@ -36,21 +37,14 @@ if not EXPLAIN_DIR.is_absolute():
     EXPLAIN_DIR = ROOT / EXPLAIN_DIR
 
 
-def _create_schema(conn):
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=OFF")
-    conn.execute("PRAGMA foreign_keys=ON")
-    ensure_schema(conn)
-
-
-def _populate(conn, n, seed=42, with_exif=False):
+def _populate(db_path, n, seed=42, with_exif=False):
     rng = random.Random(seed)
     folders = [f"C:/images/folder{i:03d}" for i in range(50)]
     subfolders = [f"sub{j:02d}" for j in range(10)]
     extensions = [".png", ".jpg", ".webp", ".gif", ".bmp"]
     exif_keys = ["exif.Software", "exif.Comment", "exif.Description", "exif.Source", "exif.Title", "exif.dpi"]
 
-    hash_e, source_e, file_e, meta_e = [], [], [], []
+    source_e, file_e, meta_e = [], [], []
 
     for i in range(n):
         folder = rng.choice(folders)
@@ -64,33 +58,24 @@ def _populate(conn, n, seed=42, with_exif=False):
         modified = 1700000000.0 + rng.random() * 86400 * 365
         created = modified - rng.random() * 86400 * 30
 
-        hash_e.append((file_hash,))
-        source_e.append((path, file_hash, size, modified))
-        file_e.append((path, path, rng.uniform(0.3, 3.0)))
-        meta_e.extend(
-            [
-                (path, "path", path, None),
-                (path, "name", fname, None),
-                (path, "size", str(size), float(size)),
-                (path, "modified", str(modified), modified),
-                (path, "created", str(created), created),
-                (path, "file_hash", file_hash, None),
-            ]
-        )
+        source_e.append((path, file_hash, size, modified, created, modified + 10))
+        file_e.append((path, path, fname, rng.uniform(0.3, 3.0), ext))
         if with_exif and rng.random() < 0.75:
-            meta_e.append((path, "collected", str(modified + 10), modified + 10))
             for ek in exif_keys:
                 if rng.random() < 0.7:
                     val = "".join(rng.choices("abcdefghijklmnop ", k=rng.randint(10, 80)))
                     meta_e.append((path, ek, val, None))
 
-    conn.executemany("INSERT OR IGNORE INTO hash_index (file_hash) VALUES (?)", hash_e)
-    conn.executemany("INSERT INTO sources (source, file_hash, size, modified) VALUES (?, ?, ?, ?)", source_e)
-    conn.executemany("INSERT INTO files (path, source, aspect_ratio) VALUES (?, ?, ?)", file_e)
-    conn.executemany("INSERT INTO meta_info (path, key, value, value_num) VALUES (?, ?, ?, ?)", meta_e)
-    conn.commit()
-    conn.execute("ANALYZE")
-    conn.commit()
+    db = FileDB(db_path)
+    db.start()
+    db.initialize_database()
+    for start in range(0, n, 5000):
+        chunk = slice(start, start + 5000)
+        chunk_paths = {entry[0] for entry in source_e[chunk]}
+        db.upsert_sources(source_e[chunk], file_e[chunk], [entry for entry in meta_e if entry[0] in chunk_paths])
+    db.conn.execute("ANALYZE")
+    db.conn.commit()
+    db.close()
 
 
 def _measure(func, warmup=WARMUP, iterations=ITERATIONS):
@@ -191,11 +176,8 @@ def _open_readonly(path):
 def gen_db(request, tmp_path_factory):
     n = request.param
     db_path = tmp_path_factory.mktemp(f"qbench_{n}") / "test.db"
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    _create_schema(conn)
-    _populate(conn, n, with_exif=(n >= 50_000))
-    apply_read_pragmas(conn)
+    _populate(db_path, n, with_exif=(n >= 50_000))
+    conn = _open_readonly(str(db_path))
     yield conn, n, str(db_path)
     conn.close()
 
@@ -207,347 +189,216 @@ def real_db(request):
     if not db_path.exists():
         pytest.skip(f"{db_path} not found")
     conn = _open_readonly(str(db_path))
+    if not is_current_schema(conn):
+        conn.close()
+        pytest.skip(f"{db_path} is not migrated to the integer-id schema")
     n = conn.execute("SELECT COUNT(*) FROM files").fetchone()[0]
     yield conn, n, name
     conn.close()
 
 
-SQL_TEXT_FILTER_SINGLE = """
-SELECT DISTINCT path FROM (
-    SELECT mi.path FROM meta_info AS mi
-    WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
+TEXT_KEYS = ("name", "path")
+MULTI_KEYS = ("name", "path", "exif.Comment", "exif.Description", "exif.Title")
+
+
+def _text(keywords, keys=TEXT_KEYS, keyword_mode="OR"):
+    return TextFilter.build_file_query({"keys": list(keys), "keywords": keywords, "query_mode": "LIKE", "keyword_mode": keyword_mode, "require_keys": True}, str)
+
+
+def _directory(directory, include_subfolders=True):
+    return DirectoryFilter.build_file_query({"directories": [directory], "include_subfolders": include_subfolders}, str)
+
+
+def _exclude(include, exclude):
+    return f"SELECT id FROM files WHERE id IN ({include[0]}) AND id NOT IN ({exclude[0]})", [*include[1], *exclude[1]]
+
+
+def _intersect(first, second):
+    return f"{first[0]} INTERSECT {second[0]}", [*first[1], *second[1]]
+
+
+def _in_files(file_sql):
+    return "" if file_sql == ALL_FILES_SQL else f" WHERE m.id IN ({file_sql})"
+
+
+def _fetch_basic(file_sql):
+    return f"SELECT m.path, m.source, m.aspect_ratio FROM files_full AS m{_in_files(file_sql)}"
+
+
+def _fetch_sorted(file_sql, column):
+    return f"{_fetch_basic(file_sql)} ORDER BY m.{column} DESC, m.path DESC"
+
+
+def _fetch_name_column(file_sql):
+    return f"SELECT m.path, m.source, m.aspect_ratio, m.name FROM files_full AS m{_in_files(file_sql)}"
+
+
+def _list_all_keys(file_sql):
+    return f"""
+WITH matched AS ({file_sql})
+SELECT k.key AS "key", COUNT(*) AS freq FROM (
+    SELECT DISTINCT kv.file_id AS file_id, kv.key_id AS key_id
+    FROM matched AS mp
+    JOIN meta_info AS kv ON kv.file_id = mp.id
     UNION ALL
-    SELECT i.path FROM tags AS t
-    JOIN sources AS s ON s.file_hash = t.file_hash
-    JOIN files AS i ON i.source = s.source
-    WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-)
+    SELECT DISTINCT f.id, t.key_id
+    FROM matched AS mp
+    JOIN files AS f ON f.id = mp.id
+    JOIN sources AS s ON s.id = f.source_id
+    JOIN tags AS t ON t.hash_id = s.hash_id
+) AS items JOIN keys AS k ON k.id = items.key_id GROUP BY k.key ORDER BY freq DESC
 """
 
-SQL_TEXT_FILTER_AND = """
-SELECT DISTINCT path FROM (
-    SELECT mi.path FROM meta_info AS mi
-    WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\' AND mi."value" LIKE ? ESCAPE '\\')
-    UNION ALL
-    SELECT i.path FROM tags AS t
-    JOIN sources AS s ON s.file_hash = t.file_hash
-    JOIN files AS i ON i.source = s.source
-    WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\' AND t."value" LIKE ? ESCAPE '\\')
-)
-"""
 
-SQL_DIR_FILTER = """
-SELECT DISTINCT path FROM files WHERE path LIKE ? ESCAPE '\\'
-"""
+def _count_only(file_sql):
+    return f"SELECT COUNT(*) FROM ({file_sql})"
 
-SQL_DIR_FILTER_NO_SUB = """
-SELECT DISTINCT path FROM files WHERE (path LIKE ? ESCAPE '\\' AND path NOT LIKE ? ESCAPE '\\')
-"""
 
-SQL_FETCH_BASIC = """
-SELECT m.path, m.source, m.aspect_ratio
-FROM files_full AS m JOIN ({path_query}) AS s USING(path)
-"""
+def _name_sort_python(conn, file_sql, params=()):
+    from wafer.core.common.formatting import natural_key
 
-SQL_FETCH_SORT_MODIFIED = """
-SELECT m.path, m.source, m.aspect_ratio
-FROM files_full AS m JOIN ({path_query}) AS s USING(path)
-LEFT JOIN meta_info AS _mi ON _mi.path = m.path AND _mi."key" = ?
-LEFT JOIN (
-    SELECT i.path, t.value, t.value_num
-    FROM tags t JOIN sources s ON s.file_hash = t.file_hash
-    JOIN files i ON i.source = s.source
-    WHERE t."key" = ?
-) AS _tg ON _tg.path = m.path
-ORDER BY COALESCE(_tg.value_num, _mi.value_num) DESC
-"""
+    def run():
+        rows = list(conn.execute(_fetch_name_column(file_sql), params).fetchall())
+        rows.sort(key=lambda r: natural_key(r["name"] or ""))
+        return rows
 
-SQL_FETCH_SORT_NAME_COL = """
-SELECT m.path, m.source, m.aspect_ratio,
-    COALESCE(_tg.value, _mi.value) AS name,
-    COALESCE(_tg.value_num, _mi.value_num) AS name_num
-FROM files_full AS m JOIN ({path_query}) AS s USING(path)
-LEFT JOIN meta_info AS _mi ON _mi.path = m.path AND _mi."key" = ?
-LEFT JOIN (
-    SELECT i.path, t.value, t.value_num
-    FROM tags t JOIN sources s ON s.file_hash = t.file_hash
-    JOIN files i ON i.source = s.source
-    WHERE t."key" = ?
-) AS _tg ON _tg.path = m.path
-"""
-
-SQL_ALL_PATHS = "SELECT path FROM files"
-
-SQL_LIST_ALL_KEYS = """
-WITH matched_paths AS ({path_query})
-SELECT "key", COUNT(*) AS freq FROM (
-    SELECT DISTINCT mp.path, kv."key"
-    FROM matched_paths AS mp
-    JOIN meta_info AS kv ON kv.path = mp.path
-    UNION ALL
-    SELECT DISTINCT mp.path, t."key"
-    FROM matched_paths AS mp
-    JOIN files AS f ON f.path = mp.path
-    JOIN sources AS s ON s.source = f.source
-    JOIN tags AS t ON t.file_hash = s.file_hash
-) AS items GROUP BY "key" ORDER BY freq DESC
-"""
-
-SQL_EXCLUDE = """
-SELECT DISTINCT path FROM (
-    SELECT mi.path FROM meta_info AS mi
-    WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
-    UNION ALL
-    SELECT i.path FROM tags AS t
-    JOIN sources AS s ON s.file_hash = t.file_hash
-    JOIN files AS i ON i.source = s.source
-    WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-) AS sq
-WHERE sq.path NOT IN (
-    SELECT em.path FROM meta_info AS em
-    WHERE em."key" IN ('name','path') AND (em."value" LIKE ? ESCAPE '\\')
-    UNION
-    SELECT ei.path FROM tags AS et
-    JOIN sources AS es ON es.file_hash = et.file_hash
-    JOIN files AS ei ON ei.source = es.source
-    WHERE et."key" IN ('name','path') AND (et."value" LIKE ? ESCAPE '\\')
-)
-"""
-
-SQL_TEXT_AND_DIR = """
-SELECT DISTINCT path FROM (
-    SELECT path FROM (
-        SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
-            UNION ALL
-            SELECT i.path FROM tags AS t
-            JOIN sources AS s ON s.file_hash = t.file_hash
-            JOIN files AS i ON i.source = s.source
-            WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-        )
-    )
-    INTERSECT
-    SELECT DISTINCT path FROM files WHERE path LIKE ? ESCAPE '\\'
-)
-"""
-
-SQL_MULTI_KEY_SEARCH = """
-SELECT DISTINCT path FROM (
-    SELECT mi.path FROM meta_info AS mi
-    WHERE mi."key" IN ('name','path','exif.Comment','exif.Description','exif.Title')
-    AND (mi."value" LIKE ? ESCAPE '\\')
-    UNION ALL
-    SELECT i.path FROM tags AS t
-    JOIN sources AS s ON s.file_hash = t.file_hash
-    JOIN files AS i ON i.source = s.source
-    WHERE t."key" IN ('name','path','exif.Comment','exif.Description','exif.Title')
-    AND (t."value" LIKE ? ESCAPE '\\')
-)
-"""
-
-SQL_COUNT_ONLY = """
-SELECT COUNT(*) FROM ({path_query})
-"""
+    return run
 
 
 class TestGeneratedDB:
     def test_01_full_scan_no_filter(self, gen_db):
         conn, n, _ = gen_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_basic(ALL_FILES_SQL))
         print(f"\n[gen n={n:,}] Full scan (no filter):  {_fmt(avg, mn, mx, rows)}")
 
     def test_02_text_single_keyword(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%img_0001%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        sql, params = _text("img_0001")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Text filter single kw:  {_fmt(avg, mn, mx, rows)}")
 
     def test_03_text_rare_keyword(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%img_000001%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        sql, params = _text("img_000001")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Text filter rare kw:    {_fmt(avg, mn, mx, rows)}")
 
     def test_04_text_broad_keyword(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%folder01%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        sql, params = _text("folder01")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Text filter broad kw:   {_fmt(avg, mn, mx, rows)}")
 
     def test_05_text_and_keywords(self, gen_db):
         conn, n, _ = gen_db
-        kw1, kw2 = "%folder01%", "%png%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_AND, (kw1, kw2, kw1, kw2))
+        sql, params = _text(["folder01", "png"], keyword_mode="AND")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Text AND keywords:      {_fmt(avg, mn, mx, rows)}")
 
     def test_06_dir_filter(self, gen_db):
         conn, n, _ = gen_db
-        d = "C:/images/folder010/%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_DIR_FILTER, (d,))
+        sql, params = _directory("C:/images/folder010")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Dir filter:             {_fmt(avg, mn, mx, rows)}")
 
     def test_07_dir_filter_no_subfolder(self, gen_db):
         conn, n, _ = gen_db
-        d1 = "C:/images/folder010/%"
-        d2 = "C:/images/folder010/%/%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_DIR_FILTER_NO_SUB, (d1, d2))
+        sql, params = _directory("C:/images/folder010", include_subfolders=False)
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Dir filter (no sub):    {_fmt(avg, mn, mx, rows)}")
 
     def test_08_text_plus_dir(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%img_0001%"
-        d = "C:/images/folder01%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_AND_DIR, (kw, kw, d))
+        sql, params = _intersect(_text("img_0001"), _directory("C:/images/folder010"))
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Text + Dir INTERSECT:   {_fmt(avg, mn, mx, rows)}")
 
     def test_09_exclude_filter(self, gen_db):
         conn, n, _ = gen_db
-        inc = "%folder01%"
-        exc = "%gif%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_EXCLUDE, (inc, inc, exc, exc))
+        sql, params = _exclude(_text("folder01"), _text("gif"))
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Include - Exclude:      {_fmt(avg, mn, mx, rows)}")
 
     def test_10_full_fetch_no_sort(self, gen_db):
         conn, n, _ = gen_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_basic(ALL_FILES_SQL))
         print(f"\n[gen n={n:,}] Full fetch (no sort):   {_fmt(avg, mn, mx, rows)}")
 
     def test_11_full_fetch_sort_modified(self, gen_db):
         conn, n, _ = gen_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql, ("modified", "modified"))
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(ALL_FILES_SQL, "modified"))
         print(f"\n[gen n={n:,}] Full + sort modified:   {_fmt(avg, mn, mx, rows)}")
 
     def test_12_full_fetch_sort_name_python(self, gen_db):
         conn, n, _ = gen_db
-        from wafer.core.common.formatting import natural_key
-
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_NAME_COL.format(path_query=path_q)
-
-        def run():
-            rows = list(conn.execute(sql, ("name", "name")).fetchall())
-            rows.sort(key=lambda r: natural_key(r["name"] or ""))
-            return rows
-
-        avg, mn, mx, result = _measure(run)
+        avg, mn, mx, result = _measure(_name_sort_python(conn, ALL_FILES_SQL))
         print(f"\n[gen n={n:,}] Full + name (python):   {_fmt(avg, mn, mx, len(result))}")
 
     def test_13_filtered_fetch_sort_modified(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%folder01%"
-        path_q = SQL_TEXT_FILTER_SINGLE.replace("?", "?", 2)
-        path_q_filled = """SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
-            UNION ALL
-            SELECT i.path FROM tags AS t
-            JOIN sources AS s ON s.file_hash = t.file_hash
-            JOIN files AS i ON i.source = s.source
-            WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-        )"""
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q_filled)
-        avg, mn, mx, rows = _measure_sql(conn, sql, (kw, kw, "modified", "modified"))
+        file_sql, params = _text("folder01")
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(file_sql, "modified"), params)
         print(f"\n[gen n={n:,}] Filtered + sort mod:    {_fmt(avg, mn, mx, rows)}")
 
     def test_14_list_all_keys_full(self, gen_db):
         conn, n, _ = gen_db
-        sql = SQL_LIST_ALL_KEYS.format(path_query=SQL_ALL_PATHS)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, rows = _measure_sql(conn, _list_all_keys(ALL_FILES_SQL))
         print(f"\n[gen n={n:,}] list_all_keys (full):   {_fmt(avg, mn, mx, rows)}")
 
     def test_15_list_all_keys_filtered(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%folder01%"
-        filter_q = """SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
-            UNION ALL
-            SELECT i.path FROM tags AS t
-            JOIN sources AS s ON s.file_hash = t.file_hash
-            JOIN files AS i ON i.source = s.source
-            WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-        )"""
-        sql = SQL_LIST_ALL_KEYS.format(path_query=filter_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql, (kw, kw))
+        file_sql, params = _text("folder01")
+        avg, mn, mx, rows = _measure_sql(conn, _list_all_keys(file_sql), params)
         print(f"\n[gen n={n:,}] list_all_keys (filt):   {_fmt(avg, mn, mx, rows)}")
 
     def test_16_count_only_full(self, gen_db):
         conn, n, _ = gen_db
-        sql = SQL_COUNT_ONLY.format(path_query=SQL_ALL_PATHS)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, _rows = _measure_sql(conn, _count_only(ALL_FILES_SQL))
         print(f"\n[gen n={n:,}] COUNT(*) full:          {_fmt(avg, mn, mx)}")
 
     def test_17_count_only_filtered(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%folder01%"
-        filter_q = """SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" IN ('name','path') AND (mi."value" LIKE ? ESCAPE '\\')
-            UNION ALL
-            SELECT i.path FROM tags AS t
-            JOIN sources AS s ON s.file_hash = t.file_hash
-            JOIN files AS i ON i.source = s.source
-            WHERE t."key" IN ('name','path') AND (t."value" LIKE ? ESCAPE '\\')
-        )"""
-        sql = SQL_COUNT_ONLY.format(path_query=filter_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql, (kw, kw))
+        file_sql, params = _text("folder01")
+        avg, mn, mx, _rows = _measure_sql(conn, _count_only(file_sql), params)
         print(f"\n[gen n={n:,}] COUNT(*) filtered:      {_fmt(avg, mn, mx)}")
 
     def test_18_step_breakdown_path_query(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%folder01%"
-        cur = conn.cursor()
+        file_sql, params = _text("folder01")
 
         print(f"\n[gen n={n:,}] === Step Breakdown ===")
 
-        avg1, mn1, mx1, rows1 = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
-        print(f"  Step1 path_subquery:      {_fmt(avg1, mn1, mx1, rows1)}")
+        avg1, mn1, mx1, rows1 = _measure_sql(conn, file_sql, params)
+        print(f"  Step1 file_subquery:      {_fmt(avg1, mn1, mx1, rows1)}")
 
-        path_q = SQL_TEXT_FILTER_SINGLE
-        sql2 = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg2, mn2, mx2, rows2 = _measure_sql(conn, sql2, (kw, kw))
+        avg2, mn2, mx2, rows2 = _measure_sql(conn, _fetch_basic(file_sql), params)
         print(f"  Step2 JOIN files_full:    {_fmt(avg2, mn2, mx2, rows2)}")
 
-        sql3 = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        avg3, mn3, mx3, rows3 = _measure_sql(conn, sql3, (kw, kw, "modified", "modified"))
+        avg3, mn3, mx3, rows3 = _measure_sql(conn, _fetch_sorted(file_sql, "modified"), params)
         print(f"  Step3 + SQL sort mod:     {_fmt(avg3, mn3, mx3, rows3)}")
 
-        sql4 = SQL_FETCH_SORT_NAME_COL.format(path_query=path_q)
-        from wafer.core.common.formatting import natural_key
-
-        def run_py_sort():
-            rows = list(cur.execute(sql4, (kw, kw, "name", "name")).fetchall())
-            rows.sort(key=lambda r: natural_key(r["name"] or ""))
-            return rows
-
-        avg4, mn4, mx4, result4 = _measure(run_py_sort)
+        avg4, mn4, mx4, result4 = _measure(_name_sort_python(conn, file_sql, params))
         print(f"  Step4 + Py sort name:     {_fmt(avg4, mn4, mx4, len(result4))}")
 
     def test_19_multi_key_search(self, gen_db):
         conn, n, _ = gen_db
-        kw = "%img_0001%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_MULTI_KEY_SEARCH, (kw, kw))
+        sql, params = _text("img_0001", keys=MULTI_KEYS)
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[gen n={n:,}] Multi-key search:       {_fmt(avg, mn, mx, rows)}")
 
     def test_20_explain_query_plan(self, gen_db):
         conn, n, _ = gen_db
         if n != GENERATED_SIZES[0]:
             pytest.skip("explain only on smallest")
-        kw = "%folder01%"
+        text_sql, text_params = _text("folder01")
+        dir_sql, dir_params = _directory("C:/images/folder010")
 
         queries = {
-            "text_filter": (SQL_TEXT_FILTER_SINGLE, (kw, kw)),
-            "dir_filter": (SQL_DIR_FILTER, ("C:/images/folder010/%",)),
-            "full_fetch": (SQL_FETCH_BASIC.format(path_query=SQL_ALL_PATHS), ()),
-            "sort_modified": (SQL_FETCH_SORT_MODIFIED.format(path_query=SQL_ALL_PATHS), ("modified", "modified")),
-            "list_keys": (SQL_LIST_ALL_KEYS.format(path_query=SQL_ALL_PATHS), ()),
+            "text_filter": (text_sql, tuple(text_params)),
+            "dir_filter": (dir_sql, tuple(dir_params)),
+            "full_fetch": (_fetch_basic(ALL_FILES_SQL), ()),
+            "sort_modified": (_fetch_sorted(ALL_FILES_SQL, "modified"), ()),
+            "list_keys": (_list_all_keys(ALL_FILES_SQL), ()),
         }
         print(f"\n[gen n={n:,}] === EXPLAIN QUERY PLAN ===")
         plans = _explain_snapshot(conn, "gen", n, queries)
@@ -598,10 +449,10 @@ class TestGeneratedDB:
         engine = FileSearchEngine(db_path)
         assert engine._connect_if_needed()
         try:
-            path_sql, params = SearchComposer.compose_path_query(engine, _composer_not_entries())
+            file_sql, params = SearchComposer.compose_file_query(engine, _composer_not_entries())
             queries = {
-                "composer_not_path_count": (SQL_COUNT_ONLY.format(path_query=path_sql), tuple(params)),
-                "composer_not_fetch": (SQL_FETCH_BASIC.format(path_query=path_sql), tuple(params)),
+                "composer_not_file_count": (_count_only(file_sql), tuple(params)),
+                "composer_not_fetch": (_fetch_basic(file_sql), tuple(params)),
             }
             print(f"\n[gen n={n:,}] === Composer NOT EXPLAIN QUERY PLAN ===")
             plans = _explain_snapshot(conn, "gen_composer_not", n, queries)
@@ -616,25 +467,23 @@ class TestGeneratedDB:
 class TestRealDB:
     def test_01_full_scan_no_filter(self, real_db):
         conn, n, name = real_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_basic(ALL_FILES_SQL))
         print(f"\n[{name} n={n:,}] Full scan:              {_fmt(avg, mn, mx, rows)}")
 
     def test_02_text_single_keyword(self, real_db):
         conn, n, name = real_db
-        first_name = conn.execute("SELECT value FROM meta_info WHERE key='name' LIMIT 1").fetchone()
+        first_name = conn.execute("SELECT name FROM files WHERE name IS NOT NULL LIMIT 1").fetchone()
         if not first_name:
             pytest.skip("no name metadata")
         fragment = first_name[0][:6]
-        kw = f"%{fragment}%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        sql, params = _text(fragment)
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Text filter ({fragment}):  {_fmt(avg, mn, mx, rows)}")
 
     def test_03_text_broad_keyword(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        sql, params = _text(".png")
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Text broad (.png):     {_fmt(avg, mn, mx, rows)}")
 
     def test_04_dir_filter(self, real_db):
@@ -643,89 +492,61 @@ class TestRealDB:
         if not sample:
             pytest.skip("no files")
         parts = sample[0].replace("\\", "/").split("/")
-        if len(parts) >= 3:
-            d = "/".join(parts[:3]) + "/%"
-        else:
-            d = parts[0] + "/%"
-        d_escaped = d.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        d_escaped = d_escaped[:-2] + "%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_DIR_FILTER, (d,))
+        directory = "/".join(parts[:3]) if len(parts) >= 3 else parts[0]
+        sql, params = _directory(directory)
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Dir filter:             {_fmt(avg, mn, mx, rows)}")
 
     def test_05_full_fetch_sort_modified(self, real_db):
         conn, n, name = real_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        avg, mn, mx, rows = _measure_sql(conn, sql, ("modified", "modified"))
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(ALL_FILES_SQL, "modified"))
         print(f"\n[{name} n={n:,}] Full + sort modified:   {_fmt(avg, mn, mx, rows)}")
 
     def test_06_full_fetch_sort_name_python(self, real_db):
         conn, n, name = real_db
-        from wafer.core.common.formatting import natural_key
-
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_NAME_COL.format(path_query=path_q)
-
-        def run():
-            rows = list(conn.execute(sql, ("name", "name")).fetchall())
-            rows.sort(key=lambda r: natural_key(r["name"] or ""))
-            return rows
-
-        avg, mn, mx, result = _measure(run)
+        avg, mn, mx, result = _measure(_name_sort_python(conn, ALL_FILES_SQL))
         print(f"\n[{name} n={n:,}] Full + name (python):   {_fmt(avg, mn, mx, len(result))}")
 
     def test_07_list_all_keys_full(self, real_db):
         conn, n, name = real_db
-        sql = SQL_LIST_ALL_KEYS.format(path_query=SQL_ALL_PATHS)
-        avg, mn, mx, rows = _measure_sql(conn, sql)
+        avg, mn, mx, rows = _measure_sql(conn, _list_all_keys(ALL_FILES_SQL))
         print(f"\n[{name} n={n:,}] list_all_keys (full):   {_fmt(avg, mn, mx, rows)}")
 
     def test_08_step_breakdown(self, real_db):
         conn, n, name = real_db
-        first_name = conn.execute("SELECT value FROM meta_info WHERE key='name' LIMIT 1").fetchone()
+        first_name = conn.execute("SELECT name FROM files WHERE name IS NOT NULL LIMIT 1").fetchone()
         if not first_name:
             pytest.skip("no name metadata")
         fragment = first_name[0][:6]
-        kw = f"%{fragment}%"
-        cur = conn.cursor()
+        file_sql, params = _text(fragment)
 
         print(f"\n[{name} n={n:,}] === Step Breakdown (kw={fragment}) ===")
 
-        avg1, mn1, mx1, rows1 = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
-        print(f"  Step1 path_subquery:      {_fmt(avg1, mn1, mx1, rows1)}")
+        avg1, mn1, mx1, rows1 = _measure_sql(conn, file_sql, params)
+        print(f"  Step1 file_subquery:      {_fmt(avg1, mn1, mx1, rows1)}")
 
-        path_q = SQL_TEXT_FILTER_SINGLE
-        sql2 = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg2, mn2, mx2, rows2 = _measure_sql(conn, sql2, (kw, kw))
+        avg2, mn2, mx2, rows2 = _measure_sql(conn, _fetch_basic(file_sql), params)
         print(f"  Step2 JOIN files_full:    {_fmt(avg2, mn2, mx2, rows2)}")
 
-        sql3 = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        avg3, mn3, mx3, rows3 = _measure_sql(conn, sql3, (kw, kw, "modified", "modified"))
+        avg3, mn3, mx3, rows3 = _measure_sql(conn, _fetch_sorted(file_sql, "modified"), params)
         print(f"  Step3 + SQL sort mod:     {_fmt(avg3, mn3, mx3, rows3)}")
 
-        sql4 = SQL_FETCH_SORT_NAME_COL.format(path_query=path_q)
-        from wafer.core.common.formatting import natural_key
-
-        def run_py_sort():
-            rows = list(cur.execute(sql4, (kw, kw, "name", "name")).fetchall())
-            rows.sort(key=lambda r: natural_key(r["name"] or ""))
-            return rows
-
-        avg4, mn4, mx4, result4 = _measure(run_py_sort)
+        avg4, mn4, mx4, result4 = _measure(_name_sort_python(conn, file_sql, params))
         print(f"  Step4 + Py sort name:     {_fmt(avg4, mn4, mx4, len(result4))}")
 
     def test_09_explain_query_plan(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
+        text_sql, text_params = _text(".png")
         sample = conn.execute("SELECT path FROM files LIMIT 1").fetchone()
-        d = "/".join(sample[0].replace("\\", "/").split("/")[:3]) + "/%" if sample else "X/%"
+        directory = "/".join(sample[0].replace("\\", "/").split("/")[:3]) if sample else "X"
+        dir_sql, dir_params = _directory(directory)
 
         queries = {
-            "text_filter": (SQL_TEXT_FILTER_SINGLE, (kw, kw)),
-            "dir_filter": (SQL_DIR_FILTER, (d,)),
-            "full_fetch": (SQL_FETCH_BASIC.format(path_query=SQL_ALL_PATHS), ()),
-            "sort_modified": (SQL_FETCH_SORT_MODIFIED.format(path_query=SQL_ALL_PATHS), ("modified", "modified")),
-            "list_keys": (SQL_LIST_ALL_KEYS.format(path_query=SQL_ALL_PATHS), ()),
+            "text_filter": (text_sql, tuple(text_params)),
+            "dir_filter": (dir_sql, tuple(dir_params)),
+            "full_fetch": (_fetch_basic(ALL_FILES_SQL), ()),
+            "sort_modified": (_fetch_sorted(ALL_FILES_SQL, "modified"), ()),
+            "list_keys": (_list_all_keys(ALL_FILES_SQL), ()),
         }
         print(f"\n[{name} n={n:,}] === EXPLAIN QUERY PLAN ===")
         plans = _explain_snapshot(conn, f"real_{name}", n, queries)
@@ -736,54 +557,36 @@ class TestRealDB:
 
     def test_10_full_fetch_sort_size(self, real_db):
         conn, n, name = real_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q).replace("modified", "size")
-        avg, mn, mx, rows = _measure_sql(conn, sql, ("size", "size"))
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(ALL_FILES_SQL, "size"))
         print(f"\n[{name} n={n:,}] Full + sort size:       {_fmt(avg, mn, mx, rows)}")
 
     def test_11_full_fetch_sort_created(self, real_db):
         conn, n, name = real_db
-        path_q = SQL_ALL_PATHS
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q).replace("modified", "created")
-        avg, mn, mx, rows = _measure_sql(conn, sql, ("created", "created"))
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(ALL_FILES_SQL, "created"))
         print(f"\n[{name} n={n:,}] Full + sort created:    {_fmt(avg, mn, mx, rows)}")
 
     def test_12_multi_key_search(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
-        avg, mn, mx, rows = _measure_sql(conn, SQL_MULTI_KEY_SEARCH, (kw, kw))
+        sql, params = _text(".png", keys=MULTI_KEYS)
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Multi-key search:       {_fmt(avg, mn, mx, rows)}")
 
     def test_13_text_filter_name_only(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
-        sql = """
-        SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" = 'name' AND (mi."value" LIKE ? ESCAPE '\\')
-        )
-        """
-        avg, mn, mx, rows = _measure_sql(conn, sql, (kw,))
+        sql, params = _text(".png", keys=("name",))
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Name-only filter:       {_fmt(avg, mn, mx, rows)}")
 
     def test_14_text_filter_path_only(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
-        sql = """
-        SELECT DISTINCT path FROM (
-            SELECT mi.path FROM meta_info AS mi
-            WHERE mi."key" = 'path' AND (mi."value" LIKE ? ESCAPE '\\')
-        )
-        """
-        avg, mn, mx, rows = _measure_sql(conn, sql, (kw,))
+        sql, params = _text(".png", keys=("path",))
+        avg, mn, mx, rows = _measure_sql(conn, sql, params)
         print(f"\n[{name} n={n:,}] Path-only filter:       {_fmt(avg, mn, mx, rows)}")
 
     def test_15_composer_full_pipeline(self, real_db):
         conn, n, name = real_db
-        kw = "%.png%"
-        text_q = SQL_TEXT_FILTER_SINGLE
-        full_sql = SQL_FETCH_SORT_MODIFIED.format(path_query=text_q)
-        avg, mn, mx, rows = _measure_sql(conn, full_sql, (kw, kw, "modified", "modified"))
+        file_sql, params = _text(".png")
+        avg, mn, mx, rows = _measure_sql(conn, _fetch_sorted(file_sql, "modified"), params)
         print(f"\n[{name} n={n:,}] Full pipeline (text+sort): {_fmt(avg, mn, mx, rows)}")
 
 
@@ -793,10 +596,8 @@ class TestPragmaImpact:
         if n != GENERATED_SIZES[-1]:
             pytest.skip("only largest")
 
-        kw = "%folder01%"
-        path_q = SQL_TEXT_FILTER_SINGLE
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        params = (kw, kw, "modified", "modified")
+        file_sql, params = _text("folder01")
+        sql = _fetch_sorted(file_sql, "modified")
 
         print(f"\n[gen n={n:,}] === Cache Size Impact ===")
         for cache_kb in [2000, 10000, 50000, 100000]:
@@ -814,10 +615,8 @@ class TestPragmaImpact:
         if n != GENERATED_SIZES[-1]:
             pytest.skip("only largest")
 
-        kw = "%folder01%"
-        path_q = SQL_TEXT_FILTER_SINGLE
-        sql = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        params = (kw, kw, "modified", "modified")
+        file_sql, params = _text("folder01")
+        sql = _fetch_sorted(file_sql, "modified")
 
         print(f"\n[gen n={n:,}] === mmap_size Impact ===")
         for mmap_mb in [0, 64, 128, 256, 512]:
@@ -842,15 +641,15 @@ class TestAlternativeApproaches:
         apply_read_pragmas(conn2)
 
         conn2.execute("PRAGMA query_only=OFF")
-        conn2.execute("CREATE INDEX IF NOT EXISTS idx_meta_info_covering ON meta_info(key, value, path)")
+        conn2.execute("CREATE INDEX IF NOT EXISTS idx_meta_info_covering ON meta_info(key_id, value, file_id)")
         conn2.execute("ANALYZE")
         conn2.execute("PRAGMA query_only=ON")
 
-        kw = "%folder01%"
+        sql, params = _text("folder01", keys=MULTI_KEYS)
         print(f"\n[gen n={n:,}] === Covering Index Test ===")
 
-        avg1, mn1, mx1, rows1 = _measure_sql(conn, SQL_TEXT_FILTER_SINGLE, (kw, kw))
-        avg2, mn2, mx2, rows2 = _measure_sql(conn2, SQL_TEXT_FILTER_SINGLE, (kw, kw))
+        avg1, mn1, mx1, rows1 = _measure_sql(conn, sql, params)
+        avg2, mn2, mx2, rows2 = _measure_sql(conn2, sql, params)
         print(f"  Original:   {_fmt(avg1, mn1, mx1, rows1)}")
         print(f"  +Covering:  {_fmt(avg2, mn2, mx2, rows2)}")
         ratio = avg2 / avg1 if avg1 > 0 else float("inf")
@@ -858,23 +657,21 @@ class TestAlternativeApproaches:
 
         conn2.close()
 
-    def test_meta_info_value_startswith(self, gen_db):
+    def test_path_like_vs_prefix(self, gen_db):
         conn, n, _ = gen_db
         if n != GENERATED_SIZES[-1]:
             pytest.skip("only largest")
 
-        kw_like = "%folder010%"
-        kw_prefix = "C:/images/folder010/%"
         print(f"\n[gen n={n:,}] === LIKE vs prefix match ===")
 
         avg1, mn1, mx1, rows1 = _measure_sql(
             conn,
-            "SELECT DISTINCT mi.path FROM meta_info AS mi WHERE mi.key='path' AND mi.value LIKE ? ESCAPE '\\'",
-            (kw_like,),
+            "SELECT id FROM files WHERE path LIKE ? ESCAPE '\\'",
+            ("%folder010%",),
         )
         avg2, mn2, mx2, rows2 = _measure_sql(
             conn,
-            "SELECT DISTINCT mi.path FROM meta_info AS mi WHERE mi.key='path' AND mi.value >= ? AND mi.value < ?",
+            "SELECT id FROM files WHERE path >= ? AND path < ?",
             ("C:/images/folder010/", "C:/images/folder010" + chr(0x10FFFF)),
         )
         print(f"  LIKE infix:  {_fmt(avg1, mn1, mx1, rows1)}")
@@ -885,24 +682,9 @@ class TestAlternativeApproaches:
         if n != GENERATED_SIZES[-1]:
             pytest.skip("only largest")
 
-        from wafer.core.common.formatting import natural_key
-
-        path_q = SQL_ALL_PATHS
-
-        sql_only = SQL_FETCH_SORT_MODIFIED.format(path_query=path_q)
-        avg1, mn1, mx1, rows1 = _measure_sql(conn, sql_only, ("modified", "modified"))
-
-        sql_fetch = SQL_FETCH_SORT_NAME_COL.format(path_query=path_q)
-
-        def py_sort():
-            rows = list(conn.execute(sql_fetch, ("name", "name")).fetchall())
-            rows.sort(key=lambda r: natural_key(r["name"] or ""))
-            return rows
-
-        avg2, mn2, mx2, result2 = _measure(py_sort)
-
-        sql_nosort = SQL_FETCH_BASIC.format(path_query=path_q)
-        avg3, mn3, mx3, rows3 = _measure_sql(conn, sql_nosort)
+        avg1, mn1, mx1, rows1 = _measure_sql(conn, _fetch_sorted(ALL_FILES_SQL, "modified"))
+        avg2, mn2, mx2, result2 = _measure(_name_sort_python(conn, ALL_FILES_SQL))
+        avg3, mn3, mx3, rows3 = _measure_sql(conn, _fetch_basic(ALL_FILES_SQL))
 
         print(f"\n[gen n={n:,}] === Sort Cost Comparison ===")
         print(f"  No sort:        {_fmt(avg3, mn3, mx3, rows3)}")
@@ -916,16 +698,11 @@ class TestAlternativeApproaches:
         if n != GENERATED_SIZES[-1]:
             pytest.skip("only largest")
 
-        path_q = SQL_ALL_PATHS
-        sql_view = f"""
-        SELECT m.path, m.source, m.aspect_ratio
-        FROM files_full AS m JOIN ({path_q}) AS s USING(path)
-        """
-        sql_direct = f"""
-        SELECT f.path, f.source, f.aspect_ratio
+        sql_view = "SELECT m.path, m.source, m.aspect_ratio FROM files_full AS m"
+        sql_direct = """
+        SELECT f.path, s.source, f.aspect_ratio
         FROM files AS f
-        JOIN sources AS s ON s.source = f.source
-        JOIN ({path_q}) AS s2 ON s2.path = f.path
+        JOIN sources AS s ON s.id = f.source_id
         """
 
         print(f"\n[gen n={n:,}] === files_full view vs direct join ===")

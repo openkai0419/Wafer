@@ -122,7 +122,7 @@ def _top_name_suffix(conn) -> str | None:
 
 
 def _top_virtual_source(conn) -> tuple[str, int] | None:
-    row = conn.execute("SELECT source, COUNT(*) AS n FROM files WHERE path LIKE '%::%' GROUP BY source ORDER BY n DESC LIMIT 1").fetchone()
+    row = conn.execute("SELECT s.source AS source, COUNT(*) AS n FROM files AS f JOIN sources AS s ON s.id = f.source_id WHERE f.path LIKE '%::%' GROUP BY s.source ORDER BY n DESC LIMIT 1").fetchone()
     if not row:
         return None
     return row["source"], row["n"]

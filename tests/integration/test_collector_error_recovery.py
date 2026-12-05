@@ -7,6 +7,7 @@ from wafer.core.db.file_db import FileDB, read_pending_sources
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.collector.base import CollectorResult, BaseCollectorPlugin
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
+from test_support.db_rows import collector_status
 from test_support.scan_harness import ScanHarness
 
 
@@ -165,12 +166,7 @@ class TestFailedCollectorWrittenToDB:
             ]
             _write_results(h.db, results)
 
-            row = h.db.read_conn.execute(
-                "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-                (norm,),
-            ).fetchone()
-            assert row is not None
-            assert row[0] == "fail"
+            assert collector_status(h.db.read_conn, norm, "exiftool") == "fail"
 
     def test_ok_overwrites_previous_fail(self, tmp_path):
         img_dir = tmp_path / "photos"
@@ -187,8 +183,7 @@ class TestFailedCollectorWrittenToDB:
             fail_results = [{"source": norm, "path": norm, "status": False, "collector": "exiftool"}]
             _write_results(h.db, fail_results)
 
-            row = h.db.read_conn.execute("SELECT status FROM collection_status WHERE source=? AND collector='exiftool'", (norm,)).fetchone()
-            assert row[0] == "fail"
+            assert collector_status(h.db.read_conn, norm, "exiftool") == "fail"
 
             ok_results = [
                 {
@@ -202,5 +197,4 @@ class TestFailedCollectorWrittenToDB:
             ]
             _write_results(h.db, ok_results)
 
-            row2 = h.db.read_conn.execute("SELECT status FROM collection_status WHERE source=? AND collector='exiftool'", (norm,)).fetchone()
-            assert row2[0] == "ok"
+            assert collector_status(h.db.read_conn, norm, "exiftool") == "ok"

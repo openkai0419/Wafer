@@ -53,6 +53,14 @@ def status_rows(conn: sqlite3.Connection, source: str | None = None) -> list[tup
     )
 
 
+def collector_status(conn: sqlite3.Connection, source: str, collector: str) -> str | None:
+    return next((status for _, name, status, _ in status_rows(conn, source) if name == collector), None)
+
+
+def count_status(conn: sqlite3.Connection, collector: str | None = None, status: str | None = None) -> int:
+    return sum(1 for _, name, current, _ in status_rows(conn) if collector in (None, name) and status in (None, current))
+
+
 def filter_paths(conn: sqlite3.Connection, filter_cls, params: dict) -> set[str] | None:
     sql, bind = filter_cls.build_file_query(params, str)
     condition, condition_bind = filter_cls.build_file_condition(params, str, "f")

@@ -9,6 +9,7 @@ from wafer.core.db.file_db import FileDB, iter_source_stats, read_pending_source
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.collector.base import CollectorResult
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
+from test_support.db_rows import collector_status, count_status, meta_rows, status_rows
 from test_support.scan_harness import ScanHarness
 
 
@@ -95,11 +96,8 @@ class TestImagePipeline:
             assert results[0]["source"] == norm
             assert results[0]["aspect"] == 2.0
 
-            dispatched = h.db.read_conn.execute(
-                "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-                (norm,),
-            ).fetchone()
-            assert dispatched[0] == "dispatched"
+            dispatched = collector_status(h.db.read_conn, norm, "exiftool")
+            assert dispatched == "dispatched"
 
             writer = FileDB(str(db_path))
             writer.start()
@@ -115,14 +113,11 @@ class TestImagePipeline:
                 file_row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path=?", (norm,)).fetchone()
                 assert file_row[0] == 2.0
 
-                meta = db.read_conn.execute("SELECT key, value FROM meta_info WHERE path=?", (norm,)).fetchall()
+                meta = meta_rows(db.read_conn, norm)
                 assert len(meta) > 0
 
-                cs = db.read_conn.execute(
-                    "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-                    (norm,),
-                ).fetchone()
-                assert cs[0] == "ok"
+                cs = collector_status(db.read_conn, norm, "exiftool")
+                assert cs == "ok"
 
                 no_pending = read_pending_sources(db.read_conn, "exiftool", 5000)
                 assert len(no_pending) == 0
@@ -196,11 +191,8 @@ class TestImagePipeline:
             try:
                 for img_p in [jpg_path, png_path]:
                     norm = normalize_path(str(img_p))
-                    cs = db.read_conn.execute(
-                        "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-                        (norm,),
-                    ).fetchone()
-                    assert cs[0] == "ok"
+                    cs = collector_status(db.read_conn, norm, "exiftool")
+                    assert cs == "ok"
                     src = db.read_conn.execute("SELECT source FROM sources WHERE source=?", (norm,)).fetchone()
                     assert src is not None
 
@@ -208,11 +200,7 @@ class TestImagePipeline:
                 txt_src = db.read_conn.execute("SELECT source FROM sources WHERE source=?", (txt_norm,)).fetchone()
                 assert txt_src is not None
 
-                txt_cs = db.read_conn.execute(
-                    "SELECT count(*) FROM collection_status WHERE source=? AND collector='exiftool'",
-                    (txt_norm,),
-                ).fetchone()
-                assert txt_cs[0] == 0
+                assert collector_status(db.read_conn, txt_norm, "exiftool") is None
             finally:
                 db.close()
 
@@ -245,8 +233,8 @@ class TestImagePipeline:
             files = h.db.read_conn.execute("SELECT path FROM files").fetchall()
             assert len(files) == 1
 
-            cs_sources = h.db.read_conn.execute("SELECT DISTINCT source FROM collection_status").fetchall()
-            assert cs_sources == [(normalize_path(str(f1)),)]
+            cs_sources = {source for source, *_ in status_rows(h.db.read_conn)}
+            assert cs_sources == {normalize_path(str(f1))}
 
     def test_modified_file_re_registered(self, tmp_path):
         file_dir = tmp_path / "mutable"
@@ -272,11 +260,8 @@ class TestImagePipeline:
 
         db_check = FileDB(db_path)
         db_check.start()
-        cs_before = db_check.read_conn.execute(
-            "SELECT status FROM collection_status WHERE source=? AND collector='exiftool'",
-            (norm,),
-        ).fetchone()
-        assert cs_before[0] == "ok"
+        cs_before = collector_status(db_check.read_conn, norm, "exiftool")
+        assert cs_before == "ok"
         old_mtime = db_check.read_conn.execute("SELECT modified FROM sources WHERE source=?", (norm,)).fetchone()[0]
         db_check.close()
 
@@ -318,7 +303,7 @@ class TestDispatcherSimulation:
             file_info_map = {r[0]: (r[1], r[2]) for r in pending}
             h.db.mark_dispatched(pending_paths, "exiftool")
 
-            dispatched_count = h.db.read_conn.execute("SELECT count(*) FROM collection_status WHERE collector='exiftool' AND status='dispatched'").fetchone()[0]
+            dispatched_count = count_status(h.db.read_conn, "exiftool", "dispatched")
             assert dispatched_count == 5
 
             plugin = _get_exif_plugin()()
@@ -337,7 +322,7 @@ class TestDispatcherSimulation:
             db = FileDB(db_path)
             db.start()
             try:
-                ok_count = db.read_conn.execute("SELECT count(*) FROM collection_status WHERE collector='exiftool' AND status='ok'").fetchone()[0]
+                ok_count = count_status(db.read_conn, "exiftool", "ok")
                 assert ok_count == 5
 
                 pending_after = read_pending_sources(db.read_conn, "exiftool", 5000)
@@ -367,7 +352,7 @@ class TestDispatcherSimulation:
             paths = [r[0] for r in pending]
             h.db.mark_dispatched(paths, "exiftool")
 
-            dispatched = h.db.read_conn.execute("SELECT count(*) FROM collection_status WHERE status='dispatched'").fetchone()[0]
+            dispatched = count_status(h.db.read_conn, status="dispatched")
             assert dispatched == 1
 
             h.db.reset_stale(["exiftool"])
@@ -383,10 +368,7 @@ class TestWriterCollectorField:
         db.start()
         db.initialize_database()
 
-        db.conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h1')")
-        db.conn.execute("INSERT INTO sources (source, file_hash, size, modified) VALUES ('src1', 'h1', 100, 1.0)")
-        db.conn.execute("INSERT INTO files (path, source, aspect_ratio) VALUES ('src1', 'src1', 1.0)")
-        db.conn.commit()
+        db.upsert_sources([("src1", "h1", 100, 1.0, None, None)], [("src1", "src1", None, 1.0, None)])
         db.close()
 
         writer = FileDB(str(db_path))
@@ -409,7 +391,6 @@ class TestWriterCollectorField:
 
         db2 = FileDB(db_path)
         db2.start()
-        cs = db2.read_conn.execute("SELECT collector, status FROM collection_status WHERE source='src1'").fetchone()
-        assert cs[0] == "custom_plugin"
-        assert cs[1] == "ok"
+        cs = status_rows(db2.read_conn, "src1")
+        assert [(collector, status) for _, collector, status, _ in cs] == [("custom_plugin", "ok")]
         db2.close()

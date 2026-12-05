@@ -345,8 +345,7 @@ def load_worker_plugins(kind: str, name: str) -> list[str]:
     return _load_scoped_plugins(select, with_builtin_image_loaders=True)
 
 
-def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
-    global _command_registry_ref
+def plugin_registries() -> dict[str, RegistryBase]:
     from .viewer.handler import viewer_resolver
     from .grid.handler import grid_resolver
     from .grid_overlay.handler import grid_overlay_registry
@@ -358,10 +357,8 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
     from .key_value_panel.handler import key_value_panel_registry
     from .rename.handler import rename_source_registry
     from .imageloader.handler import image_loader_resolver
-    from ..builtins.registration import register_all
 
-    command_registry = CommandGroupRegistry()
-    registries = {
+    return {
         PLUGIN_KIND_VIEWER: viewer_resolver.registry,
         PLUGIN_KIND_GRID: grid_resolver.registry,
         PLUGIN_KIND_GRID_OVERLAY: grid_overlay_registry,
@@ -374,8 +371,15 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
         PLUGIN_KIND_KEY_VALUE_PANEL: key_value_panel_registry,
         PLUGIN_KIND_RENAME_SOURCE: rename_source_registry,
         PLUGIN_KIND_IMAGE_LOADER: image_loader_resolver.registry,
-        PLUGIN_KIND_COMMAND: command_registry,
+        PLUGIN_KIND_COMMAND: CommandGroupRegistry(),
     }
+
+
+def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
+    global _command_registry_ref
+    from ..builtins.registration import register_all
+
+    registries = plugin_registries()
     register_all(registries)
 
     settings = PluginSettings.snapshot()
@@ -390,7 +394,7 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
 
     _apply_priority_order(registries, settings)
 
-    _command_registry_ref = command_registry
+    _command_registry_ref = registries[PLUGIN_KIND_COMMAND]
     return result
 
 

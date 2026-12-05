@@ -93,6 +93,13 @@ class MultiSpanCalculator(BaseLayoutCalculator):
         _aw = AREA_WEIGHT
         _awg = AREA_WEIGHT_GAP
         _sc_keys = sorted(spans_by_sc.keys())
+        windows = {sc: heights if sc == 1 else [0] * (num_cols - sc + 1) for sc in _sc_keys}
+        wide_windows = [(sc, windows[sc]) for sc in _sc_keys if sc > 1]
+
+        def refresh_windows(c, sc):
+            for width, window in wide_windows:
+                for i in range(max(0, c - width + 1), min(len(window), c + sc)):
+                    window[i] = max(heights[i : i + width])
 
         while item_idx < n:
             if self._cancelled:
@@ -155,6 +162,7 @@ class MultiSpanCalculator(BaseLayoutCalculator):
                                 heights[c + dc] = top
                                 if top > h_max:
                                     h_max = top
+                        refresh_windows(c, sc)
 
                         sw, sh = span_dims[(sc, sr)]
                         if hz:
@@ -180,21 +188,9 @@ class MultiSpanCalculator(BaseLayoutCalculator):
             best_slot_sr = 1
 
             for sc in _sc_keys:
-                c_end = num_cols - sc + 1
-                best_c = 0
-                best_row = heights[0]
-                for dc in range(1, sc):
-                    if heights[dc] > best_row:
-                        best_row = heights[dc]
-                for c in range(1, c_end):
-                    row = heights[c]
-                    for dc in range(1, sc):
-                        h = heights[c + dc]
-                        if h > row:
-                            row = h
-                    if row < best_row:
-                        best_row = row
-                        best_c = c
+                window = windows[sc]
+                best_row = min(window)
+                best_c = window.index(best_row)
 
                 gap = best_row - frontier
                 penalty = _pw * gap / (gap + num_cols)
@@ -219,6 +215,7 @@ class MultiSpanCalculator(BaseLayoutCalculator):
             top = r + sr
             for dc in range(sc):
                 heights[c + dc] = top
+            refresh_windows(c, sc)
             if top > h_max:
                 h_max = top
             h_min = min(heights)

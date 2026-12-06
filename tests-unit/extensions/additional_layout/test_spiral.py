@@ -1,7 +1,7 @@
 import time
 from itertools import pairwise
 
-from extensions.additional_layout.golden_spiral import PHI, GoldenSpiralCalculator, spiral_cells
+from extensions.additional_layout.spiral import PHI, SpiralCalculator, spiral_cells
 
 BASE = 200
 SPACING = 4
@@ -10,7 +10,7 @@ HEIGHT = 800
 
 
 def layout(aspects, width=WIDTH, height=HEIGHT, orientation=0, base=BASE):
-    calc = GoldenSpiralCalculator(aspects, base, SPACING, width, height, orientation)
+    calc = SpiralCalculator(aspects, base, SPACING, width, height, orientation)
     calc.run()
     return [calc._result[i] for i in range(len(calc._result))]
 
@@ -100,7 +100,7 @@ def test_cells_shrink():
 
 
 def test_without_viewport_height():
-    calc = GoldenSpiralCalculator([1.0] * 50, BASE, SPACING, WIDTH, None, 0)
+    calc = SpiralCalculator([1.0] * 50, BASE, SPACING, WIDTH, None, 0)
     calc.run()
     page = [calc._result[i] for i in range(len(calc._result)) if calc._result[i].y() < WIDTH / PHI]
     assert max(r.y() + r.height() for r in page) == round(WIDTH / PHI)

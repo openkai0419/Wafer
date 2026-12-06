@@ -8,6 +8,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - Databases store files, keys and hashes as integer ids: about 4x smaller, writes 4-5x faster and most searches faster. Each database is converted once on first open (it resumes if interrupted; until done the Grid View shows "Updating database…" instead of the list).
 - Filters build SQL with `build_file_query` / `build_file_condition`; extensions that override `build_path_query` must rename it.
+- Bento fills each band with frames of varied sizes and splits every frame into three images fitted to their shape; no straight seam runs across a band.
+- Golden Spiral is renamed Spiral (choose it again if it was selected).
 
 ## [v0.9.0]
 ### Added

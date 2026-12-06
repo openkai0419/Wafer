@@ -1,75 +1,91 @@
 import math
 import random
-from collections import namedtuple
-from functools import cache
-from operator import sub
 
 from wafer.core.logs import AppLogger
 from wafer.core.profiling import profiler
 from wafer.plugin.layout import SCROLLBAR_INT_MAX, BaseLayoutCalculator, BaseLayoutPlugin
 
-from ._geometry import edges, orient
+from ._bento_frames import BAND_UNITS, FRAME_SIDES, MAX_BAND_UNITS, band_patterns
+from ._geometry import orient
 
-Tile = namedtuple("Tile", "width height")
-Slot = namedtuple("Slot", "col row width height")
-
-TILES = (Tile(2, 2), Tile(3, 2), Tile(2, 3), Tile(3, 3))
-BAND_ROWS = 12
-MIN_COLUMNS = 2
-REGION_WIDTHS = (2, 3, 4, 5)
-CANDIDATES = 8
+UNITS_PER_BASE = 3
+MIN_SHARE = 0.2
+FIT_JITTER = 0.08
+SPLIT_TOLERANCE = 1.3
+IMAGES_PER_FRAME = 3
 
 
-@cache
-def tilings(width, rows, tiles):
-    found = []
-    full = (1 << (width * rows)) - 1
-    shapes = []
-    for tile in tiles:
-        bits = 0
-        for dr in range(tile.height):
-            for dc in range(tile.width):
-                bits |= 1 << (dr * width + dc)
-        shapes.append((tile, bits))
-
-    def place(mask, slots):
-        if mask == full:
-            found.append(tuple(sorted(slots, key=lambda s: (s.row, s.col))))
-            return
-        cell = (~mask & (mask + 1)).bit_length() - 1
-        row, col = divmod(cell, width)
-        for tile, bits in shapes:
-            if col + tile.width > width or row + tile.height > rows:
-                continue
-            placed = bits << cell
-            if mask & placed:
-                continue
-            slots.append(Slot(col, row, tile.width, tile.height))
-            place(mask | placed, slots)
-            slots.pop()
-
-    place(0, [])
-    return tuple(found)
+def clean_aspect(aspect):
+    return aspect if aspect and math.isfinite(aspect) and aspect > 0 else 1.0
 
 
-def region_tilings(width):
-    found = tilings(width, BAND_ROWS, TILES)
-    return found or ((Slot(0, 0, width, BAND_ROWS),),)
+def shares(weights):
+    total = sum(weights)
+    fractions = [w / total for w in weights]
+    while min(fractions) < MIN_SHARE - 1e-9:
+        small = [f < MIN_SHARE for f in fractions]
+        rest = 1 - MIN_SHARE * sum(small)
+        free = sum(f for f, s in zip(fractions, small) if not s)
+        fractions = [MIN_SHARE if s else f * rest / free for f, s in zip(fractions, small)]
+    return fractions
 
 
-def mean_tile_side():
-    total = 0.0
-    count = 0
-    for width in REGION_WIDTHS:
-        for tiling in region_tilings(width):
-            total += sum(math.sqrt(slot.width * slot.height) for slot in tiling)
-            count += len(tiling)
-    return total / count
+def cut(region, weights, across):
+    x, y, w, h = region
+    parts, start = [], 0.0
+    for fraction in shares(weights):
+        if across:
+            parts.append((x + w * start, y, w * fraction, h))
+        else:
+            parts.append((x, y + h * start, w, h * fraction))
+        start += fraction
+    return parts
 
 
-def width_options(remaining):
-    smallest = min(REGION_WIDTHS)
-    return [w for w in REGION_WIDTHS if w == remaining or remaining - w >= smallest] or [remaining]
+def side_by_side(*aspects):
+    return sum(aspects)
+
+
+def stacked(*aspects):
+    return 1 / sum(1 / a for a in aspects)
+
+
+def ideal_aspects(aspects):
+    if len(aspects) == 1:
+        return (aspects[0],)
+    if len(aspects) == 2:
+        return (side_by_side(*aspects), stacked(*aspects))
+    a, b, c = aspects
+    return (
+        side_by_side(a, b, c),
+        stacked(a, b, c),
+        side_by_side(a, stacked(b, c)),
+        side_by_side(stacked(a, b), c),
+        stacked(a, side_by_side(b, c)),
+        stacked(side_by_side(a, b), c),
+    )
+
+
+def arrange(region, shape, aspects):
+    if len(aspects) == 1:
+        return [region]
+    inverse = [1 / a for a in aspects]
+    if shape == 0:
+        return cut(region, aspects, True)
+    if shape == 1:
+        return cut(region, inverse, False)
+    a, b, c = aspects
+    if shape == 2:
+        left, right = cut(region, (a, stacked(b, c)), True)
+        return [left, *cut(right, inverse[1:], False)]
+    if shape == 3:
+        left, right = cut(region, (stacked(a, b), c), True)
+        return [*cut(left, inverse[:2], False), right]
+    if shape == 4:
+        top, bottom = cut(region, (1 / a, 1 / side_by_side(b, c)), False)
+        return [top, *cut(bottom, (b, c), True)]
+    top, bottom = cut(region, (1 / side_by_side(a, b), 1 / c), False)
+    return [*cut(top, (a, b), True), bottom]
 
 
 class BentoCalculator(BaseLayoutCalculator):
@@ -77,67 +93,80 @@ class BentoCalculator(BaseLayoutCalculator):
     def run(self):
         hz = self.orientation < 2
         reverse = self.orientation % 2 == 1
-        aspects = self.aspect_ratios
-        n = len(aspects)
+        n = len(self.aspect_ratios)
         if n == 0:
             self._emit([], 0, hz)
             return
-
         container = self.container_width if hz else self.container_height
         if container is None:
             raise ValueError("Bento layout requires container dimension")
 
         spacing = self.spacing
-        cell_target = (self.base_size + spacing) / mean_tile_side() - spacing
-        cols = max(MIN_COLUMNS, round((container + spacing) / (cell_target + spacing)))
-        sec_edges = edges(cols, container, spacing)
-        cell = max(1.0, (container + spacing) / cols - spacing)
-        row_pitch = cell + spacing
-        band_pitch = BAND_ROWS * row_pitch
+        aspects = [clean_aspect(a) if hz else 1 / clean_aspect(a) for a in self.aspect_ratios]
+        span = container + spacing
+        natural_units = span * UNITS_PER_BASE / (self.base_size + spacing)
+        units = max(FRAME_SIDES.start, min(MAX_BAND_UNITS, round(natural_units)))
+        pitch = span / units
+        stretch = max(1.0, natural_units / units)
+        patterns, _ = band_patterns(units)
 
-        log_ar = [math.log(a) if a and math.isfinite(a) and a > 0 else 0.0 for a in aspects]
-        library = {}
+        def log_shape(region):
+            return math.log(max(1.0, region[2] - spacing) / max(1.0, region[3] - spacing))
 
-        def slot_log(slot):
-            sec = slot.width * cell + (slot.width - 1) * spacing
-            prim = slot.height * cell + (slot.height - 1) * spacing
-            return math.log(sec / prim if hz else prim / sec)
+        def misfit(region, start):
+            target = log_shape(region)
+            return min(abs(math.log(ideal) - target) for ideal in ideal_aspects(aspects[start : start + IMAGES_PER_FRAME]))
 
-        def scored_tilings(width):
-            if width not in library:
-                scored = [(tiling, tuple(slot_log(slot) for slot in tiling), len(tiling)) for tiling in region_tilings(width)]
-                random.Random(width).shuffle(scored)
-                library[width] = scored + scored[: CANDIDATES - 1]
-            return library[width]
+        def place(region, start, rng, out):
+            window = aspects[start : start + IMAGES_PER_FRAME]
+            target = log_shape(region)
+            ideals = ideal_aspects(window)
+            shape = min(range(len(ideals)), key=lambda k: abs(math.log(ideals[k]) - target) + rng.uniform(0, FIT_JITTER))
+            out.extend(arrange(region, shape, window))
+            return start + len(window)
 
-        cells = []
+        def fill(region, start, rng, out, goal):
+            if start >= n:
+                return start
+            area = region[2] * region[3]
+            if area <= goal * SPLIT_TOLERANCE:
+                return place(region, start, rng, out)
+            parts = 3 if rng.random() < 0.5 else 2
+            weights = [rng.uniform(0.8, 1.25) for _ in range(parts)]
+            across = region[2] * rng.uniform(0.8, 1.25) > region[3]
+            if area / parts <= goal * SPLIT_TOLERANCE and n - start >= IMAGES_PER_FRAME * parts:
+                across = min(
+                    (across, not across),
+                    key=lambda option: sum(misfit(part, start + IMAGES_PER_FRAME * i) for i, part in enumerate(cut(region, weights, option))),
+                )
+            for part in cut(region, weights, across):
+                start = fill(part, start, rng, out, goal)
+            return start
+
+        regions = []
         index = 0
         band = 0
+        band_pitch = BAND_UNITS * pitch
         while index < n:
             if self._cancelled:
                 return
-            rng = random.Random(band)
-            band_start = band * band_pitch
-            col = 0
-            while col < cols and index < n:
-                best_crop = math.inf
-                for option in width_options(cols - col):
-                    choices = scored_tilings(option)
-                    window = log_ar[index : index + BAND_ROWS * option]
-                    start = rng.randrange(len(choices) - CANDIDATES + 1) if len(choices) > CANDIDATES else 0
-                    for candidate, logs, count in choices[start : start + CANDIDATES]:
-                        crop = sum(map(abs, map(sub, window, logs))) / min(count, len(window))
-                        if crop < best_crop:
-                            best_crop, width, tiling = crop, option, candidate
-                for slot in tiling[: n - index]:
-                    sec = sec_edges[col + slot.col]
-                    sec_size = sec_edges[col + slot.col + slot.width] - sec - spacing
-                    prim = round(band_start + slot.row * row_pitch)
-                    prim_end = round(band_start + (slot.row + slot.height) * row_pitch - spacing)
-                    cells.append((sec, prim, max(1, sec_size), max(1, prim_end - prim)))
-                index += min(len(tiling), n - index)
-                col += width
+            rng = random.Random(f"{units}:{band}")
+            pattern = patterns[rng.randrange(len(patterns))]
+            flip_x, flip_y = rng.random() < 0.5, rng.random() < 0.5
+            frames = sorted(
+                (BAND_UNITS - f.row - f.height if flip_y else f.row, units - f.col - f.width if flip_x else f.col, f.width, f.height) for f in pattern
+            )
+            for row, col, width, height in frames:
+                frame = (col * pitch, band * band_pitch + row * pitch, width * pitch, height * pitch)
+                index = fill(frame, index, rng, regions, frame[2] * frame[3] / stretch**2)
+                if index >= n:
+                    break
             band += 1
+
+        cells = []
+        for x, y, w, h in regions:
+            sec, prim = round(x), round(y)
+            cells.append((sec, prim, max(1, round(x + w) - spacing - sec), max(1, round(y + h) - spacing - prim)))
 
         total_primary = round(band * band_pitch - spacing)
         if total_primary > SCROLLBAR_INT_MAX:

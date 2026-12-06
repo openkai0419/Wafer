@@ -99,13 +99,11 @@ EXPECTED_PLUGINS = {
     },
     "additional_layout": {
         ("layout", "BentoLayout"),
-        ("layout", "BentoTrialLayout"),
-        ("layout", "BentoTrialThreeLayout"),
-        ("layout", "GoldenSpiralLayout"),
         ("layout", "MultiSpanLayout"),
         ("layout", "MultiSpanTilingLayout"),
         ("layout", "OptimizedJustifiedLayout"),
         ("layout", "OrganicPartitionLayout"),
+        ("layout", "SpiralLayout"),
     },
     "color": {
         ("collector", "ColorCollector"),

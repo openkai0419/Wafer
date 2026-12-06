@@ -8,7 +8,7 @@ SCREENS = ((1600, 900), (900, 1400))
 BASES = (100, 200, 300)
 SPACING = 4
 ASPECTS = ([0.5] * 5 + [0.68] * 40 + [1.0] * 20 + [1.5] * 20 + [1.78] * 15) * 10
-SMALLEST_ONLY = {"goldenSpiral"}
+SMALLEST_ONLY = {"spiral"}
 
 
 def run_layout(cls, base, width, height):
@@ -38,7 +38,7 @@ def layout_names():
 
 def test_known_layouts_are_registered():
     names = {cls.NAME for cls in layout_registry.list_all()}
-    assert {"justified", "masonry", "bento", "goldenSpiral", "multiSpan", "multiSpanTiling"} <= names
+    assert {"justified", "masonry", "bento", "spiral", "multiSpan", "multiSpanTiling"} <= names
 
 
 @pytest.mark.parametrize("name", layout_names())

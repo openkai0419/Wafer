@@ -65,7 +65,7 @@ def to_pixels(cells):
     return pixels
 
 
-class GoldenSpiralCalculator(BaseLayoutCalculator):
+class SpiralCalculator(BaseLayoutCalculator):
     @profiler.profile
     def run(self):
         hz = self.orientation < 2
@@ -78,7 +78,7 @@ class GoldenSpiralCalculator(BaseLayoutCalculator):
         container = self.container_width if hz else self.container_height
         viewport = self.container_height if hz else self.container_width
         if container is None:
-            raise ValueError("Golden Spiral layout requires container dimension")
+            raise ValueError("Spiral layout requires container dimension")
 
         spacing = self.spacing
         page_width = max(1, container)
@@ -114,15 +114,15 @@ class GoldenSpiralCalculator(BaseLayoutCalculator):
         total_primary = page * page_pitch - spacing
         if total_primary > SCROLLBAR_INT_MAX:
             total_primary = SCROLLBAR_INT_MAX
-            AppLogger.debug(f"[GoldenSpiralLayout] clamped total_primary to {SCROLLBAR_INT_MAX}")
+            AppLogger.debug(f"[SpiralLayout] clamped total_primary to {SCROLLBAR_INT_MAX}")
         self._emit(orient(cells, hz, reverse, container, total_primary), total_primary, hz)
 
 
-class GoldenSpiralLayout(BaseLayoutPlugin):
-    NAME = "goldenSpiral"
-    DISPLAY_NAME = "Golden Spiral"
+class SpiralLayout(BaseLayoutPlugin):
+    NAME = "spiral"
+    DISPLAY_NAME = "Spiral"
     DEFAULT_ENABLED = True
 
     @classmethod
     def create_calculator(cls, aspect_ratios, base_size, spacing, container_width, container_height, orientation):
-        return GoldenSpiralCalculator(aspect_ratios, base_size, spacing, container_width, container_height, orientation)
+        return SpiralCalculator(aspect_ratios, base_size, spacing, container_width, container_height, orientation)

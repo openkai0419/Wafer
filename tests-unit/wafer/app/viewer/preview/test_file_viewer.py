@@ -398,7 +398,7 @@ class TestViewerBatchNavigation:
         _image_viewer(w).set_image_spread(pages=3)
 
         assert _image_viewer(w).display_count(0, model.paths) == 3
-        assert len(w._resolve_viewer_batch(0).contexts) == 3
+        assert len(w._resolve_viewer_batch(model.paths, 0, str(first)).contexts) == 3
 
     def test_single_widget_viewer_does_not_expand_display_count(self, qtbot):
         class GreedySingleViewer(WidgetViewerPlugin):
@@ -415,7 +415,7 @@ class TestViewerBatchNavigation:
         w, model = self._make_controller(qtbot)
         model.set_items(["a.singleview", "b.singleview", "c.singleview"], None)
 
-        assert w._display_count(GreedySingleViewer.NAME, 0) == 1
+        assert w._display_count(GreedySingleViewer.NAME, 0, model.paths) == 1
 
 
 def test_format_meta_no_collectors_omits_key():
@@ -491,6 +491,7 @@ def _make_viewer_stub():
     viewer = MagicMock(spec=FileViewerController)
     viewer._pending_meta = None
     viewer._pending_content = None
+    viewer._meta_shown = False
     viewer._loading_path = None
     viewer._target_plugin = None
     viewer._target_contexts = ()
@@ -628,8 +629,8 @@ def test_on_path_changed_widget_sets_target():
     viewer.model.path_at.return_value = "/test.mp4"
     viewer.model.paths = ["/test.mp4"]
     viewer.model.count.return_value = 1
-    viewer._resolve_viewer_batch = lambda index, cancel=None: ViewerBatch("stub_widget", "/test.mp4", (_context("/test.mp4"),))
-    viewer._on_content_ready = lambda cancel, batch: FileViewerController._on_content_ready(viewer, cancel, batch)
+    viewer._resolve_viewer_batch = lambda paths, index, path, cancel=None: ViewerBatch("stub_widget", "/test.mp4", (_context("/test.mp4"),))
+    viewer._on_content_ready = lambda cancel, paths, batch: FileViewerController._on_content_ready(viewer, cancel, paths, batch)
 
     initial_plugin = viewer.content_viewer._current_plugin_name
     with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
@@ -779,3 +780,116 @@ def test_image_viewer_reads_the_new_image_after_its_paths_are_discarded(qtbot, t
     viewer._image_cache.discard_paths([str(path)])
 
     assert viewer.load_images([str(path)])[0][1].size().toTuple() == (80, 60)
+
+
+class TestSpreadFollowsTheGatheredList:
+    ARCHIVE = "C:/a/z.zip"
+    M1, M2, M3 = (f"C:/a/z.zip::{name}" for name in ("1.png", "2.png", "3.png"))
+    P, Q, R = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png"
+
+    def _setup(self, qtbot, monkeypatch, viewer_inline: bool):
+        from types import SimpleNamespace
+        from wafer.app.viewer.grid.items import GridItemModel
+        from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
+        from wafer.builtins.filters import SourceChildrenFilter
+        from wafer.core.common.virtual_paths import source_path
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        members = [self.M1, self.M2, self.M3]
+        model = FileViewModel()
+        model._dbpath_getter = lambda: ":memory:"
+        grid = GridItemModel()
+        provider = FileListProvider(model, grid)
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv, provider)
+        _image_viewer(controller).set_image_spread(pages=2)
+        provider_queue, viewer_queue, rendered = [], [], []
+        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, cancel=None, **k: provider_queue.append((fn, cancel)))
+        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: provider_queue.append((fn, None)))
+        monkeypatch.setattr(
+            provider._composer,
+            "execute",
+            lambda engine, entries, *a: (members, [source_path(p) for p in members], [1.0] * 3) if entries[0][0] is SourceChildrenFilter else ([], [], []),
+        )
+        monkeypatch.setattr("wafer.app.viewer.preview.file_viewer._format_meta", lambda engine, path, dbpath: {"_path": path})
+        monkeypatch.setattr(mv, "set_data", lambda data: None)
+        if viewer_inline:
+            monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: fn())
+            monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: fn())
+        else:
+            monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: viewer_queue.append((fn, cancel)))
+            monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: viewer_queue.append((fn, None)))
+        monkeypatch.setattr(viewer_resolver, "render", lambda contexts, plugin_name=None: rendered.append(tuple(c.path for c in contexts)))
+
+        def drain(queue):
+            while queue:
+                fn, cancel = queue.pop(0)
+                if cancel is None or not cancel.is_cancelled():
+                    fn()
+
+        paths = [self.P, self.M3, self.Q, self.M1, self.R]
+        grid.set_items(paths, [source_path(p) for p in paths], [1.0] * len(paths))
+        provider.set_mode(ListMode.SYNC)
+        provider.set_open_contained_files_as_list(True)
+        return SimpleNamespace(
+            model=model,
+            controller=controller,
+            provider=provider,
+            provider_queue=provider_queue,
+            viewer_queue=viewer_queue,
+            drain=drain,
+            rendered=rendered,
+        )
+
+    def teardown_method(self):
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        viewer_resolver.registry.instance(_IMAGE_VIEWER_NAME).set_image_spread(pages=1)
+
+    def test_a_spread_shows_the_gathered_neighbour(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1, self.R)
+
+        s.drain(s.provider_queue)
+
+        assert s.model.paths == [self.P, self.Q, self.M1, self.M2, self.M3, self.R]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+        assert s.rendered[-1] == (self.M1, self.M2)
+        assert s.controller.navigate_next(by_display_count=True) == self.M3
+
+    def test_an_equal_list_does_not_render_again(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        s.drain(s.provider_queue)
+        rendered = len(s.rendered)
+
+        s.model.set_items(list(s.model.paths), list(s.model.sources))
+
+        assert len(s.rendered) == rendered
+        assert s.controller.current_paths() == (self.M1, self.M2)
+
+    def test_a_gather_that_lands_before_the_viewer_resolves_still_renders(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.on_file_set(self.M1)
+
+        s.drain(s.provider_queue)
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == [(self.M1, self.M2)]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+
+    def test_a_resolve_against_a_replaced_list_is_dropped(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.set_open_contained_files_as_list(False)
+        s.provider.on_file_set(self.M1)
+        s.model.itemsChanged.disconnect()
+
+        s.model.set_items([self.P, self.M1, self.Q], [self.P, self.ARCHIVE, self.Q])
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == []

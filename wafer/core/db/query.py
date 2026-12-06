@@ -230,8 +230,6 @@ def _kv_sort_join(meta_key: str, conn: sqlite3.Connection | None = None):
 
 STOP_CHECK_STEPS = 10_000
 
-_warned_old_schema: set[str] = set()
-
 
 def run_search(db_path, search: Callable[[FileSearchEngine], T], should_stop: Callable[[], bool] | None = None) -> T | None:
     engine = FileSearchEngine(db_path, should_stop)
@@ -250,6 +248,7 @@ class FileSearchEngine:
     def __init__(self, db_path, should_stop: Callable[[], bool] | None = None):
         self.db_path = str(db_path)
         self.should_stop = should_stop
+        self.updating = False
         self._local = threading.local()
         self._connections = []
         self._lock = threading.Lock()
@@ -284,9 +283,8 @@ class FileSearchEngine:
                     return False
             if not is_current_schema(conn):
                 conn.close()
-                if self.db_path not in _warned_old_schema:
-                    _warned_old_schema.add(self.db_path)
-                    AppLogger.warning(f"Search is empty until the database finishes updating to the new format: {self.db_path}")
+                self.updating = True
+                AppLogger.debug(f"Search is empty until the database finishes updating to the new format: {self.db_path}")
                 return False
             conn.create_function("regexp", 2, regexp, deterministic=True)
             if self.should_stop is not None:

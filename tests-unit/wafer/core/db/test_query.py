@@ -6,7 +6,6 @@ import pytest
 
 from test_support.old_schema import create_old_schema
 from wafer.builtins.sorts import NoSort
-from wafer.core.db import query as query_module
 from wafer.plugin.query.composer import SearchComposer
 from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_file_conditions, key_file_queries, key_value_file_query, parse_keywords, run_search, standard_key_file_query
 from wafer.core.db.file_db import FileDB
@@ -538,7 +537,7 @@ class TestKeyFileQueries:
         assert params == []
 
 
-def test_search_on_unmigrated_db_returns_empty(tmp_path, monkeypatch):
+def test_search_on_unmigrated_db_is_empty_and_marks_the_engine_updating(tmp_path):
     db_path = str(tmp_path / "old.db")
     conn = sqlite3.connect(db_path)
     create_old_schema(conn)
@@ -547,16 +546,25 @@ def test_search_on_unmigrated_db_returns_empty(tmp_path, monkeypatch):
     conn.execute("INSERT INTO files (path, source) VALUES ('C:/a.jpg', 'C:/a.jpg')")
     conn.commit()
     conn.close()
-    warnings = []
-    monkeypatch.setattr(query_module.AppLogger, "warning", lambda text, *, exc=None: warnings.append(text))
+    engine = FileSearchEngine(db_path)
 
-    for _ in range(2):
-        engine = FileSearchEngine(db_path)
-        assert SearchComposer().execute(engine, [], NoSort, True) == ([], [], [])
-        assert engine.conn is None
-        engine.close()
+    assert SearchComposer().execute(engine, [], NoSort, True) == ([], [], [])
+    assert engine.conn is None
+    assert engine.updating is True
+    engine.close()
 
-    assert len(warnings) == 1
+
+def test_a_current_db_does_not_mark_the_engine_updating(tmp_path):
+    db = FileDB(tmp_path / "new.db")
+    db.start()
+    db.initialize_database()
+    db.close()
+    engine = FileSearchEngine(tmp_path / "new.db")
+
+    SearchComposer().execute(engine, [], NoSort, True)
+
+    assert engine.updating is False
+    engine.close()
 
 
 @pytest.mark.parametrize("name", ["Photos #1.db", "a%41b.db"])

@@ -224,6 +224,25 @@ def test_a_failed_search_clears_its_state(monkeypatch):
     assert svc._last_snapshot is None
 
 
+def test_a_database_that_is_updating_reports_updating_instead_of_a_result(monkeypatch):
+    svc = _make_service()
+    updating, finished, failed = [], [], []
+    svc.database_updating.connect(lambda: updating.append(True))
+    svc.search_finished.connect(lambda *a: finished.append(a))
+    svc.search_failed.connect(lambda: failed.append(True))
+
+    def updating_db(engine, *args):
+        engine.updating = True
+        return [], [], []
+
+    _run_search_inline(svc, monkeypatch, updating_db)
+
+    assert updating == [True]
+    assert finished == [] and failed == []
+    assert svc._running is None
+    assert svc._last_snapshot is None
+
+
 def test_a_new_search_stops_the_running_one_and_only_the_new_result_arrives(monkeypatch):
     svc = _make_service()
     finished, failed = [], []

@@ -30,11 +30,14 @@ _DEFAULTS = {
     "auto_execute_on_meta_update": True,
 }
 
+DATABASE_UPDATING = object()
+
 
 class SearchService(QtCore.QObject):
     search_started = QtCore.Signal()
     search_finished = QtCore.Signal(object, object, object, object)
     search_failed = QtCore.Signal()
+    database_updating = QtCore.Signal()
     params_changed = QtCore.Signal(dict)
 
     CANCEL_WITHIN_SECONDS = 5.0
@@ -188,6 +191,8 @@ class SearchService(QtCore.QObject):
 
         def search(engine):
             paths, sources, aspects = self._composer.execute(engine, filter_entries, sort_plugin, ascending)
+            if engine.updating:
+                return DATABASE_UPDATING
             return paths, sources, aspects, index_paths(paths)
 
         def task():
@@ -212,6 +217,8 @@ class SearchService(QtCore.QObject):
         elif not running.cancel.is_cancelled():
             if result is None:
                 self.search_failed.emit()
+            elif result is DATABASE_UPDATING:
+                self.database_updating.emit()
             else:
                 self._last_snapshot = running.snapshot
                 AppLogger.debug(f"search done: {len(result[0])} results")

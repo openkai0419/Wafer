@@ -1,6 +1,7 @@
 from unittest.mock import ANY, MagicMock, call, patch
 
 import pytest
+from PySide6 import QtCore
 
 from wafer.qt.common.dispatcher import CancelSlot, CancelToken
 
@@ -260,6 +261,64 @@ class TestOnDbUpdated:
         getattr(win, handler)("other_db")
         win.search_row_widget.invalidate_key_cache.assert_not_called()
         win.search.assert_not_called()
+
+
+class TestDatabaseUpdating:
+    @pytest.fixture
+    def win(self, qtbot):
+        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow.__new__(MainWindow)
+            win.overlay_stack = MagicMock()
+            win.loading_indicator = MagicMock()
+            win.database_update_overlay = MagicMock()
+            hidden = [True]
+            win.database_update_overlay.isHidden.side_effect = lambda: hidden[0]
+            win.database_update_overlay.start.side_effect = lambda: hidden.__setitem__(0, False)
+            win.database_update_overlay.stop.side_effect = lambda: hidden.__setitem__(0, True)
+            win.search = MagicMock()
+            win._database_update_recheck = QtCore.QTimer()
+            win._database_update_recheck.setSingleShot(True)
+            win._database_update_recheck.setInterval(10)
+            win._database_update_recheck.timeout.connect(lambda: win.search(db_updated=True))
+            yield win
+            win._database_update_recheck.stop()
+
+    def test_updating_replaces_the_spinner_with_the_overlay_and_searches_again_later(self, win, qtbot):
+        win._on_database_updating()
+
+        win.loading_indicator.stop.assert_called_once()
+        win.overlay_stack.show_persistent.assert_called_once_with("database_updating")
+        assert not win.database_update_overlay.isHidden()
+        qtbot.waitUntil(lambda: win.search.called, timeout=1000)
+        win.search.assert_called_once_with(db_updated=True)
+
+    def test_a_search_while_updating_does_not_show_the_spinner(self, win):
+        win._on_database_updating()
+        win.loading_indicator.reset_mock()
+
+        win._on_search_started()
+
+        win.loading_indicator.start.assert_not_called()
+
+    @pytest.mark.parametrize("end", [lambda w: w._end_database_update(["a"], ["a"], [1.0], {}), lambda w: w._on_search_failed()])
+    def test_a_finished_or_failed_search_ends_the_update(self, win, end):
+        win._on_database_updating()
+
+        end(win)
+
+        assert win.database_update_overlay.isHidden()
+        win.overlay_stack.hide_persistent.assert_any_call("database_updating")
+        assert not win._database_update_recheck.isActive()
+
+    def test_the_spinner_shows_again_once_the_update_ended(self, win):
+        win._on_database_updating()
+        win._end_database_update()
+
+        win._on_search_started()
+
+        win.loading_indicator.start.assert_called_once()
 
 
 class TestOnDbReloadFailed:

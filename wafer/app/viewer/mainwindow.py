@@ -28,6 +28,7 @@ from .path_reveal import PathRevealer
 from ...core.store.settings import app_settings
 from .widgets.button_bar import IconButtonBar, IconButtonConfig
 from .widgets.foldertree import LazyFolderTreeView
+from .widgets.database_update_overlay import DatabaseUpdateOverlay
 from .widgets.loading_overlay import OverlayLoadingIndicator
 from .widgets.overlay_stack import OverlayStack
 from .widgets.progress_bar import ThinProgressBar
@@ -56,6 +57,8 @@ AppMenuRegistrar.setup_menu()
 
 
 class MainWindow(QtWidgets.QMainWindow):
+    DATABASE_UPDATE_RECHECK_MS = 5000
+
     def __init__(self, icon=None, parent=None, *, workspace_lock: WorkspaceLock, open_request: OpenRequest | None = None):
         super().__init__(parent=parent)
         self._workspace_lock = workspace_lock
@@ -88,8 +91,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self._db_reload_callbacks: list[Callable[[], None]] = []
         self.search_service = SearchService(lambda: self.database_path, parent=self)
         self.search_service.search_started.connect(self._on_search_started)
+        self.search_service.search_finished.connect(self._end_database_update)
         self.search_service.search_finished.connect(self._on_search_finished)
-        self.search_service.search_failed.connect(self._hide_loading)
+        self.search_service.search_failed.connect(self._on_search_failed)
+        self.search_service.database_updating.connect(self._on_database_updating)
+        self._database_update_recheck = QtCore.QTimer(self)
+        self._database_update_recheck.setSingleShot(True)
+        self._database_update_recheck.setInterval(self.DATABASE_UPDATE_RECHECK_MS)
+        self._database_update_recheck.timeout.connect(lambda: self.search(db_updated=True))
         UI.register_instance("SearchService", self.search_service)
         t.set_locale(app_settings.get("window/language", "en"))
         UI.register_instance("MainWindow", self)
@@ -437,6 +446,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.overlay_stack = OverlayStack(self.grid_view)
         UI.register_instance("OverlayStack", self.overlay_stack)
+        self.database_update_overlay = DatabaseUpdateOverlay()
+        self.overlay_stack.push_persistent(self.database_update_overlay, key="database_updating")
         self.loading_indicator = OverlayLoadingIndicator()
         self.overlay_stack.push_persistent(self.loading_indicator, key="loading")
         self.grid_view.layout_started.connect(self._on_layout_started)
@@ -765,7 +776,24 @@ class MainWindow(QtWidgets.QMainWindow):
         self._show_loading()
 
     def _on_search_started(self):
-        self._show_loading()
+        if self.database_update_overlay.isHidden():
+            self._show_loading()
+
+    def _on_search_failed(self):
+        self._hide_loading()
+        self._end_database_update()
+
+    def _on_database_updating(self):
+        self._hide_loading()
+        self.database_update_overlay.start()
+        self.overlay_stack.show_persistent("database_updating")
+        self._database_update_recheck.start()
+
+    def _end_database_update(self, *_):
+        self._database_update_recheck.stop()
+        if not self.database_update_overlay.isHidden():
+            self.database_update_overlay.stop()
+            self.overlay_stack.hide_persistent("database_updating")
 
     @QtCore.Slot(object, object, object, object)
     @profiler.profile

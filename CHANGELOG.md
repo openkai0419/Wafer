@@ -6,7 +6,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 ### Changed
-- Databases store files, keys and hashes as integer ids: about 4x smaller, writes 4-5x faster and most searches faster. Each database is converted once on first open (it resumes if interrupted; its list is empty until done).
+- Databases store files, keys and hashes as integer ids: about 4x smaller, writes 4-5x faster and most searches faster. Each database is converted once on first open (it resumes if interrupted; until done the Grid View shows "Updating database…" instead of the list).
 - Filters build SQL with `build_file_query` / `build_file_condition`; extensions that override `build_path_query` must rename it.
 
 ## [v0.9.0]

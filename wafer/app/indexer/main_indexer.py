@@ -154,6 +154,10 @@ class IndexerProcess:
             progress.send_event("files.updated")
             progress.send_event("db.migrated")
 
+    @property
+    def is_ready(self) -> bool:
+        return self.writer is not None and self.scheduler is not None
+
     def _register_periodic_tasks(self, collector_names=(), parser_names=()):
         self.scheduler.set_idle_base_delay(self._child_idle_delay(collector_names, parser_names))
 
@@ -281,8 +285,8 @@ class IndexerProcess:
         if not isinstance(payload, dict):
             AppLogger.warning(f"recollect: invalid payload: {type(payload)}")
             return True
-        if not self.writer or not self.scheduler:
-            return True
+        if not self.is_ready:
+            return False
         mode = payload.get("mode", "reset")
         if mode == "forget":
             self._submit_forget(payload)
@@ -388,8 +392,10 @@ class IndexerProcess:
         if scope == "*" and (upserts_raw or renames_raw or lock_only):
             AppLogger.warning("tags.update: scope=* only supports deletes")
             return True
-        if not self.writer or not self.scheduler or not paths:
+        if not paths:
             return True
+        if not self.is_ready:
+            return False
 
         def _coerce_value(value):
             value_str = "" if value is None else str(value)
@@ -477,8 +483,8 @@ class IndexerProcess:
         if not key or to_scope not in ("tag", "meta_info"):
             AppLogger.warning(f"kv.convert_scope: invalid key/scope key={key!r} to_scope={to_scope!r}")
             return True
-        if not self.writer or not self.scheduler:
-            return True
+        if not self.is_ready:
+            return False
 
         result: dict = {}
 

@@ -82,4 +82,3 @@ class SeamGrid:
         vertical = max((self.vertical_run(x, 0, self.rows) for x in range(1, self.cols)), default=0)
         horizontal = max((self.horizontal_run(y, 0, self.cols) for y in range(1, self.rows)), default=0)
         return vertical, horizontal
-

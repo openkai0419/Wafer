@@ -135,7 +135,9 @@ def _hash_of(indexer, source):
 
 
 def _status(indexer, source, parser):
-    return _read(indexer, "SELECT cs.status FROM collection_status cs JOIN sources s ON s.id = cs.source_id JOIN collectors c ON c.id = cs.collector_id WHERE s.source = ? AND c.name = ?", (source, parser))[0][0]
+    return _read(
+        indexer, "SELECT cs.status FROM collection_status cs JOIN sources s ON s.id = cs.source_id JOIN collectors c ON c.id = cs.collector_id WHERE s.source = ? AND c.name = ?", (source, parser)
+    )[0][0]
 
 
 def _requeued(indexer, parser):

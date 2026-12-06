@@ -405,4 +405,3 @@ class _KeySequenceSection(ScopedPayloadSectionBase):
     def _after_change(self) -> None:
         super()._after_change()
         self.on_update(self.sequence, self.collect_scopes())
-

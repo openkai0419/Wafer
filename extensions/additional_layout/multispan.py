@@ -29,7 +29,9 @@ def _build_span_table(num_cols, cell_w, cell_h, spacing, hz, max_span_c, max_spa
 
 
 class MultiSpanCalculator(BaseLayoutCalculator):
-    def __init__(self, aspect_ratios, base_size, spacing, container_width, container_height, orientation, max_span_c=MAX_SPAN_C, max_span_r=MAX_SPAN_R, max_area=None, cell_size_ratio=GRID_CELL_SIZE_RATIO):
+    def __init__(
+        self, aspect_ratios, base_size, spacing, container_width, container_height, orientation, max_span_c=MAX_SPAN_C, max_span_r=MAX_SPAN_R, max_area=None, cell_size_ratio=GRID_CELL_SIZE_RATIO
+    ):
         super().__init__(aspect_ratios, base_size, spacing, container_width, container_height, orientation)
         self._max_span_c = max_span_c
         self._max_span_r = max_span_r

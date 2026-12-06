@@ -153,9 +153,7 @@ class BentoCalculator(BaseLayoutCalculator):
             rng = random.Random(f"{units}:{band}")
             pattern = patterns[rng.randrange(len(patterns))]
             flip_x, flip_y = rng.random() < 0.5, rng.random() < 0.5
-            frames = sorted(
-                (BAND_UNITS - f.row - f.height if flip_y else f.row, units - f.col - f.width if flip_x else f.col, f.width, f.height) for f in pattern
-            )
+            frames = sorted((BAND_UNITS - f.row - f.height if flip_y else f.row, units - f.col - f.width if flip_x else f.col, f.width, f.height) for f in pattern)
             for row, col, width, height in frames:
                 frame = (col * pitch, band * band_pitch + row * pitch, width * pitch, height * pitch)
                 index = fill(frame, index, rng, regions, frame[2] * frame[3] / stretch**2)

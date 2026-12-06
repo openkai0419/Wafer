@@ -787,7 +787,7 @@ class TestSpreadFollowsTheGatheredList:
     M1, M2, M3 = (f"C:/a/z.zip::{name}" for name in ("1.png", "2.png", "3.png"))
     P, Q, R = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png"
 
-    def _setup(self, qtbot, monkeypatch, viewer_inline: bool):
+    def _setup(self, qtbot, monkeypatch, viewer_inline: bool, grid_paths=None):
         from types import SimpleNamespace
         from wafer.app.viewer.grid.items import GridItemModel
         from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
@@ -831,7 +831,7 @@ class TestSpreadFollowsTheGatheredList:
                 if cancel is None or not cancel.is_cancelled():
                     fn()
 
-        paths = [self.P, self.M3, self.Q, self.M1, self.R]
+        paths = grid_paths or [self.P, self.M3, self.Q, self.M1, self.R]
         grid.set_items(paths, [source_path(p) for p in paths], [1.0] * len(paths))
         provider.set_mode(ListMode.SYNC)
         provider.set_open_contained_files_as_list(True)
@@ -861,6 +861,31 @@ class TestSpreadFollowsTheGatheredList:
         assert s.controller.current_paths() == (self.M1, self.M2)
         assert s.rendered[-1] == (self.M1, self.M2)
         assert s.controller.navigate_next(by_display_count=True) == self.M3
+
+    def test_a_member_at_the_end_of_the_list_shows_the_gathered_neighbour(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True, grid_paths=[self.P, self.Q, self.M1])
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1,)
+
+        s.drain(s.provider_queue)
+
+        assert s.model.paths == [self.P, self.Q, self.M1, self.M2, self.M3]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+        assert s.rendered[-1] == (self.M1, self.M2)
+
+    def test_a_resolve_waiting_for_meta_does_not_draw_the_pre_gather_spread(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.on_file_set(self.M1)
+        meta_task, resolve_task = s.viewer_queue.pop(0), s.viewer_queue.pop(0)
+        resolve_task[0]()
+        s.viewer_queue.pop(0)[0]()
+
+        s.drain(s.provider_queue)
+        meta_task[0]()
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == [(self.M1, self.M2)]
+        assert s.controller.current_paths() == (self.M1, self.M2)
 
     def test_an_equal_list_does_not_render_again(self, qtbot, monkeypatch):
         s = self._setup(qtbot, monkeypatch, viewer_inline=True)

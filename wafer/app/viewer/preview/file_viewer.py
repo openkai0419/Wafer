@@ -29,6 +29,7 @@ class ViewerBatch:
     logical_path: str
     contexts: tuple[ViewerContext, ...]
     window: tuple[str, ...] = ()
+    requested: int = 0
 
 
 def _format_meta(engine, path, dbpath):
@@ -121,6 +122,7 @@ class FileViewerController(QtCore.QObject):
         self._target_render_path: str | None = None
         self._target_render_paths: tuple[str, ...] = ()
         self._target_window: tuple[str, ...] = ()
+        self._target_requested = 0
         self._meta_shown = False
         self._autoplay_active = False
         self._autoplay_interval = self._DEFAULT_AUTOPLAY_INTERVAL
@@ -235,13 +237,14 @@ class FileViewerController(QtCore.QObject):
         if not path or path != self._loading_path or index is None:
             return
         window = self._target_window
-        if window and tuple(self.model.paths[index : index + len(window)]) == window:
+        if window and tuple(self.model.paths[index : index + self._target_requested]) == window:
             return
         self._load_content(path)
 
     @profiler.profile
     def _load_content(self, path):
         cancel = self._content_cancel.renew()
+        self._pending_content = None
         paths = self.model.paths
         current_index = self.model.current_index()
         if current_index is None:
@@ -271,6 +274,7 @@ class FileViewerController(QtCore.QObject):
         self._target_plugin = batch.plugin_name
         self._set_target_contexts(batch.contexts)
         self._target_window = batch.window
+        self._target_requested = batch.requested
         self._pending_content = (batch, content)
         self._flush()
 
@@ -325,7 +329,8 @@ class FileViewerController(QtCore.QObject):
         first_plan = viewer_resolver.resolve_plan(path)
         plugin_name = self._plugin_name(first_plan)
         contexts: list[ViewerContext] = []
-        window = tuple(paths[start : start + self._display_count(plugin_name, start, paths)])
+        requested = self._display_count(plugin_name, start, paths)
+        window = tuple(paths[start : start + requested])
         for item_path in window:
             if cancel is not None and cancel.is_cancelled():
                 break
@@ -335,7 +340,7 @@ class FileViewerController(QtCore.QObject):
             contexts.append(self._viewer_context(plan))
         if not contexts:
             contexts.append(self._viewer_context(first_plan))
-        return ViewerBatch(plugin_name, first_plan.path, tuple(contexts), window)
+        return ViewerBatch(plugin_name, first_plan.path, tuple(contexts), window, requested)
 
     def _viewer_context(self, plan: RenderPlan) -> ViewerContext:
         return ViewerContext(
@@ -353,8 +358,7 @@ class FileViewerController(QtCore.QObject):
         except Exception as exc:
             AppLogger.warning("Viewer display count failed; falling back to single item", exc=exc)
             count = 1
-        remaining = max(1, len(paths) - int(index))
-        return max(1, min(int(count), remaining))
+        return max(1, int(count))
 
     def _same_viewer(self, plugin_name: str, plan: RenderPlan) -> bool:
         return bool(plugin_name) and isinstance(plan.handler, _WidgetViewerPlugin) and plugin_name == plan.handler.NAME

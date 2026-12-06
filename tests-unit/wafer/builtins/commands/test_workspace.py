@@ -78,6 +78,27 @@ class TestApply:
         assert win.search_row_widget.set_sort.called is restore_sort
         win.sync_service_from_ui.assert_called_once_with()
 
+    @pytest.mark.parametrize(("stored", "expected"), [("grouped", "grouped"), ("bogus", "separate")])
+    def test_query_preset_applies_contained_order_with_the_sort(self, store, notices, stored, expected):
+        store.save_preset(QueryPreset(preset_id="q1", name="Filter", contained_order=stored))
+        win = window()
+        workspace_commands.query_preset_apply(_Ctx(win), preset_id="q1")
+        win.search_service.set_param.assert_called_once_with("contained_order", expected)
+
+    def test_query_preset_keeps_contained_order_without_restore_sort(self, store, notices):
+        store.save_preset(QueryPreset(preset_id="q1", name="Filter", contained_order="grouped"))
+        win = window()
+        workspace_commands.query_preset_apply(_Ctx(win), preset_id="q1", restore_sort=False)
+        win.search_service.set_param.assert_not_called()
+
+    @pytest.mark.parametrize(("captured", "expected"), [("grouped_reversed", "grouped_reversed"), ("bogus", "separate"), (None, "separate")])
+    def test_capture_query_stores_contained_order(self, captured, expected):
+        win = window()
+        state = win.query_coord.capture.return_value
+        if captured is not None:
+            state["contained_order"] = captured
+        assert workspace_commands.capture_query(win).contained_order == expected
+
     @pytest.mark.parametrize("kind", KINDS)
     def test_applying_tells_the_user(self, store, notices, kind):
         store.save_preset(KINDS[kind](preset_id="p1", name="Old"))

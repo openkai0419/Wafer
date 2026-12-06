@@ -8,6 +8,7 @@ from ...core.lang.manager import t
 from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.platform.workspace_lock import WorkspaceLock
+from ...plugin.query.composer import CONTAINED_ORDERS, CONTAINED_SEPARATE
 from ...core.store.workspace import PathPreset, Preset, QueryPreset, UIPreset, WorkspaceStore
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.command.require import require
@@ -65,9 +66,13 @@ def capture_path(w) -> PathPreset:
     return PathPreset(database_name=state["database_name"], expanded=state["expanded"], selected=state["selected"])
 
 
+def known_contained_order(value) -> str:
+    return value if value in CONTAINED_ORDERS else CONTAINED_SEPARATE
+
+
 def capture_query(w) -> QueryPreset:
     state = w.query_coord.capture()
-    return QueryPreset(bars=state["bars"], sort_by=state["sort_by"], ascending=state["ascending"])
+    return QueryPreset(bars=state["bars"], sort_by=state["sort_by"], ascending=state["ascending"], contained_order=known_contained_order(state.get("contained_order")))
 
 
 UI_PRESETS = PresetKind("ui", "UI", "UI", UIPreset, capture_ui)
@@ -161,6 +166,7 @@ def query_preset_apply(ctx, w, preset_id: str = "", mode: str = "replace", resto
     w.search_row_widget.apply_bars([bar.to_dict() for bar in preset.bars], mode=mode if mode in ("replace", "append") else "replace")
     if restore_sort:
         w.search_row_widget.set_sort(preset.sort_by, preset.ascending)
+        w.search_service.set_param("contained_order", known_contained_order(preset.contained_order))
     w.sync_service_from_ui()
     Notifier.info(f"Query preset applied: {preset.name}")
 

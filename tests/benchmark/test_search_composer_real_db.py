@@ -4,15 +4,20 @@ import os
 import time
 from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 
 import pytest
 
+from wafer.app.viewer.grid.items import index_paths
+from wafer.app.viewer.preview.file_list_provider import gather_contained
+from wafer.app.viewer.preview.file_model import FileViewModel
 from wafer.builtins.filters import DirectoryFilter, SourceChildrenFilter, TextFilter
-from wafer.builtins.sorts import ModifiedSort, NaturalNameSort, NaturalPathSort, SizeSort
+from wafer.builtins.sorts import ModifiedSort, NaturalNameSort, NaturalPathSort, RandomSort, SizeSort
+from wafer.core.common.virtual_paths import is_virtual_path, source_path
 from wafer.core.db.query import FileSearchEngine
 from wafer.plugin.query.base import BaseSortPlugin
-from wafer.plugin.query.composer import SearchComposer
+from wafer.plugin.query.composer import CONTAINED_GROUPED, CONTAINED_ORDERS, SearchComposer
 from test_support.app_data import REAL_APP_DATA_DIR
 
 pytestmark = pytest.mark.benchmark
@@ -128,6 +133,29 @@ def _top_virtual_source(conn) -> tuple[str, int] | None:
     return row["source"], row["n"]
 
 
+CONTAINED_SORTS = (
+    ("no sort", NoSort, True),
+    ("natural path", NaturalPathSort, True),
+    ("natural name", NaturalNameSort, True),
+    ("modified desc", ModifiedSort, False),
+    ("random", RandomSort, True),
+)
+
+
+def _assert_members_follow_their_source(paths, sources):
+    closed = set()
+    start = 0
+    for source, run in groupby(sources):
+        length = len(list(run))
+        assert source not in closed, f"{source} appears in more than one run"
+        closed.add(source)
+        run_paths = paths[start:start + length]
+        if source in run_paths:
+            assert run_paths[0] == source
+        assert all(path == source or source_path(path) == source for path in run_paths if is_virtual_path(path))
+        start += length
+
+
 @pytest.fixture(params=REAL_DBS, scope="module")
 def real_composer_db(request):
     name = request.param
@@ -189,3 +217,45 @@ class TestSearchComposerRealDB:
         dir_entries = [(DirectoryFilter, {"directories": [parent], "include_subfolders": True}, None)]
         _bench_execute("parent dir virtual scope", db, dir_entries, NoSort)
         _bench_keys("keys parent dir virtual", db, dir_entries)
+
+    def test_contained_order_matrix(self, real_composer_db):
+        db = real_composer_db
+        contained = _top_virtual_source(db.engine.conn)
+        print(f"\n[{db.name} n={db.rows:,}] === SearchComposer contained order matrix ===")
+        for sort_label, sort_cls, ascending in CONTAINED_SORTS:
+            for order in CONTAINED_ORDERS:
+                avg, mn, mx, result = _measure(lambda: SearchComposer().execute(db.engine, [], sort_cls, ascending, order))
+                paths, sources, _ = result
+                print(f"  {sort_label:<14} {order:<18} {_fmt(avg, mn, mx, len(paths))}")
+                if order == CONTAINED_GROUPED and contained is not None:
+                    _assert_members_follow_their_source(paths, sources)
+
+    def test_gather_contained_on_a_large_list(self, real_composer_db):
+        db = real_composer_db
+        top = _top_virtual_source(db.engine.conn)
+        if top is None:
+            pytest.skip("no virtual paths")
+        source, member_count = top
+        engine = db.engine
+        t0 = time.perf_counter()
+        members, _, _ = SearchComposer().execute(engine, [(SourceChildrenFilter, {"source": source}, None)], NaturalPathSort, True)
+        members_ms = (time.perf_counter() - t0) * 1000
+        print(f"\n[{db.name} n={db.rows:,}] === FileViewer in-place gather source_members={member_count:,} (children query {members_ms:.2f}ms) ===")
+        for sort_label, sort_cls in (("none", NoSort), ("random", RandomSort)):
+            paths, sources, _ = SearchComposer().execute(engine, [], sort_cls, True)
+            anchor = members[0] if members else source
+
+            def gather():
+                gathered = gather_contained(paths, sources, source, members, anchor, False)
+                if gathered is None:
+                    return None
+                return gathered, index_paths(gathered[0])
+
+            avg, mn, mx, gathered = _measure(gather)
+            print(f"  {sort_label:<8} BG gather                      {_fmt(avg, mn, mx, len(paths))} changed={gathered is not None}")
+            if gathered is None:
+                continue
+            (new_paths, new_sources), path_index = gathered
+            model = FileViewModel()
+            avg, mn, mx, _ = _measure(lambda: model.set_items(new_paths, new_sources, path_index))
+            print(f"  {sort_label:<8} main set_items                {_fmt(avg, mn, mx, len(new_paths))}")

@@ -10,19 +10,23 @@ class DatabaseUpdateOverlay(OverlayLoadingIndicator):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.text = t("Updating database…")
+        self.margin = dpix(10)
+        self.pen_width = dpix(3.0)
         height = dpix(36)
-        padding = dpix(12)
-        text_width = QtGui.QFontMetrics(self.font()).horizontalAdvance(self.text)
-        self.setFixedSize(height + text_width + padding, height)
+        gap = self.margin - self.pen_width / 2
+        ink = QtGui.QFontMetricsF(self.font()).tightBoundingRect(self.text)
+        self.text_left = round(height - ink.left())
+        self.setFixedSize(round(height + ink.width() + gap), height)
+
+    def spinner_rect(self) -> QtCore.QRectF:
+        size = self.height() - 2 * self.margin
+        return QtCore.QRectF(self.margin, self.margin, size, size)
 
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
         self.paint_background(painter)
-        height = self.height()
-        margin = dpix(10)
-        self.paint_arc(painter, QtCore.QRectF(margin, margin, height - 2 * margin, height - 2 * margin), dpix(3.0))
+        self.paint_arc(painter, self.spinner_rect(), self.pen_width)
         painter.setPen(QtGui.QColor(ThemeManager.instance().palette.text_primary))
-        text_rect = self.rect().adjusted(height - dpix(2), 0, 0, 0)
-        painter.drawText(text_rect, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, self.text)
+        painter.drawText(self.rect().adjusted(self.text_left, 0, 0, 0), QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, self.text)
         painter.end()

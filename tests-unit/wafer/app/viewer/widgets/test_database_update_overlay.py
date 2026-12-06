@@ -4,14 +4,36 @@ from wafer.app.viewer.widgets.database_update_overlay import DatabaseUpdateOverl
 from wafer.qt.theme import ThemeManager
 
 
-def test_the_overlay_is_wide_enough_for_its_text_beside_the_spinner(qtbot):
+def _ink_columns(overlay):
+    image = overlay.grab().toImage()
+    background = QtGui.QColor(ThemeManager.instance().palette.bg_elevated)
+    rows = range(overlay.margin, overlay.height() - overlay.margin)
+
+    def inked(x):
+        return any(sum(abs(a - b) for a, b in zip(image.pixelColor(x, y).getRgb()[:3], background.getRgb()[:3])) > 90 for y in rows)
+
+    return [x for x in range(overlay.width()) if inked(x)]
+
+
+def _runs(columns):
+    runs = [[columns[0], columns[0]]]
+    for x in columns[1:]:
+        if x == runs[-1][1] + 1:
+            runs[-1][1] = x
+        else:
+            runs.append([x, x])
+    return runs
+
+
+def test_the_spinner_has_the_same_space_on_its_left_and_right(qtbot):
     overlay = DatabaseUpdateOverlay()
     qtbot.addWidget(overlay)
 
-    text_width = QtGui.QFontMetrics(overlay.font()).horizontalAdvance(overlay.text)
+    columns = _ink_columns(overlay)
+    (spinner_left, spinner_right), (text_left, _) = _runs(columns)[:2]
 
-    assert overlay.text
-    assert overlay.width() >= overlay.height() + text_width
+    assert spinner_left == text_left - spinner_right - 1
+    assert abs((overlay.width() - 1 - columns[-1]) - spinner_left) <= 2
 
 
 def test_the_overlay_draws_its_text_in_the_theme_text_color(qtbot):

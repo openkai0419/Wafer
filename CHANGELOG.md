@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+### Changed
+- Databases store files, keys and hashes as integer ids: about 4x smaller, writes 4-5x faster and most searches faster. Each database is converted once on first open (it resumes if interrupted; its list is empty until done).
+- Filters build SQL with `build_file_query` / `build_file_condition`; extensions that override `build_path_query` must rename it.
+
 ## [v0.9.0]
 ### Added
 - Grid View → Keep Position: Center Item (Index) (default), Center Item (Path) or Selection stays in place on relayout, replacing Scroll to selection on update.

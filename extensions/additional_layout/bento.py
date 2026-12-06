@@ -1,5 +1,6 @@
 import math
 import random
+from itertools import pairwise
 
 from wafer.core.logs import AppLogger
 from wafer.core.profiling import profiler
@@ -31,15 +32,24 @@ def shares(weights):
 
 
 def cut(region, weights, across):
-    x, y, w, h = region
-    parts, start = [], 0.0
-    for fraction in shares(weights):
-        if across:
-            parts.append((x + w * start, y, w * fraction, h))
-        else:
-            parts.append((x, y + h * start, w, h * fraction))
-        start += fraction
-    return parts
+    left, top, right, bottom = region
+    low, high = (left, right) if across else (top, bottom)
+    edges, done = [low], 0.0
+    for fraction in shares(weights)[:-1]:
+        done += fraction
+        edges.append(low + (high - low) * done)
+    edges.append(high)
+    if across:
+        return [(a, top, b, bottom) for a, b in pairwise(edges)]
+    return [(left, a, right, b) for a, b in pairwise(edges)]
+
+
+def width(region):
+    return region[2] - region[0]
+
+
+def height(region):
+    return region[3] - region[1]
 
 
 def side_by_side(*aspects):
@@ -109,9 +119,10 @@ class BentoCalculator(BaseLayoutCalculator):
         pitch = span / units
         stretch = max(1.0, natural_units / units)
         patterns, _ = band_patterns(units)
+        min_side = FRAME_SIDES.start * pitch / stretch
 
         def log_shape(region):
-            return math.log(max(1.0, region[2] - spacing) / max(1.0, region[3] - spacing))
+            return math.log(max(1.0, width(region) - spacing) / max(1.0, height(region) - spacing))
 
         def misfit(region, start):
             target = log_shape(region)
@@ -128,15 +139,22 @@ class BentoCalculator(BaseLayoutCalculator):
         def fill(region, start, rng, out, goal):
             if start >= n:
                 return start
-            area = region[2] * region[3]
-            if area <= goal * SPLIT_TOLERANCE:
+            area = width(region) * height(region)
+            across = width(region) * rng.uniform(0.8, 1.25) > height(region)
+
+            def room(option):
+                return (width(region) if option else height(region)) / min_side
+
+            if area <= goal * SPLIT_TOLERANCE or room(across) < 2:
                 return place(region, start, rng, out)
-            parts = 3 if rng.random() < 0.5 else 2
+            parts = 3 if rng.random() < 0.5 and room(across) >= 3 else 2
             weights = [rng.uniform(0.8, 1.25) for _ in range(parts)]
-            across = region[2] * rng.uniform(0.8, 1.25) > region[3]
+            if min(shares(weights)) * room(across) < 1:
+                weights = [1.0] * parts
             if area / parts <= goal * SPLIT_TOLERANCE and n - start >= IMAGES_PER_FRAME * parts:
+                smallest = min(shares(weights))
                 across = min(
-                    (across, not across),
+                    (option for option in (across, not across) if smallest * room(option) >= 1),
                     key=lambda option: sum(misfit(part, start + IMAGES_PER_FRAME * i) for i, part in enumerate(cut(region, weights, option))),
                 )
             for part in cut(region, weights, across):
@@ -154,17 +172,18 @@ class BentoCalculator(BaseLayoutCalculator):
             pattern = patterns[rng.randrange(len(patterns))]
             flip_x, flip_y = rng.random() < 0.5, rng.random() < 0.5
             frames = sorted((BAND_UNITS - f.row - f.height if flip_y else f.row, units - f.col - f.width if flip_x else f.col, f.width, f.height) for f in pattern)
-            for row, col, width, height in frames:
-                frame = (col * pitch, band * band_pitch + row * pitch, width * pitch, height * pitch)
-                index = fill(frame, index, rng, regions, frame[2] * frame[3] / stretch**2)
+            for row, col, cols, rows in frames:
+                top = band * BAND_UNITS + row
+                frame = (col * pitch, top * pitch, (col + cols) * pitch, (top + rows) * pitch)
+                index = fill(frame, index, rng, regions, cols * rows * pitch**2 / stretch**2)
                 if index >= n:
                     break
             band += 1
 
         cells = []
-        for x, y, w, h in regions:
-            sec, prim = round(x), round(y)
-            cells.append((sec, prim, max(1, round(x + w) - spacing - sec), max(1, round(y + h) - spacing - prim)))
+        for left, top, right, bottom in regions:
+            sec, prim = round(left), round(top)
+            cells.append((sec, prim, max(1, round(right) - spacing - sec), max(1, round(bottom) - spacing - prim)))
 
         total_primary = round(band * band_pitch - spacing)
         if total_primary > SCROLLBAR_INT_MAX:

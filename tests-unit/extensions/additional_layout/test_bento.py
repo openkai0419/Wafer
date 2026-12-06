@@ -1,10 +1,12 @@
 import math
+import random
 import time
+from collections import Counter, defaultdict
 
 import pytest
 
 from extensions.additional_layout import bento
-from extensions.additional_layout.bento import MIN_SHARE, BentoCalculator, arrange, ideal_aspects, shares
+from extensions.additional_layout.bento import MIN_SHARE, BentoCalculator, arrange, height, ideal_aspects, shares, width
 
 BASE = 200
 SPACING = 4
@@ -21,8 +23,8 @@ def mixed_aspects(n):
     return [0.4 + (i * 7 % 11) * 0.2 for i in range(n)]
 
 
-def crop(aspect, rect):
-    return abs(math.log(aspect * rect[3] / rect[2]))
+def crop(aspect, region):
+    return abs(math.log(aspect * height(region) / width(region)))
 
 
 def test_empty():
@@ -63,8 +65,8 @@ def test_region_of_the_ideal_aspect_fits_three_images_exactly(aspects):
         region = (0.0, 0.0, 1000.0 * ideal, 1000.0)
         slots = arrange(region, shape, aspects)
         assert len(slots) == 3
-        assert math.isclose(sum(s[2] * s[3] for s in slots), region[2] * region[3])
-        if min(min(s[2] / region[2], s[3] / region[3]) for s in slots) > MIN_SHARE:
+        assert math.isclose(sum(width(s) * height(s) for s in slots), width(region) * height(region))
+        if min(min(width(s) / width(region), height(s) / height(region)) for s in slots) > MIN_SHARE + 1e-9:
             assert max(crop(a, s) for a, s in zip(aspects, slots)) < 1e-9
 
 
@@ -109,6 +111,42 @@ def test_tiles_follow_the_scale_on_wide_windows(width, base):
     sides = sorted(math.sqrt(r.width() * r.height()) for r in rects)
     kept = sides[len(sides) // 10 : -len(sides) // 10]
     assert 0.8 <= sum(kept) / len(kept) / base <= 1.2
+
+
+def spread_aspects(n):
+    rng = random.Random(1)
+    return [2 ** rng.uniform(-1.3, 1.3) for _ in range(n)]
+
+
+@pytest.mark.parametrize(("width", "base"), ((1000, 200), (1600, 120), (2560, 200), (2560, 80)))
+def test_wide_windows_make_no_thinner_cells_than_narrow_ones(width, base):
+    rects = rects_of(spread_aspects(3000), container=width, base=base)
+    assert min(min(r.width(), r.height()) for r in rects) >= 0.2 * base
+
+
+def neighbour_gaps(rects):
+    gaps = Counter()
+    for along_x in (True, False):
+        by_start = defaultdict(list)
+        for r in rects:
+            by_start[r.x() if along_x else r.y()].append(r)
+        for a in rects:
+            end = a.x() + a.width() if along_x else a.y() + a.height()
+            for gap in range(SPACING - 2, SPACING + 3):
+                for b in by_start.get(end + gap, ()):
+                    if along_x:
+                        overlap = min(a.bottom(), b.bottom()) - max(a.top(), b.top())
+                    else:
+                        overlap = min(a.right(), b.right()) - max(a.left(), b.left())
+                    if overlap >= 0:
+                        gaps[gap] += 1
+    return gaps
+
+
+@pytest.mark.parametrize(("width", "base"), ((1601, 150), (1000, 200), (2560, 80)))
+def test_every_gap_is_exactly_the_spacing(width, base):
+    gaps = neighbour_gaps(rects_of(spread_aspects(3000), container=width, base=base))
+    assert set(gaps) == {SPACING}
 
 
 def test_shares_keep_every_part_above_the_minimum():

@@ -119,3 +119,25 @@ def test_cycle_contained_order_wraps(svc):
         seen.append(svc.get("contained_order"))
 
     assert seen == ["grouped", "grouped_reversed", "separate"]
+
+
+def test_cycle_contained_order_reports_the_new_order(svc, monkeypatch):
+    from wafer.qt.common.notifier import Notifier
+
+    notices = []
+    monkeypatch.setattr(Notifier, "info", lambda text, **kw: notices.append(text))
+    cycle = _items()["qry.cycle_contained_order"]
+    for _ in range(3):
+        cycle.func(_Ctx(svc))
+
+    assert notices == ["Contained order: Grouped", "Contained order: Grouped, Reversed Inside", "Contained order: Separate"]
+
+
+def test_choosing_a_contained_order_from_the_menu_does_not_notify(svc, monkeypatch):
+    from wafer.qt.common.notifier import Notifier
+
+    notices = []
+    monkeypatch.setattr(Notifier, "info", lambda text, **kw: notices.append(text))
+    _items()["Contained Order/qry.contained_grouped"].func(_Ctx(svc))
+
+    assert notices == []

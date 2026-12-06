@@ -1,5 +1,6 @@
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
+from ...qt.common.notifier import Notifier
 from ...plugin.query.composer import CONTAINED_GROUPED, CONTAINED_GROUPED_REVERSED, CONTAINED_SEPARATE
 from ...plugin.query.handler import sort_registry
 
@@ -23,6 +24,12 @@ _CONTAINED_MAP = {
     "qry.contained_separate": CONTAINED_SEPARATE,
     "qry.contained_grouped": CONTAINED_GROUPED,
     "qry.contained_grouped_reversed": CONTAINED_GROUPED_REVERSED,
+}
+
+_CONTAINED_LABELS = {
+    CONTAINED_SEPARATE: "Separate",
+    CONTAINED_GROUPED: "Grouped",
+    CONTAINED_GROUPED_REVERSED: "Grouped, Reversed Inside",
 }
 
 
@@ -91,6 +98,7 @@ def _cycle_group(ctx, group):
     next_cmd = members[(idx + 1) % len(members)]
     next_value = m[next_cmd]
     _set_and_update(ctx, group, cfg["search_key"], next_value)
+    return next_value
 
 
 def cycle_sort(ctx, reverse=False, **kwargs):
@@ -114,7 +122,7 @@ def cycle_order(ctx):
 
 
 def cycle_contained_order(ctx):
-    _cycle_group(ctx, GROUP_CONTAINED)
+    Notifier.info(f"Contained order: {_CONTAINED_LABELS[_cycle_group(ctx, GROUP_CONTAINED)]}")
 
 
 def search(ctx, force=False):
@@ -252,21 +260,21 @@ class QueryCommands(ActionKit.MenuBase):
             "Contained Order/:Contained Order",
             ActionKit.Command(
                 path="Contained Order/qry.contained_separate",
-                display="Separate",
+                display=_CONTAINED_LABELS[CONTAINED_SEPARATE],
                 func=_make_contained_func(CONTAINED_SEPARATE),
                 action_group=GROUP_CONTAINED,
                 checked=_contained_resolver(CONTAINED_SEPARATE),
             ),
             ActionKit.Command(
                 path="Contained Order/qry.contained_grouped",
-                display="Grouped",
+                display=_CONTAINED_LABELS[CONTAINED_GROUPED],
                 func=_make_contained_func(CONTAINED_GROUPED),
                 action_group=GROUP_CONTAINED,
                 checked=_contained_resolver(CONTAINED_GROUPED),
             ),
             ActionKit.Command(
                 path="Contained Order/qry.contained_grouped_reversed",
-                display="Grouped, Reversed Inside",
+                display=_CONTAINED_LABELS[CONTAINED_GROUPED_REVERSED],
                 func=_make_contained_func(CONTAINED_GROUPED_REVERSED),
                 action_group=GROUP_CONTAINED,
                 checked=_contained_resolver(CONTAINED_GROUPED_REVERSED),

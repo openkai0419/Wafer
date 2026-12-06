@@ -2,7 +2,13 @@ import pytest
 
 from wafer.core.db.file_db import FileDB
 from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
-from wafer.plugin.query.composer import SearchComposer
+from wafer.plugin.query.composer import (
+    CONTAINED_GROUPED,
+    CONTAINED_GROUPED_REVERSED,
+    CONTAINED_SEPARATE,
+    SearchComposer,
+    group_contained,
+)
 from wafer.plugin.query.base import BaseFilterPlugin, BaseSortPlugin
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter, SourceChildrenFilter
 from wafer.builtins.sorts import (
@@ -16,7 +22,7 @@ from wafer.builtins.sorts import (
     RandomSort,
 )
 from wafer.core.common.paths import normalize_path
-from wafer.core.common.virtual_paths import build_virtual_path
+from wafer.core.common.virtual_paths import build_virtual_path, source_path
 
 
 def np(p):
@@ -915,3 +921,94 @@ class TestListAllKeysSharedKey:
         assert (in_folder["shared"], in_folder["also"], in_folder["meta_only"]) == (3, 1, 1)
         tagged = [(TextFilter, {"keys": ["also"], "keywords": "t"}, None)]
         assert dict(composer.list_all_keys(shared_key_engine, tagged))["shared"] == 2
+
+
+def _group(paths, reverse_inside=False):
+    return group_contained(paths, [source_path(p) for p in paths], [float(i) for i in range(len(paths))], reverse_inside)
+
+
+class TestGroupContained:
+    def test_members_follow_their_archive_in_natural_order(self):
+        z = "C:/a/z.zip"
+        m2 = build_virtual_path(z, "img2.png")
+        m10 = build_virtual_path(z, "img10.png")
+        paths = [m10, "C:/a/p.png", z, m2]
+        out, srcs, asp = group_contained(paths, [source_path(p) for p in paths], [1.0, 2.0, 3.0, 4.0], reverse_inside=False)
+        assert out == ["C:/a/p.png", z, m2, m10]
+        assert srcs == ["C:/a/p.png", z, z, z]
+        assert asp == [2.0, 3.0, 4.0, 1.0]
+
+    def test_reverse_inside_keeps_the_archive_first(self):
+        z = "C:/a/z.zip"
+        m2 = build_virtual_path(z, "img2.png")
+        m10 = build_virtual_path(z, "img10.png")
+        out, _, _ = _group([m10, "C:/a/p.png", z, m2], reverse_inside=True)
+        assert out == ["C:/a/p.png", z, m10, m2]
+
+    def test_group_without_archive_row_sits_at_its_natural_first_member(self):
+        z = "C:/a/z.zip"
+        m2 = build_virtual_path(z, "img2.png")
+        m10 = build_virtual_path(z, "img10.png")
+        out, _, _ = _group(["C:/a/p.png", m10, "C:/a/q.png", m2])
+        assert out == ["C:/a/p.png", "C:/a/q.png", m2, m10]
+
+    def test_no_members_returns_the_same_lists(self):
+        paths = ["C:/a/p.png", "C:/a/q.png"]
+        sources = list(paths)
+        aspects = [1.0, 2.0]
+        out = group_contained(paths, sources, aspects, False)
+        assert out[0] is paths and out[1] is sources and out[2] is aspects
+
+    def test_archive_and_bak_sibling_stay_apart_in_path_order(self):
+        z = "C:/a/z.zip"
+        m2 = build_virtual_path(z, "img2.png")
+        out, _, _ = _group([z, "C:/a/z.zip.bak", m2])
+        assert out == [z, m2, "C:/a/z.zip.bak"]
+
+    def test_same_name_archives_in_different_folders_are_separate_groups(self):
+        zx, zy = "C:/x/a.zip", "C:/y/a.zip"
+        mx, my = build_virtual_path(zx, "1.png"), build_virtual_path(zy, "1.png")
+        out, _, _ = _group([zx, zy, my, mx])
+        assert out == [zx, mx, zy, my]
+
+
+class TestComposerContainedOrder:
+    def test_execute_grouped_with_random_sort_keeps_members_after_archive(self, contained_db, composer):
+        db_path, archive, child_a, child_b, plain = contained_db
+        engine = FileSearchEngine(db_path)
+        for _ in range(20):
+            paths, _, _ = composer.execute(engine, [], RandomSort, True, CONTAINED_GROUPED)
+            i = paths.index(archive)
+            assert paths[i : i + 3] == [archive, child_a, child_b]
+
+    def test_execute_grouped_ignores_outer_descending_inside(self, contained_db, composer):
+        db_path, archive, child_a, child_b, plain = contained_db
+        engine = FileSearchEngine(db_path)
+        paths, _, _ = composer.execute(engine, [], NaturalPathSort, False, CONTAINED_GROUPED)
+        i = paths.index(archive)
+        assert paths[i : i + 3] == [archive, child_a, child_b]
+        paths, _, _ = composer.execute(engine, [], NaturalPathSort, True, CONTAINED_GROUPED_REVERSED)
+        i = paths.index(archive)
+        assert paths[i : i + 3] == [archive, child_b, child_a]
+
+    def test_execute_separate_is_unchanged(self, contained_db, composer):
+        db_path, *_ = contained_db
+        engine = FileSearchEngine(db_path)
+        for sort in (NaturalPathSort, NaturalNameSort, NoSort, ModifiedSort, CreatedSort, SizeSort, CollectedSort):
+            for ascending in (True, False):
+                default = composer.execute(engine, [], sort, ascending)
+                assert composer.execute(engine, [], sort, ascending, CONTAINED_SEPARATE) == default
+
+    def test_execute_rejects_unknown_order(self, contained_db, composer):
+        engine = FileSearchEngine(contained_db[0])
+        with pytest.raises(ValueError):
+            composer.execute(engine, [], NaturalPathSort, True, "nope")
+
+    def test_execute_grouped_when_only_members_match(self, contained_db, composer):
+        db_path, archive, child_a, child_b, plain = contained_db
+        engine = FileSearchEngine(db_path)
+        entries = [(TextFilter, {"keys": ["name"], "keywords": ".png"}, None)]
+        separate, _, _ = composer.execute(engine, entries, NaturalPathSort, False)
+        assert separate == [plain, child_b, child_a]
+        paths, _, _ = composer.execute(engine, entries, NaturalPathSort, False, CONTAINED_GROUPED)
+        assert paths == [plain, child_a, child_b]

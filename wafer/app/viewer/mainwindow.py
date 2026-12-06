@@ -41,6 +41,7 @@ from .widgets.workspace_toolbar import WorkspaceToolbarWidget
 from ...builtins.commands.menu import AppMenuRegistrar
 from ..lifecycle import CloseReason
 from .search import SearchService
+from ...plugin.query.composer import CONTAINED_SEPARATE
 from ...core.store.workspace import WorkspaceStore, WindowSlot
 from ...qt.commands.bridge import UI, Command, Menu
 from ...qt.commands.command.menu import MenuPath
@@ -423,7 +424,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.file_model = FileViewModel(dbpath_getter=lambda: self.database_path, parent=self)
         self.content_viewer = ContentViewerWidget()
         self.meta_viewer_widget = MetaViewerWidget()
-        self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self)
+        self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self, contained_order=lambda: self.search_service.get("contained_order", CONTAINED_SEPARATE))
         self.file_viewer = FileViewerController(self.file_model, self.content_viewer, self.meta_viewer_widget, self.file_list_provider, self)
         self.path_revealer = PathRevealer(self)
         self.meta_viewer_widget.reload_requested.connect(self.file_viewer.reload_meta)

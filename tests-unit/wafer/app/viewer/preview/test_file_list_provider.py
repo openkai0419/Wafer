@@ -1,10 +1,25 @@
 import pytest
-from unittest.mock import MagicMock, patch
-from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode, gather_contained
 from wafer.app.viewer.preview.file_model import FileViewModel
 from wafer.app.viewer.grid.items import GridItemModel
-from wafer.builtins.filters import SourceChildrenFilter
-from wafer.core.common.virtual_paths import build_virtual_path
+from wafer.builtins.filters import DirectoryFilter, SourceChildrenFilter
+from wafer.builtins.sorts import NaturalPathSort
+from wafer.core.common.virtual_paths import build_virtual_path, source_path
+from wafer.plugin.query.composer import CONTAINED_GROUPED_REVERSED
+
+Z = "C:/a/z.zip"
+M1, M2, M3 = (build_virtual_path(Z, name) for name in ("1.png", "2.png", "3.png"))
+Y = "C:/a/y.zip"
+Y1, Y2, Y3 = (build_virtual_path(Y, name) for name in ("1.png", "2.png", "3.png"))
+P, Q, R = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png"
+MEMBERS = {Z: [M1, M2, M3], Y: [Y1, Y2, Y3]}
+
+
+def sources_of(paths):
+    return [source_path(p) for p in paths]
 
 
 @pytest.fixture
@@ -22,6 +37,109 @@ def provider(file_model, grid_items):
     return FileListProvider(file_model, grid_items)
 
 
+class TestGatherContained:
+    def test_gathers_scattered_members_at_the_anchor(self):
+        paths = [P, M3, Q, M1, R, Z]
+
+        result = gather_contained(paths, sources_of(paths), Z, [M1, M2, M3], M1, False)
+
+        assert result == ([P, Q, Z, M1, M2, M3, R], [P, Q, Z, Z, Z, Z, R])
+
+    def test_archive_row_is_not_added_when_missing(self):
+        paths = [P, M2, Q]
+
+        result = gather_contained(paths, sources_of(paths), Z, [M1, M2], M2, False)
+
+        assert result == ([P, M1, M2, Q], [P, Z, Z, Q])
+
+    def test_already_gathered_returns_none(self):
+        paths = [P, Z, M1, M2, Q]
+
+        assert gather_contained(paths, sources_of(paths), Z, [M1, M2], M1, False) is None
+
+    def test_reverse_inside(self):
+        paths = [P, Z, M1, M2, Q]
+
+        result = gather_contained(paths, sources_of(paths), Z, [M1, M2], M1, True)
+
+        assert result == ([P, Z, M2, M1, Q], [P, Z, Z, Z, Q])
+
+    def test_no_members_returns_none(self):
+        paths = [P, Q]
+
+        assert gather_contained(paths, sources_of(paths), Z, [], Z, False) is None
+
+    def test_members_in_the_list_are_kept_when_the_query_returns_fewer(self):
+        paths = [M2, P, M1]
+
+        result = gather_contained(paths, sources_of(paths), Z, [M1], M1, False)
+
+        assert result == ([P, M1, M2], [P, Z, Z])
+
+    def test_anchor_missing_from_the_list_uses_the_archive_row(self):
+        paths = [P, Z, Q]
+
+        result = gather_contained(paths, sources_of(paths), Z, [M1, M2], M1, False)
+
+        assert result == ([P, Z, M1, M2, Q], [P, Z, Z, Z, Q])
+
+    def test_does_not_modify_its_inputs(self):
+        paths = [P, M3, Q, M1]
+        sources = sources_of(paths)
+
+        gather_contained(paths, sources, Z, [M1, M2, M3], M1, False)
+
+        assert paths == [P, M3, Q, M1]
+        assert sources == sources_of(paths)
+
+
+def install_bg(provider, file_model, monkeypatch):
+    queue = []
+    calls = []
+    directory = {"paths": []}
+
+    def post(fn, cancel=None, **kwargs):
+        queue.append((fn, cancel))
+
+    def invoke(fn):
+        queue.append((fn, None))
+
+    def execute(engine, entries, sort_plugin, ascending, *args):
+        filter_cls, params, _ = entries[0]
+        calls.append((filter_cls, params, sort_plugin, ascending))
+        if filter_cls is SourceChildrenFilter:
+            members = MEMBERS.get(params["source"], [])
+            return list(members), sources_of(members), [1.0] * len(members)
+        paths = directory["paths"]
+        return list(paths), sources_of(paths), [1.0] * len(paths)
+
+    def drain():
+        while queue:
+            fn, cancel = queue.pop(0)
+            if cancel is None or not cancel.is_cancelled():
+                fn()
+
+    monkeypatch.setattr(provider._dispatcher, "post", post)
+    monkeypatch.setattr(provider._dispatcher, "invoke", invoke)
+    monkeypatch.setattr(provider._composer, "execute", execute)
+    file_model._dbpath_getter = lambda: ":memory:"
+    return SimpleNamespace(queue=queue, calls=calls, directory=directory, drain=drain)
+
+
+@pytest.fixture
+def bg(provider, file_model, monkeypatch):
+    return install_bg(provider, file_model, monkeypatch)
+
+
+def contained_queries(bg):
+    return [params["source"] for filter_cls, params, _, _ in bg.calls if filter_cls is SourceChildrenFilter]
+
+
+def show_grid(provider, grid_items, paths):
+    grid_items.set_items(paths, sources_of(paths), [1.0] * len(paths))
+    provider.set_mode(ListMode.SYNC)
+
+
 class TestContainedFilesListOption:
     def test_save_restore_ui_state(self, provider):
         provider.set_mode(ListMode.DIR)
@@ -34,117 +152,176 @@ class TestContainedFilesListOption:
         assert provider.mode == ListMode.FIX
         assert provider.open_contained_files_as_list is False
 
-    @patch.object(FileListProvider, "_query_contained_files")
-    def test_container_path_triggers_contained_query_when_enabled(self, mock_query, provider, file_model):
-        file_model._dbpath_getter = lambda: ":memory:"
+    def test_opening_a_member_gathers_its_archive_and_next_continues_after_it(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
         provider.set_open_contained_files_as_list(True)
 
-        provider.on_file_set("C:/data/temp.zip")
+        provider.on_file_set(M1)
+        assert file_model.path() == M1
+        bg.drain()
 
-        mock_query.assert_called_once_with("C:/data/temp.zip", "C:/data/temp.zip")
+        assert file_model.paths == [P, Q, M1, M2, M3, R]
+        assert file_model.sources == [P, Q, Z, Z, Z, R]
+        assert file_model.path() == M1
+        assert file_model.current_index() == 2
+        assert [file_model.move_current_next() for _ in range(3)] == [M2, M3, R]
+        assert [(c[0], c[1], c[2], c[3]) for c in bg.calls] == [(SourceChildrenFilter, {"source": Z}, NaturalPathSort, True)]
 
-    @patch.object(FileListProvider, "_query_contained_files")
-    def test_virtual_child_triggers_sibling_query_when_enabled(self, mock_query, provider, file_model):
-        file_model._dbpath_getter = lambda: ":memory:"
-        child = build_virtual_path("C:/data/temp.zip", "a.png")
+    def test_opening_the_archive_itself_gathers_its_members_after_it(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M2, Z, Q, M1])
         provider.set_open_contained_files_as_list(True)
 
-        provider.on_file_set(child)
+        provider.on_file_set(Z)
+        bg.drain()
 
-        mock_query.assert_called_once_with("C:/data/temp.zip", child)
+        assert file_model.paths == [P, Z, M1, M2, M3, Q]
+        assert file_model.path() == Z
+        assert file_model.current_index() == 1
 
-    @patch.object(FileListProvider, "_query_contained_files")
-    def test_option_off_uses_current_list_mode(self, mock_query, provider, file_model):
-        file_model._dbpath_getter = lambda: ":memory:"
-
-        provider.on_file_set("C:/data/temp.zip")
-
-        mock_query.assert_not_called()
-        assert file_model.path() == "C:/data/temp.zip"
-
-    def test_physical_file_is_checked_off_the_main_thread_and_opened_when_it_has_no_children(self, provider, file_model, monkeypatch):
-        file_model._dbpath_getter = lambda: ":memory:"
+    def test_grid_list_object_is_not_mutated(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        grid_paths, grid_sources = grid_items.paths, grid_items.sources
         provider.set_open_contained_files_as_list(True)
-        engines = []
-        monkeypatch.setattr("wafer.core.db.query.FileSearchEngine", lambda dbpath, should_stop=None: engines.append(MagicMock()) or engines[-1])
-        posted = []
-        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, **kwargs: posted.append(fn))
-        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: fn())
-        monkeypatch.setattr(provider._composer, "execute", lambda *a: ([], [], []))
 
-        provider.on_file_set("C:/data/plain.png")
+        provider.on_file_set(M1)
+        bg.drain()
 
-        assert engines == []
-        assert file_model.path() is None
-        posted[0]()
-        assert file_model.path() == "C:/data/plain.png"
-        engines[0].close.assert_called_once_with()
+        assert grid_items.paths is grid_paths
+        assert grid_items.paths == [P, M3, Q, M1, R]
+        assert grid_items.sources is grid_sources
+        assert grid_items.sources == sources_of([P, M3, Q, M1, R])
+        assert file_model.paths is not grid_paths
 
-    def test_a_failed_contained_query_still_opens_the_file(self, provider, file_model, monkeypatch):
-        file_model._dbpath_getter = lambda: ":memory:"
+    def test_navigating_onto_an_ungathered_member_gathers_it(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, Y2, Q, Y1, R])
         provider.set_open_contained_files_as_list(True)
-        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, **kwargs: fn())
-        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: fn())
+        provider.on_file_set(P)
+        bg.drain()
+        assert file_model.paths == [P, Y2, Q, Y1, R]
+
+        assert file_model.move_current_next() == Y2
+        bg.drain()
+
+        assert file_model.paths == [P, Y1, Y2, Y3, Q, R]
+        assert file_model.path() == Y2
+        assert file_model.current_index() == 2
+        assert contained_queries(bg) == [P, Y]
+
+    def test_same_archive_is_queried_once_per_list(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+
+        provider.on_file_set(M1)
+        assert file_model.move_current_prev(step=2) == M3
+        bg.drain()
+        assert file_model.paths == [P, Q, M1, M2, M3, R]
+        assert [file_model.move_current_prev() for _ in range(2)] == [M2, M1]
+        bg.drain()
+
+        assert contained_queries(bg) == [Z]
+
+    def test_stale_gather_is_dropped_when_the_list_changes(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        assert bg.queue
+
+        provider.on_search_results([P, Q], [P, Q])
+        bg.drain()
+
+        assert file_model.paths == [P, Q]
+
+    def test_fix_mode_reopen_resets_then_gathers(self, provider, file_model, grid_items, bg):
+        grid_items.set_items([P, M3, Q, M1, R], sources_of([P, M3, Q, M1, R]), [1.0] * 5)
+        provider.set_mode(ListMode.FIX)
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        bg.drain()
+        assert file_model.paths == [P, Q, M1, M2, M3, R]
+
+        provider.on_file_set(M3)
+        assert file_model.paths is grid_items.paths
+        bg.drain()
+
+        assert file_model.paths == [P, M1, M2, M3, Q, R]
+        assert file_model.path() == M3
+        assert contained_queries(bg) == [Z, Z]
+
+    def test_dir_mode_lists_the_archive_folder_for_a_nested_member(self, provider, file_model, bg):
+        provider.set_mode(ListMode.DIR)
+
+        provider.on_file_set(build_virtual_path(Z, "sub/b.png"))
+        bg.drain()
+
+        directory_calls = [params for filter_cls, params, _, _ in bg.calls if filter_cls is DirectoryFilter]
+        assert len(directory_calls) == 1
+        assert [Path(d) for d in directory_calls[0]["directories"]] == [Path("C:/a")]
+        assert directory_calls[0]["include_subfolders"] is False
+
+    def test_dir_mode_gathers_after_the_folder_list_arrives(self, provider, file_model, bg):
+        provider.set_mode(ListMode.DIR)
+        provider.set_open_contained_files_as_list(True)
+        bg.directory["paths"] = [P, Z, Q]
+
+        provider.on_file_set(M2)
+        assert file_model.path() == M2
+        bg.drain()
+
+        assert [c[0] for c in bg.calls] == [DirectoryFilter, SourceChildrenFilter]
+        assert file_model.paths == [P, Z, M1, M2, M3, Q]
+        assert file_model.path() == M2
+        assert file_model.current_index() == 3
+
+    def test_option_off_does_not_gather(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+
+        provider.on_file_set(M1)
+        file_model.move_current_next()
+        bg.drain()
+
+        assert bg.calls == []
+        assert file_model.paths is grid_items.paths
+        assert file_model.path() == R
+
+    def test_grouped_reversed_search_gathers_in_reverse(self, file_model, grid_items, monkeypatch):
+        provider = FileListProvider(file_model, grid_items, contained_order=lambda: CONTAINED_GROUPED_REVERSED)
+        bg = install_bg(provider, file_model, monkeypatch)
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+
+        provider.on_file_set(M1)
+        bg.drain()
+
+        assert file_model.paths == [P, Q, M3, M2, M1, R]
+        assert file_model.move_current_next() == R
+
+    def test_a_failed_contained_query_keeps_the_file_and_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        warnings = []
+        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.AppLogger.warning", lambda msg, **kw: warnings.append(msg))
 
         def broken(*a):
             raise RuntimeError("database is locked")
 
         monkeypatch.setattr(provider._composer, "execute", broken)
 
-        provider.on_file_set("C:/data/plain.png")
+        provider.on_file_set(M1)
+        bg.drain()
 
-        assert file_model.path() == "C:/data/plain.png"
+        assert file_model.path() == M1
+        assert file_model.paths is grid_items.paths
+        assert len(warnings) == 1 and Z in warnings[0]
 
-    def test_on_contained_ready_sets_first_child_for_container(self, provider, file_model):
-        archive = "C:/data/temp.zip"
-        child_a = build_virtual_path(archive, "a.png")
-        child_b = build_virtual_path(archive, "b.png")
-        from wafer.qt.common.dispatcher import CancelToken
+    def test_disabling_the_option_cancels_a_pending_gather(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
 
-        cancel = CancelToken()
-        provider._dir_cancel = cancel
-        provider._on_contained_ready(([child_a, child_b], [archive, archive], [1.0, 1.0]), cancel, archive)
+        provider.set_open_contained_files_as_list(False)
+        bg.drain()
 
-        assert file_model.paths == [child_a, child_b]
-        assert file_model.path() == child_a
-        assert file_model.current_index() == 0
-
-    def test_on_contained_ready_keeps_requested_child(self, provider, file_model):
-        archive = "C:/data/temp.zip"
-        child_a = build_virtual_path(archive, "a.png")
-        child_b = build_virtual_path(archive, "b.png")
-        from wafer.qt.common.dispatcher import CancelToken
-
-        cancel = CancelToken()
-        provider._dir_cancel = cancel
-        provider._on_contained_ready(([child_a, child_b], [archive, archive], [1.0, 1.0]), cancel, child_b)
-
-        assert file_model.path() == child_b
-        assert file_model.current_index() == 1
-
-    def test_empty_contained_result_falls_back_to_mode(self, provider, file_model):
-        from wafer.qt.common.dispatcher import CancelToken
-
-        cancel = CancelToken()
-        provider._dir_cancel = cancel
-        provider._on_contained_ready(([], [], []), cancel, "C:/data/temp.zip")
-
-        assert file_model.path() == "C:/data/temp.zip"
-
-    def test_query_contained_files_uses_source_children_filter(self, provider, file_model):
-        file_model._dbpath_getter = lambda: ":memory:"
-        captured = {}
-
-        def fake_post(task, *args, **kwargs):
-            captured["task"] = task
-
-        with patch.object(provider._composer, "execute") as mock_exec, patch.object(provider._dispatcher, "post", side_effect=fake_post):
-            mock_exec.return_value = ([], [], [])
-            provider._query_contained_files("C:/data/temp.zip", "C:/data/temp.zip")
-            captured["task"]()
-            args, _ = mock_exec.call_args
-            assert args[1][0][0] is SourceChildrenFilter
-            assert args[1][0][1] == {"source": "C:/data/temp.zip"}
+        assert file_model.paths is grid_items.paths
 
 
 class TestSyncMode:

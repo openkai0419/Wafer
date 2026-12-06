@@ -1,20 +1,22 @@
 from __future__ import annotations
 
+from bisect import bisect_left
 from enum import Enum
 from pathlib import Path
 
 from PySide6 import QtCore
 
+from ....core.common.formatting import natural_key
 from ....core.db.query import run_search
 from ....core.logs import AppLogger
 from ....qt.common.dispatcher import Dispatcher, CancelToken
 from ....qt.common.thread import utility_pool
-from ....plugin.query.composer import SearchComposer
+from ....plugin.query.composer import CONTAINED_GROUPED_REVERSED, CONTAINED_SEPARATE, SearchComposer
 from ....builtins.filters import DirectoryFilter, SourceChildrenFilter
 from ....builtins.sorts import NaturalPathSort
 from ....core.common.virtual_paths import is_virtual_path, source_path
 from .file_model import FileViewModel
-from ..grid.items import GridItemModel
+from ..grid.items import GridItemModel, index_paths
 
 
 class ListMode(Enum):
@@ -23,21 +25,54 @@ class ListMode(Enum):
     DIR = "dir"
 
 
+def gather_contained(
+    paths: list[str],
+    sources: list[str],
+    source: str,
+    members: list[str],
+    anchor: str,
+    reverse_inside: bool,
+) -> tuple[list[str], list[str]] | None:
+    rows = [i for i, s in enumerate(sources) if s == source]
+    listed = [paths[i] for i in rows]
+    inside = sorted({*members, *(p for p in listed if p != source)}, key=natural_key, reverse=reverse_inside)
+    if not inside:
+        return None
+    block = [source, *inside] if source in listed else inside
+    if listed == block and rows[-1] - rows[0] == len(rows) - 1:
+        return None
+
+    anchor_index = next((i for i in rows if paths[i] == anchor), rows[0] if rows else len(paths))
+    rest = [i for i, s in enumerate(sources) if s != source]
+    at = bisect_left(rest, anchor_index)
+    return (
+        [*(paths[i] for i in rest[:at]), *block, *(paths[i] for i in rest[at:])],
+        [*(sources[i] for i in rest[:at]), *([source] * len(block)), *(sources[i] for i in rest[at:])],
+    )
+
+
 class FileListProvider(QtCore.QObject):
     def __init__(
         self,
         file_model: FileViewModel,
         grid_items: GridItemModel,
         parent=None,
+        contained_order=lambda: CONTAINED_SEPARATE,
     ):
         super().__init__(parent)
         self._file_model = file_model
         self._grid_items = grid_items
+        self._contained_order = contained_order
         self._mode = ListMode.SYNC
         self._composer = SearchComposer()
         self._dispatcher = Dispatcher(utility_pool)
         self._dir_cancel: CancelToken | None = None
+        self._gather_cancel: CancelToken | None = None
+        self._gathering_source: str | None = None
+        self._gathered_list: list[str] | None = None
+        self._gathered_sources: set[str] = set()
         self._open_contained_files_as_list = False
+        file_model.pathChanged.connect(self._on_path_changed)
 
     @property
     def mode(self) -> ListMode:
@@ -62,7 +97,7 @@ class FileListProvider(QtCore.QObject):
             return
         self._open_contained_files_as_list = enabled
         if not enabled:
-            self._cancel_pending()
+            self._cancel_gather()
 
     def save_ui_state(self) -> dict:
         return {
@@ -93,11 +128,8 @@ class FileListProvider(QtCore.QObject):
             self._file_model.set_items(paths, sources, path_index)
 
     def on_file_set(self, path: str):
-        if self._open_contained_files_as_list and self._file_model.dbpath:
-            source = source_path(path) if is_virtual_path(path) else path
-            self._query_contained_files(source, path)
-            return
         self._set_file_by_mode(path)
+        self._request_gather(path)
 
     def _set_file_by_mode(self, path: str):
         match self._mode:
@@ -108,34 +140,62 @@ class FileListProvider(QtCore.QObject):
                     self._sync_from_grid()
                 self._file_model.set_path(path)
             case ListMode.DIR:
-                self._file_model.set_path(path)
                 self._query_directory(path)
+                self._file_model.set_path(path)
 
-    def _query_contained_files(self, source: str, requested_path: str):
-        self._cancel_pending()
-        sort_plugin = NaturalPathSort
-        ascending = True
+    def _on_path_changed(self, path):
+        if is_virtual_path(path):
+            self._request_gather(path)
+
+    def _request_gather(self, path: str):
         dbpath = self._file_model.dbpath
-        if not dbpath:
+        if not self._open_contained_files_as_list or not dbpath or self._dir_cancel is not None:
             return
+        paths = self._file_model.paths
+        if paths is not self._gathered_list:
+            self._gathered_list = paths
+            self._gathered_sources = set()
+        source = source_path(path)
+        if source in self._gathered_sources:
+            return
+        self._cancel_gather()
+        self._gathered_sources.add(source)
+        self._gathering_source = source
+        sources = self._file_model.sources
+        reverse_inside = self._contained_order() == CONTAINED_GROUPED_REVERSED
         cancel = CancelToken()
-        self._dir_cancel = cancel
+        self._gather_cancel = cancel
 
         def task():
             entries = [(SourceChildrenFilter, {"source": source}, None)]
             try:
-                result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
+                result = self._execute(dbpath, entries, NaturalPathSort, True, cancel)
             except Exception as e:
-                AppLogger.warning(f"Contained files query failed, opening the file alone: {source}", exc=e)
-                result = ([], [], [])
-            if not cancel.is_cancelled():
-                self._dispatcher.invoke(lambda r=result: self._on_contained_ready(r, cancel, requested_path))
+                AppLogger.warning(f"Could not read the files in {source}; the list is unchanged.", exc=e)
+                return
+            if result is None or cancel.is_cancelled():
+                return
+            gathered = gather_contained(paths, sources, source, result[0], path, reverse_inside)
+            if gathered is None or cancel.is_cancelled():
+                return
+            new_paths, new_sources = gathered
+            path_index = index_paths(new_paths)
+            self._dispatcher.invoke(lambda: self._on_gathered(paths, new_paths, new_sources, path_index, cancel))
 
         self._dispatcher.post(task, cancel=cancel)
 
+    def _on_gathered(self, base_paths: list[str], paths: list[str], sources: list[str], path_index: dict[str, int], cancel: CancelToken):
+        if cancel.is_cancelled() or self._file_model.paths is not base_paths:
+            return
+        if self._gather_cancel is cancel:
+            self._gather_cancel = None
+            self._gathering_source = None
+        self._file_model.set_items(paths, sources, path_index)
+        self._gathered_list = self._file_model.paths
+
     def _query_directory(self, path: str):
         self._cancel_pending()
-        directory = str(Path(path).parent)
+        directory = str(Path(source_path(path)).parent)
         sort_plugin = NaturalPathSort
         ascending = True
         dbpath = self._file_model.dbpath
@@ -171,20 +231,19 @@ class FileListProvider(QtCore.QObject):
             self._dir_cancel = None
         paths, sources, _ = result
         self._file_model.set_items(paths, sources)
+        current = self._file_model.path()
+        if current:
+            self._request_gather(current)
 
-    def _on_contained_ready(self, result, cancel, requested_path: str):
-        if cancel.is_cancelled():
-            return
-        if self._dir_cancel is cancel:
-            self._dir_cancel = None
-        paths, sources, _ = result
-        if not paths:
-            self._set_file_by_mode(requested_path)
-            return
-        self._file_model.set_items(paths, sources)
-        self._file_model.set_path(requested_path if requested_path in paths else paths[0])
+    def _cancel_gather(self):
+        if self._gather_cancel is not None:
+            self._gather_cancel.cancel()
+            self._gathered_sources.discard(self._gathering_source)
+        self._gather_cancel = None
+        self._gathering_source = None
 
     def _cancel_pending(self):
         if self._dir_cancel and not self._dir_cancel.is_cancelled():
             self._dir_cancel.cancel()
         self._dir_cancel = None
+        self._cancel_gather()

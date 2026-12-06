@@ -26,8 +26,8 @@ class DuplicateParser(BaseParserPlugin):
     def peers(cls, cursor: sqlite3.Cursor, sources: list[str]) -> list[str]:
         placeholders = ",".join("?" * len(sources))
         rows = cursor.execute(
-            f"SELECT DISTINCT peer.source FROM sources AS own JOIN sources AS peer ON peer.file_hash = own.file_hash "
-            f"WHERE own.source IN ({placeholders}) AND own.file_hash IS NOT NULL AND own.file_hash != ?",
+            f"SELECT DISTINCT peer.source FROM sources AS own JOIN sources AS peer ON peer.hash_id = own.hash_id "
+            f"WHERE own.source IN ({placeholders}) AND own.hash_id NOT IN (SELECT id FROM hashes WHERE file_hash = ?)",
             [*sources, HASH_FAILED],
         )
         return [row[0] for row in rows]
@@ -72,7 +72,7 @@ class DuplicateParser(BaseParserPlugin):
         members: dict[str, list[str]] = {}
 
         def read(conn, chunk, placeholders):
-            for file_hash, source in conn.execute(f"SELECT file_hash, source FROM sources WHERE file_hash IN ({placeholders})", chunk):
+            for file_hash, source in conn.execute(f"SELECT h.file_hash, s.source FROM hashes AS h JOIN sources AS s ON s.hash_id = h.id WHERE h.file_hash IN ({placeholders})", chunk):
                 members.setdefault(file_hash, []).append(source)
 
         read_in_chunks(conn, hashes, read)

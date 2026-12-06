@@ -66,13 +66,17 @@ def plugin_base_kinds() -> dict[type, str]:
 
 def discover_plugins(module, base_kinds: dict[type, str] | None = None) -> list[tuple[str, type]]:
     base_kinds = base_kinds or plugin_base_kinds()
-    return [
+    found = [
         (kind, obj)
-        for _, obj in inspect.getmembers(module, inspect.isclass)
-        if obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
+        for obj in vars(module).values()
+        if inspect.isclass(obj) and obj.__module__ == module.__name__ and getattr(obj, "NAME", "")
         for base, kind in base_kinds.items()
         if issubclass(obj, base) and obj is not base
     ]
+    for cls in dict.fromkeys(cls for _, cls in found if inspect.isabstract(cls)):
+        missing = ", ".join(sorted(cls.__abstractmethods__))
+        AppLogger.warning(f"[PluginLoader] Skipped {cls.__module__}.{cls.__name__}: it does not implement {missing}. Update the plugin for this version of Wafer.")
+    return [(kind, cls) for kind, cls in found if not inspect.isabstract(cls)]
 
 
 def qualify_plugin_name(registry_key: str, cls: type) -> str:
@@ -345,8 +349,7 @@ def load_worker_plugins(kind: str, name: str) -> list[str]:
     return _load_scoped_plugins(select, with_builtin_image_loaders=True)
 
 
-def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
-    global _command_registry_ref
+def plugin_registries() -> dict[str, RegistryBase]:
     from .viewer.handler import viewer_resolver
     from .grid.handler import grid_resolver
     from .grid_overlay.handler import grid_overlay_registry
@@ -358,10 +361,8 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
     from .key_value_panel.handler import key_value_panel_registry
     from .rename.handler import rename_source_registry
     from .imageloader.handler import image_loader_resolver
-    from ..builtins.registration import register_all
 
-    command_registry = CommandGroupRegistry()
-    registries = {
+    return {
         PLUGIN_KIND_VIEWER: viewer_resolver.registry,
         PLUGIN_KIND_GRID: grid_resolver.registry,
         PLUGIN_KIND_GRID_OVERLAY: grid_overlay_registry,
@@ -374,8 +375,15 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
         PLUGIN_KIND_KEY_VALUE_PANEL: key_value_panel_registry,
         PLUGIN_KIND_RENAME_SOURCE: rename_source_registry,
         PLUGIN_KIND_IMAGE_LOADER: image_loader_resolver.registry,
-        PLUGIN_KIND_COMMAND: command_registry,
+        PLUGIN_KIND_COMMAND: CommandGroupRegistry(),
     }
+
+
+def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
+    global _command_registry_ref
+    from ..builtins.registration import register_all
+
+    registries = plugin_registries()
     register_all(registries)
 
     settings = PluginSettings.snapshot()
@@ -390,7 +398,7 @@ def load_plugins(*, on_progress=None, write_index=False) -> list[str]:
 
     _apply_priority_order(registries, settings)
 
-    _command_registry_ref = command_registry
+    _command_registry_ref = registries[PLUGIN_KIND_COMMAND]
     return result
 
 

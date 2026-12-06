@@ -1,13 +1,14 @@
 import pytest
 
 from wafer.core.db.file_db import FileDB
-from wafer.core.db.query import ALL_PATHS_SQL, FileSearchEngine
+from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
 from wafer.plugin.query.composer import SearchComposer
-from wafer.plugin.query.base import BaseFilterPlugin
+from wafer.plugin.query.base import BaseFilterPlugin, BaseSortPlugin
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter, SourceChildrenFilter
 from wafer.builtins.sorts import (
     NaturalPathSort,
     NaturalNameSort,
+    NoSort,
     ModifiedSort,
     CreatedSort,
     SizeSort,
@@ -127,7 +128,7 @@ def composer():
 class TestTextFilterBuildPathQuery:
     def test_no_keys_require_false(self, engine):
         params = {"keys": [], "require_keys": False, "keywords": "photo"}
-        sql, bind = TextFilter.build_path_query(params, np)
+        sql, bind = TextFilter.build_file_query(params, np)
         assert sql is not None
         assert "files" in sql
         assert "meta_info" in sql
@@ -135,12 +136,12 @@ class TestTextFilterBuildPathQuery:
 
     def test_glob_mode(self, engine):
         params = {"keys": ["path"], "keywords": "vacation", "query_mode": "GLOB"}
-        sql, bind = TextFilter.build_path_query(params, np)
+        sql, bind = TextFilter.build_file_query(params, np)
         assert "GLOB" in sql
 
     def test_and_keyword_mode(self, engine):
         params = {"keys": ["Comment"], "keywords": "photo,number", "keyword_separator": ",", "keyword_mode": "AND"}
-        sql, bind = TextFilter.build_path_query(params, np)
+        sql, bind = TextFilter.build_file_query(params, np)
         assert " AND " in sql
 
 
@@ -193,24 +194,24 @@ class TestTextFilterExecution:
 
 class TestContainedFilesFilterBuildPathQuery:
     def test_include_true_noops(self):
-        sql, bind = ContainedFilesFilter.build_path_query({"include": True}, np)
+        sql, bind = ContainedFilesFilter.build_file_query({"include": True}, np)
         assert sql is None
         assert bind == []
 
     def test_include_false_uses_source_extension_index(self):
-        sql, bind = ContainedFilesFilter.build_path_query({"include": False}, np)
-        assert sql == "SELECT path FROM files WHERE source_extension IS NULL"
+        sql, bind = ContainedFilesFilter.build_file_query({"include": False}, np)
+        assert sql == "SELECT id FROM files WHERE source_extension IS NULL"
         assert bind == []
 
 
 class TestSourceChildrenFilterBuildPathQuery:
     def test_source_children_query_uses_source_and_prefix(self):
-        sql, bind = SourceChildrenFilter.build_path_query({"source": "C:/archives/temp.zip"}, np)
-        assert sql == "SELECT path FROM files WHERE source = ? AND (path >= ? AND path < ?)"
+        sql, bind = SourceChildrenFilter.build_file_query({"source": "C:/archives/temp.zip"}, np)
+        assert sql == "SELECT id FROM files WHERE source_id = (SELECT id FROM sources WHERE source = ?) AND (path >= ? AND path < ?)"
         assert bind == ["C:/archives/temp.zip", "C:/archives/temp.zip::", "C:/archives/temp.zip:;"]
 
     def test_source_children_empty_source_noops(self):
-        sql, bind = SourceChildrenFilter.build_path_query({"source": ""}, np)
+        sql, bind = SourceChildrenFilter.build_file_query({"source": ""}, np)
         assert sql is None
         assert bind == []
 
@@ -458,7 +459,7 @@ class TestPostFilter:
             NAME = "even_idx"
 
             @classmethod
-            def build_path_query(cls, params, normalize_path):
+            def build_file_query(cls, params, normalize_path):
                 return None, []
 
             @classmethod
@@ -477,9 +478,9 @@ class TestComposerCombineStatic:
     def test_and_or_groups(self):
         sql, params = SearchComposer._combine(
             [
-                ("SELECT path FROM a", ["p1"], None),
-                ("SELECT path FROM b", ["p2"], "AND"),
-                ("SELECT path FROM c", ["p3"], "OR"),
+                ("SELECT id FROM a", ["p1"], None),
+                ("SELECT id FROM b", ["p2"], "AND"),
+                ("SELECT id FROM c", ["p3"], "OR"),
             ]
         )
         assert "INTERSECT" in sql
@@ -489,9 +490,9 @@ class TestComposerCombineStatic:
     def test_three_and(self):
         sql, params = SearchComposer._combine(
             [
-                ("SELECT path FROM a", [], None),
-                ("SELECT path FROM b", [], "AND"),
-                ("SELECT path FROM c", [], "AND"),
+                ("SELECT id FROM a", [], None),
+                ("SELECT id FROM b", [], "AND"),
+                ("SELECT id FROM c", [], "AND"),
             ]
         )
         assert sql.count("INTERSECT") == 2
@@ -629,9 +630,19 @@ class PathListFilter(BaseFilterPlugin):
     NAME = "path_list"
 
     @classmethod
-    def build_path_query(cls, params, normalize_path):
+    def build_file_query(cls, params, normalize_path):
         paths = params["paths"]
-        return f"SELECT path FROM files WHERE path IN ({','.join('?' for _ in paths)})", list(paths)
+        return f"SELECT id FROM files WHERE path IN ({','.join('?' for _ in paths)})", list(paths)
+
+
+class RatingSort(BaseSortPlugin):
+    NAME = "rating_sort"
+    META_KEY = "rating"
+
+
+class ArtistSort(BaseSortPlugin):
+    NAME = "artist_sort"
+    META_KEY = "Artist"
 
 
 class TestComposerFolderIntersection:
@@ -670,9 +681,54 @@ class TestComposerFolderIntersection:
         expected = composer.list_all_keys(engine, [(PathListFilter, {"paths": matched}, None)], sort_by_freq=True)
         assert composer.list_all_keys(engine, entries, sort_by_freq=True) == expected
 
+    @pytest.mark.parametrize("folder", [None, "one", "both"])
+    @pytest.mark.parametrize("sort", [RatingSort, ArtistSort])
+    def test_meta_key_sort_orders_filtered_files_by_value_then_path(self, engine, composer, folder, sort):
+        entries = self.ROW_FILTERS["has_key_sparse"] + self.FOLDERS.get(folder, [])
+        matched, _, _ = composer.execute(engine, entries, NaturalPathSort, True)
+        by_value, _, _ = composer.execute(engine, entries, sort, True)
+        rating = {p: int(p[-8:-4]) % 5 + 1 for p in matched}
+        expected = sorted(matched, key=lambda p: (rating[p], p)) if sort is RatingSort else sorted(matched)
+        assert by_value == expected
+
+    def test_a_row_filter_without_a_file_condition_falls_back_to_its_file_query(self, engine, composer):
+        class QueryOnly(PathListFilter):
+            NAME = "query_only"
+
+            @classmethod
+            def build_file_condition(cls, params, normalize_path, files_alias="f"):
+                return None, []
+
+        entry = (QueryOnly, {"paths": ["C:/photos/vacation/img_0001.jpg", "C:/photos/vacation/img_0002.jpg", "C:/photos/work/img_0101.jpg"]}, None)
+        in_folder, _, _ = composer.execute(engine, self.FOLDERS["one"], NaturalPathSort, True)
+        matched, _, _ = composer.execute(engine, [entry], NaturalPathSort, True)
+        combined, _, _ = composer.execute(engine, [entry, *self.FOLDERS["one"]], NaturalPathSort, True)
+        assert combined == [p for p in matched if p in set(in_folder)]
+        assert combined == ["C:/photos/vacation/img_0001.jpg", "C:/photos/vacation/img_0002.jpg"]
+
     def test_row_filter_result_is_limited_to_folder(self, engine, composer):
         paths, _, _ = composer.execute(engine, [(PathListFilter, {"paths": ["C:/photos/vacation/img_0001.jpg", "C:/photos/work/img_0101.jpg"]}, None), *self.FOLDERS["one"]], NaturalPathSort, True)
         assert paths == ["C:/photos/vacation/img_0001.jpg"]
+
+
+def test_excluding_a_word_keeps_files_whose_value_is_missing(tmp_path, composer):
+    db_path = str(tmp_path / "null_name.db")
+    db = FileDB(db_path)
+    db.start()
+    db.initialize_database()
+    files = ["C:/n/a.jpg", "C:/n/b.jpg"]
+    db.upsert_sources([(p, f"h{i}", 1, 1.0, None, None) for i, p in enumerate(files)], [(p, p, None, 1.0, None) for p in files])
+    db.conn.execute("UPDATE files SET name = NULL WHERE path = 'C:/n/a.jpg'")
+    db.conn.commit()
+    db.close()
+    engine = FileSearchEngine(db_path)
+    text = (TextFilter, {"keys": ["name"], "keywords": "-b.jpg"}, None)
+    try:
+        alone, _, _ = composer.execute(engine, [text], NaturalPathSort, True)
+        in_folder, _, _ = composer.execute(engine, [text, (DirectoryFilter, {"directories": ["C:/n"]}, None)], NaturalPathSort, True)
+    finally:
+        engine.close()
+    assert alone == in_folder == ["C:/n/a.jpg"]
 
 
 class TestComposerTieOrder:
@@ -688,26 +744,36 @@ class TestComposerTieOrder:
         assert descending == self.ASC[::-1]
         assert by_size == sorted(self.ASC)
 
+    @pytest.mark.parametrize("folder", [[], [(DirectoryFilter, {"directories": ["C:/t"]}, None)]])
+    def test_a_column_sort_on_file_hash_orders_by_hash(self, tied_engine, composer, folder):
+        class HashSort(BaseSortPlugin):
+            NAME = "hash_sort"
+            SORT_COLUMN = "file_hash"
+
+        by_hash = ["C:/t/b/x.jpg", "C:/t/other/z.jpg", "C:/t/a/y.jpg", "C:/t/c/x.jpg", "C:/t/a/x.jpg"]
+        assert composer.execute(tied_engine, folder, HashSort, True)[0] == by_hash
+        assert composer.execute(tied_engine, folder, HashSort, False)[0] == by_hash[::-1]
+
 
 class TestAllPathsFolding:
     def test_empty_path_text_row_is_all_paths(self):
-        assert TextFilter.build_path_query({"keys": ["path"], "keywords": ""}, np) == (ALL_PATHS_SQL, [])
-        assert TextFilter.build_path_query({"keys": ["path", "Artist"], "keywords": " , ", "keyword_separator": ","}, np) == (ALL_PATHS_SQL, [])
+        assert TextFilter.build_file_query({"keys": ["path"], "keywords": ""}, np) == (ALL_FILES_SQL, [])
+        assert TextFilter.build_file_query({"keys": ["path", "Artist"], "keywords": " , ", "keyword_separator": ","}, np) == (ALL_FILES_SQL, [])
 
     def test_keys_without_path_are_not_all_paths(self):
-        sql, _ = TextFilter.build_path_query({"keys": ["Artist"], "keywords": ""}, np)
-        assert sql != ALL_PATHS_SQL
+        sql, _ = TextFilter.build_file_query({"keys": ["Artist"], "keywords": ""}, np)
+        assert sql != ALL_FILES_SQL
 
     def test_and_with_all_paths_keeps_the_other_side(self):
-        other = ("SELECT path FROM a", ["p"])
-        assert SearchComposer._combine([(ALL_PATHS_SQL, [], None), (*other, "AND")]) == other
-        assert SearchComposer._combine([(*other, None), (ALL_PATHS_SQL, [], "AND")]) == other
+        other = ("SELECT id FROM a", ["p"])
+        assert SearchComposer._combine([(ALL_FILES_SQL, [], None), (*other, "AND")]) == other
+        assert SearchComposer._combine([(*other, None), (ALL_FILES_SQL, [], "AND")]) == other
 
     def test_or_with_all_paths_is_all_paths(self):
-        assert SearchComposer._combine([("SELECT path FROM a", ["p"], None), (ALL_PATHS_SQL, [], "OR")]) == (ALL_PATHS_SQL, [])
+        assert SearchComposer._combine([("SELECT id FROM a", ["p"], None), (ALL_FILES_SQL, [], "OR")]) == (ALL_FILES_SQL, [])
 
     def test_no_constraint_reads_files_directly(self, engine):
-        assert SearchComposer.compose_path_query(engine, [(TextFilter, {"keys": ["path"]}, None)]) == (ALL_PATHS_SQL, [])
+        assert SearchComposer.compose_file_query(engine, [(TextFilter, {"keys": ["path"]}, None)]) == (ALL_FILES_SQL, [])
 
     def test_and_all_paths_matches_filter_alone(self, engine, composer):
         tagged = (TextFilter, {"keys": ["category"], "keywords": "office"})
@@ -718,13 +784,13 @@ class TestAllPathsFolding:
 
 
 class TestDirectoryFilterCondition:
-    def test_condition_is_a_path_range_on_the_given_column(self):
-        condition, bind = DirectoryFilter.build_path_condition({"directories": ["C:/photos/work"]}, np, "mi.path")
-        assert condition == "((mi.path >= ? AND mi.path < ?))"
+    def test_condition_is_a_path_range_on_the_given_files_alias(self):
+        condition, bind = DirectoryFilter.build_file_condition({"directories": ["C:/photos/work"]}, np, "i")
+        assert condition == "((i.path >= ? AND i.path < ?))"
         assert bind == ["C:/photos/work/", "C:/photos/work0"]
 
     def test_no_subfolders_adds_a_slash_check(self):
-        condition, bind = DirectoryFilter.build_path_condition({"directories": ["C:/data"], "include_subfolders": False}, np)
+        condition, bind = DirectoryFilter.build_file_condition({"directories": ["C:/data"], "include_subfolders": False}, np)
         assert "instr(" in condition
         assert bind == ["C:/data/", "C:/data0", len("C:/data/") + 1, len("C:/data/") + 1]
 
@@ -765,9 +831,9 @@ class TestDirectoryFilterCondition:
         assert sorted(paths) == ["D:/a.jpg", "D:/x/b.jpg"]
         assert direct == ["D:/a.jpg"]
 
-    def test_default_condition_wraps_the_path_query(self):
-        assert ContainedFilesFilter.build_path_condition({"include": False}, np, "i.path") == ("i.path IN (SELECT path FROM files WHERE source_extension IS NULL)", [])
-        assert ContainedFilesFilter.build_path_condition({"include": True}, np) == (None, [])
+    def test_default_condition_wraps_the_file_query(self):
+        assert ContainedFilesFilter.build_file_condition({"include": False}, np, "i") == ("i.id IN (SELECT id FROM files WHERE source_extension IS NULL)", [])
+        assert ContainedFilesFilter.build_file_condition({"include": True}, np) == (None, [])
 
 
 class TestComposerFastFetch:
@@ -777,7 +843,9 @@ class TestComposerFastFetch:
         entries = TestComposerFolderIntersection.ROW_FILTERS[rows] + TestComposerFolderIntersection.FOLDERS[folder]
         fast = composer.execute(engine, entries, ModifiedSort, True)
         by_rows = composer.execute(engine, entries, NaturalPathSort, True)
+        unsorted = composer.execute(engine, entries, NoSort, True)
         assert sorted(zip(*fast)) == sorted(zip(*by_rows))
+        assert sorted(zip(*unsorted)) == sorted(zip(*by_rows))
 
     def test_sources_of_archive_members_are_the_archive(self, contained_db, composer):
         db_path, archive, child_a, child_b, plain = contained_db
@@ -794,7 +862,7 @@ class TestComposerFastFetch:
             NAME = "plain_filter"
 
             @classmethod
-            def build_path_query(cls, params, normalize_path):
+            def build_file_query(cls, params, normalize_path):
                 return None, []
 
         class Posting(Plain):

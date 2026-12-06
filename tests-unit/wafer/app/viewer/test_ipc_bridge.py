@@ -56,6 +56,13 @@ class TestIpcHandlers:
             bridge._on_slot_renamed(_FakeMsg(topic="slot.renamed", payload={"slot_id": "s2", "name": "New"}))
         assert received == [("s2", "New")]
 
+    def test_bridge_emits_db_migrated_with_the_db(self, qtbot, bridge, mock_node):
+        topics = [c.args[0] for c in mock_node.subscribe.call_args_list]
+        assert "db.migrated" in topics
+        with qtbot.waitSignal(bridge.db_migrated, timeout=1000) as blocker:
+            assert bridge._on_db_migrated(_FakeMsg(topic="db.migrated", db="mydb")) is True
+        assert blocker.args == ["mydb"]
+
     def test_slot_renamed_ignores_malformed_payload(self, bridge):
         received = []
         bridge.slot_renamed.connect(lambda sid, name: received.append((sid, name)))

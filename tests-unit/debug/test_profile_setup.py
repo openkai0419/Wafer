@@ -10,6 +10,8 @@ from PIL import Image
 import wafer.core.common.paths as paths
 from debug import profile_setup
 from debug.profile_setup import (
+    EMPTY_INDEX,
+    IndexState,
     build_template,
     ensure_profile,
     forget_profile,
@@ -18,11 +20,14 @@ from debug.profile_setup import (
     main_root_of,
     profile_name_for,
     sample_db_setup,
+    sample_index_state,
     schema_hash,
     stop_profile,
     wait_indexed,
 )
+from test_support.old_schema import create_old_schema
 from wafer.core.common.paths import normalize_path, profile_data_root, scratch_root
+from wafer.core.db.file_db import FileDB
 from wafer.core.db.path_scope import compile_ignore_patterns, path_in_scope
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.platform.process import AppProcess
@@ -32,7 +37,7 @@ from wafer.core.platform.process_lock import file_lock
 def make_checkout(path: Path) -> Path:
     (path / "wafer" / "core" / "db").mkdir(parents=True)
     (path / "main.py").write_text("", encoding="utf-8")
-    (path / "wafer" / "core" / "db" / "file_db.py").write_text('_TABLES = ("CREATE TABLE a (x TEXT)",)\n', encoding="utf-8")
+    (path / "wafer" / "core" / "db" / "schema.py").write_text('TABLES = ("CREATE TABLE a (x TEXT)",)\n', encoding="utf-8")
     (path / "wafer" / "core" / "db" / "setting_db.py").write_text('SQL = "CREATE TABLE b (y TEXT)"\n', encoding="utf-8")
     return path
 
@@ -134,15 +139,15 @@ def test_tools_run_from_a_worktree_accept_its_main_checkout_and_sibling_worktree
 
 def test_schema_hash_changes_only_with_table_definitions(tmp_path):
     checkout = make_checkout(tmp_path / "Repo")
-    file_db = checkout / "wafer" / "core" / "db" / "file_db.py"
+    schema = checkout / "wafer" / "core" / "db" / "schema.py"
     setting_db = checkout / "wafer" / "core" / "db" / "setting_db.py"
     first = schema_hash(checkout)
     assert len(first) == 12 and all(c in "0123456789abcdef" for c in first)
 
-    file_db.write_text('import os\n\n_TABLES = ("CREATE TABLE a (x TEXT)",)\n\n\ndef f():\n    return "SELECT 1"\n', encoding="utf-8")
+    schema.write_text('import os\n\nTABLES = ("CREATE TABLE a (x TEXT)",)\n\n\ndef f():\n    return "SELECT 1"\n', encoding="utf-8")
     assert schema_hash(checkout) == first
 
-    file_db.write_text('_TABLES = ("CREATE TABLE a (x TEXT, z INTEGER)",)\n', encoding="utf-8")
+    schema.write_text('TABLES = ("CREATE TABLE a (x TEXT, z INTEGER)",)\n', encoding="utf-8")
     second = schema_hash(checkout)
     assert second != first
 
@@ -412,16 +417,21 @@ def _sample_sources(sample: Path) -> list[str]:
     return sorted(normalize_path(path) for path in files)
 
 
-def _make_file_db(sources: list[str], rows: list[tuple[str, str, str]]):
+def _sample_db_path() -> Path:
     path = profile_data_root(PROFILE) / "data" / "sample.db"
     path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path)
-    con.execute("CREATE TABLE sources (source TEXT PRIMARY KEY)")
-    con.execute("CREATE TABLE collection_status (source TEXT, collector TEXT, status TEXT DEFAULT 'pending', PRIMARY KEY(source, collector))")
-    con.executemany("INSERT INTO sources VALUES (?)", [(source,) for source in sources])
-    con.executemany("INSERT INTO collection_status VALUES (?, ?, ?)", rows)
-    con.commit()
-    con.close()
+    return path
+
+
+def _make_file_db(sources: list[str], rows: list[tuple[str, str, str]]):
+    db = FileDB(_sample_db_path())
+    db.start()
+    try:
+        db.initialize_database()
+        db.upsert_sources([(source, f"hash:{source}", 1, 0.0, None, None) for source in sources], [])
+        db.upsert_results([], [], [], [(*row, None) for row in rows])
+    finally:
+        db.close()
 
 
 def _rows(sources: list[str], *statuses: str) -> list[tuple[str, str, str]]:
@@ -518,6 +528,21 @@ def test_wait_indexed_times_out_until_the_whole_sample_is_collected(fast_wait, b
     _make_file_db(sources, rows)
     with pytest.raises(TimeoutError, match=f"{len(sources)} of {SAMPLE_IN_SCOPE} sources"):
         wait_indexed(PROFILE, timeout=0.6)
+
+
+def test_index_state_counts_sources_and_collection_rows(fast_wait, build_profile):
+    _make_file_db(build_profile[:3], _rows(build_profile[:1], "ok", "pending") + _rows(build_profile[1:2], "dispatched", "ok"))
+    assert sample_index_state(PROFILE) == IndexState(sources=3, uncollected=1, unfinished=2, rows=4)
+
+
+def test_index_state_is_empty_until_an_old_database_is_migrated(fast_wait, build_profile):
+    con = sqlite3.connect(_sample_db_path())
+    create_old_schema(con)
+    con.execute("INSERT INTO hash_index (file_hash) VALUES ('h')")
+    con.execute("INSERT INTO sources (source, file_hash) VALUES ('a.png', 'h')")
+    con.commit()
+    con.close()
+    assert sample_index_state(PROFILE) == EMPTY_INDEX
 
 
 def test_wait_indexed_times_out_without_a_database(fast_wait, build_profile):

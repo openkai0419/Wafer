@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 from ...core.db.db_utils import build_basic_entries, chunked, escape_like, open_readonly, placeholders
 from ...core.db.file_db import SOURCE_TRIGGER_KEYS, FileDB, iter_source_stats
+from ...core.db.schema import COLLECTOR_ID
 from ...core.logs import AppLogger
 from ...core.common.folder_scan import JunctionFilter
 from ...core.common.paths import child_prefix, is_staging_file, normalize_path
@@ -348,7 +349,7 @@ class DirectoryScanner:
                     f"""SELECT s.source FROM sources s
                     WHERE NOT EXISTS (
                         SELECT 1 FROM collection_status cs
-                        WHERE cs.source = s.source AND cs.collector = ?
+                        WHERE cs.source_id = s.id AND cs.collector_id = {COLLECTOR_ID}
                     ){extension_filter}""",
                     (name, *(f"%{escape_like(ext)}" for ext in extensions)),
                 )

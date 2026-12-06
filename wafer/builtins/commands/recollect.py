@@ -153,7 +153,6 @@ def _delete_param():
 class FileRecollectCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.SELECTION
     SCOPE = "*"
-    PRIORITY = 12
 
     @classmethod
     def commands(cls):

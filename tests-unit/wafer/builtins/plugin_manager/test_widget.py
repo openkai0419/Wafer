@@ -575,40 +575,92 @@ class TestOrderTab:
         assert tab.get_orders()["viewer"] == ["a"]
         assert tab.get_orders()["filter"] == []
 
-    def test_refresh_updates_builtin_command_names(self, qtbot):
+    def test_order_tab_display_kind_without_saved_order_keeps_card_order(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class LayoutA(BasePlugin):
+            NAME = "la"
+            PRIORITY = 10
+
+        class LayoutB(BasePlugin):
+            NAME = "lb"
+            PRIORITY = 20
+
+        tab = OrderTab({"layout": [LayoutA, LayoutB]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["layout"] == ["la", "lb"]
+
+    def test_order_tab_display_kind_keeps_card_order_for_plugins_missing_from_saved_order(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class LayoutA(BasePlugin):
+            NAME = "la"
+            PRIORITY = 10
+
+        class LayoutB(BasePlugin):
+            NAME = "lb"
+            PRIORITY = 20
+
+        class LayoutC(BasePlugin):
+            NAME = "lc"
+            PRIORITY = 30
+
+        tab = OrderTab({"layout": [LayoutA, LayoutB, LayoutC]}, {"layout": ["lb"]})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["layout"] == ["lb", "la", "lc"]
+
+    def test_order_tab_priority_kind_without_saved_order_sorts_by_priority(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+
+        class ViewerA(BasePlugin):
+            NAME = "va"
+            PRIORITY = 10
+
+        class ViewerB(BasePlugin):
+            NAME = "vb"
+            PRIORITY = 20
+
+        tab = OrderTab({"viewer": [ViewerA, ViewerB]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["viewer"] == ["vb", "va"]
+
+    def test_order_tab_lists_extension_command_group_sharing_builtin_folder_name(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab
         from wafer.qt.commands.command.menu import MenuGroup
 
-        class BuiltinCmd(MenuGroup):
-            NAME = "FileViewer"
-            PRIORITY = 0
+        class SelectionCmd(MenuGroup):
+            NAME = "Selection"
 
             @classmethod
             def commands(cls):
                 return []
 
-        class ExtCmd(MenuGroup):
-            NAME = "Video"
-            PRIORITY = 1000
-
-            @classmethod
-            def commands(cls):
-                return []
-
-        tab = OrderTab(
-            {"command": [ExtCmd]},
-            {},
-            builtin_command_names={"FileViewer", "Video"},
-        )
+        tab = OrderTab({"command": [SelectionCmd]}, {})
         qtbot.addWidget(tab)
-        assert tab.get_orders()["command"] == []
+        assert tab.get_orders()["command"] == ["Selection"]
 
-        tab.refresh(
-            {"command": [ExtCmd]},
-            builtin_command_names={"FileViewer"},
-        )
-        assert tab.get_orders()["command"] == ["Video"]
+    def test_order_tab_merges_command_groups_with_the_same_name(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+        from wafer.qt.commands.command.menu import MenuGroup
 
+        class First(MenuGroup):
+            NAME = "Widgets/X"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        class Second(MenuGroup):
+            NAME = "Widgets/X"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        tab = OrderTab({"command": [First, Second]}, {})
+        qtbot.addWidget(tab)
+        assert tab.get_orders()["command"] == ["Widgets/X"]
+        assert tab._plugins["command"] == [First]
 
     def test_saved_order_survives_revert_after_save(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab
@@ -733,6 +785,70 @@ class TestPluginManagerWidget:
 
         assert saved == []
         assert notes == ["No changes to save"]
+
+    def test_order_tab_lists_extension_selection_group_through_the_widget(self, qtbot, monkeypatch):
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: "/nonexistent")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: "/nonexistent")
+        from types import SimpleNamespace
+
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        class BuiltinSelection(MenuGroup):
+            NAME = "Selection"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        class ExtSelection(MenuGroup):
+            NAME = "Selection"
+
+            @classmethod
+            def commands(cls):
+                return []
+
+        monkeypatch.setattr("wafer.plugin.loader.get_command_registry", lambda: SimpleNamespace(list_all=lambda: [BuiltinSelection]))
+        dlg = PluginManagerWidget()
+        qtbot.addWidget(dlg)
+        original = dlg._ext_tab.collect_registration_order_plugins
+        monkeypatch.setattr(dlg._ext_tab, "collect_registration_order_plugins", lambda key: [ExtSelection] if key == "command" else original(key))
+
+        dlg._sync_tabs()
+        assert dlg._order_tab.get_orders()["command"] == ["Selection"]
+
+        dlg._order_tab.revert({"command": []})
+        assert dlg._order_tab.get_orders()["command"] == []
+        dlg._initial_enabled_overrides = {"changed": True}
+        dlg._on_revert()
+        assert dlg._order_tab.get_orders()["command"] == ["Selection"]
+
+    def test_order_tab_lists_unsaved_extensions_in_folder_name_order(self, qtbot, tmp_path, monkeypatch):
+        ext_dir = tmp_path / "extensions"
+        for name in ("animated", "video", "mapping", "zip"):
+            (ext_dir / name).mkdir(parents=True)
+            (ext_dir / name / "__init__.py").write_text("")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        def group_of(folder):
+            name = Path(folder).name
+            return type(f"{name.title()}Commands", (MenuGroup,), {"NAME": f"Widgets/{name}", "DEFAULT_ENABLED": True, "commands": classmethod(lambda cls: [])})
+
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.PluginLoader.discover_extension", staticmethod(lambda folder: [("command", group_of(folder))]))
+        monkeypatch.setattr("wafer.plugin.loader.get_command_registry", lambda: SimpleNamespace(list_all=lambda: []))
+        dlg = PluginManagerWidget()
+        qtbot.addWidget(dlg)
+        qtbot.waitUntil(lambda: dlg._ext_tab.is_ready() and len(dlg._ext_tab._cards) == 4, timeout=5000)
+
+        assert list(dlg._ext_tab._cards) == ["animated", "video", "mapping", "zip"]
+        assert dlg._order_tab.get_orders()["command"] == ["Widgets/animated", "Widgets/mapping", "Widgets/video", "Widgets/zip"]
 
     def test_send_delete_dispatches_to_node(self, qtbot, monkeypatch):
         monkeypatch.setattr(

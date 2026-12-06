@@ -38,19 +38,21 @@ class OverlayLoadingIndicator(QtWidgets.QWidget):
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
         painter.setRenderHint(QtGui.QPainter.Antialiasing)
-        r = self.rect()
-        palette = ThemeManager.instance().palette
-        bg_color = QtGui.QColor(palette.bg_elevated)
+        self.paint_background(painter)
+        margin = dpix(10)
+        self.paint_arc(painter, QtCore.QRectF(self.rect()).adjusted(margin, margin, -margin, -margin), dpix(4.0))
+        painter.end()
+
+    def paint_background(self, painter: QtGui.QPainter):
+        bg_color = QtGui.QColor(ThemeManager.instance().palette.bg_elevated)
         bg_color.setAlpha(200)
         painter.setPen(QtCore.Qt.NoPen)
         painter.setBrush(bg_color)
         radius = dpix(10)
-        painter.drawRoundedRect(r, radius, radius)
-        margin = dpix(10)
-        arc_rect = QtCore.QRectF(r).adjusted(margin, margin, -margin, -margin)
-        painter.setPen(QtGui.QPen(QtGui.QColor(palette.text_primary), dpix(4.0), QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
+        painter.drawRoundedRect(self.rect(), radius, radius)
+
+    def paint_arc(self, painter: QtGui.QPainter, rect: QtCore.QRectF, width: float):
+        color = QtGui.QColor(ThemeManager.instance().palette.text_primary)
+        painter.setPen(QtGui.QPen(color, width, QtCore.Qt.SolidLine, QtCore.Qt.RoundCap))
         painter.setBrush(QtCore.Qt.NoBrush)
-        start = int(self._angle * 16)
-        span = int(self._ARC_SPAN * 16)
-        painter.drawArc(arc_rect, start, span)
-        painter.end()
+        painter.drawArc(rect, int(self._angle * 16), int(self._ARC_SPAN * 16))

@@ -1,6 +1,7 @@
 import pytest
 
 from wafer.core.db.file_db import PEER_CHUNK, FileDB, in_any_tree, outermost_trees, source_tree_condition
+from test_support.db_rows import status_rows
 
 
 @pytest.fixture
@@ -19,7 +20,7 @@ class RecordingFinder:
 
     def __call__(self, cursor, sources):
         placeholders = ",".join("?" * len(sources))
-        found = dict(cursor.execute(f"SELECT source, file_hash FROM sources WHERE source IN ({placeholders})", sources).fetchall())
+        found = dict(cursor.execute(f"SELECT s.source, h.file_hash FROM sources AS s JOIN hashes AS h ON h.id = s.hash_id WHERE s.source IN ({placeholders})", sources).fetchall())
         self.calls.append({source: found.get(source) for source in sources})
         return self.result
 
@@ -32,12 +33,7 @@ def _register(database, *sources, file_hash="h1"):
 
 
 def _status(database, source, collector):
-    cur = database.read_conn.cursor()
-    try:
-        row = cur.execute("SELECT status FROM collection_status WHERE source = ? AND collector = ?", (source, collector)).fetchone()
-    finally:
-        cur.close()
-    return row[0] if row else None
+    return next((status for _, name, status, _ in status_rows(database.read_conn, source) if name == collector), None)
 
 
 def _mark_ok(database, source, *collectors):
@@ -72,10 +68,7 @@ def test_deleted_sources_are_not_queued(db):
 
     db.delete_sources(["a"])
 
-    cur = db.read_conn.cursor()
-    rows = cur.execute("SELECT source, collector, status FROM collection_status").fetchall()
-    cur.close()
-    assert rows == [("b", "duplicate", "pending")]
+    assert status_rows(db.read_conn) == [("b", "duplicate", "pending", None)]
 
 
 def test_delete_by_paths_calls_peers_only_before(db):
@@ -113,7 +106,7 @@ def test_delete_by_prefix_reads_folder_in_chunks(db):
 def same_hash_finder(cursor, sources):
     placeholders = ",".join("?" * len(sources))
     rows = cursor.execute(
-        f"SELECT s.source FROM sources s JOIN sources t ON t.file_hash = s.file_hash WHERE t.source IN ({placeholders})",
+        f"SELECT s.source FROM sources s JOIN sources t ON t.hash_id = s.hash_id WHERE t.source IN ({placeholders})",
         sources,
     ).fetchall()
     return {"duplicate": {source for (source,) in rows}}

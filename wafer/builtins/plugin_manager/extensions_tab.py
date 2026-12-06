@@ -645,11 +645,17 @@ class ExtensionsTab(QtWidgets.QWidget):
         for card in self._cards.values():
             yield from card.iter_plugin_states()
 
-    def collect_enabled_plugins(self, registry_key: str) -> list[type]:
+    def _collect_from_cards(self, cards, registry_key: str) -> list[type]:
         result = []
-        for card in self._cards.values():
+        for card in cards:
             result.extend(card.get_enabled_plugins(registry_key))
         return result
+
+    def collect_enabled_plugins(self, registry_key: str) -> list[type]:
+        return self._collect_from_cards(self._cards.values(), registry_key)
+
+    def collect_registration_order_plugins(self, registry_key: str) -> list[type]:
+        return self._collect_from_cards((self._cards[name] for name in sorted(self._cards)), registry_key)
 
     def heavy_collector_map(self) -> dict[str, str]:
         result = {}

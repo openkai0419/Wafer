@@ -327,69 +327,75 @@ class TestReactiveReflection:
         assert tab._stale is False
 
 
+@pytest.fixture
+def data_db(tmp_path, monkeypatch):
+    from wafer.core.db.file_db import FileDB
+
+    db = FileDB(tmp_path / "db1.db")
+    db.start()
+    db.initialize_database()
+    monkeypatch.setattr(f"{MODULE}.list_setting_db_names", lambda: ["db1"])
+    monkeypatch.setattr(f"{MODULE}.data_db_path", lambda name: tmp_path / f"{name}.db")
+
+    def write(metas=(), tags=()):
+        paths = sorted({path for path, *_ in metas} | {path for path, *_ in tags})
+        db.upsert_sources([(path, f"hash:{path}", 1, 0.0, None, None) for path in paths], [(path, path, None, 1.0, None) for path in paths], [(*row, None) for row in metas])
+        db.upsert_results([], [], [(*row, None) for row in tags], [])
+        return db
+
+    yield write
+    db.close()
+
+
 class TestQuerySampleValues:
-    def _prep(self, monkeypatch):
-        import sqlite3
-
-        conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE meta_info (path TEXT, key TEXT, value TEXT)")
-        conn.execute("CREATE TABLE tags (file_hash TEXT, key TEXT, value TEXT)")
-        conn.execute("INSERT INTO meta_info VALUES ('/a.jpg', 'exif.Make', 'Canon')")
-        conn.execute("INSERT INTO tags VALUES ('h1', 'exif.Make', 'Nikon')")
-        conn.commit()
-        monkeypatch.setattr(f"{MODULE}.list_setting_db_names", lambda: ["db1"])
-        monkeypatch.setattr(f"{MODULE}.open_readonly", lambda path: conn)
-        return conn
-
-    def test_returns_meta_and_tags(self, monkeypatch):
+    def test_returns_meta_paths_and_tag_hashes(self, data_db):
         from wafer.builtins.key_filter.panel import _query_sample_values
 
-        self._prep(monkeypatch)
+        data_db(metas=[("/a.jpg", "exif.Make", "Canon")], tags=[("/b.jpg", "exif.Make", "Nikon")])
         rows = _query_sample_values("exif.Make")
-        values = {r[2] for r in rows}
-        assert values == {"Canon", "Nikon"}
+        assert sorted(rows) == [("db1", "/a.jpg", "Canon"), ("db1", "hash:/b.jpg", "Nikon")]
 
-    def test_respects_limit(self, monkeypatch):
+    def test_respects_limit(self, data_db):
         from wafer.builtins.key_filter.panel import _query_sample_values
 
-        self._prep(monkeypatch)
+        data_db(metas=[("/a.jpg", "exif.Make", "Canon")], tags=[("/b.jpg", "exif.Make", "Nikon")])
         rows = _query_sample_values("exif.Make", limit=1)
         assert len(rows) == 1
 
-    def test_orders_by_value_length_desc(self, monkeypatch):
-        import sqlite3
+    def test_orders_by_value_length_desc(self, data_db):
         from wafer.builtins.key_filter.panel import _query_sample_values
 
-        conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE meta_info (path TEXT, key TEXT, value TEXT)")
-        conn.execute("CREATE TABLE tags (file_hash TEXT, key TEXT, value TEXT)")
-        for i, val in enumerate(["ab", "abcd", "a", "abc"]):
-            conn.execute("INSERT INTO meta_info VALUES (?, 'k.v', ?)", (f"/{i}.jpg", val))
-        conn.commit()
-        monkeypatch.setattr(f"{MODULE}.list_setting_db_names", lambda: ["db1"])
-        monkeypatch.setattr(f"{MODULE}.open_readonly", lambda path: conn)
+        data_db(metas=[(f"/{i}.jpg", "k.v", val) for i, val in enumerate(["ab", "abcd", "a", "abc"])])
         rows = _query_sample_values("k.v", limit=3)
         assert [r[2] for r in rows] == ["abcd", "abc", "ab"]
 
-    def test_fills_remaining_with_empty(self, monkeypatch, tmp_path):
-        import sqlite3
+    def test_fills_remaining_with_empty(self, data_db):
         from wafer.builtins.key_filter.panel import _query_sample_values
 
-        db_file = tmp_path / "sample.db"
-        setup = sqlite3.connect(db_file)
-        setup.execute("CREATE TABLE meta_info (path TEXT, key TEXT, value TEXT)")
-        setup.execute("CREATE TABLE tags (file_hash TEXT, key TEXT, value TEXT)")
-        setup.execute("INSERT INTO meta_info VALUES ('/x.jpg', 'k.v', 'meaningful')")
-        setup.execute("INSERT INTO meta_info VALUES ('/y.jpg', 'k.v', NULL)")
-        setup.execute("INSERT INTO meta_info VALUES ('/z.jpg', 'k.v', '')")
-        setup.commit()
-        setup.close()
-        monkeypatch.setattr(f"{MODULE}.list_setting_db_names", lambda: ["db1"])
-        monkeypatch.setattr(f"{MODULE}.open_readonly", lambda path: sqlite3.connect(db_file))
+        data_db(metas=[("/x.jpg", "k.v", "meaningful"), ("/y.jpg", "k.v", None), ("/z.jpg", "k.v", "")])
         rows = _query_sample_values("k.v", limit=3)
         assert rows[0][2] == "meaningful"
         assert len(rows) == 3
         assert all(v in (None, "") for v in [r[2] for r in rows[1:]])
+
+
+class TestPrefixQueries:
+    def test_lists_prefixes_of_stored_meta_and_tag_keys(self, data_db):
+        from wafer.builtins.key_filter.panel import _list_prefixes
+
+        db = data_db(metas=[("/a.jpg", "exif.Make", "Canon"), ("/a.jpg", "prompt", "x"), ("/a.jpg", "gone.key", "x")], tags=[("/b.jpg", "wd14.cat", "0.9")])
+        db.reset_collection(keys=["gone.key"], re_collect=False)
+        assert _list_prefixes() == ["exif", "wd14"]
+
+    def test_counts_keys_of_a_prefix_across_meta_and_tags(self, data_db):
+        from wafer.builtins.key_filter.panel import _query_prefix_keys
+
+        db = data_db(
+            metas=[("/a.jpg", "exif.Make", "Canon"), ("/b.jpg", "exif.Make", "Nikon"), ("/a.jpg", "exif.Gone", "x"), ("/a.jpg", "exifx.Model", "y")],
+            tags=[("/c.jpg", "exif.Make", "Sony"), ("/c.jpg", "exif.Lens", "50mm")],
+        )
+        db.reset_collection(keys=["exif.Gone"], re_collect=False)
+        assert _query_prefix_keys("exif") == [("Lens", 1), ("Make", 3)]
 
 
 class _QueuedDispatcher(_SyncDispatcher):

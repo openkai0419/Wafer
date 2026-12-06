@@ -105,7 +105,7 @@ def test_activate_webui_window_needs_an_owner(activated):
 
 
 def test_restore_webui_spawns_without_clearing_the_record(store, spawned):
-    store.set_restore_webui(True)
+    store.record_windows(webui=True)
     restore_webui()
     assert spawned == [(("--webui", "--no-browser"), {})]
     assert store.get_restore_webui() is True
@@ -117,7 +117,7 @@ def test_restore_webui_does_nothing_when_not_recorded(store, spawned):
 
 
 def test_restore_webui_does_not_spawn_a_second_one(store, spawned):
-    store.set_restore_webui(True)
+    store.record_windows(webui=True)
     held = WebUILock.acquire()
     try:
         restore_webui()

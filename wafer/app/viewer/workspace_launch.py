@@ -83,7 +83,8 @@ def claim_workspace(slot_id: str | None) -> WorkspaceLock | None:
     store = WorkspaceStore.instance()
     if slot_id is None or store.get_slot(slot_id) is None:
         slot_id = store.create_slot_from(None)
-    lock = claim_window(lambda: WorkspaceLock.acquire(slot_id), lambda: activate_workspace_window(slot_id))
+    others = store.slot_ids()
+    lock = claim_window(lambda: WorkspaceLock.acquire(slot_id, others), lambda: activate_workspace_window(slot_id))
     if lock is None:
         AppLogger.info(f"workspace {slot_id} is already open in another window; not opening a duplicate")
     return lock
@@ -100,8 +101,8 @@ def run_viewer(app, lock: WorkspaceLock, open_request: OpenRequest | None = None
 def run_pick(app, seed_slot_id: str | None) -> NoReturn:
     store = WorkspaceStore.instance()
     slots = store.list_slots()
-    open_ids = WorkspaceLock.open_slot_ids([slot.slot_id for slot in slots])
-    if all(slot.slot_id in open_ids for slot in slots):
+    open_ids = WorkspaceLock.open_slot_ids(slot.slot_id for slot in slots)
+    if len(open_ids) == len(slots):
         picked = PickResult(None, "")
     else:
         picked = WorkspacePickerDialog.ask(slots, open_ids, allow_open=False, databases=[])
@@ -151,12 +152,12 @@ def claim_or_hand_over(slot_id: str | None, request: OpenRequest | None) -> Work
 def run_open_path(app, path: str) -> NoReturn:
     store = WorkspaceStore.instance()
     slots = store.list_slots()
-    open_ids = WorkspaceLock.open_slot_ids([slot.slot_id for slot in slots])
+    open_ids = WorkspaceLock.open_slot_ids(slot.slot_id for slot in slots)
     running = bool(open_ids)
     first_slot_id = None
     if not running:
         wait_for_pending_install(app)
-        open_ids = set(store.get_restore_slot_ids())
+        open_ids = store.get_restore_slot_ids()
         first_slot_id = first_restore_slot_id()
     path = normalize_path(path)
     databases = databases_containing(path)

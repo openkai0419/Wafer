@@ -1,5 +1,6 @@
 import pytest
-from wafer.plugin.registry import PluginBase, CommandGroupRegistry
+from wafer.plugin.kinds import PLUGIN_KIND_LAYOUT, PLUGIN_KIND_VIEWER
+from wafer.plugin.registry import PluginBase, PluginRegistry, CommandGroupRegistry
 
 
 class _FakeGroup(PluginBase):
@@ -64,15 +65,23 @@ def _reset_flags():
     yield
 
 
+@pytest.fixture(autouse=True)
+def _keep_menu_block_order():
+    from wafer.qt.commands.command.menu import MenuHub
+
+    hub = MenuHub.instance()
+    saved = hub._block_sort
+    yield
+    hub._block_sort = saved
+    hub._index_dirty = True
+
+
 class TestCommandGroupRegistry:
     def test_register_and_list_all(self):
         reg = CommandGroupRegistry()
         reg.register(_FakeGroup)
         reg.register(_FakeGroupB)
-        listed = reg.list_all()
-        assert len(listed) == 2
-        assert listed[0] is _FakeGroupB
-        assert listed[1] is _FakeGroup
+        assert reg.list_all() == [_FakeGroup, _FakeGroupB]
 
     def test_duplicate_register_ignored(self):
         reg = CommandGroupRegistry()
@@ -110,21 +119,15 @@ class TestCommandGroupRegistry:
         reg = CommandGroupRegistry()
         reg.register(_FakeGroup)
         reg.register(_FakeGroupB)
-        reg.set_order(["FakeA", "FakeB"])
-        listed = reg.list_all()
-        assert listed[0] is _FakeGroup
+        reg.set_order(["FakeB", "FakeA"])
+        assert reg.list_all() == [_FakeGroupB, _FakeGroup]
 
-    def test_set_order_forwards_to_menu_hub(self):
+    def test_set_order_gives_menu_hub_the_registry_order(self):
         from wafer.qt.commands.command.menu import MenuHub
 
-        hub = MenuHub.instance()
-        saved = list(hub._menu_order)
-        try:
-            reg = CommandGroupRegistry()
-            reg.set_order(["X", "Y"])
-            assert hub._menu_order == ["X", "Y"]
-        finally:
-            hub._menu_order = saved
+        reg = CommandGroupRegistry()
+        reg.set_order(["X", "Y"])
+        assert MenuHub.instance()._block_sort == reg.sorted_by_order
 
     def test_activate_ignores_set_order(self):
         order = []
@@ -170,39 +173,97 @@ class TestCommandGroupRegistry:
         reg.activate("viewer")
         assert _FakeGroup._registered is True
 
-    def test_activate_order_is_priority_ascending(self):
-        order = []
 
-        class _Low(PluginBase):
-            NAME = "Low"
-            PRIORITY = 10
-            SCOPE = "viewer"
+def _plugin(name: str, priority: int = 0, label: str = ""):
+    return type(label or f"_P_{name}", (PluginBase,), {"NAME": name, "PRIORITY": priority})
 
-            @classmethod
-            def register(cls):
-                order.append("Low")
 
-        class _High(PluginBase):
-            NAME = "High"
-            PRIORITY = 1000
-            SCOPE = "viewer"
+def _display_registry():
+    return PluginRegistry(PLUGIN_KIND_LAYOUT)
 
-            @classmethod
-            def register(cls):
-                order.append("High")
 
-        class _Mid(PluginBase):
-            NAME = "Mid"
-            PRIORITY = 50
-            SCOPE = "viewer"
+def _builtins_and_extensions():
+    reg = _display_registry()
+    b1, b2 = _plugin("B1"), _plugin("B2")
+    e1, e2, e3 = _plugin("E1"), _plugin("E2"), _plugin("E3")
+    reg.register_builtin(b1)
+    reg.register_builtin(b2)
+    for cls in (e1, e2, e3):
+        reg.register(cls)
+    return reg, (b1, b2, e1, e2, e3)
 
-            @classmethod
-            def register(cls):
-                order.append("Mid")
 
-        reg = CommandGroupRegistry()
-        reg.register(_High)
-        reg.register(_Low)
-        reg.register(_Mid)
-        reg.activate("viewer")
-        assert order == ["Low", "Mid", "High"]
+def test_display_order_puts_builtins_first_then_saved_then_rest():
+    reg, (b1, b2, e1, e2, e3) = _builtins_and_extensions()
+    reg.set_order(["E3", "E1"])
+    assert reg.list_all() == [b1, b2, e3, e1, e2]
+
+
+def test_display_order_ignores_priority():
+    reg = _display_registry()
+    builtin, extension = _plugin("builtin", 0), _plugin("extension", 100)
+    reg.register_builtin(builtin)
+    reg.register(extension)
+    assert reg.list_all() == [builtin, extension]
+    reg.set_order(["extension", "builtin"])
+    assert reg.list_all() == [builtin, extension]
+
+
+def test_saved_order_with_builtin_or_missing_names_keeps_builtins_first():
+    reg, (b1, b2, e1, e2, e3) = _builtins_and_extensions()
+    reg.set_order(["B2", "gone", "E1"])
+    assert reg.list_all() == [b1, b2, e1, e2, e3]
+
+
+def test_extension_replacing_builtin_name_is_not_builtin_and_moves_to_end():
+    reg = _display_registry()
+    builtin_text, other, extension_text = _plugin("text"), _plugin("other"), _plugin("text", label="_ExtensionText")
+    reg.register_builtin(builtin_text)
+    reg.register(other)
+    reg.register(extension_text)
+    assert reg.list_all() == [other, extension_text]
+    assert reg.is_builtin(extension_text) is False
+
+
+def test_registering_the_same_class_again_keeps_its_place():
+    reg = _display_registry()
+    b1, e1 = _plugin("B1"), _plugin("E1")
+    reg.register_builtin(b1)
+    reg.register(e1)
+    reg.register(b1)
+    assert reg.list_all() == [b1, e1]
+    assert reg.is_builtin(b1)
+
+
+def test_priority_kind_keeps_saved_then_priority():
+    reg = PluginRegistry(PLUGIN_KIND_VIEWER)
+    low, high, saved = _plugin("low", 0), _plugin("high", 100), _plugin("saved", -5)
+    reg.register_builtin(low)
+    reg.register(high)
+    reg.register(saved)
+    assert reg.list_all() == [high, low, saved]
+    reg.set_order(["saved"])
+    assert reg.list_all() == [saved, high, low]
+
+
+def test_command_registry_activates_in_registration_order():
+    calls = []
+
+    def group(name, priority):
+        return type(f"_G_{name}", (PluginBase,), {"NAME": name, "PRIORITY": priority, "SCOPE": "viewer", "register": classmethod(lambda cls: calls.append(cls.NAME))})
+
+    reg = CommandGroupRegistry()
+    reg.register(group("Widgets/Ext", 1000))
+    reg.register(group("Widgets/Other", 0))
+    reg.activate("viewer")
+    assert calls == ["Widgets/Ext", "Widgets/Other"]
+
+
+def test_display_order_accepts_classes_without_name():
+    from wafer.plugin.registry import order_plugins
+
+    nameless = type("_Nameless", (), {})
+    saved = _plugin("saved")
+    builtin = _plugin("builtin")
+    result = order_plugins([nameless, saved, builtin], ["saved"], display_order=True, is_builtin=lambda cls: cls is builtin)
+    assert result == [builtin, saved, nameless]

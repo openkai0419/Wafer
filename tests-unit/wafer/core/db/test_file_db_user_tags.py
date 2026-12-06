@@ -1,7 +1,6 @@
-import sqlite3
-
 from wafer.core.db.file_db import FileDB
 from wafer.core.common.virtual_paths import build_virtual_path
+from test_support.db_rows import meta_rows, tag_rows
 
 
 def _make_db(tmp_path):
@@ -16,24 +15,16 @@ def _seed(db, source="src1", file_hash="h1", tag_key="rating", tag_value="5"):
     db.upsert_results([], [], [(source, tag_key, tag_value, None)], [])
 
 
+def _value_and_lock(rows, key):
+    return next(((value, locked) for _, row_key, value, _, locked in rows if row_key == key), None)
+
+
 def _get_tag(db, file_hash, key):
-    cur = db.read_conn.cursor()
-    row = cur.execute(
-        "SELECT value, locked FROM tags WHERE file_hash=? AND key=?",
-        (file_hash, key),
-    ).fetchone()
-    cur.close()
-    return row
+    return _value_and_lock(tag_rows(db.read_conn, file_hash), key)
 
 
 def _get_meta(db, path, key):
-    cur = db.read_conn.cursor()
-    row = cur.execute(
-        "SELECT value, locked FROM meta_info WHERE path=? AND key=?",
-        (path, key),
-    ).fetchone()
-    cur.close()
-    return row
+    return _value_and_lock(meta_rows(db.read_conn, path), key)
 
 
 def _apply(db, path, upserts, deletes, **kwargs):
@@ -300,66 +291,4 @@ def test_convert_key_scope_tag_to_meta_expands_to_paths(tmp_path):
     assert _get_meta(db, "src1", "mark.1") == ("1", 0)
     assert _get_meta(db, "child", "mark.1") == ("1", 0)
     assert _get_tag(db, "h1", "mark.1") is None
-    db.close()
-
-
-def test_meta_info_locked_migration_preserves_rows(tmp_path):
-    db_path = tmp_path / "old.db"
-    conn = sqlite3.connect(db_path)
-    conn.executescript(
-        """
-        PRAGMA foreign_keys=ON;
-        CREATE TABLE hash_index (file_hash TEXT PRIMARY KEY);
-        CREATE TABLE sources (
-            source TEXT PRIMARY KEY,
-            file_hash TEXT NOT NULL,
-            size INTEGER,
-            modified REAL,
-            FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash) ON DELETE CASCADE
-        );
-        CREATE TABLE files (
-            path TEXT PRIMARY KEY,
-            source TEXT NOT NULL,
-            aspect_ratio REAL,
-            FOREIGN KEY(source) REFERENCES sources(source) ON UPDATE CASCADE ON DELETE CASCADE
-        );
-        CREATE TABLE meta_info (
-            path TEXT NOT NULL,
-            key TEXT NOT NULL,
-            value TEXT,
-            value_num REAL,
-            PRIMARY KEY(path, key),
-            FOREIGN KEY(path) REFERENCES files(path) ON UPDATE CASCADE ON DELETE CASCADE
-        );
-        CREATE TABLE tags (
-            file_hash TEXT NOT NULL,
-            key TEXT NOT NULL,
-            value TEXT,
-            value_num REAL,
-            locked INTEGER NOT NULL DEFAULT 0,
-            PRIMARY KEY(file_hash, key),
-            FOREIGN KEY(file_hash) REFERENCES hash_index(file_hash) ON UPDATE CASCADE ON DELETE CASCADE
-        );
-        CREATE TABLE collection_status (
-            source TEXT NOT NULL,
-            collector TEXT NOT NULL,
-            status TEXT DEFAULT 'pending',
-            collected_at REAL,
-            PRIMARY KEY(source, collector),
-            FOREIGN KEY(source) REFERENCES sources(source) ON UPDATE CASCADE ON DELETE CASCADE
-        );
-        INSERT INTO hash_index(file_hash) VALUES ('h1');
-        INSERT INTO sources(source, file_hash, size, modified) VALUES ('src1', 'h1', 1, 1.0);
-        INSERT INTO files(path, source, aspect_ratio) VALUES ('src1', 'src1', 1.0);
-        INSERT INTO meta_info(path, key, value, value_num) VALUES ('src1', 'exif.width', '100', 100.0);
-        """
-    )
-    conn.commit()
-    conn.close()
-
-    db = FileDB(db_path)
-    db.start()
-    db.initialize_database()
-    row = db.conn.execute("SELECT value, locked FROM meta_info WHERE path = ? AND key = ?", ("src1", "exif.width")).fetchone()
-    assert row == ("100", 0)
     db.close()

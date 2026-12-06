@@ -23,6 +23,7 @@ from wafer.core.common.paths import (
 )
 from wafer.core.common.profile import PROFILE_ARG, PROFILE_PREFIX, TOOLS_PROFILE, same_profile, validate_profile_name
 from wafer.core.db.db_utils import open_readonly
+from wafer.core.db.schema import is_current_schema
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.ipc.node import Node
 from wafer.core.logs import AppLogger
@@ -44,7 +45,7 @@ SAMPLE_DB_NAME = "sample"
 SAMPLE_IGNORED_FOLDERS = ("coco/train2017", "coco/unlabeled2017", "audio/real/librispeech")
 SAMPLE_IGNORED_PATTERN = "coco/*.zip"
 SCRATCH_IMAGE_COUNT = 24
-SCHEMA_FILES = ("wafer/core/db/file_db.py", "wafer/core/db/setting_db.py")
+SCHEMA_FILES = ("wafer/core/db/schema.py", "wafer/core/db/setting_db.py")
 UNFINISHED_STATUSES = ("pending", "dispatched")
 INDEX_SETTLE_SECONDS = 5.0
 INDEX_POLL_SECONDS = 1.0
@@ -230,14 +231,13 @@ def _index_state(db_path: Path) -> IndexState:
         return EMPTY_INDEX
     conn = open_readonly(db_path)
     try:
-        tables = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('sources', 'collection_status')").fetchone()[0]
-        if tables < 2:
+        if not is_current_schema(conn):
             return EMPTY_INDEX
         placeholders = ", ".join("?" for _ in UNFINISHED_STATUSES)
         row = conn.execute(
             f"""SELECT
                 (SELECT COUNT(*) FROM sources),
-                (SELECT COUNT(*) FROM sources s WHERE NOT EXISTS (SELECT 1 FROM collection_status cs WHERE cs.source = s.source)),
+                (SELECT COUNT(*) FROM sources s WHERE NOT EXISTS (SELECT 1 FROM collection_status cs WHERE cs.source_id = s.id)),
                 (SELECT COUNT(*) FROM collection_status WHERE status IN ({placeholders})),
                 (SELECT COUNT(*) FROM collection_status)""",
             UNFINISHED_STATUSES,

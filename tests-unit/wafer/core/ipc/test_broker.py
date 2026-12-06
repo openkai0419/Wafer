@@ -179,17 +179,17 @@ def test_revived_viewer_is_recorded_as_open_again(broker):
     second = broker.connect("viewer-2")
     first.register("viewer", session_id="s-a")
     second.register("viewer", session_id="s-b")
-    assert wait_until(lambda: {"s-a", "s-b"} <= set(store.get_active_slot_ids()))
+    assert wait_until(lambda: "s-a" in store.get_restore_slot_ids())
 
     prune(broker, first)
     settle_workspace(broker)
-    assert "s-a" not in store.get_active_slot_ids()
+    assert "s-a" not in store.get_restore_slot_ids()
 
     first.send("mgmt.heartbeat")
     first.receive("mgmt.pong")
 
     assert broker.active_viewer_slot_ids().count("s-a") == 1
-    assert wait_until(lambda: "s-a" in store.get_active_slot_ids() and "s-a" in store.get_restore_slot_ids())
+    assert wait_until(lambda: "s-a" in store.get_restore_slot_ids())
 
     first.register("viewer", session_id="s-a")
     assert broker.peer_counts()["viewer"] == 2
@@ -211,14 +211,14 @@ def test_workspace_writes_never_hold_up_routing(broker, monkeypatch):
     store = broker.store()
     writing = threading.Event()
     release = threading.Event()
-    real_set = WorkspaceStore.set_active_slot_ids
+    real_record = WorkspaceStore.record_windows
 
-    def slow_set(self, ids):
+    def slow_record(self, **changes):
         writing.set()
         release.wait(5.0)
-        real_set(self, ids)
+        return real_record(self, **changes)
 
-    monkeypatch.setattr(WorkspaceStore, "set_active_slot_ids", slow_set)
+    monkeypatch.setattr(WorkspaceStore, "record_windows", slow_record)
     sender = broker.connect("indexer-1")
     sender.register("indexer")
     viewer = broker.connect("viewer-1")
@@ -230,4 +230,4 @@ def test_workspace_writes_never_hold_up_routing(broker, monkeypatch):
         assert viewer.receive("files.updated", timeout=1.0).payload == {"n": 1}
     finally:
         release.set()
-    assert wait_until(lambda: "s-a" in store.get_active_slot_ids())
+    assert wait_until(lambda: "s-a" in store.get_restore_slot_ids())

@@ -1,5 +1,9 @@
 from PySide6 import QtCore, QtWidgets
 
+from wafer.core.store.workspace import PathPreset, QueryPreset, UIPreset
+
+NO_PRESETS = {UIPreset: [], PathPreset: [], QueryPreset: []}
+
 
 class TestPresetItem:
     def test_apply_emits_mode_from_provider(self, qtbot):
@@ -352,14 +356,19 @@ class TestWorkspaceToolbarWidget:
         from wafer.core.store.workspace import WindowSlot
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = [WindowSlot(slot_id="s1"), WindowSlot(slot_id="s2")]
-        store.get_store_mtime.return_value = 1.0
-        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store), patch.object(workspace_widget.WorkspaceLock, "open_slot_ids", return_value={"s2"}) as open_ids:
+        probed = []
+
+        def open_slot_ids(ids):
+            probed.append(list(ids))
+            return ["s2"]
+
+        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store), patch.object(workspace_widget.WorkspaceLock, "open_slot_ids", side_effect=open_slot_ids):
             panel = workspace_widget.WorkspaceToolbarWidget()
             qtbot.addWidget(panel)
-            qtbot.waitUntil(lambda: panel._last_loaded_mtime == 1.0, timeout=2000)
-        open_ids.assert_called_with(["s1", "s2"])
+            qtbot.waitUntil(lambda: panel._loaded is not None, timeout=2000)
+        assert probed == [["s1", "s2"]]
         items = {item.slot.slot_id: item for item in panel.findChildren(workspace_widget._RecentSlotItem)}
         assert items["s2"].is_open is True
         assert items["s1"].is_open is False
@@ -465,7 +474,7 @@ class TestWorkspaceToolbarWidget:
         from wafer.core.store.workspace import WindowSlot
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = []
         store.get_slot.return_value = WindowSlot(slot_id="s1", path={"database_name": "db"})
         with (
@@ -486,7 +495,7 @@ class TestWorkspaceToolbarWidget:
         from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = []
         with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
             panel = workspace_widget.WorkspaceToolbarWidget()
@@ -511,7 +520,7 @@ class TestWorkspaceToolbarWidget:
         from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = []
         with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
             panel = workspace_widget.WorkspaceToolbarWidget()
@@ -531,7 +540,7 @@ class TestWorkspaceToolbarWidget:
         from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = []
         with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
             panel = workspace_widget.WorkspaceToolbarWidget()
@@ -550,70 +559,53 @@ class TestWorkspaceToolbarWidget:
         from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
 
         store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
+        store.all_presets.return_value = NO_PRESETS
         store.list_recent_slots.return_value = []
         with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
             panel = workspace_widget.WorkspaceToolbarWidget()
         qtbot.addWidget(panel)
         panel.show()
 
-        panel.show_filter_popup()
+        panel.show_popup("query")
         assert panel._active_section == "query"
         assert panel._section_buttons["query"].expanded is True
         assert panel._section_popups["query"].isVisible()
 
 
-class TestRefreshMtimeCache:
-    def test_refresh_skips_snapshot_when_mtime_unchanged(self, qtbot):
-        from unittest.mock import MagicMock, patch
-
+class TestRefresh:
+    @staticmethod
+    def make_panel(qtbot, tmp_path, monkeypatch, *, keep=True):
         from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
+        from wafer.core.store.workspace import WorkspaceStore
 
-        store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
-        store.list_recent_slots.return_value = []
-        store.get_store_mtime.return_value = 100.0
-        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
-            panel = workspace_widget.WorkspaceToolbarWidget()
+        store = WorkspaceStore(path=str(tmp_path / "ws.json"))
+        monkeypatch.setattr(WorkspaceStore, "_instance", store)
+        panel = workspace_widget.WorkspaceToolbarWidget()
+        if keep:
             qtbot.addWidget(panel)
-            qtbot.waitUntil(lambda: panel._last_loaded_mtime == 100.0, timeout=2000)
-            store.snapshot.reset_mock()
-            store.list_recent_slots.reset_mock()
-            with patch.object(panel._dispatcher, "post") as post:
-                panel.refresh()
-            post.assert_not_called()
-            assert not store.snapshot.called
-            assert not store.list_recent_slots.called
+        qtbot.waitUntil(lambda: panel._loaded is not None, timeout=2000)
+        return panel, store
 
-    def test_refresh_force_reloads_even_when_mtime_unchanged(self, qtbot):
-        from unittest.mock import MagicMock, patch
+    def test_a_write_in_this_process_refreshes_the_lists(self, qtbot, tmp_path, monkeypatch):
+        from wafer.app.viewer.widgets.workspace_toolbar import _PresetItem
 
-        from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
+        panel, store = self.make_panel(qtbot, tmp_path, monkeypatch)
+        store.save_preset(UIPreset(preset_id="p1", name="Work"))
+        qtbot.waitUntil(lambda: [item.preset_id for item in panel._ui_col.findChildren(_PresetItem)] == ["p1"], timeout=2000)
 
-        store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
-        store.list_recent_slots.return_value = []
-        store.get_store_mtime.return_value = 100.0
-        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
-            panel = workspace_widget.WorkspaceToolbarWidget()
-            qtbot.addWidget(panel)
-            qtbot.waitUntil(lambda: store.snapshot.call_count >= 1, timeout=2000)
-            panel.refresh(force=True)
-            qtbot.waitUntil(lambda: store.snapshot.call_count >= 2, timeout=2000)
+    def test_unchanged_data_does_not_rebuild_the_lists(self, qtbot, tmp_path, monkeypatch):
+        from unittest.mock import patch
 
-    def test_refresh_reloads_when_mtime_changes(self, qtbot):
-        from unittest.mock import MagicMock, patch
-
-        from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
-
-        store = MagicMock()
-        store.snapshot.return_value = ([], [], [])
-        store.list_recent_slots.return_value = []
-        store.get_store_mtime.return_value = 100.0
-        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store):
-            panel = workspace_widget.WorkspaceToolbarWidget()
-            qtbot.addWidget(panel)
-            qtbot.waitUntil(lambda: store.snapshot.call_count >= 1, timeout=2000)
-            store.get_store_mtime.return_value = 200.0
+        panel, store = self.make_panel(qtbot, tmp_path, monkeypatch)
+        loaded = []
+        real_apply = panel._apply_loaded
+        with patch.object(panel._ui_col, "populate") as populate, patch.object(panel, "_apply_loaded", side_effect=lambda data: loaded.append(data) or real_apply(data)):
             panel.refresh()
-            qtbot.waitUntil(lambda: store.snapshot.call_count >= 2, timeout=2000)
+            qtbot.waitUntil(lambda: bool(loaded), timeout=2000)
+        populate.assert_not_called()
+
+    def test_a_deleted_toolbar_stops_listening(self, qtbot, tmp_path, monkeypatch):
+        panel, store = self.make_panel(qtbot, tmp_path, monkeypatch, keep=False)
+        assert len(store.listeners) == 1
+        panel.deleteLater()
+        qtbot.waitUntil(lambda: store.listeners == [], timeout=2000)

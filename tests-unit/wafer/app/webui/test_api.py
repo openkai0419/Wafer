@@ -2,11 +2,12 @@ import asyncio
 import json
 import os
 import re
-import sqlite3
 import struct
 import time
 
 import pytest
+
+from wafer.core.db.file_db import FileDB
 
 DB = "testdb"
 
@@ -151,13 +152,12 @@ def test_meta_virtual_path(client, dataset):
 
 def test_meta_collectors(client, dataset):
     path = dataset["files"][1][0]
-    con = sqlite3.connect(dataset["root"] / "data" / f"{DB}.db")
-    with con:
-        con.executemany(
-            "INSERT OR REPLACE INTO collection_status (source, collector, status, collected_at) VALUES (?, ?, ?, ?)",
-            [(path, "wd14", "ok", time.time() + 60), (path, "exiftool", "fail", None)],
-        )
-    con.close()
+    db = FileDB(dataset["root"] / "data" / f"{DB}.db")
+    db.start()
+    try:
+        db.upsert_results([], [], [], [(path, "wd14", "ok", time.time() + 60), (path, "exiftool", "fail", None)])
+    finally:
+        db.close()
     resp, body = client.get("/api/meta", params={"db": DB, "path": path})
     assert resp.status == 200
     assert jbody(body)["collectors"] == [["exiftool", "fail"], ["wd14", "ok"]]
@@ -226,6 +226,16 @@ def test_filters_exclude_internal(client):
     assert "directory" in names
     assert "contained_files" not in names
     assert "source_children" not in names
+
+
+def test_filters_list_the_builtin_text_filter_first(client):
+    from wafer.app.webui.backend.session import QueryService
+    from wafer.plugin.query.handler import filter_registry
+
+    QueryService()
+    resp, body = client.get("/api/filters")
+    assert jbody(body)["filters"][0]["name"] == "text"
+    assert filter_registry.is_builtin(filter_registry.get("text"))
 
 
 def test_keys(client):

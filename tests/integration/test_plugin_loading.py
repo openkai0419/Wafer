@@ -103,11 +103,10 @@ class TestFilterRegistryState:
     def test_regex_filter_registered(self):
         assert "regex" in filter_registry.names()
 
-    def test_builtin_priority_values(self):
-        assert filter_registry.get("text").PRIORITY > filter_registry.get("directory").PRIORITY
-
-    def test_extension_priority_values(self):
-        assert filter_registry.get("regex").PRIORITY > filter_registry.get("date_range").PRIORITY
+    def test_builtin_filters_before_extension_filters(self):
+        names = [c.NAME for c in filter_registry.list_all()]
+        assert names.index("directory") < names.index("regex")
+        assert names.index("directory") < names.index("date_range")
 
 
 class TestSortRegistryState:
@@ -117,10 +116,9 @@ class TestSortRegistryState:
         registered = set(sort_registry.names())
         assert self.EXPECTED_SORTS.issubset(registered)
 
-    def test_priority_ordering(self):
-        all_plugins = sort_registry.list_all()
-        for i in range(len(all_plugins) - 1):
-            assert all_plugins[i].PRIORITY >= all_plugins[i + 1].PRIORITY
+    def test_builtin_sorts_in_code_order(self):
+        names = [c.NAME for c in sort_registry.list_all() if sort_registry.is_builtin(c)]
+        assert names[:8] == ["none", "path", "name", "modified", "created", "size", "collected", "random"]
 
 
 class TestLayoutRegistryState:

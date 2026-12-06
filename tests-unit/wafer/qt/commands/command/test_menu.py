@@ -268,24 +268,35 @@ class TestNestedMenuGroups:
         _group("__TPlaceDef__", 20, [CommandMeta(path="__tplace_late__", display="L", func=_noop)]).register()
         assert MenuHub.instance().get_path_by_command_id("__tplace_late__") == "__TPlaceDef__/__tplace_late__"
 
-    def test_menu_order_moves_listed_blocks_after_the_unlisted_ones(self):
-        first = _group("__TOrder__/First", 10, [CommandMeta(path="__torder_first__", display="F", func=_noop)])
-        second = _group("__TOrder__/Second", 20, [CommandMeta(path="__torder_second__", display="S", func=_noop)])
-        builtin = _group("__TOrder__", 5, [CommandMeta(path="__torder_builtin__", display="B", func=_noop)])
-        first.register()
-        second.register()
-        builtin.register()
+    def test_block_order_puts_builtin_groups_first(self):
+        from wafer.plugin.registry import CommandGroupRegistry
+
+        builtin = _group("__TOrder__", 0, [CommandMeta(path="__torder_builtin__", display="B", func=_noop)])
+        saved = _group("__TOrder__/A", 0, [CommandMeta(path="__torder_a__", display="A", func=_noop)])
+        unsaved = _group("__TOrder__/B", 0, [CommandMeta(path="__torder_b__", display="B", func=_noop)])
+        same_name = _group("__TOrder__", 0, [CommandMeta(path="__torder_same_name__", display="S", func=_noop)])
+        previous = MenuHub._instance
+        MenuHub._instance = None
         hub = MenuHub.instance()
-        prev = list(hub._menu_order)
+        reg = CommandGroupRegistry()
+
+        def blocks():
+            return [s for s in hub.collect_items_by_folder("__TOrder__") if not s.endswith("/-")]
+
         try:
-            hub.set_menu_order(["__TOrder__/Second", "__TOrder__/First"])
-            assert [s for s in hub.collect_items_by_folder("__TOrder__") if not s.endswith("/-")] == [
-                "__TOrder__/__torder_builtin__",
-                "__TOrder__/Second/__torder_second__",
-                "__TOrder__/First/__torder_first__",
-            ]
+            reg.register(unsaved)
+            reg.register(saved)
+            reg.register_builtin(builtin)
+            reg.activate("viewer")
+            reg.set_order(["__TOrder__/A"])
+            assert blocks() == ["__TOrder__/__torder_builtin__", "__TOrder__/A/__torder_a__", "__TOrder__/B/__torder_b__"]
+
+            reg.register(same_name)
+            reg.activate("viewer")
+            reg.set_order(["__TOrder__", "__TOrder__/A"])
+            assert blocks() == ["__TOrder__/__torder_builtin__", "__TOrder__/__torder_same_name__", "__TOrder__/A/__torder_a__", "__TOrder__/B/__torder_b__"]
         finally:
-            hub.set_menu_order(prev)
+            MenuHub._instance = previous
 
 
 class TestMenuGroupRegister:

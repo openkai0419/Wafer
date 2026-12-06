@@ -13,31 +13,32 @@ BUILTIN_MODULES = (
     "mark.overlay",
     "mark.filter",
     "batch_renamer.widget",
+    "commands.setting",
+    "commands.cache_limits",
+    "updater.commands",
     "commands.tools",
-    "commands.database",
     "commands.debug",
     "commands.file",
     "commands.recollect",
-    "commands.content_viewer",
-    "commands.foldertree",
-    "commands.grid",
-    "image_viewer.commands",
     "mark.commands",
-    "commands.menu",
-    "commands.panel",
     "commands.query",
+    "commands.panel",
     "commands.workspace",
-    "commands.setting",
-    "commands.cache_limits",
+    "commands.database",
     "commands.tray",
     "commands.window",
+    "commands.menu",
+    "commands.foldertree",
+    "commands.grid",
+    "commands.content_viewer",
+    "image_viewer.commands",
     "commands.backend",
+    "commands.tray_system",
+    "folder_manager.commands",
     "database_manager.widget",
     "folder_manager.widget",
-    "folder_manager.commands",
     "plugin_manager.widget",
     "updater.widget",
-    "updater.commands",
 )
 
 
@@ -65,4 +66,4 @@ def _register(found: list[tuple[str, type]], registries) -> None:
     for registry_key, cls in found:
         registry = registries.get(registry_key)
         if registry is not None:
-            registry.register(cls)
+            registry.register_builtin(cls)

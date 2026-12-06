@@ -8,6 +8,7 @@ from wafer.app.indexer.dispatch.parser_dispatcher import ParserDispatcher
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.core.db.db_utils import open_readonly
+from test_support.db_rows import status_rows
 
 
 def test_terminate_workers_requests_shutdown_before_fallback(tmp_path):
@@ -140,7 +141,7 @@ def real_db_dispatcher(tmp_path, monkeypatch):
 
 
 def _statuses(writer):
-    return dict(writer.conn.execute("SELECT source, status FROM collection_status WHERE collector = 'sample'").fetchall())
+    return {source: status for source, collector, status, _ in status_rows(writer.conn) if collector == "sample"}
 
 
 def _sent_paths(dispatcher):

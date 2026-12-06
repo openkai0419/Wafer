@@ -19,6 +19,7 @@ from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.watch.folder_watcher import FolderWatcher
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
+from test_support.db_rows import filter_paths, meta_rows, status_rows
 from test_support.scan_harness import scheduler_drained, track_full_scans
 
 
@@ -289,11 +290,11 @@ class TestFsWatchToDb:
             old_path.rename(new_path)
 
             def statuses():
-                return writer.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall()
+                return [(source, collector, status) for source, collector, status, _ in status_rows(writer.read_conn)]
 
             assert _wait_for_condition(lambda: statuses() == [(new_norm, "image", "pending")], timeout=20.0), statuses()
             assert _sources(writer) == [new_norm]
-            assert writer.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall() == [(new_norm,)]
+            assert [path for path, key, *_ in meta_rows(writer.read_conn) if key == "mark.1"] == [new_norm]
         finally:
             watcher.stop()
             scanner.stop()
@@ -322,19 +323,15 @@ class TestFsWatchToDb:
             shutil.move(str(old_path), str(new_path))
             assert _wait_for_condition(lambda: writer.read_conn.execute("SELECT source FROM sources WHERE source=?", (new_norm,)).fetchone() is not None, timeout=20.0)
 
-            assert writer.read_conn.execute("SELECT COUNT(*) FROM meta_info WHERE path=?", (old_norm,)).fetchone()[0] == 0
-            row = writer.read_conn.execute("SELECT value, locked FROM meta_info WHERE path=? AND key='mark.1'", (new_norm,)).fetchone()
-            assert row == ("1", 1)
+            assert meta_rows(writer.read_conn, old_norm) == []
+            assert [(value, locked) for _, key, value, _, locked in meta_rows(writer.read_conn, new_norm) if key == "mark.1"] == [("1", 1)]
 
             engine = FileSearchEngine(str(db_path))
             try:
                 overlay = engine.get_kv_keys_by_prefix("*", "mark.")
                 assert overlay == {new_norm: ["1"]}
-                sql, params = MarkFilter.build_path_query({"mark_ids": ["1"], "mode": "OR"}, lambda p: p)
-                assert sql is not None
                 engine._connect_if_needed()
-                paths = [row[0] for row in engine.conn.execute(sql, params).fetchall()]
-                assert paths == [new_norm]
+                assert filter_paths(engine.conn, MarkFilter, {"mark_ids": ["1"], "mode": "OR"}) == {new_norm}
             finally:
                 engine.close()
         finally:
@@ -370,8 +367,7 @@ class TestFsWatchToDb:
             assert _wait_for_condition(lambda: size_of() == (new_size,), timeout=20.0)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
             assert _sources(writer) == [norm]
-            row = writer.read_conn.execute("SELECT value FROM meta_info WHERE path=? AND key='mark.1'", (norm,)).fetchone()
-            assert row == ("1",)
+            assert [value for _, key, value, _, _ in meta_rows(writer.read_conn, norm) if key == "mark.1"] == ["1"]
         finally:
             watcher.stop()
             scanner.stop()
@@ -399,8 +395,8 @@ class TestFsWatchToDb:
             expected = [normalize_path(str(img_dir / f"{i}.png")) for i in (2, 3, 4)]
             assert _wait_for_condition(lambda: _sources(writer) == expected, timeout=20.0)
             assert _wait_for_condition(lambda: scheduler_drained(scheduler))
-            marked = writer.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall()
-            assert marked == [(expected[0],)]
+            marked = [path for path, key, *_ in meta_rows(writer.read_conn) if key == "mark.1"]
+            assert marked == [expected[0]]
         finally:
             watcher.stop()
             scanner.stop()

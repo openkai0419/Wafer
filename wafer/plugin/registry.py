@@ -1,8 +1,10 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterable, Sequence
 
 from ..core.common.virtual_paths import owner_extension
 from ..core.logs import AppLogger
 from ..core.profiling import profiler
+from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
 
 class PluginBase:
@@ -33,9 +35,33 @@ class BasePlugin(PluginBase, ABC):
         return True
 
 
+def order_plugins(classes: Iterable[type], order: Sequence[str], *, display_order: bool, is_builtin: Callable[[type], bool]) -> list[type]:
+    positions: dict[str, int] = {}
+    for index, name in enumerate(order):
+        positions.setdefault(name, index)
+
+    def display_key(cls: type) -> tuple[int, int]:
+        if is_builtin(cls):
+            return (0, 0)
+        name = getattr(cls, "NAME", "")
+        if name in positions:
+            return (1, positions[name])
+        return (2, 0)
+
+    def priority_key(cls: type) -> tuple[int, int]:
+        name = getattr(cls, "NAME", "")
+        if name in positions:
+            return (0, positions[name])
+        return (1, -cls.PRIORITY)
+
+    return sorted(classes, key=display_key if display_order else priority_key)
+
+
 class RegistryBase(ABC):
-    def __init__(self):
-        self._order: dict[str, int] = {}
+    def __init__(self, kind: str = ""):
+        self.kind = kind
+        self._order: list[str] = []
+        self._builtins: set[type] = set()
 
     @abstractmethod
     def register(self, cls: type[PluginBase]): ...
@@ -43,28 +69,36 @@ class RegistryBase(ABC):
     @abstractmethod
     def list_all(self) -> list[type[PluginBase]]: ...
 
+    def register_builtin(self, cls: type[PluginBase]) -> None:
+        self.register(cls)
+        self._builtins.add(cls)
+
+    def is_builtin(self, cls: type) -> bool:
+        return cls in self._builtins
+
     def set_order(self, order: list[str]):
-        self._order = {}
-        for index, name in enumerate(order):
-            self._order.setdefault(name, index)
+        self._order = list(order)
 
     def sorted_by_order(self, classes) -> list[type[PluginBase]]:
-        return sorted(classes, key=lambda cls: (0, self._order[cls.NAME]) if cls.NAME in self._order else (1, -cls.PRIORITY))
+        return order_plugins(classes, self._order, display_order=self.kind in DISPLAY_ORDER_PLUGIN_KIND_KEYS, is_builtin=self.is_builtin)
 
     def names(self) -> list[str]:
         return [p.NAME for p in self.list_all()]
 
 
 class PluginRegistry(RegistryBase):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, kind: str = ""):
+        super().__init__(kind)
         self._plugins: dict[str, type[PluginBase]] = {}
         self._instances: dict[str, PluginBase] = {}
 
     def register(self, plugin_cls: type[PluginBase]):
         existing = self._plugins.get(plugin_cls.NAME)
+        if existing is plugin_cls:
+            return
         if existing is not None and plugin_cls.PRIORITY < existing.PRIORITY:
             return
+        self._plugins.pop(plugin_cls.NAME, None)
         self._plugins[plugin_cls.NAME] = plugin_cls
         self._instances.pop(plugin_cls.NAME, None)
 
@@ -145,7 +179,7 @@ class BatchPluginResolver:
 
 class CommandGroupRegistry(RegistryBase):
     def __init__(self):
-        super().__init__()
+        super().__init__(PLUGIN_KIND_COMMAND)
         self._groups: list[type[PluginBase]] = []
         self._activated: set[type] = set()
 
@@ -157,10 +191,10 @@ class CommandGroupRegistry(RegistryBase):
         super().set_order(order)
         from ..qt.commands.command.menu import MenuHub
 
-        MenuHub.instance().set_menu_order(order)
+        MenuHub.instance().set_block_order(self.sorted_by_order)
 
     def activate(self, scope: str):
-        for cls in sorted(self._groups, key=lambda c: c.PRIORITY):
+        for cls in self._groups:
             if cls in self._activated or cls.SCOPE not in ("*", scope):
                 continue
             try:

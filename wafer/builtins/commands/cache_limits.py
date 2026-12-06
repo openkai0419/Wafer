@@ -75,7 +75,6 @@ def cache_limits_command():
 class TrayCacheLimitCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.SETTING
     SCOPE = "tray"
-    PRIORITY = 90
 
     @classmethod
     def commands(cls):

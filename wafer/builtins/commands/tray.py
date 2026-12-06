@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from PySide6 import QtWidgets
-
 from ...app.webui.instance import restore_webui
 from ...qt.commands.bridge import ActionKit
 from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.ipc.message import Message
-from ...core.platform.workspace_lock import WorkspaceLock
 from ...core.store.workspace import WorkspaceStore
 
 
@@ -25,7 +22,7 @@ def send_show_toggle(ctx=None, flag: bool = False):
 
 def show_window(ctx=None):
     store = WorkspaceStore.instance()
-    if not WorkspaceLock.open_slot_ids(slot.slot_id for slot in store.list_slots()):
+    if not store.open_slot_ids():
         restore_ids = store.get_restore_slot_ids()
         if restore_ids:
             AppLogger.info(f"restoring {len(restore_ids)} viewer(s): {restore_ids}")
@@ -48,14 +45,9 @@ def cleanup_optimize(ctx=None):
     _tray_send(ctx, "cleanup")
 
 
-def quit_app(ctx=None):
-    QtWidgets.QApplication.quit()
-
-
 class TrayViewerCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
     SCOPE = "tray"
-    PRIORITY = 70
 
     @classmethod
     def commands(cls):
@@ -67,7 +59,6 @@ class TrayViewerCommands(ActionKit.MenuBase):
 class TrayDatabaseCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WORKSPACE
     SCOPE = "tray"
-    PRIORITY = 72
 
     @classmethod
     def commands(cls):
@@ -75,16 +66,4 @@ class TrayDatabaseCommands(ActionKit.MenuBase):
             ":Database",
             ActionKit.Command(path="tray.rescan_all", display="ReScan All", func=rescan_all),
             ActionKit.Command(path="tray.cleanup_optimize", display="Cleanup and Optimize", func=cleanup_optimize),
-        ]
-
-
-class TraySystemCommands(ActionKit.MenuBase):
-    NAME = ActionKit.MenuPath.PROCESS
-    SCOPE = "tray"
-    PRIORITY = 100
-
-    @classmethod
-    def commands(cls):
-        return [
-            ActionKit.Command(path="tray.quit", display="Quit Tray", func=quit_app),
         ]

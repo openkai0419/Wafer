@@ -1,185 +1,130 @@
 from __future__ import annotations
 
+import copy
 import os
 import uuid
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, UTC
-from typing import Any
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass, field, fields
+from datetime import UTC, datetime
+from typing import Any, ClassVar, TypeVar
 
 from ..common.atomic_file import retry_while_in_use
 from ..common.json_io import read_json_file, write_json_file
 from ..common.paths import resolve_data_path
 from ..logs import AppLogger
 from ..platform.process_lock import file_lock
+from ..platform.workspace_lock import WorkspaceLock
 
-_STORE_FILENAME = "workspace.json"
+STORE_FILENAME = "workspace.json"
+
+RecordT = TypeVar("RecordT", bound="Record")
+PresetT = TypeVar("PresetT", bound="Preset")
 
 
-def _now_iso() -> str:
+def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def _new_id() -> str:
+def new_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
+class Record:
+    """A dataclass stored as a JSON object; unknown and null keys fall back to the field defaults."""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls: type[RecordT], data: Any) -> RecordT:
+        if not isinstance(data, dict):
+            return cls()
+        names = {f.name for f in fields(cls)}
+        return cls(**{key: value for key, value in data.items() if key in names and value is not None})
+
+
 @dataclass
-class BarSpec:
+class BarSpec(Record):
     filter: str = "text"
     params: dict[str, Any] = field(default_factory=dict)
     op: str | None = None
     enabled: bool = True
 
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> BarSpec:
-        if not isinstance(data, dict):
-            return cls()
-        return cls(
-            filter=data.get("filter", "text"),
-            params=dict(data.get("params") or {}),
-            op=data.get("op"),
-            enabled=bool(data.get("enabled", True)),
-        )
+@dataclass
+class Preset(Record):
+    BUCKET: ClassVar[str] = ""
+
+    preset_id: str = field(default_factory=new_id)
+    name: str = ""
+    created_at: str = field(default_factory=now_iso)
+    updated_at: str = field(default_factory=now_iso)
 
 
 @dataclass
-class UIPreset:
-    preset_id: str = field(default_factory=_new_id)
-    name: str = ""
+class UIPreset(Preset):
+    BUCKET: ClassVar[str] = "ui_presets"
+
     window_state: dict[str, Any] = field(default_factory=dict)
     component_states: dict[str, Any] = field(default_factory=dict)
-    created_at: str = field(default_factory=_now_iso)
-    updated_at: str = field(default_factory=_now_iso)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> UIPreset:
-        if not isinstance(data, dict):
-            return cls()
-        return cls(
-            preset_id=data.get("preset_id", _new_id()),
-            name=data.get("name", ""),
-            window_state=dict(data.get("window_state") or {}),
-            component_states=dict(data.get("component_states") or {}),
-            created_at=data.get("created_at", _now_iso()),
-            updated_at=data.get("updated_at", _now_iso()),
-        )
 
 
 @dataclass
-class PathPreset:
-    preset_id: str = field(default_factory=_new_id)
-    name: str = ""
+class PathPreset(Preset):
+    BUCKET: ClassVar[str] = "path_presets"
+
     database_name: str = ""
     expanded: list[str] = field(default_factory=list)
     selected: list[str] = field(default_factory=list)
-    created_at: str = field(default_factory=_now_iso)
-    updated_at: str = field(default_factory=_now_iso)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> PathPreset:
-        if not isinstance(data, dict):
-            return cls()
-        return cls(
-            preset_id=data.get("preset_id", _new_id()),
-            name=data.get("name", ""),
-            database_name=data.get("database_name", ""),
-            expanded=list(data.get("expanded") or []),
-            selected=list(data.get("selected") or []),
-            created_at=data.get("created_at", _now_iso()),
-            updated_at=data.get("updated_at", _now_iso()),
-        )
 
 
 @dataclass
-class QueryPreset:
-    preset_id: str = field(default_factory=_new_id)
-    name: str = ""
+class QueryPreset(Preset):
+    BUCKET: ClassVar[str] = "query_presets"
+
     bars: list[BarSpec] = field(default_factory=list)
     sort_by: str = "none"
     ascending: bool = False
-    created_at: str = field(default_factory=_now_iso)
-    updated_at: str = field(default_factory=_now_iso)
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "preset_id": self.preset_id,
-            "name": self.name,
-            "bars": [b.to_dict() for b in self.bars],
-            "sort_by": self.sort_by,
-            "ascending": self.ascending,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
+    def __post_init__(self):
+        self.bars = [bar if isinstance(bar, BarSpec) else BarSpec.from_dict(bar) for bar in self.bars]
 
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> QueryPreset:
-        if not isinstance(data, dict):
-            return cls()
-        return cls(
-            preset_id=data.get("preset_id", _new_id()),
-            name=data.get("name", ""),
-            bars=[BarSpec.from_dict(b) for b in (data.get("bars") or [])],
-            sort_by=data.get("sort_by", "none"),
-            ascending=bool(data.get("ascending", False)),
-            created_at=data.get("created_at", _now_iso()),
-            updated_at=data.get("updated_at", _now_iso()),
-        )
+
+PRESET_CLASSES: tuple[type[Preset], ...] = (UIPreset, PathPreset, QueryPreset)
 
 
 @dataclass
-class WindowSlot:
-    slot_id: str = field(default_factory=_new_id)
+class WindowSlot(Record):
+    slot_id: str = field(default_factory=new_id)
     name: str = ""
     ui: dict[str, Any] = field(default_factory=dict)
     path: dict[str, Any] = field(default_factory=dict)
     query: dict[str, Any] = field(default_factory=dict)
-    updated_at: str = field(default_factory=_now_iso)
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> WindowSlot:
-        if not isinstance(data, dict):
-            return cls()
-        return cls(
-            slot_id=data.get("slot_id", _new_id()),
-            name=data.get("name", ""),
-            ui=dict(data.get("ui") or {}),
-            path=dict(data.get("path") or {}),
-            query=dict(data.get("query") or {}),
-            updated_at=data.get("updated_at", _now_iso()),
-        )
+    updated_at: str = field(default_factory=now_iso)
 
 
-_EMPTY_RAW = {
-    "ui_presets": {},
-    "path_presets": {},
-    "query_presets": {},
+EMPTY_STORE: dict[str, Any] = {
+    **{cls.BUCKET: {} for cls in PRESET_CLASSES},
     "slots": {},
-    "active_slot_ids": [],
     "restore_slot_ids": [],
-    "viewer_run": {},
+    "restore_webui": False,
 }
 
 
-def _slots_newest_first(raw: dict[str, Any]) -> list[WindowSlot]:
-    slots = [WindowSlot.from_dict(data) for data in raw.get("slots", {}).values()]
-    slots.sort(key=lambda s: s.updated_at, reverse=True)
-    return slots
+def with_defaults(data: Any) -> dict[str, Any]:
+    raw = data if isinstance(data, dict) else {}
+    for key, default in EMPTY_STORE.items():
+        raw.setdefault(key, copy.copy(default))
+    return raw
+
+
+def ids_newest_first(slots: dict[str, Any]) -> list[str]:
+    return sorted(slots, key=lambda slot_id: slots[slot_id].get("updated_at", ""), reverse=True)
 
 
 class WorkspaceStore:
+    """Presets and the saved state of each Workspace window, in one JSON file shared by all processes."""
+
     _instance: WorkspaceStore | None = None
 
     @classmethod
@@ -189,384 +134,179 @@ class WorkspaceStore:
         return cls._instance
 
     def __init__(self, path: str | None = None):
-        self._path = path or resolve_data_path(_STORE_FILENAME)
-        self._lock_path = self._path + ".lock"
+        self.path = path or resolve_data_path(STORE_FILENAME)
+        self.lock_path = self.path + ".lock"
+        self.listeners: list[Callable[[], None]] = []
 
-    def get_store_mtime(self) -> float:
-        try:
-            return os.path.getmtime(self._path)
-        except OSError:
-            return 0.0
+    def add_listener(self, listener: Callable[[], None]) -> None:
+        """Called after this process writes the store, on the thread that wrote it."""
+        self.listeners.append(listener)
 
-    def _load_raw(self) -> dict[str, Any]:
-        return self._with_defaults(read_json_file(self._path, default=None))
+    def remove_listener(self, listener: Callable[[], None]) -> None:
+        if listener in self.listeners:
+            self.listeners.remove(listener)
 
-    @staticmethod
-    def _with_defaults(data: Any) -> dict[str, Any]:
-        if not isinstance(data, dict):
-            return {k: (list(v) if isinstance(v, list) else dict(v)) for k, v in _EMPTY_RAW.items()}
-        for k, v in _EMPTY_RAW.items():
-            data.setdefault(k, list(v) if isinstance(v, list) else dict(v))
-        return data
+    def load(self) -> dict[str, Any]:
+        return with_defaults(read_json_file(self.path, default=None))
 
-    def _save_raw(self, data: dict[str, Any]) -> None:
-        write_json_file(self._path, data)
+    def update(self, change: Callable[[dict[str, Any]], Any]) -> Any:
+        """Run `change` on the stored data under the file lock and write it, unless `change` returns False."""
+        with file_lock(self.lock_path):
+            data = read_json_file(self.path, default=None)
+            if not isinstance(data, dict) and os.path.exists(self.path):
+                self.set_aside_unreadable()
+            raw = with_defaults(data)
+            result = change(raw)
+            if result is not False:
+                write_json_file(self.path, raw)
+        if result is not False:
+            self.notify_listeners()
+        return result
 
-    def _locked_load(self) -> dict[str, Any]:
-        with file_lock(self._lock_path):
-            return self._load_raw()
+    def notify_listeners(self) -> None:
+        for listener in list(self.listeners):
+            try:
+                listener()
+            except Exception as e:
+                AppLogger.warning("a workspace store listener failed", exc=e)
 
-    def _set_aside_unreadable(self) -> None:
-        broken = self._path + ".broken"
-        retry_while_in_use(lambda: os.replace(self._path, broken))
-        AppLogger.warning(f"{self._path} could not be read; moved it to {broken} and started from empty presets and windows")
+    def set_aside_unreadable(self) -> None:
+        broken = self.path + ".broken"
+        retry_while_in_use(lambda: os.replace(self.path, broken))
+        AppLogger.warning(f"{self.path} could not be read; moved it to {broken} and started from empty presets and windows")
 
-    def _locked_update(self, fn: Callable[[dict[str, Any]], Any]) -> Any:
-        with file_lock(self._lock_path):
-            data = read_json_file(self._path, default=None)
-            if not isinstance(data, dict) and os.path.exists(self._path):
-                self._set_aside_unreadable()
-            raw = self._with_defaults(data)
-            result = fn(raw)
-            self._save_raw(raw)
-            return result
+    # --- Presets ---
+    def list_presets(self, cls: type[PresetT]) -> list[PresetT]:
+        return [cls.from_dict(data) for data in self.load()[cls.BUCKET].values()]
 
-    def _viewer_run(self, raw: dict[str, Any]) -> dict[str, Any]:
-        run = raw.get("viewer_run")
-        if not isinstance(run, dict):
-            run = {}
-            raw["viewer_run"] = run
-        run.setdefault("generation", 0)
-        run.setdefault("first_slot_id", "")
-        run.setdefault("started_at", "")
-        claims = run.get("claims")
-        if not isinstance(claims, dict):
-            claims = {}
-            run["claims"] = claims
-        return run
+    def all_presets(self) -> dict[type[Preset], list[Preset]]:
+        raw = self.load()
+        return {cls: [cls.from_dict(data) for data in raw[cls.BUCKET].values()] for cls in PRESET_CLASSES}
 
-    def _activate_slot(self, raw: dict[str, Any], slot_id: str) -> None:
-        active = raw.setdefault("active_slot_ids", [])
-        was_empty = not active
-        if slot_id not in active:
-            active.append(slot_id)
-        if was_empty and active:
-            run = self._viewer_run(raw)
-            run["generation"] = int(run.get("generation") or 0) + 1
-            run["first_slot_id"] = slot_id
-            run["started_at"] = _now_iso()
-            run["claims"] = {}
+    def get_preset(self, cls: type[PresetT], preset_id: str) -> PresetT | None:
+        data = self.load()[cls.BUCKET].get(preset_id)
+        return cls.from_dict(data) if data else None
 
-    # --- Preset helpers (shared CRUD across UI/Path/Query buckets) ---
-    def _list_presets(self, bucket: str, cls):
-        return [cls.from_dict(v) for v in self._load_raw().get(bucket, {}).values()]
+    def save_preset(self, preset: Preset) -> None:
+        preset.updated_at = now_iso()
 
-    def _get_preset(self, bucket: str, preset_id: str, cls):
-        v = self._load_raw().get(bucket, {}).get(preset_id)
-        return cls.from_dict(v) if v else None
+        def change(raw):
+            raw[preset.BUCKET][preset.preset_id] = preset.to_dict()
 
-    def _save_preset(self, bucket: str, preset) -> None:
-        preset.updated_at = _now_iso()
+        self.update(change)
 
-        def _u(raw):
-            raw.setdefault(bucket, {})[preset.preset_id] = preset.to_dict()
+    def delete_preset(self, cls: type[Preset], preset_id: str) -> bool:
+        return self.update(lambda raw: raw[cls.BUCKET].pop(preset_id, None) is not None)
 
-        self._locked_update(_u)
-
-    def _delete_preset(self, bucket: str, preset_id: str) -> bool:
-        def _u(raw):
-            d = raw.get(bucket, {})
-            if preset_id not in d:
+    def rename_preset(self, cls: type[Preset], preset_id: str, name: str) -> bool:
+        def change(raw):
+            bucket = raw[cls.BUCKET]
+            taken = any(other_id != preset_id and data.get("name") == name for other_id, data in bucket.items())
+            if preset_id not in bucket or taken:
                 return False
-            del d[preset_id]
+            bucket[preset_id] = {**bucket[preset_id], "name": name, "updated_at": now_iso()}
             return True
 
-        return self._locked_update(_u)
+        return self.update(change)
 
-    def _rename_preset(self, bucket: str, preset_id: str, new_name: str, cls) -> bool:
-        def _u(raw):
-            d = raw.get(bucket, {}).get(preset_id)
-            if d is None:
-                return False
-            for pid, v in raw.get(bucket, {}).items():
-                if pid != preset_id and v.get("name") == new_name:
-                    return False
-            entry = cls.from_dict(d)
-            entry.name = new_name
-            entry.updated_at = _now_iso()
-            raw[bucket][preset_id] = entry.to_dict()
-            return True
-
-        return self._locked_update(_u)
-
-    def _update_preset(self, bucket: str, preset_id: str, cls, apply: Callable[[Any], None]) -> bool:
-        def _u(raw):
-            d = raw.get(bucket, {}).get(preset_id)
-            if d is None:
-                return False
-            entry = cls.from_dict(d)
-            apply(entry)
-            entry.updated_at = _now_iso()
-            raw[bucket][preset_id] = entry.to_dict()
-            return True
-
-        return self._locked_update(_u)
-
-    # --- UI presets ---
-    def list_ui_presets(self) -> list[UIPreset]:
-        return self._list_presets("ui_presets", UIPreset)
-
-    def get_ui_preset(self, preset_id: str) -> UIPreset | None:
-        return self._get_preset("ui_presets", preset_id, UIPreset)
-
-    def save_ui_preset(self, preset: UIPreset) -> None:
-        self._save_preset("ui_presets", preset)
-
-    def delete_ui_preset(self, preset_id: str) -> bool:
-        return self._delete_preset("ui_presets", preset_id)
-
-    def rename_ui_preset(self, preset_id: str, new_name: str) -> bool:
-        return self._rename_preset("ui_presets", preset_id, new_name, UIPreset)
-
-    def update_ui_preset(self, preset_id: str, window_state: dict[str, Any], component_states: dict[str, Any]) -> bool:
-        def apply(p: UIPreset) -> None:
-            p.window_state = dict(window_state or {})
-            p.component_states = dict(component_states or {})
-
-        return self._update_preset(
-            "ui_presets",
-            preset_id,
-            UIPreset,
-            apply,
-        )
-
-    # --- Path presets ---
-    def list_path_presets(self) -> list[PathPreset]:
-        return self._list_presets("path_presets", PathPreset)
-
-    def get_path_preset(self, preset_id: str) -> PathPreset | None:
-        return self._get_preset("path_presets", preset_id, PathPreset)
-
-    def save_path_preset(self, preset: PathPreset) -> None:
-        self._save_preset("path_presets", preset)
-
-    def delete_path_preset(self, preset_id: str) -> bool:
-        return self._delete_preset("path_presets", preset_id)
-
-    def rename_path_preset(self, preset_id: str, new_name: str) -> bool:
-        return self._rename_preset("path_presets", preset_id, new_name, PathPreset)
-
-    def update_path_preset(self, preset_id: str, database_name: str, expanded: list[str], selected: list[str]) -> bool:
-        def apply(p: PathPreset) -> None:
-            p.database_name = database_name or ""
-            p.expanded = list(expanded or [])
-            p.selected = list(selected or [])
-
-        return self._update_preset(
-            "path_presets",
-            preset_id,
-            PathPreset,
-            apply,
-        )
-
-    # --- Query presets ---
-    def list_query_presets(self) -> list[QueryPreset]:
-        return self._list_presets("query_presets", QueryPreset)
-
-    def get_query_preset(self, preset_id: str) -> QueryPreset | None:
-        return self._get_preset("query_presets", preset_id, QueryPreset)
-
-    def save_query_preset(self, preset: QueryPreset) -> None:
-        self._save_preset("query_presets", preset)
-
-    def delete_query_preset(self, preset_id: str) -> bool:
-        return self._delete_preset("query_presets", preset_id)
-
-    def rename_query_preset(self, preset_id: str, new_name: str) -> bool:
-        return self._rename_preset("query_presets", preset_id, new_name, QueryPreset)
-
-    def update_query_preset(self, preset_id: str, bars: list[BarSpec | dict[str, Any]], sort_by: str, ascending: bool) -> bool:
-        def apply(p: QueryPreset) -> None:
-            p.bars = [b if isinstance(b, BarSpec) else BarSpec.from_dict(b) for b in (bars or [])]
-            p.sort_by = sort_by or "none"
-            p.ascending = bool(ascending)
-
-        return self._update_preset(
-            "query_presets",
-            preset_id,
-            QueryPreset,
-            apply,
-        )
-
-    def snapshot(self) -> tuple[list[UIPreset], list[PathPreset], list[QueryPreset]]:
-        """Single-read snapshot of all presets. Avoids 3 separate file loads."""
-        raw = self._load_raw()
-        return (
-            [UIPreset.from_dict(v) for v in raw.get("ui_presets", {}).values()],
-            [PathPreset.from_dict(v) for v in raw.get("path_presets", {}).values()],
-            [QueryPreset.from_dict(v) for v in raw.get("query_presets", {}).values()],
-        )
-
-    # --- Window slots ---
+    # --- Workspace windows ---
     def get_slot(self, slot_id: str) -> WindowSlot | None:
-        v = self._load_raw().get("slots", {}).get(slot_id)
-        return WindowSlot.from_dict(v) if v else None
+        data = self.load()["slots"].get(slot_id)
+        return WindowSlot.from_dict(data) if data else None
+
+    def slot_ids(self) -> list[str]:
+        return ids_newest_first(self.load()["slots"])
 
     def list_slots(self) -> list[WindowSlot]:
-        return _slots_newest_first(self._load_raw())
+        slots = self.load()["slots"]
+        return [WindowSlot.from_dict(slots[slot_id]) for slot_id in ids_newest_first(slots)]
+
+    def list_recent_slots(self, limit: int) -> list[WindowSlot]:
+        return self.list_slots()[: max(0, limit)]
 
     def latest_slot_id(self) -> str | None:
-        slots = self.list_slots()
-        return slots[0].slot_id if slots else None
+        return next(iter(self.slot_ids()), None)
 
-    def list_recent_slots(self, limit: int = 10) -> list[WindowSlot]:
-        return self.list_slots()[: max(0, int(limit))]
+    def open_slot_ids(self) -> list[str]:
+        """Workspaces open in a window now, newest first."""
+        return WorkspaceLock.open_slot_ids(self.slot_ids())
 
     def get_last_used_database_name(self) -> str:
-        slots = self._load_raw().get("slots", {})
-        if not slots:
-            return ""
-        latest = max(slots.values(), key=lambda v: v.get("updated_at", ""), default=None)
-        if not latest:
-            return ""
-        path = latest.get("path") or {}
-        return str(path.get("database_name") or "")
+        slots = self.list_slots()
+        return str(slots[0].path.get("database_name") or "") if slots else ""
 
     def save_slot(self, slot: WindowSlot) -> None:
-        slot.updated_at = _now_iso()
+        """Save a window's state; a name given from another window's Recent list is kept."""
+        slot.updated_at = now_iso()
 
-        def _u(raw):
-            slots = raw.setdefault("slots", {})
+        def change(raw):
             data = slot.to_dict()
-            existing = slots.get(slot.slot_id)
-            existing_name = str(existing.get("name") or "") if isinstance(existing, dict) else ""
-            if existing_name:
-                data["name"] = existing_name
-            slots[slot.slot_id] = data
+            stored_name = (raw["slots"].get(slot.slot_id) or {}).get("name")
+            if stored_name:
+                data["name"] = stored_name
+            raw["slots"][slot.slot_id] = data
 
-        self._locked_update(_u)
+        self.update(change)
 
     def rename_slot(self, slot_id: str, name: str) -> bool:
-        def _u(raw):
-            slots = raw.get("slots", {})
-            data = slots.get(slot_id)
+        def change(raw):
+            data = raw["slots"].get(slot_id)
             if data is None:
                 return False
-            slot = WindowSlot.from_dict(data)
-            slot.name = str(name or "").strip()
-            slot.updated_at = _now_iso()
-            slots[slot_id] = slot.to_dict()
+            raw["slots"][slot_id] = {**data, "name": name.strip(), "updated_at": now_iso()}
             return True
 
-        return self._locked_update(_u)
+        return self.update(change)
 
     def delete_slot(self, slot_id: str) -> bool:
-        def _u(raw):
-            slots = raw.get("slots", {})
-            if slot_id not in slots:
-                return False
-            del slots[slot_id]
-            for key in ("active_slot_ids", "restore_slot_ids"):
-                ids = raw.get(key, [])
-                if slot_id in ids:
-                    ids.remove(slot_id)
-            return True
-
-        return self._locked_update(_u)
-
-    def forget_slot_snapshot(self, slot_id: str) -> bool:
-        def _u(raw):
-            slots = raw.get("slots", {})
-            if slot_id not in slots:
-                return False
-            del slots[slot_id]
-            return True
-
-        return self._locked_update(_u)
-
-    def get_active_slot_ids(self) -> list[str]:
-        return list(self._load_raw().get("active_slot_ids", []))
-
-    def set_active_slot_ids(self, ids: list[str]) -> None:
-        def _u(raw):
-            raw["active_slot_ids"] = list(ids)
-
-        self._locked_update(_u)
-
-    def get_restore_slot_ids(self) -> list[str]:
-        raw = self._locked_load()
-        ids = raw.get("restore_slot_ids", [])
-        slots = raw.get("slots", {})
-        return [sid for sid in ids if sid in slots]
-
-    def set_restore_slot_ids(self, ids: list[str]) -> None:
-        def _u(raw):
-            raw["restore_slot_ids"] = list(ids)
-
-        self._locked_update(_u)
-
-    def get_restore_webui(self) -> bool:
-        return bool(self._locked_load().get("restore_webui", False))
-
-    def set_restore_webui(self, value: bool) -> None:
-        def _u(raw):
-            raw["restore_webui"] = bool(value)
-
-        self._locked_update(_u)
-
-    def acquire_slot(self, slot_id: str | None = None) -> tuple[str, WindowSlot]:
-        def _u(raw):
-            slots = raw.setdefault("slots", {})
-            if slot_id and slot_id in slots:
-                entry = WindowSlot.from_dict(slots[slot_id])
-            else:
-                entry = WindowSlot()
-                slots[entry.slot_id] = entry.to_dict()
-            self._activate_slot(raw, entry.slot_id)
-            return entry.slot_id, entry
-
-        return self._locked_update(_u)
+        return self.update(lambda raw: raw["slots"].pop(slot_id, None) is not None)
 
     def create_slot_from(self, template_slot_id: str | None) -> str:
-        def _u(raw):
-            slots = raw.setdefault("slots", {})
-            template = slots.get(template_slot_id) if template_slot_id else None
+        """A new Workspace with the UI and database of the template, without its folders and filters."""
+
+        def change(raw):
             entry = WindowSlot()
+            template = raw["slots"].get(template_slot_id) if template_slot_id else None
             if template:
                 source = WindowSlot.from_dict(template)
                 entry.ui = source.ui
-                database_name = source.path.get("database_name")
-                entry.path = {"database_name": database_name} if database_name is not None else {}
-            slots[entry.slot_id] = entry.to_dict()
+                if "database_name" in source.path:
+                    entry.path = {"database_name": source.path["database_name"]}
+            raw["slots"][entry.slot_id] = entry.to_dict()
             return entry.slot_id
 
-        return self._locked_update(_u)
+        return self.update(change)
 
-    def viewer_startup_state(self) -> dict[str, Any]:
-        raw = self._load_raw()
-        run = self._viewer_run(raw)
-        return {
-            "generation": int(run.get("generation") or 0),
-            "first_slot_id": str(run.get("first_slot_id") or ""),
-            "started_at": str(run.get("started_at") or ""),
-            "claims": dict(run.get("claims") or {}),
-        }
+    # --- What to open at the next start ---
+    def get_restore_slot_ids(self) -> list[str]:
+        raw = self.load()
+        return [slot_id for slot_id in raw["restore_slot_ids"] if slot_id in raw["slots"]]
 
-    def claim_viewer_startup_once(self, scope: str, slot_id: str) -> bool:
-        scope = str(scope or "").strip()
-        slot_id = str(slot_id or "").strip()
-        if not scope or not slot_id:
-            return False
+    def set_restore_slot_ids(self, slot_ids: Iterable[str]) -> None:
+        ids = list(slot_ids)
 
-        def _u(raw):
-            run = self._viewer_run(raw)
-            generation = int(run.get("generation") or 0)
-            if generation <= 0 or run.get("first_slot_id") != slot_id:
-                return False
-            claims = run.setdefault("claims", {})
-            if int(claims.get(scope) or 0) == generation:
-                return False
-            claims[scope] = generation
-            return True
+        def change(raw):
+            raw["restore_slot_ids"] = ids
 
-        return bool(self._locked_update(_u))
+        self.update(change)
+
+    def get_restore_webui(self) -> bool:
+        return bool(self.load()["restore_webui"])
+
+    def record_windows(self, *, joined: Iterable[str] = (), open_now: list[str] | None = None, webui: bool | None = None) -> bool:
+        """Add joined windows to the restore list, replace it with `open_now` when given, and set whether the WebUI window
+        reopens; writes only if something changed."""
+
+        def change(raw):
+            restore = list(raw["restore_slot_ids"])
+            restore += [slot_id for slot_id in dict.fromkeys(joined) if slot_id not in restore]
+            if open_now:
+                restore = list(open_now)
+            changed = restore != raw["restore_slot_ids"]
+            raw["restore_slot_ids"] = restore
+            if webui is not None and raw["restore_webui"] != webui:
+                raw["restore_webui"] = webui
+                changed = True
+            return changed
+
+        return self.update(change)

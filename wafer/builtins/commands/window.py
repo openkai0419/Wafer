@@ -85,7 +85,7 @@ def restart_all(ctx):
 
     if installer_queue.has_pending_queue(get_plugin_dir()):
         store = WorkspaceStore.instance()
-        store.set_restore_slot_ids(store.get_active_slot_ids())
+        store.set_restore_slot_ids(store.open_slot_ids())
         AppLogger.info("Restarting to install extensions")
         _shutdown_all(ctx, then_restart=True)
         return
@@ -163,7 +163,6 @@ def open_debug(ctx=None):
 
 class WindowPanelCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WINDOW
-    PRIORITY = 26
 
     @classmethod
     def commands(cls):
@@ -176,7 +175,6 @@ class WindowPanelCommands(ActionKit.MenuBase):
 
 class WindowRestartCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PROCESS
-    PRIORITY = 82
     SCOPE = "*"
 
     @classmethod

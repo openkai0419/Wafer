@@ -105,10 +105,27 @@ def test_claim_workspace_locks_a_known_free_slot(tmp_path, monkeypatch, lock_dir
     lock = workspace_launch.claim_workspace("s1")
     try:
         assert lock.slot_id == "s1"
-        assert WorkspaceLock.open_slot_ids(["s1"]) == {"s1"}
+        assert WorkspaceLock.open_slot_ids(["s1"]) == ["s1"]
         assert activated == []
     finally:
         lock.release()
+
+
+def test_claim_workspace_is_the_first_window_only_while_no_other_workspace_is_open(tmp_path, monkeypatch, lock_dir, activated):
+    store = store_with_slot(monkeypatch, tmp_path, "s1")
+    store.save_slot(WindowSlot(slot_id="s2"))
+    first = workspace_launch.claim_workspace("s1")
+    second = workspace_launch.claim_workspace("s2")
+    try:
+        assert (first.first_window, second.first_window) == (True, False)
+    finally:
+        first.release()
+        second.release()
+    again = workspace_launch.claim_workspace("s2")
+    try:
+        assert again.first_window is True
+    finally:
+        again.release()
 
 
 def test_claim_workspace_creates_slot_for_none(tmp_path, monkeypatch, lock_dir):
@@ -176,7 +193,7 @@ def test_run_pick_asks_with_open_slots_disabled(pick_flow, lock_dir):
         held.release()
     slots, open_ids, kwargs = pick_flow["asked"][0]
     assert sorted(s.slot_id for s in slots) == ["closed", "seed"]
-    assert open_ids == {"seed"}
+    assert list(open_ids) == ["seed"]
     assert kwargs == {"allow_open": False, "databases": []}
 
 
@@ -255,7 +272,7 @@ def test_restore_session_spawns_other_slots_and_webui(tmp_path, monkeypatch):
     store = store_with_slot(monkeypatch, tmp_path, "a")
     store.save_slot(WindowSlot(slot_id="b"))
     store.set_restore_slot_ids(["a", "b"])
-    store.set_restore_webui(True)
+    store.record_windows(webui=True)
     spawned = []
     monkeypatch.setattr(workspace_launch.AppProcess, "new_main", lambda *args: spawned.append(args))
     monkeypatch.setattr(webui_instance.WebUILock, "is_open", classmethod(lambda cls: False))
@@ -425,7 +442,7 @@ def test_open_choice_without_broker_warns_without_requesting(open_flow, lock_dir
 def test_running_and_closed_choice_spawns_its_viewer_without_restoring(open_flow, lock_dir):
     open_flow["answer"] = PickResult("s1", "")
     assert run_open_path(open_flow, "s2") == 0
-    assert open_flow["asked"][0][1] == {"s2"}
+    assert list(open_flow["asked"][0][1]) == ["s2"]
     assert open_flow["spawned"] == [("s1", request_for(open_flow))]
     assert open_flow["allowed"] == [1001]
     assert open_flow["restored"] == []
@@ -437,7 +454,7 @@ def test_not_running_marks_restore_ids_open_and_spawns_every_window(open_flow):
     open_flow["answer"] = PickResult("s2", "")
     assert run_open_path(open_flow) == 0
     slots, open_ids, kwargs = open_flow["asked"][0]
-    assert open_ids == {"s1", "s2"}
+    assert set(open_ids) == {"s1", "s2"}
     assert kwargs["allow_open"] is True
     assert open_flow["restored"] == ["s2"]
     assert open_flow["spawned"] == [("s2", request_for(open_flow))]

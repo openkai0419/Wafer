@@ -299,9 +299,7 @@ def test_backfill_tasks_not_cancellable(tmp_path):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h1')")
-    db.conn.execute("INSERT INTO sources (source, file_hash, size, modified) VALUES ('/a.jpg', 'h1', 100, 1.0)")
-    db.conn.commit()
+    db.upsert_sources([("/a.jpg", "h1", 100, 1.0, None, None)], [])
     db.close()
     scheduler = MagicMock()
     writer = MagicMock()
@@ -359,11 +357,7 @@ def test_backfill_parsers_inserts_pending(tmp_path):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h1')")
-    db.conn.execute("INSERT INTO sources (source, file_hash, size, modified) VALUES ('/a.jpg', 'h1', 100, 1.0)")
-    db.conn.execute("INSERT INTO files (path, source, aspect_ratio) VALUES ('/a.jpg', '/a.jpg', 1.0)")
-    db.conn.execute("INSERT INTO meta_info (path, key, value) VALUES ('/a.jpg', 'exif.comment', '{}')")
-    db.conn.commit()
+    db.upsert_sources([("/a.jpg", "h1", 100, 1.0, None, None)], [("/a.jpg", "/a.jpg", None, 1.0, None)], [("/a.jpg", "exif.comment", "{}", None)])
 
     scheduler = MagicMock()
     writer = MagicMock()
@@ -390,12 +384,8 @@ def test_backfill_parsers_skips_existing_status(tmp_path):
     db = FileDB(db_path)
     db.start()
     db.initialize_database()
-    db.conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h1')")
-    db.conn.execute("INSERT INTO sources (source, file_hash, size, modified) VALUES ('/a.jpg', 'h1', 100, 1.0)")
-    db.conn.execute("INSERT INTO files (path, source, aspect_ratio) VALUES ('/a.jpg', '/a.jpg', 1.0)")
-    db.conn.execute("INSERT INTO meta_info (path, key, value) VALUES ('/a.jpg', 'exif.comment', '{}')")
-    db.conn.execute("INSERT INTO collection_status (source, collector, status, collected_at) VALUES ('/a.jpg', 'nai', 'ok', 1.0)")
-    db.conn.commit()
+    db.upsert_sources([("/a.jpg", "h1", 100, 1.0, None, None)], [("/a.jpg", "/a.jpg", None, 1.0, None)], [("/a.jpg", "exif.comment", "{}", None)])
+    db.upsert_results([], [], [], [("/a.jpg", "nai", "ok", 1.0)])
 
     scheduler = MagicMock()
     writer = MagicMock()
@@ -673,6 +663,32 @@ def test_backfill_selects_only_matching_extensions_in_sql(tmp_path):
     scanner.stop()
 
 
+def test_backfill_skips_sources_the_collector_already_has_a_status_for(tmp_path):
+    from wafer.core.db.file_db import FileDB
+
+    db_path = tmp_path / "test.db"
+    db = FileDB(db_path)
+    db.start()
+    db.initialize_database()
+    db.upsert_sources([(s, f"h{i}", 1, 0.0, None, None) for i, s in enumerate(["/a.jpg", "/b.jpg", "/c.jpg"])], [])
+    db.upsert_results([], [], [], [("/a.jpg", "image", "ok", 1.0), ("/b.jpg", "other", "ok", 1.0)])
+    db.close()
+    scheduler = MagicMock()
+    writer = MagicMock()
+    scanner = DirectoryScanner(db_path, scheduler, writer, MagicMock(), [("image", []), ("unseen", [])])
+    scanner.start()
+
+    scanner._do_backfill()
+
+    for call in scheduler.submit.call_args_list:
+        call[0][0].run()
+    assert [(sorted(sources), names) for sources, names in (c.args for c in writer.insert_pending.call_args_list)] == [
+        (["/b.jpg", "/c.jpg"], ["image"]),
+        (["/a.jpg", "/b.jpg", "/c.jpg"], ["unseen"]),
+    ]
+    scanner.stop()
+
+
 def _real_progress(monkeypatch):
     from wafer.app.indexer.runtime import progress_aggregator
     from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
@@ -834,7 +850,7 @@ def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max
 
 
 def _sources_without(harness, name):
-    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE source NOT IN (SELECT source FROM collection_status WHERE collector = ?)", (name,))]
+    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE id NOT IN (SELECT cs.source_id FROM collection_status AS cs JOIN collectors AS c ON c.id = cs.collector_id WHERE c.name = ?)", (name,))]
 
 
 def _source_count(harness):

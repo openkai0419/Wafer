@@ -90,6 +90,24 @@ class WindowLock:
             os.close(fd)
 
     @staticmethod
+    def is_held_at(path: str) -> bool:
+        if path in WindowLock.held_paths:
+            return True
+        try:
+            fd = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        except FileNotFoundError:
+            return False
+        try:
+            lock_byte(fd)
+        except OSError:
+            return True
+        else:
+            unlock_byte(fd)
+            return False
+        finally:
+            os.close(fd)
+
+    @staticmethod
     def read_owner_at(path: str) -> WindowOwner | None:
         try:
             with open(path, "rb", buffering=0) as f:

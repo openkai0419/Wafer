@@ -296,7 +296,6 @@ def child_folder(ctx, trigger_search: bool = True):
 
 class FolderTreeCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.FOLDER_TREE
-    PRIORITY = 30
 
     @classmethod
     def commands(cls):
@@ -351,7 +350,6 @@ class FolderTreeCommands(ActionKit.MenuBase):
 
 class FolderFilesCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.FOLDER_TREE
-    PRIORITY = 31
     SCOPE = "*"
 
     @classmethod

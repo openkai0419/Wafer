@@ -45,7 +45,6 @@ def toggle_pause_in_background(ctx, sm):
 
 class VideoGridCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/Video"
-    PRIORITY = 1000
     DEFAULT_ENABLED = True
 
     @classmethod

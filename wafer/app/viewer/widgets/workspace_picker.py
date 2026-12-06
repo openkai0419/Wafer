@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -110,7 +111,7 @@ class WorkspacePickerDialog(QtWidgets.QDialog):
     def __init__(
         self,
         slots: list[WindowSlot],
-        open_ids: set[str],
+        open_ids: Collection[str],
         *,
         allow_open: bool,
         databases: list[str],
@@ -169,7 +170,7 @@ class WorkspacePickerDialog(QtWidgets.QDialog):
         self.layout_store.restore(self)
         self.select_default_row()
 
-    def populate(self, slots: list[WindowSlot], open_ids: set[str], allow_open: bool):
+    def populate(self, slots: list[WindowSlot], open_ids: Collection[str], allow_open: bool):
         new_item = QtWidgets.QListWidgetItem(t("New workspace"))
         new_item.setData(SLOT_ID_ROLE, None)
         self.list_widget.addItem(new_item)
@@ -228,7 +229,7 @@ class WorkspacePickerDialog(QtWidgets.QDialog):
     @staticmethod
     def ask(
         slots: list[WindowSlot],
-        open_ids: set[str],
+        open_ids: Collection[str],
         *,
         allow_open: bool,
         databases: list[str],

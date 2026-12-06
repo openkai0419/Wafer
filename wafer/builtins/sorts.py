@@ -8,12 +8,10 @@ from ..core.common.formatting import natural_key
 
 class NoSort(BaseSortPlugin):
     NAME = "none"
-    PRIORITY = 110
 
 
 class NaturalPathSort(BaseSortPlugin):
     NAME = "path"
-    PRIORITY = 100
     SORT_COLUMN = "path"
 
     @classmethod
@@ -24,7 +22,6 @@ class NaturalPathSort(BaseSortPlugin):
 
 class NaturalNameSort(BaseSortPlugin):
     NAME = "name"
-    PRIORITY = 90
     SORT_COLUMN = "name"
 
     @classmethod
@@ -35,31 +32,26 @@ class NaturalNameSort(BaseSortPlugin):
 
 class ModifiedSort(BaseSortPlugin):
     NAME = "modified"
-    PRIORITY = 80
     SORT_COLUMN = "modified"
 
 
 class CreatedSort(BaseSortPlugin):
     NAME = "created"
-    PRIORITY = 70
     SORT_COLUMN = "created"
 
 
 class SizeSort(BaseSortPlugin):
     NAME = "size"
-    PRIORITY = 60
     SORT_COLUMN = "size"
 
 
 class CollectedSort(BaseSortPlugin):
     NAME = "collected"
-    PRIORITY = 50
     SORT_COLUMN = "collected"
 
 
 class RandomSort(BaseSortPlugin):
     NAME = "random"
-    PRIORITY = 0
 
     @classmethod
     def sort_rows(cls, rows, ascending):

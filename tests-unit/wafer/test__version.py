@@ -50,6 +50,23 @@ def test_commits_after_a_tag_become_a_dev_version(monkeypatch):
     assert _version.read_version() == ("1.2.3.dev4+gabc1234", "")
 
 
+def test_a_later_tag_that_is_not_a_version_is_ignored(monkeypatch, tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=repo, text=True).strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "release")
+    git("tag", "v1.2.3")
+    git("commit", "-q", "--allow-empty", "-m", "work")
+    git("tag", "pre-migration")
+    head = git("rev-parse", "--short=7", "HEAD")
+    monkeypatch.setattr(_version, "get_app_root_dir", lambda: repo)
+    assert _version.read_version() == (f"1.2.3.dev1+g{head}", "")
+
+
 def test_git_runs_in_the_app_root_not_the_working_folder(monkeypatch, app_root):
     seen = {}
 

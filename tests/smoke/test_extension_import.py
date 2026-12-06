@@ -98,10 +98,12 @@ EXPECTED_PLUGINS = {
         ("filter", "RegexFilter"),
     },
     "additional_layout": {
+        ("layout", "BentoLayout"),
         ("layout", "MultiSpanLayout"),
         ("layout", "MultiSpanTilingLayout"),
         ("layout", "OptimizedJustifiedLayout"),
         ("layout", "OrganicPartitionLayout"),
+        ("layout", "SpiralLayout"),
     },
     "color": {
         ("collector", "ColorCollector"),

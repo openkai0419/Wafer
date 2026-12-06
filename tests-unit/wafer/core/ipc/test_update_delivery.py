@@ -8,7 +8,7 @@ import pytest
 from wafer.core.ipc import node as node_module
 from wafer.core.ipc.broker import Broker
 from wafer.core.ipc.message import Message
-from wafer.core.ipc.node import COALESCE_INTERVAL, Node
+from wafer.core.ipc.node import Node
 from wafer.core.ipc.transport import NODE_QUEUE_MAX
 
 
@@ -72,18 +72,26 @@ def test_a_coalesced_flood_neither_evicts_plain_messages_nor_loses_the_last_valu
     assert warnings == []
 
 
-def test_coalesced_sends_go_out_at_most_once_per_interval_and_the_first_at_once(pair):
+def test_coalesced_sends_go_out_at_once_while_the_broker_keeps_up(pair):
     sender, received = pair
     started = time.monotonic()
-    sender.send("progress", "first", dst="viewer", coalesce=True)
-    assert wait_until(lambda: received["progress"] == ["first"], timeout=COALESCE_INTERVAL * 0.9)
+    for i in range(10):
+        sender.send("progress", i, dst="viewer", coalesce=True)
+        assert wait_until(lambda i=i: received["progress"][-1:] == [i], timeout=3.0)
 
-    while time.monotonic() - started < COALESCE_INTERVAL * 5:
-        sender.send("progress", "later", dst="viewer", coalesce=True)
-        time.sleep(0.001)
+    assert received["progress"] == list(range(10))
+    assert time.monotonic() - started < 1.0
 
-    assert wait_until(lambda: received["progress"][-1] == "later", timeout=COALESCE_INTERVAL * 3)
-    assert len(received["progress"]) <= 1 + 5 + 2
+
+def test_an_unsent_coalesced_message_is_replaced_by_the_newer_one_per_topic_destination_and_db(unstarted_node):
+    for i in range(3):
+        unstarted_node.send("progress", i, dst="viewer", db="photos", coalesce=True)
+    unstarted_node.send("progress", "other db", dst="viewer", db="music", coalesce=True)
+    unstarted_node.send("files.updated", "other topic", dst="viewer", db="photos", coalesce=True)
+
+    payloads = [Message.from_frames(frames).payload for frames in unstarted_node._take_coalesced()]
+    assert payloads == [2, "other db", "other topic"]
+    assert unstarted_node._take_coalesced() == []
 
 
 def test_plain_sends_all_arrive_in_order(pair, flush_ipc):

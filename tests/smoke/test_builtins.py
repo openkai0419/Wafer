@@ -44,13 +44,7 @@ class TestBuiltinModuleDiscovery:
     def test_finds_a_plugin_class_that_discovery_drops(self):
         module = types.ModuleType("fake_builtin")
         exec(
-            "from wafer.plugin.query.base import BaseSortPlugin\n"
-            "class Named(BaseSortPlugin):\n"
-            '    NAME = "named"\n'
-            "class Unnamed(BaseSortPlugin):\n"
-            "    pass\n"
-            "class NotAPlugin:\n"
-            "    pass\n",
+            'from wafer.plugin.query.base import BaseSortPlugin\nclass Named(BaseSortPlugin):\n    NAME = "named"\nclass Unnamed(BaseSortPlugin):\n    pass\nclass NotAPlugin:\n    pass\n',
             module.__dict__,
         )
 

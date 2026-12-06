@@ -27,6 +27,7 @@ class ViewerIpcBridge(QtCore.QObject):
         "app.shutdown": "_on_app_shutdown",
         "db.created": "_on_db_created",
         "db.deleted": "_on_db_deleted",
+        "db.migrated": "_on_db_migrated",
         "dev.log": "_on_dev_log",
         "tags.updated": "_on_tags_updated",
         "files.changed": "_on_files_changed",
@@ -46,6 +47,7 @@ class ViewerIpcBridge(QtCore.QObject):
     app_shutdown = QtCore.Signal()
     db_created = QtCore.Signal(str)
     db_deleted = QtCore.Signal(str)
+    db_migrated = QtCore.Signal(str)
     remote_log_received = QtCore.Signal(str, str, str, str, str)
     tags_updated = QtCore.Signal(dict)
     files_changed = QtCore.Signal(str, dict)
@@ -156,6 +158,10 @@ class ViewerIpcBridge(QtCore.QObject):
 
     def _on_db_deleted(self, msg):
         self.db_deleted.emit(str(msg.payload))
+        return True
+
+    def _on_db_migrated(self, msg):
+        self.db_migrated.emit(msg.db or "")
         return True
 
     def _on_tags_updated(self, msg):

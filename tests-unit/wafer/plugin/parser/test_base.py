@@ -137,7 +137,7 @@ def test_query_db_reads_assigned_database(tmp_path, monkeypatch):
     parser = DummyParser()
     parser.db_name = "querydb"
     try:
-        assert parser.query_db("SELECT COUNT(*) FROM sources WHERE file_hash = ?", ("hash1",)) == [(1,)]
+        assert parser.query_db("SELECT COUNT(*) FROM files_full WHERE file_hash = ?", ("hash1",)) == [(1,)]
         connections = [parser.read_db(lambda conn: conn), parser.read_db(lambda conn: conn)]
         assert connections[0] is connections[1] is parser._reader
     finally:

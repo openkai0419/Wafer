@@ -11,6 +11,7 @@ from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.query.handler import sort_registry
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
+from test_support.db_rows import count_status
 from test_support.scan_harness import ScanHarness
 
 
@@ -200,6 +201,6 @@ class TestDBConsistencyAfterConcurrentWrites:
 
         db = FileDB(db_path)
         db.start()
-        ok_count = db.read_conn.execute("SELECT COUNT(*) FROM collection_status WHERE collector='exiftool' AND status='ok'").fetchone()[0]
+        ok_count = count_status(db.read_conn, "exiftool", "ok")
         db.close()
         assert ok_count == 10

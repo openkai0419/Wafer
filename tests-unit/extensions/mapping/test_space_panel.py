@@ -238,6 +238,17 @@ def test_detect_samples_files_that_have_the_key(database, monkeypatch):
     assert space_panel.detect_key_encoder("map", "missing.key") is None
 
 
+def test_detect_skips_empty_values_when_sampling(database, monkeypatch):
+    paths = [f"c:/empty/{i}.png" for i in range(8)]
+    database.upsert_sources([(path, f"e{i}", 100 + i, 1.0, 1.0, 1.0) for i, path in enumerate(paths)], [(path, path, f"{i}.png", 1.0, None) for i, path in enumerate(paths)])
+    values = [""] * 5 + ["a cat, a dog", "a bird, a fish", "a tree, a rock"]
+    database.upsert_results([], [(path, "blank.text", value, None) for path, value in zip(paths, values)], [], [])
+    monkeypatch.setattr(space_panel, "DETECT_SAMPLE", 3)
+    with closing(open_readonly(str(database.db_path))) as conn:
+        assert set(space_panel.sample_paths_with_key(conn, "blank.text", 3)) == set(paths[5:])
+    assert space_panel.detect_key_encoder("map", "blank.text") is not None
+
+
 def test_sampled_paths_mix_meta_and_tag_files(database):
     add_sparse_files(database)
     with closing(open_readonly(str(database.db_path))) as conn:

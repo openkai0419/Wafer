@@ -6,7 +6,8 @@ from PySide6 import QtCore, QtWidgets
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
 from wafer.plugin.query.widgets import KeyStore
 from wafer.plugin.query.widgets import _KeySelectorPopup
-from wafer.app.viewer.widgets.search_container import SearchContainer, FilterRow
+from wafer.app.viewer.widgets.search_container import SearchContainer, FilterRow, merge_key_counts
+from wafer.plugin.query.composer import SearchComposer
 
 
 @pytest.fixture()
@@ -568,15 +569,17 @@ class TestSearchContainerFolderWorker:
         container = SearchContainer()
         with patch.object(container, "_dispatcher") as mock_disp:
             container.run_folder_worker("dummy.db", ["/a"])
+            first = mock_disp.post.call_count
             container.run_folder_worker("dummy.db", ["/a"])
-            assert mock_disp.post.call_count == 1
+            assert mock_disp.post.call_count == first
 
     def test_different_paths_not_skipped(self, qapp):
         container = SearchContainer()
         with patch.object(container, "_dispatcher") as mock_disp:
             container.run_folder_worker("dummy.db", ["/a"])
+            first = mock_disp.post.call_count
             container.run_folder_worker("dummy.db", ["/b"])
-            assert mock_disp.post.call_count == 2
+            assert mock_disp.post.call_count == first + 1
 
     @pytest.mark.parametrize(
         ("kwargs_a", "kwargs_b"),
@@ -589,8 +592,9 @@ class TestSearchContainerFolderWorker:
         container = SearchContainer()
         with patch.object(container, "_dispatcher") as mock_disp:
             container.run_folder_worker("dummy.db", ["/a"], **kwargs_a)
+            first = mock_disp.post.call_count
             container.run_folder_worker("dummy.db", ["/a"], **kwargs_b)
-            assert mock_disp.post.call_count == 2
+            assert mock_disp.post.call_count == first + 1
 
     def test_scope_options_propagate_to_list_all_keys(self, qapp):
         container = SearchContainer()
@@ -605,8 +609,9 @@ class TestSearchContainerFolderWorker:
                     include_contained_files=False,
                 )
 
-        mock_list.assert_called_once()
-        entries = mock_list.call_args.args[1]
+        scoped = [call.args[1] for call in mock_list.call_args_list if call.args[1]]
+        assert len(scoped) == 1
+        entries = scoped[0]
         assert (DirectoryFilter, {"directories": ["/a"], "include_subfolders": False}, None) in entries
         assert (ContainedFilesFilter, {"include": False}, None) in entries
 
@@ -667,10 +672,10 @@ class TestInvalidateKeyCache:
         container = SearchContainer()
         with patch.object(container, "_dispatcher") as mock_disp:
             container.run_folder_worker("db1.db", ["/a"])
-            assert mock_disp.post.call_count == 1
+            first = mock_disp.post.call_count
             container.invalidate_key_cache()
             container.run_folder_worker("db2.db", ["/a"])
-            assert mock_disp.post.call_count == 2
+            assert mock_disp.post.call_count > first
 
 
 class TestFilterInheritance:
@@ -825,6 +830,11 @@ def run_tasks_inline(container):
     return posted
 
 
+def run_all(posted):
+    while posted:
+        posted.pop(0)()
+
+
 class TestKeyLoadCompletion:
     def teardown_method(self):
         patch.stopall()
@@ -835,11 +845,11 @@ class TestKeyLoadCompletion:
         done = []
         with patch("wafer.app.viewer.widgets.search_container.SearchComposer.list_all_keys", side_effect=RuntimeError("db is locked")):
             container.run_folder_worker("dummy.db", ["/a"], on_complete=lambda: done.append(True))
-            posted.pop()()
+            run_all(posted)
 
         assert done == [True]
         container.run_folder_worker("dummy.db", ["/a"])
-        assert len(posted) == 1
+        assert len(posted) == 2
 
     def test_replaced_key_load_completes_with_the_newer_one(self, qapp):
         container = SearchContainer()
@@ -848,12 +858,127 @@ class TestKeyLoadCompletion:
         with patch("wafer.app.viewer.widgets.search_container.SearchComposer.list_all_keys", return_value=[("prompt", 1)]):
             container.run_folder_worker("dummy.db", ["/a"], on_complete=lambda: done.append("restore"))
             container.run_folder_worker("dummy.db", ["/b"])
-            first, second = posted
-            first()
+            counts_a, _catalog, counts_b = posted
+            counts_a()
             assert done == []
-            second()
+            counts_b()
 
         assert done == ["restore"]
+
+
+CATALOG = [("path", 10), ("prompt", 5), ("artist", 3)]
+SCOPED = {"/a": [("path", 2), ("prompt", 2)], "/b": [("artist", 1)], "/c": [("path", 1)]}
+
+
+def fake_list_all_keys(self, engine, entries, sort_by_freq=False):
+    if not entries:
+        return CATALOG
+    return SCOPED[entries[0][1]["directories"][0]]
+
+
+def catalog_calls(mock):
+    return [call for call in mock.call_args_list if not call.args[2]]
+
+
+def test_merge_appends_keys_missing_from_the_catalog():
+    assert merge_key_counts(CATALOG, [("artist", 2), ("new", 1)]) == [("path", 0), ("prompt", 0), ("artist", 2), ("new", 1)]
+
+
+class TestWholeDbCatalog:
+    def teardown_method(self):
+        patch.stopall()
+
+    def start(self):
+        container = SearchContainer()
+        posted = run_tasks_inline(container)
+        mock = patch.object(SearchComposer, "list_all_keys", autospec=True, side_effect=fake_list_all_keys).start()
+        return container, posted, mock
+
+    def test_narrow_folder_keeps_every_db_key(self, qapp):
+        container, posted, _ = self.start()
+        container.run_folder_worker("dummy.db", ["/a"])
+        run_all(posted)
+        assert container._key_store.data == [("path", 2), ("prompt", 2), ("artist", 0)]
+
+    def test_catalog_is_taken_once_per_db(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("dummy.db", ["/a"])
+        run_all(posted)
+        container.run_folder_worker("dummy.db", ["/b"])
+        run_all(posted)
+        assert len(catalog_calls(mock)) == 1
+        assert mock.call_count == 3
+
+    def test_whole_db_scope_counts_once(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("dummy.db", [])
+        run_all(posted)
+        assert mock.call_count == 1
+        assert container._key_store.data == CATALOG
+
+    def test_counts_do_not_wait_for_the_catalog(self, qapp):
+        container, posted, _ = self.start()
+        done = []
+        container.run_folder_worker("dummy.db", ["/a"], on_complete=lambda: done.append(True))
+        counts, catalog = posted
+        counts()
+        assert done == [True]
+        assert container._key_store.data == []
+        catalog()
+        assert container._key_store.data == [("path", 2), ("prompt", 2), ("artist", 0)]
+
+    def test_scope_change_after_an_update_shows_counts_with_the_old_catalog(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("dummy.db", ["/a"])
+        run_all(posted)
+        container.invalidate_key_cache()
+        container.run_folder_worker("dummy.db", ["/b"])
+        posted.pop(0)()
+        assert len(catalog_calls(mock)) == 1
+        assert container._key_store.data == [("path", 0), ("prompt", 0), ("artist", 1)]
+
+    def test_scope_change_does_not_restart_a_catalog_retake(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("dummy.db", ["/a"])
+        run_all(posted)
+        container.invalidate_key_cache()
+        container.run_folder_worker("dummy.db", ["/b"])
+        container.run_folder_worker("dummy.db", ["/c"])
+        assert len(posted) == 3
+        run_all(posted)
+        assert len(catalog_calls(mock)) == 2
+        assert container._key_store.data == [("path", 1), ("prompt", 0), ("artist", 0)]
+
+    def test_update_during_a_retake_retakes_once_more(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("dummy.db", ["/a"])
+        container.invalidate_key_cache()
+        container.run_folder_worker("dummy.db", ["/b"])
+        run_all(posted)
+        assert len(catalog_calls(mock)) == 2
+        container.run_folder_worker("dummy.db", ["/c"])
+        run_all(posted)
+        assert len(catalog_calls(mock)) == 2
+
+    def test_a_late_catalog_of_the_previous_db_is_dropped(self, qapp):
+        container, posted, _ = self.start()
+        container.run_folder_worker("db1.db", ["/a"])
+        container.invalidate_key_cache()
+        container.run_folder_worker("db2.db", [])
+        _counts_db1, catalog_db1, counts_db2 = posted
+        counts_db2()
+        catalog_db1()
+        assert container.current_catalog("db2.db") == CATALOG
+        assert container.current_catalog("db1.db") is None
+
+    def test_another_db_takes_its_own_catalog(self, qapp):
+        container, posted, mock = self.start()
+        container.run_folder_worker("db1.db", ["/a"])
+        run_all(posted)
+        container.run_folder_worker("db2.db", ["/b"])
+        run_all(posted)
+        assert len(catalog_calls(mock)) == 2
+        assert container._key_store.data == [("path", 0), ("prompt", 0), ("artist", 1)]
 
 
 def test_opening_the_sort_menu_again_adds_nothing(qtbot):

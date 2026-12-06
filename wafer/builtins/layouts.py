@@ -115,7 +115,6 @@ class MasonryLayoutCalculator(BaseLayoutCalculator):
 class JustifiedLayout(BaseLayoutPlugin):
     NAME = "justified"
     DISPLAY_NAME = "Justified"
-    PRIORITY = 100
 
     @classmethod
     def create_calculator(cls, aspect_ratios, base_size, spacing, container_width, container_height, orientation):
@@ -132,7 +131,6 @@ class JustifiedLayout(BaseLayoutPlugin):
 class MasonryLayout(BaseLayoutPlugin):
     NAME = "masonry"
     DISPLAY_NAME = "Masonry"
-    PRIORITY = 90
 
     @classmethod
     def create_calculator(cls, aspect_ratios, base_size, spacing, container_width, container_height, orientation):

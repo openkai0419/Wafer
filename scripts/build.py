@@ -123,7 +123,7 @@ def download_file(url: str, dest: str):
 def get_git_version() -> str | None:
     try:
         out = subprocess.check_output(
-            ["git", "describe", "--tags", "--always"],
+            ["git", "describe", "--tags", "--always", "--match", "v[0-9]*"],
             cwd=ROOT,
             stderr=subprocess.DEVNULL,
             text=True,

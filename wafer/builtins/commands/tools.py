@@ -49,7 +49,6 @@ def show_readme(ctx):
 
 class ToolCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.WIDGETS
-    PRIORITY = 25
     SCOPE = "*"
 
     @classmethod
@@ -87,7 +86,6 @@ class ToolCommands(ActionKit.MenuBase):
 
 class HelpCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.SETTING
-    PRIORITY = 97
     SCOPE = "*"
 
     @classmethod

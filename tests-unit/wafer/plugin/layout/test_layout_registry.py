@@ -1,5 +1,6 @@
 import pytest
 from wafer.plugin.layout.base import BaseLayoutPlugin
+from wafer.plugin.kinds import PLUGIN_KIND_LAYOUT
 from wafer.plugin.registry import PluginRegistry
 
 
@@ -24,37 +25,32 @@ class _HighPriorityLayout(BaseLayoutPlugin):
 
 
 def test_register_and_get():
-    reg = PluginRegistry()
+    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     reg.register(_DummyLayout)
     assert reg.get("dummy") is _DummyLayout
 
 
 def test_get_unknown_returns_none():
-    reg = PluginRegistry()
+    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     assert reg.get("nonexistent") is None
 
 
-def test_list_all_sorted_by_priority():
-    reg = PluginRegistry()
-    reg.register(_DummyLayout)
+def test_list_all_puts_builtins_first_and_ignores_priority():
+    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     reg.register(_HighPriorityLayout)
-    layouts = reg.list_all()
-    assert layouts[0] is _HighPriorityLayout
-    assert layouts[1] is _DummyLayout
+    reg.register_builtin(_DummyLayout)
+    assert reg.list_all() == [_DummyLayout, _HighPriorityLayout]
 
 
 def test_names():
-    reg = PluginRegistry()
+    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     reg.register(_DummyLayout)
     reg.register(_HighPriorityLayout)
-    names = reg.names()
-    assert "dummy" in names
-    assert "highpri" in names
-    assert names[0] == "highpri"
+    assert reg.names() == ["dummy", "highpri"]
 
 
 def test_register_overwrites_same_name():
-    reg = PluginRegistry()
+    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     reg.register(_DummyLayout)
 
     class _DummyLayout2(BaseLayoutPlugin):

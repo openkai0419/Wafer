@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from PySide6 import QtCore, QtWidgets
 
 from ....qt.theme import ThemeManager
@@ -9,7 +11,7 @@ from ....qt.common.icon_engine import themed_icon
 from ....qt.common.dispatcher import Dispatcher
 from ....qt.common.thread import utility_pool
 from ....core.platform.workspace_lock import WorkspaceLock
-from ....core.store.workspace import WindowSlot, WorkspaceStore
+from ....core.store.workspace import PathPreset, QueryPreset, UIPreset, WindowSlot, WorkspaceStore
 from ....qt.widgets.dialogs import ConfirmDialog
 from ....qt.widgets.eliding import ElidingLabel
 from ....qt.widgets.popup import PopupBase
@@ -21,6 +23,7 @@ _KIND_UI = "ui"
 _KIND_PATH = "path"
 _KIND_QUERY = "query"
 _KIND_RECENT = "recent"
+_RECENT_LIMIT = 8
 _SECTION_POPUP_WIDTH = 220
 _SECTION_POPUP_MAX_HEIGHT = 240
 _PRESET_LIST_HEIGHT = 148
@@ -52,6 +55,20 @@ def _dashed_button(text: str) -> QtWidgets.QPushButton:
         f"QPushButton:hover {{ background: {p.bg_hover}; }}"
     )
     return btn
+
+
+def _clear_layout(layout: QtWidgets.QLayout) -> None:
+    while layout.count():
+        widget = layout.takeAt(0).widget()
+        if widget is not None:
+            widget.deleteLater()
+
+
+def _empty_label() -> QtWidgets.QLabel:
+    label = QtWidgets.QLabel(t("(empty)"))
+    label.setAlignment(QtCore.Qt.AlignCenter)
+    label.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; font-size: {dpix(11)}px; padding: {dpix(4)}px;")
+    return label
 
 
 class _SectionButton(QtWidgets.QToolButton):
@@ -211,20 +228,14 @@ class _PresetItem(QtWidgets.QWidget):
         self._updated_label = self._text_area.subtitle_label
         layout.addWidget(self._text_area, 1)
 
-        ow = self._icon_button("save", t("Overwrite"))
-        ow.clicked.connect(lambda: self.overwrite_requested.emit(self.kind, self.preset_id))
-        layout.addWidget(ow)
-
-        rn = self._icon_button("pencil", t("Rename"))
-        rn.clicked.connect(lambda: self.rename_requested.emit(self.kind, self.preset_id))
-        layout.addWidget(rn)
-
-        dl = self._icon_button("trash", t("Delete"))
-        dl.clicked.connect(lambda: self.delete_requested.emit(self.kind, self.preset_id))
-        layout.addWidget(dl)
-
-    def _icon_button(self, icon_key: str, tooltip: str) -> QtWidgets.QToolButton:
-        return _icon_button(icon_key, tooltip, self)
+        for icon_key, tooltip, signal in (
+            ("save", t("Overwrite"), self.overwrite_requested),
+            ("pencil", t("Rename"), self.rename_requested),
+            ("trash", t("Delete"), self.delete_requested),
+        ):
+            button = _icon_button(icon_key, tooltip, self)
+            button.clicked.connect(lambda _checked=False, signal=signal: signal.emit(self.kind, self.preset_id))
+            layout.addWidget(button)
 
     def _on_apply_click(self):
         mode = self._mode_provider() if self._mode_provider else "replace"
@@ -310,10 +321,7 @@ class _Column(QtWidgets.QWidget):
         return self.kind == _KIND_UI and self._restore_window_cb.isChecked()
 
     def populate(self, items: list[tuple[str, str, str]]):
-        while self._list_layout.count():
-            it = self._list_layout.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+        _clear_layout(self._list_layout)
         mode_provider = self.query_mode if self.kind == _KIND_QUERY else None
         for preset_id, name, updated_at in items:
             row = _PresetItem(self.kind, preset_id, name, updated_at, mode_provider=mode_provider, parent=self._list_widget)
@@ -323,10 +331,7 @@ class _Column(QtWidgets.QWidget):
             row.delete_requested.connect(self.delete_requested.emit)
             self._list_layout.addWidget(row)
         if not items:
-            empty = QtWidgets.QLabel(t("(empty)"))
-            empty.setAlignment(QtCore.Qt.AlignCenter)
-            empty.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; font-size: {dpix(11)}px; padding: {dpix(4)}px;")
-            self._list_layout.addWidget(empty)
+            self._list_layout.addWidget(_empty_label())
         self._list_layout.addStretch(1)
 
     def content_height_hint(self) -> QtCore.QSize:
@@ -414,11 +419,8 @@ class _RecentSectionContent(QtWidgets.QWidget):
         self._recent_layout.setSpacing(0)
         outer.addLayout(self._recent_layout)
 
-    def populate(self, slots: list[WindowSlot], current_slot_id: str = "", open_slot_ids: set[str] | frozenset[str] = frozenset()):
-        while self._recent_layout.count():
-            it = self._recent_layout.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+    def populate(self, slots: list[WindowSlot], current_slot_id: str = "", open_slot_ids: Collection[str] = ()):
+        _clear_layout(self._recent_layout)
         for slot in slots:
             row = _RecentSlotItem(slot, parent=self, is_current=slot.slot_id == current_slot_id, is_open=slot.slot_id in open_slot_ids)
             row.open_requested.connect(self.open_requested.emit)
@@ -426,10 +428,7 @@ class _RecentSectionContent(QtWidgets.QWidget):
             row.delete_requested.connect(self.delete_requested.emit)
             self._recent_layout.addWidget(row)
         if not slots:
-            empty = QtWidgets.QLabel(t("(empty)"))
-            empty.setAlignment(QtCore.Qt.AlignCenter)
-            empty.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; font-size: {dpix(11)}px; padding: {dpix(4)}px;")
-            self._recent_layout.addWidget(empty)
+            self._recent_layout.addWidget(_empty_label())
 
     def content_height_hint(self) -> QtCore.QSize:
         self.layout().activate()
@@ -442,9 +441,12 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         self._active_section: str | None = None
         self._section_buttons: dict[str, _SectionButton] = {}
         self._section_popups: dict[str, _SectionPopup] = {}
-        self._last_loaded_mtime: float | None = None
+        self._loaded = None
         self._dispatcher = Dispatcher(utility_pool, parent=self)
         self._build_ui()
+        store = WorkspaceStore.instance()
+        store.add_listener(self._on_store_written)
+        self.destroyed.connect(lambda: store.remove_listener(self._on_store_written))
         self.refresh()
 
     def _build_ui(self):
@@ -458,14 +460,14 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         self._recent_col = _RecentSectionContent()
 
         for col in (self._ui_col, self._path_col, self._query_col):
-            col.save_requested.connect(self._on_save)
+            col.save_requested.connect(lambda kind: Command.invoke(f"{kind}_preset.save_current"))
             col.apply_requested.connect(self._on_apply)
-            col.overwrite_requested.connect(self._on_overwrite)
-            col.rename_requested.connect(self._on_rename)
-            col.delete_requested.connect(self._on_delete)
-        self._recent_col.new_requested.connect(self._on_new_workspace)
-        self._recent_col.open_requested.connect(self._on_open_slot)
-        self._recent_col.rename_requested.connect(self._on_rename_slot)
+            col.overwrite_requested.connect(lambda kind, preset_id: Command.invoke(f"{kind}_preset.overwrite", preset_id=preset_id))
+            col.rename_requested.connect(lambda kind, preset_id: Command.invoke(f"{kind}_preset.rename", preset_id=preset_id))
+            col.delete_requested.connect(lambda kind, preset_id: Command.invoke(f"{kind}_preset.delete", preset_id=preset_id))
+        self._recent_col.new_requested.connect(lambda: Command.invoke("ws.new_workspace"))
+        self._recent_col.open_requested.connect(lambda slot_id: Command.invoke("ws.open_slot", slot_id=slot_id))
+        self._recent_col.rename_requested.connect(lambda slot_id: Command.invoke("ws.rename_slot", slot_id=slot_id))
         self._recent_col.delete_requested.connect(self._on_delete_slot)
 
         self._add_section(_KIND_RECENT, t("Recent"), self._recent_col, icon_key="history", icon_only=True)
@@ -484,27 +486,30 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         self._section_popups[key] = popup
         self.layout().addWidget(button, 0 if icon_only else 1)
 
-    def refresh(self, force: bool = False):
+    def _on_store_written(self):
+        self._dispatcher.invoke(self.refresh)
+
+    def refresh(self):
         store = WorkspaceStore.instance()
-        mtime = store.get_store_mtime()
-        if not force and mtime == self._last_loaded_mtime:
-            return
         current_slot_id = self._current_slot_id()
 
         def load():
-            ui, path, query = store.snapshot()
-            slots = store.list_recent_slots(limit=8)
-            open_ids = WorkspaceLock.open_slot_ids([slot.slot_id for slot in slots])
-            self._dispatcher.invoke(lambda: self._apply_loaded(mtime, ui, path, query, slots, current_slot_id, open_ids))
+            presets = store.all_presets()
+            slots = store.list_recent_slots(_RECENT_LIMIT)
+            open_ids = WorkspaceLock.open_slot_ids(slot.slot_id for slot in slots)
+            loaded = (presets, slots, current_slot_id, open_ids)
+            self._dispatcher.invoke(lambda: self._apply_loaded(loaded))
 
         self._dispatcher.post(load, priority=4)
 
-    def _apply_loaded(self, mtime, ui_presets, path_presets, query_presets, slots, current_slot_id, open_slot_ids):
-        self._last_loaded_mtime = mtime
-        self._ui_col.populate([(p.preset_id, p.name, p.updated_at) for p in ui_presets])
-        self._path_col.populate([(p.preset_id, p.name, p.updated_at) for p in path_presets])
-        self._query_col.populate([(p.preset_id, p.name, p.updated_at) for p in query_presets])
-        self._recent_col.populate(slots, current_slot_id=current_slot_id, open_slot_ids=open_slot_ids)
+    def _apply_loaded(self, loaded):
+        if loaded == self._loaded:
+            return
+        self._loaded = loaded
+        presets, slots, current_slot_id, open_ids = loaded
+        for column, cls in ((self._ui_col, UIPreset), (self._path_col, PathPreset), (self._query_col, QueryPreset)):
+            column.populate([(p.preset_id, p.name, p.updated_at) for p in presets[cls]])
+        self._recent_col.populate(slots, current_slot_id=current_slot_id, open_slot_ids=open_ids)
 
     def _current_slot_id(self) -> str:
         return str(getattr(self.window(), "slot_id", "") or "")
@@ -513,30 +518,14 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         if self._active_section == key:
             self._close_active_popup()
             return
-        self.refresh()
         self.show_popup(key)
 
     def show_popup(self, key: str):
+        self.refresh()
         self._close_active_popup()
         self._active_section = key
         self._section_buttons[key].set_expanded(True)
         self._section_popups[key].show_below(self._section_buttons[key])
-
-    def show_ui_popup(self):
-        self.refresh()
-        self.show_popup(_KIND_UI)
-
-    def show_path_popup(self):
-        self.refresh()
-        self.show_popup(_KIND_PATH)
-
-    def show_filter_popup(self):
-        self.refresh()
-        self.show_popup(_KIND_QUERY)
-
-    def show_recent_popup(self):
-        self.refresh()
-        self.show_popup(_KIND_RECENT)
 
     def _close_active_popup(self):
         key = self._active_section
@@ -551,44 +540,13 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         if self._active_section == key:
             self._active_section = None
 
-    def _cmd(self, kind: str, action: str) -> str:
-        return f"{kind}_preset.{action}"
-
-    def _on_save(self, kind: str):
-        Command.invoke(self._cmd(kind, "save_current"))
-        self.refresh(force=True)
-
     def _on_apply(self, kind: str, preset_id: str, mode: str):
+        options = {}
         if kind == _KIND_QUERY:
-            Command.invoke(self._cmd(kind, "apply"), preset_id=preset_id, mode=mode, restore_sort=self._query_col.restore_sort())
+            options = {"mode": mode, "restore_sort": self._query_col.restore_sort()}
         elif kind == _KIND_UI:
-            Command.invoke(self._cmd(kind, "apply"), preset_id=preset_id, restore_window_state=self._ui_col.restore_window_state())
-        else:
-            Command.invoke(self._cmd(kind, "apply"), preset_id=preset_id)
-        self.refresh(force=True)
-
-    def _on_overwrite(self, kind: str, preset_id: str):
-        Command.invoke(self._cmd(kind, "overwrite"), preset_id=preset_id)
-        self.refresh(force=True)
-
-    def _on_rename(self, kind: str, preset_id: str):
-        Command.invoke(self._cmd(kind, "rename"), preset_id=preset_id)
-        self.refresh(force=True)
-
-    def _on_delete(self, kind: str, preset_id: str):
-        Command.invoke(self._cmd(kind, "delete"), preset_id=preset_id)
-        self.refresh(force=True)
-
-    def _on_new_workspace(self):
-        Command.invoke("ws.new_workspace")
-
-    def _on_open_slot(self, slot_id: str):
-        Command.invoke("ws.open_slot", slot_id=slot_id)
-        self.refresh(force=True)
-
-    def _on_rename_slot(self, slot_id: str):
-        Command.invoke("ws.rename_slot", slot_id=slot_id)
-        self.refresh(force=True)
+            options = {"restore_window_state": self._ui_col.restore_window_state()}
+        Command.invoke(f"{kind}_preset.apply", preset_id=preset_id, **options)
 
     def _on_delete_slot(self, slot_id: str):
         slot = WorkspaceStore.instance().get_slot(slot_id)
@@ -602,4 +560,3 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         if result != t("Delete"):
             return
         Command.invoke("ws.delete_slot", slot_id=slot_id)
-        self.refresh(force=True)

@@ -265,11 +265,11 @@ def restart_into_launcher(host) -> bool:
     slot_id = getattr(host, "slot_id", None)
     others = []
     if node:
-        active_ids = store.get_active_slot_ids()
-        if active_ids:
-            store.set_restore_slot_ids(active_ids)
+        open_ids = store.open_slot_ids()
+        if open_ids:
+            store.set_restore_slot_ids(open_ids)
         others = AppProcess.list_viewers() + AppProcess.list_app("--webui")
-        for sid in active_ids:
+        for sid in open_ids:
             if sid != slot_id:
                 node.send("slot.shutdown", sid, dst="viewer")
         node.send("app.shutdown", dst="webui")

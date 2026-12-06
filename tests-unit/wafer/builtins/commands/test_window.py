@@ -64,7 +64,7 @@ class TestRestartAllPendingInstall:
 
     def test_pending_delegates_to_tray_instance(self, monkeypatch):
         store = MagicMock()
-        store.get_active_slot_ids.return_value = ["s1", "s2"]
+        store.open_slot_ids.return_value = ["s1", "s2"]
         self._patch_common(monkeypatch, store, pending=True)
         monkeypatch.setattr(window_commands.AppProcess, "force_close_all", staticmethod(lambda: (_ for _ in ()).throw(AssertionError("should not force close"))))
         monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
@@ -79,7 +79,7 @@ class TestRestartAllPendingInstall:
 
     def test_pending_delegates_to_tray_via_ipc(self, monkeypatch):
         store = MagicMock()
-        store.get_active_slot_ids.return_value = ["s1"]
+        store.open_slot_ids.return_value = ["s1"]
         self._patch_common(monkeypatch, store, pending=True)
         monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: [object()]))
         monkeypatch.setattr(window_commands.AppProcess, "force_close_all", staticmethod(lambda: (_ for _ in ()).throw(AssertionError("should not force close"))))
@@ -93,7 +93,7 @@ class TestRestartAllPendingInstall:
 
     def test_pending_force_terminates_when_tray_unreachable(self, monkeypatch):
         store = MagicMock()
-        store.get_active_slot_ids.return_value = ["s1", "s2"]
+        store.open_slot_ids.return_value = ["s1", "s2"]
         self._patch_common(monkeypatch, store, pending=True)
         monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: []))
 
@@ -112,7 +112,7 @@ class TestRestartAllPendingInstall:
 
     def test_force_path_releases_the_workspace_before_spawning_the_root(self, monkeypatch):
         store = MagicMock()
-        store.get_active_slot_ids.return_value = ["s1"]
+        store.open_slot_ids.return_value = ["s1"]
         self._patch_common(monkeypatch, store, pending=True)
         monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: []))
 
@@ -197,7 +197,7 @@ class TestWebUI:
         webui = MagicMock()
         window_commands.restart_all(_Ctx(WebUIWindow=webui))
 
-        store.set_restore_webui.assert_not_called()
+        store.record_windows.assert_not_called()
         assert calls == ["force", ("new_main", ())]
         webui.close.assert_called_once_with()
 

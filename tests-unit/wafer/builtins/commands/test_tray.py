@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from wafer.builtins.commands import tray as tray_commands
@@ -17,9 +16,8 @@ class _Ctx:
 def _patch_store(monkeypatch, restore_ids, open_ids=()):
     store = MagicMock()
     store.get_restore_slot_ids.return_value = restore_ids
-    store.list_slots.return_value = [SimpleNamespace(slot_id=sid) for sid in ("s1", "s2")]
+    store.open_slot_ids.return_value = list(open_ids)
     monkeypatch.setattr(tray_commands, "WorkspaceStore", MagicMock(instance=staticmethod(lambda: store)))
-    monkeypatch.setattr(tray_commands.WorkspaceLock, "open_slot_ids", staticmethod(lambda ids: set(ids) & set(open_ids)))
 
 
 def _record(monkeypatch):

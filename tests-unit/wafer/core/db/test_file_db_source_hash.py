@@ -1,6 +1,7 @@
 import pytest
 
 from wafer.core.db.file_db import SOURCE_TRIGGER_KEYS, FileDB, _split_trigger_keys
+from test_support.db_rows import meta_rows, source_rows, status_rows, tag_rows
 
 
 @pytest.fixture
@@ -29,10 +30,8 @@ def test_update_source_hashes_replaces_hash_and_keeps_tags(db):
     impacted = db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
     assert impacted == ["src1"]
 
-    cur = db.read_conn.cursor()
-    assert cur.execute("SELECT file_hash FROM sources WHERE source = 'src1'").fetchone()[0] == "full1"
-    assert cur.execute("SELECT value FROM tags WHERE file_hash = 'full1' AND key = 'wd14.general'").fetchone()[0] == "cat"
-    cur.close()
+    assert _source_hash(db) == "full1"
+    assert _tags_of(db, "full1") == {"wd14.general": "cat"}
 
 
 def test_update_source_hashes_does_not_return_siblings_sharing_old_hash(db):
@@ -50,10 +49,7 @@ def test_update_source_hashes_ignores_unchanged_and_unknown(db):
 
 
 def _source_hash(database, source="src1"):
-    cur = database.read_conn.cursor()
-    row = cur.execute("SELECT file_hash FROM sources WHERE source = ?", (source,)).fetchone()
-    cur.close()
-    return row[0]
+    return {name: file_hash for name, file_hash, *_ in source_rows(database.read_conn)}[source]
 
 
 def test_update_hash_is_dropped_for_requeued_row(db):
@@ -76,10 +72,7 @@ def test_update_hash_applies_for_dispatched_row(db):
 
 
 def _tags_of(database, file_hash):
-    cur = database.read_conn.cursor()
-    rows = dict(cur.execute("SELECT key, value FROM tags WHERE file_hash = ?", (file_hash,)).fetchall())
-    cur.close()
-    return rows
+    return {key: value for _, key, value, *_ in tag_rows(database.read_conn, file_hash)}
 
 
 def test_hash_computed_from_content_changed_meanwhile_is_not_applied(db):
@@ -118,9 +111,7 @@ def test_update_source_hashes_does_not_overwrite_existing_tag_of_target_hash(db)
     db.upsert_results([], [], [("src2", "wd14.general", "dog", None)], [])
     db.update_source_hashes([("src1", "full1", "full_hash", "fast1")])
 
-    cur = db.read_conn.cursor()
-    assert cur.execute("SELECT value FROM tags WHERE file_hash = 'full1' AND key = 'wd14.general'").fetchone()[0] == "dog"
-    cur.close()
+    assert _tags_of(db, "full1") == {"wd14.general": "dog"}
 
 
 def test_get_trigger_metadata_returns_source_columns(db):
@@ -146,9 +137,9 @@ def test_find_sources_with_trigger_keys_uses_source_columns(db):
     assert db.find_sources_with_trigger_keys(("file_hash",), "full_hash") == ["src2"]
 
 
-def test_source_trigger_keys_match_sources_columns(db):
+def test_source_trigger_keys_match_files_full_columns(db):
     cur = db.read_conn.cursor()
-    columns = {row[1] for row in cur.execute("PRAGMA table_info(sources)").fetchall()}
+    columns = {row[1] for row in cur.execute("PRAGMA table_info(files_full)").fetchall()}
     cur.close()
     assert set(SOURCE_TRIGGER_KEYS) <= columns
 
@@ -178,16 +169,18 @@ def test_delete_source_trees_keeps_remaining_sources_sharing_hash(db):
     cur.close()
 
 
+def _keys(rows):
+    return [key for _, key, *_ in rows]
+
+
 def test_result_deletes_separates_scopes(db):
     _seed(db, source="src1", file_hash="hash1")
     db.upsert_sources([], [], [("src1", "exiftool.Comment", "hello", None)])
 
     db.upsert_results([], [], [], [], [("src1", "src1", ["exiftool.Comment"], [])], cleanup=False)
 
-    cur = db.read_conn.cursor()
-    assert cur.execute("SELECT COUNT(*) FROM meta_info WHERE key = 'exiftool.Comment'").fetchone()[0] == 0
-    assert cur.execute("SELECT COUNT(*) FROM tags WHERE key = 'wd14.general'").fetchone()[0] == 1
-    cur.close()
+    assert _keys(meta_rows(db.read_conn)) == []
+    assert _keys(tag_rows(db.read_conn)) == ["wd14.general"]
 
 
 def test_result_deletes_deletes_tag_scope_only(db):
@@ -196,20 +189,12 @@ def test_result_deletes_deletes_tag_scope_only(db):
 
     db.upsert_results([], [], [], [], [("src1", "src1", [], ["wd14.general"])], cleanup=False)
 
-    cur = db.read_conn.cursor()
-    assert cur.execute("SELECT COUNT(*) FROM tags WHERE key = 'wd14.general'").fetchone()[0] == 0
-    assert cur.execute("SELECT COUNT(*) FROM meta_info WHERE key = 'wd14.general'").fetchone()[0] == 1
-    cur.close()
+    assert _keys(tag_rows(db.read_conn)) == []
+    assert _keys(meta_rows(db.read_conn)) == ["wd14.general"]
 
 
 def _tag_of_source(database, source, key):
-    cur = database.read_conn.cursor()
-    row = cur.execute(
-        "SELECT t.value FROM tags t JOIN sources s ON s.file_hash = t.file_hash WHERE s.source = ? AND t.key = ?",
-        (source, key),
-    ).fetchone()
-    cur.close()
-    return row[0] if row else None
+    return _tags_of(database, _source_hash(database, source)).get(key)
 
 
 def test_collection_tags_follow_hash_replaced_while_in_flight(db):
@@ -219,9 +204,7 @@ def test_collection_tags_follow_hash_replaced_while_in_flight(db):
     db.upsert_results([], [], [("src1", "wd14.tags", "1girl", None)], [("src1", "wd14", "ok", 1.0)])
 
     assert _tag_of_source(db, "src1", "wd14.tags") == "1girl"
-    cur = db.read_conn.cursor()
-    assert cur.execute("SELECT COUNT(*) FROM tags WHERE file_hash = 'fast1'").fetchone()[0] == 0
-    cur.close()
+    assert tag_rows(db.read_conn, "fast1") == []
 
 
 def test_collection_tags_for_unknown_source_are_dropped(db):
@@ -263,5 +246,5 @@ def test_hash_change_requeues_the_other_file_hash_parsers_in_its_transaction(db)
     db.conn.set_trace_callback(None)
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
     assert changed == ["src1"]
-    assert db.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall() == [("src1", "duplicate", "pending")]
+    assert status_rows(db.read_conn) == [("src1", "duplicate", "pending", None)]
     assert seen == [{"duplicate": 1}]

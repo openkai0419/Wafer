@@ -18,14 +18,14 @@ class BaseFilterPlugin(PluginBase, ABC):
 
     @classmethod
     @abstractmethod
-    def build_path_query(cls, params: dict, normalize_path) -> tuple[str | None, list]: ...
+    def build_file_query(cls, params: dict, normalize_path) -> tuple[str | None, list]: ...
 
     @classmethod
-    def build_path_condition(cls, params: dict, normalize_path, column: str = "path") -> tuple[str | None, list]:
-        sql, bind = cls.build_path_query(params, normalize_path)
+    def build_file_condition(cls, params: dict, normalize_path, files_alias: str = "f") -> tuple[str | None, list]:
+        sql, bind = cls.build_file_query(params, normalize_path)
         if sql is None:
             return None, []
-        return f"{column} IN ({sql})", list(bind)
+        return f"{files_alias}.id IN ({sql})", list(bind)
 
     @classmethod
     def post_filter(cls, params: dict, rows: list) -> list:

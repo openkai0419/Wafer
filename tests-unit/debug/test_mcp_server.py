@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -15,6 +14,7 @@ from debug import mcp_server, profile_setup
 from debug.mcp_server import NO_RUNNING_MESSAGE, DebugError, DebugSession, build_server
 from wafer.core.common.paths import normalize_path, profile_data_root, resolve_data_path
 from wafer.core.common.profile import TOOLS_PROFILE, current_profile
+from wafer.core.db.file_db import FileDB
 from wafer.core.logs import AppLogger
 from wafer.core.ipc.message import Message
 from wafer.core.platform.process import AppProcess
@@ -355,13 +355,14 @@ def test_run_command_reports_a_new_modal_with_the_title_of_the_open_one(app_data
 def make_sample_db(profile: str, statuses: list[str], sources: int) -> Path:
     db_path = profile_data_root(profile) / "data" / "sample.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path)
-    conn.execute("CREATE TABLE sources (source TEXT PRIMARY KEY)")
-    conn.execute("CREATE TABLE collection_status (source TEXT, collector TEXT, status TEXT, PRIMARY KEY(source, collector))")
-    conn.executemany("INSERT INTO sources (source) VALUES (?)", [(f"s{i}",) for i in range(sources)])
-    conn.executemany("INSERT INTO collection_status VALUES (?, 'meta', ?)", [(f"s{i}", status) for i, status in enumerate(statuses)])
-    conn.commit()
-    conn.close()
+    db = FileDB(db_path)
+    db.start()
+    try:
+        db.initialize_database()
+        db.upsert_sources([(f"s{i}", f"h{i}", 1, 0.0, None, None) for i in range(sources)], [])
+        db.upsert_results([], [], [], [(f"s{i}", "meta", status, None) for i, status in enumerate(statuses)])
+    finally:
+        db.close()
     return db_path
 
 

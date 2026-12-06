@@ -477,5 +477,5 @@ def test_hash_is_written_only_over_the_hash_the_batch_was_sent_with(collection_d
     receiver.handle_result(SimpleNamespace(payload={"parser": _FakeHashWriter.NAME, "batch": "b1", "results": [{"source": "/a.png", "status": True, "update_hash": "f" * 64}]}))
     receiver._flush()
 
-    assert collection_db._query("SELECT file_hash FROM sources WHERE source = '/a.png'") == [(expected,)]
+    assert collection_db.source_hash("/a.png") == expected
     assert collection_db.tags(expected) == {"_test_det_a.t": "x"}

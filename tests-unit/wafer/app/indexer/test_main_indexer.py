@@ -8,6 +8,8 @@ import pytest
 from wafer.app.indexer.main_indexer import IndexerProcess, saved_parser_names
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.runtime.task import TaskPriority
+from wafer.core.ipc.node import Node
+from wafer.core.ipc.outbox import OutboxStore, scan_all_outbox
 
 
 class TestOnDeleteRequested:
@@ -206,6 +208,36 @@ class TestProgressWiring:
         proc = IndexerProcess("test")
         proc.start_watch()
         assert listeners == [proc._progress.add_pending] * 2
+
+    @pytest.mark.parametrize("migrated, announced", [(True, 1), (False, 0)])
+    @patch("wafer.app.indexer.main_indexer.ProgressAggregator")
+    @patch("wafer.app.indexer.main_indexer.CollectorReceiver")
+    @patch("wafer.app.indexer.main_indexer.CollectorDispatcher")
+    @patch("wafer.app.indexer.main_indexer.FolderWatcher")
+    @patch("wafer.app.indexer.main_indexer.SettingWatcher")
+    @patch("wafer.app.indexer.main_indexer.DirectoryScanner")
+    @patch("wafer.app.indexer.main_indexer.TaskScheduler")
+    @patch("wafer.app.indexer.main_indexer.parser_resolver")
+    @patch("wafer.app.indexer.main_indexer.collector_resolver")
+    @patch("wafer.app.indexer.main_indexer.FileDB")
+    @patch("wafer.app.indexer.main_indexer.SettingDB")
+    @patch("wafer.app.indexer.main_indexer.data_db_path", return_value="test.db")
+    @patch("wafer.app.indexer.main_indexer.setting_db_path", return_value="test_setting.db")
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_start_watch_announces_update_after_migration(
+        self, mock_node_cls, _sp, _dp, mock_setting_db, mock_writer_cls, mock_collectors, mock_parsers, _sched, _scanner, _sw, _fw, _dispatcher, _recv, mock_progress_cls, migrated, announced
+    ):
+        mock_node_cls.return_value = MagicMock()
+        mock_collectors.summary.return_value = []
+        mock_parsers.names.return_value = []
+        mock_setting_db.return_value.get_enabled_collectors.return_value = []
+        mock_setting_db.return_value.get_all_folder_settings.return_value = ([], [], [])
+        mock_writer_cls.return_value.initialize_database.return_value = migrated
+        proc = IndexerProcess("test")
+        proc.start_watch()
+        sent = [c.args[0] for c in mock_progress_cls.return_value.send_event.call_args_list]
+        assert sent.count("files.updated") == announced
+        assert sent.count("db.migrated") == announced
 
     def test_real_writer_insert_pending_counts_tracked_names(self, tmp_path):
         from wafer.core.db.file_db import FileDB
@@ -407,14 +439,12 @@ class TestOnRecollect:
         assert proc._on_recollect(msg) is True
 
     @patch("wafer.app.indexer.main_indexer.Node")
-    def test_returns_true_without_writer(self, mock_node_cls):
+    def test_keeps_the_request_before_start_watch(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
-        proc.writer = None
-        proc.scheduler = MagicMock()
         msg = MagicMock()
         msg.payload = {"mode": "reset"}
-        assert proc._on_recollect(msg) is True
+        assert proc._on_recollect(msg) is False
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_with_sources(self, mock_node_cls):
@@ -633,6 +663,45 @@ class TestOnKvConvertScope:
             },
             dst="ALL",
         )
+
+
+class TestRequestsWhileTheDatabaseMigrates:
+    REQUESTS = {
+        "recollect": {"mode": "reset", "collector": "exif", "sources": ["/a.png"]},
+        "tags.update": {"paths": ["/a.png"], "upserts": [{"key": "mark.1", "value": "1"}]},
+        "kv.convert_scope": {"key": "mark.1", "to_scope": "tag", "request_id": "rid"},
+    }
+
+    @pytest.fixture
+    def outbox(self, tmp_path):
+        with patch("wafer.core.ipc.outbox._OUTBOX_DIR", str(tmp_path)):
+            yield tmp_path
+
+    @pytest.mark.parametrize("topic", list(REQUESTS))
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_a_reliable_request_waits_in_the_outbox_until_the_scheduler_runs(self, mock_node_cls, topic, outbox):
+        mock_node_cls.return_value = MagicMock()
+        proc = IndexerProcess("test")
+        proc.writer = MagicMock()
+        proc._progress = MagicMock()
+        consumer = Node("indexer", db="test", consumer=True)
+        consumer.subscribe("recollect", proc._on_recollect)
+        consumer.subscribe("tags.update", proc._on_tags_update)
+        consumer.subscribe("kv.convert_scope", proc._on_kv_convert_scope)
+        sender = OutboxStore("tray-1")
+        try:
+            sender.push(topic, self.REQUESTS[topic], dst="indexer", db="test")
+
+            consumer._process_outbox()
+            assert [r.topic for r in scan_all_outbox()] == [topic]
+
+            proc.scheduler = MagicMock()
+            consumer._process_outbox()
+            assert scan_all_outbox() == []
+            proc.scheduler.submit.assert_called_once()
+        finally:
+            sender.close()
+            consumer.stop()
 
 
 class TestSavedParserNames:

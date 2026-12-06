@@ -385,7 +385,6 @@ def shell_context_menu(ctx):
 class FileCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.FILE
     SCOPE = "*"
-    PRIORITY = 10
 
     @classmethod
     def commands(cls):
@@ -466,7 +465,6 @@ class FileCommands(ActionKit.MenuBase):
 
 class FileNavigationCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.SELECTION
-    PRIORITY = 10
 
     @classmethod
     def commands(cls):

@@ -4,7 +4,10 @@ import time
 
 import pytest
 
-from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_path_queries, key_value_path_query, parse_keywords, run_search, standard_key_path_query
+from test_support.old_schema import create_old_schema
+from wafer.builtins.sorts import NoSort
+from wafer.plugin.query.composer import SearchComposer
+from wafer.core.db.query import FileSearchEngine, _kv_sort_join, key_file_conditions, key_file_queries, key_value_file_query, parse_keywords, run_search, standard_key_file_query
 from wafer.core.db.file_db import FileDB
 from wafer.core.common.paths import normalize_path
 from wafer.core.common.virtual_paths import build_virtual_path
@@ -91,8 +94,7 @@ class TestEngineLookupMethods:
     def test_get_file_record(self, populated_db):
         engine = FileSearchEngine(populated_db)
         rec = engine.get_file_record(SAMPLE_PATH)
-        assert rec.get("path") is not None
-        assert rec.get("source") is not None
+        assert rec == {"path": SAMPLE_PATH, "source": SAMPLE_PATH, "name": "img_0000.jpg", "aspect_ratio": 1.5, "source_extension": None}
 
     def test_get_file_record_nonexistent(self, populated_db):
         engine = FileSearchEngine(populated_db)
@@ -129,6 +131,58 @@ class TestEngineLookupMethods:
         assert source_rec["file_hash"] == "hash_zip"
         assert tags_with_lock["rating"] == ("5", False)
         assert meta["name"] == ("image.png", False)
+
+    def test_metadata_never_shows_another_file_when_the_last_file_is_replaced(self, db_path):
+        writer = FileDB(db_path)
+        writer.start()
+        writer.initialize_database()
+        paths = [np("C:/a/1.png"), np("C:/a/2.png"), np("C:/b/3.png")]
+        writer.upsert_sources([(p, f"h{i}", 1, 1.0, 1.0, None) for i, p in enumerate(paths)], [(p, p, None, 1.0, None) for p in paths], [(p, "exif.model", f"model-of-{p}", None) for p in paths])
+        target, newcomer = paths[-1], np("C:/c/9.png")
+        engine = FileSearchEngine(db_path)
+        assert engine._connect_if_needed()
+        replaced = []
+
+        def replace_target_before_meta_is_read(sql):
+            if "meta_info" in sql and not replaced:
+                writer.delete_sources([target])
+                writer.upsert_sources([(newcomer, "h9", 1, 1.0, 1.0, None)], [(newcomer, newcomer, None, 1.0, None)], [(newcomer, "exif.model", "model-of-the-other-file", None)])
+                replaced.append(writer.conn.execute("SELECT id FROM files WHERE path = ?", (newcomer,)).fetchone()[0])
+
+        engine.conn.set_trace_callback(replace_target_before_meta_is_read)
+        try:
+            _, file_rec, file_hash, _, meta = engine.get_all_metadata_with_locks(target)
+        finally:
+            engine.conn.set_trace_callback(None)
+            engine.close()
+            writer.close()
+        assert replaced == [len(paths)]
+        assert (file_rec["path"], file_hash) == (target, "h2")
+        assert meta == {}
+
+    def test_threads_sharing_one_engine_read_metadata_safely(self, populated_db):
+        engine = FileSearchEngine(populated_db)
+        paths = [f"C:/photos/vacation/img_{i:04d}.jpg" for i in range(20)]
+        expected = {p: engine.get_all_metadata_with_locks(p) for p in paths}
+        errors, mismatches = [], []
+
+        def worker():
+            try:
+                for _ in range(15):
+                    for p in paths:
+                        if engine.get_all_metadata_with_locks(p) != expected[p]:
+                            mismatches.append(p)
+            except Exception as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=worker) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        engine.close()
+        assert errors == []
+        assert mismatches == []
 
     def test_get_all_metadata_empty(self, tmp_path):
         db_path = str(tmp_path / "empty.db")
@@ -407,41 +461,52 @@ def _value_equals(value):
 
 def _paths(engine, sql, params):
     assert engine._connect_if_needed()
-    return sorted(row[0] for row in engine.fetch(sql, params))
+    return sorted(row[0] for row in engine.fetch(f"SELECT files.path FROM files JOIN ({sql}) AS r ON r.id = files.id", params))
 
 
-class TestKeyValuePathQuery:
+class TestKeyValueFileQuery:
     def test_keys_exclude_keys_and_value_conditions_are_anded(self):
-        sql, params = key_value_path_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
-        assert sql == 'SELECT mi.path AS path FROM meta_info AS mi WHERE mi."key" IN (?,?) AND mi."key" NOT IN (?) AND mi."value" = ?'
+        sql, params = key_value_file_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
+        assert sql == (
+            "SELECT mi.file_id AS id FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE k.key IN (?,?)"
+            ' AND NOT EXISTS (SELECT 1 FROM keys AS excluded WHERE excluded.id = mi.key_id AND excluded.key IN (?)) AND mi."value" = ?'
+        )
         assert params == ["a", "b", "c", "v"]
 
+    def test_rows_of_an_excluded_key_are_removed(self, populated_db):
+        sql, params = key_value_file_query("meta_info", lambda column: ([f"{column} LIKE ?"], ["%96%"]), exclude_keys=["dpi"])
+        assert _paths(FileSearchEngine(populated_db), sql, params) == ["C:/photos/vacation/img_0096.jpg", "C:/photos/work/img_0196.jpg"]
+
+    def test_excluding_a_missing_key_keeps_the_other_keys(self, populated_db):
+        sql, params = key_value_file_query("meta_info", _value_equals("photographer_4"), exclude_keys=["missing", "dpi", "absent"])
+        assert _paths(FileSearchEngine(populated_db), sql, params) == [f"C:/photos/{'vacation' if i < 100 else 'work'}/img_{i:04d}.jpg" for i in range(9, 200, 15)]
+
     def test_no_conditions_has_no_where(self):
-        assert key_value_path_query("meta_info", lambda column: ([], [])) == ("SELECT mi.path AS path FROM meta_info AS mi", [])
+        assert key_value_file_query("meta_info", lambda column: ([], [])) == ("SELECT mi.file_id AS id FROM meta_info AS mi", [])
 
     def test_tags_are_matched_through_sources(self, populated_db):
-        sql, params = key_value_path_query("tags", _value_equals("landscape"), keys=["category"])
+        sql, params = key_value_file_query("tags", _value_equals("landscape"), keys=["category"])
         paths = _paths(FileSearchEngine(populated_db), sql, params)
         assert len(paths) == 50
         assert all("/vacation/" in p for p in paths)
 
 
-class TestStandardKeyPathQuery:
+class TestStandardKeyFileQuery:
     def test_unknown_key_has_no_query(self):
-        assert standard_key_path_query("Comment", _value_equals("x")) == (None, [])
+        assert standard_key_file_query("Comment", _value_equals("x")) == (None, [])
 
     @pytest.mark.parametrize(("key", "value", "expected"), [("path", SAMPLE_PATH, [SAMPLE_PATH]), ("size", "1100", ["C:/photos/work/img_0100.jpg"])])
     def test_files_and_sources_columns(self, populated_db, key, value, expected):
-        sql, params = standard_key_path_query(key, _value_equals(value))
+        sql, params = standard_key_file_query(key, _value_equals(value))
         assert _paths(FileSearchEngine(populated_db), sql, params) == expected
 
 
 def _union_paths(engine, keys, value):
-    sqls, params = key_path_queries(keys, _value_equals(value))
+    sqls, params = key_file_queries(keys, _value_equals(value))
     return _paths(engine, " UNION ".join(sqls), params)
 
 
-class TestKeyPathQueries:
+class TestKeyFileQueries:
     @pytest.mark.parametrize(
         ("keys", "value", "expected"),
         [
@@ -456,10 +521,50 @@ class TestKeyPathQueries:
         paths = _union_paths(FileSearchEngine(populated_db), keys, value)
         assert paths[: len(expected)] == expected
 
+    @pytest.mark.parametrize(
+        ("keys", "value"),
+        [(["file_hash"], "hash_0003"), (["Comment"], "photo number 5"), (["rating", "name"], "img_0007.jpg"), ([], "hash_0004"), ([], "office"), (["size"], "1100"), (["Artist", "category"], "3"), (["missing"], "x")],
+    )
+    def test_per_file_conditions_match_the_queries(self, populated_db, keys, value):
+        engine = FileSearchEngine(populated_db)
+        conditions, params = key_file_conditions(keys, _value_equals(value), "f")
+        by_condition = _paths(engine, f"SELECT f.id FROM files AS f WHERE {' OR '.join(conditions)}", params)
+        assert by_condition == _union_paths(engine, keys, value)
+
     def test_file_hash_key_is_not_looked_up_as_metadata(self):
-        sqls, params = key_path_queries(["file_hash"], lambda column: ([], []))
-        assert sqls == ["SELECT i.path AS path FROM sources AS s JOIN files AS i ON i.source = s.source"]
+        sqls, params = key_file_queries(["file_hash"], lambda column: ([], []))
+        assert sqls == ["SELECT f.id AS id FROM hashes AS h JOIN sources AS s ON s.hash_id = h.id JOIN files AS f ON f.source_id = s.id"]
         assert params == []
+
+
+def test_search_on_unmigrated_db_is_empty_and_marks_the_engine_updating(tmp_path):
+    db_path = str(tmp_path / "old.db")
+    conn = sqlite3.connect(db_path)
+    create_old_schema(conn)
+    conn.execute("INSERT INTO hash_index (file_hash) VALUES ('h')")
+    conn.execute("INSERT INTO sources (source, file_hash) VALUES ('C:/a.jpg', 'h')")
+    conn.execute("INSERT INTO files (path, source) VALUES ('C:/a.jpg', 'C:/a.jpg')")
+    conn.commit()
+    conn.close()
+    engine = FileSearchEngine(db_path)
+
+    assert SearchComposer().execute(engine, [], NoSort, True) == ([], [], [])
+    assert engine.conn is None
+    assert engine.updating is True
+    engine.close()
+
+
+def test_a_current_db_does_not_mark_the_engine_updating(tmp_path):
+    db = FileDB(tmp_path / "new.db")
+    db.start()
+    db.initialize_database()
+    db.close()
+    engine = FileSearchEngine(tmp_path / "new.db")
+
+    SearchComposer().execute(engine, [], NoSort, True)
+
+    assert engine.updating is False
+    engine.close()
 
 
 @pytest.mark.parametrize("name", ["Photos #1.db", "a%41b.db"])

@@ -158,7 +158,6 @@ def _order_resolver(ascending):
 
 class QueryCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.QUERY
-    PRIORITY = 20
 
     @classmethod
     def commands(cls):

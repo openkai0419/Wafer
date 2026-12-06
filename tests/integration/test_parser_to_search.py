@@ -14,6 +14,7 @@ from wafer.plugin.collector.handler import collector_resolver
 from wafer.plugin.parser.handler import parser_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch as _parse_collector_batch
 from wafer.app.indexer.receivers.parser_receiver import _parse_batch as _parse_parser_batch
+from test_support.db_rows import meta_rows, source_rows
 from test_support.scan_harness import ScanHarness
 
 
@@ -135,13 +136,13 @@ class TestParserToDBPipeline:
             collector_results = _run_exif_collector(h.db)
             _write_collector_results(h.db, collector_results)
 
-            comment_rows = h.db.read_conn.execute("SELECT value FROM meta_info WHERE path=? AND key='exif.Comment'", (norm,)).fetchall()
+            comment_rows = [(value,) for _, key, value, _, _ in meta_rows(h.db.read_conn, norm) if key == "exif.Comment"]
 
             if not comment_rows:
                 return
 
             comment_json = comment_rows[0][0]
-            file_hash = h.db.read_conn.execute("SELECT file_hash FROM sources WHERE source=?", (norm,)).fetchone()
+            file_hash = [row[1] for row in source_rows(h.db.read_conn) if row[0] == norm]
 
             parser_results = [
                 {
@@ -161,8 +162,7 @@ class TestParserToDBPipeline:
                 parsed["collector_status"],
             )
 
-            meta = h.db.read_conn.execute("SELECT key, value FROM meta_info WHERE path=? AND key LIKE 'novelai.%'", (norm,)).fetchall()
-            meta_dict = {k: v for k, v in meta}
+            meta_dict = {key: value for _, key, value, _, _ in meta_rows(h.db.read_conn, norm) if key.startswith("novelai.")}
             assert "novelai.prompt" in meta_dict
             assert meta_dict["novelai.prompt"] == "sunset over ocean"
             assert "novelai.seed" in meta_dict

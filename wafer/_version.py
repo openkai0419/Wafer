@@ -20,7 +20,7 @@ def read_version() -> tuple[str, str]:
         return FALLBACK_VERSION, ""
     try:
         out = subprocess.check_output(
-            ["git", "describe", "--tags", "--always"],
+            ["git", "describe", "--tags", "--always", "--match", "v[0-9]*"],
             cwd=root,
             stderr=subprocess.DEVNULL,
             text=True,

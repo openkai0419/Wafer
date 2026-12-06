@@ -36,7 +36,6 @@ from .outbox import OutboxStore, read_outbox_of, remove_outbox_batch_from, scan_
 
 _OUTBOX_POLL = 30.0
 LAZY_WAKE_AT = NODE_QUEUE_MAX // 2
-COALESCE_INTERVAL = 0.2
 DROP_WARN_INTERVAL = 10.0
 LEAVE_LINGER_MS = 500
 NOT_CONNECTED = "while it was not connected to the Tray (Broker), which may be restarting"
@@ -80,7 +79,6 @@ class Node:
         self._lazy_q: Queue = Queue(maxsize=NODE_QUEUE_MAX)
         self._unsent: deque[_Frames] = deque()
         self._coalesced: dict[_CoalesceKey, _Frames] = {}
-        self._coalesced_sent_at: dict[_CoalesceKey, float] = {}
         self._coalesce_lock = threading.Lock()
         self._drops: defaultdict[str, Counter[str]] = defaultdict(Counter)
         self._drop_warned_at: float | None = None
@@ -163,7 +161,7 @@ class Node:
         return self._registered.wait(timeout)
 
     def send(self, topic: str, payload: Any = None, *, dst: str = "ALL", db: str = "", coalesce: bool = False, lazy: bool = False):
-        """coalesce: per (topic, dst, db) only the latest is sent, at most every COALESCE_INTERVAL (progress, update notices).
+        """coalesce: per (topic, dst, db) an unsent one is replaced by the newer one; sent as soon as the Broker takes it (progress, update notices).
         lazy: do not wake the IO thread; the message leaves with the next wake or heartbeat (log forwarding).
         Lazy messages wait in their own queue, so a flood of them drops only lazy ones and never the others."""
         db = db or self.default_db
@@ -460,18 +458,10 @@ class Node:
         self._stop.wait(wait_ms / 1000)
         return {}
 
-    def _next_coalesced_due(self) -> float | None:
+    def _take_coalesced(self) -> list[_Frames]:
         with self._coalesce_lock:
-            if not self._coalesced:
-                return None
-            return min(self._coalesced_sent_at.get(key, -math.inf) for key in self._coalesced) + COALESCE_INTERVAL
-
-    def _take_coalesced(self, now: float, *, all_of_them: bool = False) -> list[_Frames]:
-        with self._coalesce_lock:
-            due = [key for key in self._coalesced if all_of_them or now - self._coalesced_sent_at.get(key, -math.inf) >= COALESCE_INTERVAL]
-            for key in due:
-                self._coalesced_sent_at[key] = now
-            return [self._coalesced.pop(key) for key in due]
+            taken, self._coalesced = list(self._coalesced.values()), {}
+            return taken
 
     def _io_loop(self):
         dealer: zmq.Socket | None = None
@@ -495,14 +485,8 @@ class Node:
             if (dealer, sending and bool(self._unsent)) != polled_for or poller is None:
                 polled_for = (dealer, sending and bool(self._unsent))
                 poller = self._poller_for(*polled_for)
-            deadline = next_tick
-            if sending and not self._unsent:
-                due = self._next_coalesced_due()
-                if due is not None:
-                    deadline = min(deadline, due)
-
             try:
-                events = self._poll(poller, deadline)
+                events = self._poll(poller, next_tick)
             except zmq.ZMQError as e:
                 AppLogger.warning(f"node _io_loop poll error, exiting: {e}")
                 break
@@ -530,7 +514,7 @@ class Node:
             return False
         batch, stopping = drain_queue(self._out_q, self._sentinel)
         self._unsent.extend(batch)
-        self._unsent.extend(self._take_coalesced(time.monotonic()))
+        self._unsent.extend(self._take_coalesced())
         self._unsent.extend(drain_queue(self._lazy_q, self._sentinel)[0])
         self._flush_unsent(dealer)
         return stopping
@@ -553,7 +537,7 @@ class Node:
         if self._registered.is_set():
             batch, _ = drain_queue(self._out_q, self._sentinel)
             self._unsent.extend(batch)
-            self._unsent.extend(self._take_coalesced(time.monotonic(), all_of_them=True))
+            self._unsent.extend(self._take_coalesced())
             self._unsent.extend(drain_queue(self._lazy_q, self._sentinel)[0])
             if not self._flush_unsent(dealer):
                 AppLogger.debug(f"node stopping with {len(self._unsent)} message(s) unsent, the broker is not taking them (node={self.node_id})")

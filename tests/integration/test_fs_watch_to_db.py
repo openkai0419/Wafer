@@ -19,7 +19,7 @@ from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
 from wafer.app.indexer.watch.folder_watcher import FolderWatcher
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
-from test_support.db_rows import filter_paths, meta_rows
+from test_support.db_rows import filter_paths, meta_rows, status_rows
 from test_support.scan_harness import scheduler_drained, track_full_scans
 
 
@@ -290,11 +290,11 @@ class TestFsWatchToDb:
             old_path.rename(new_path)
 
             def statuses():
-                return writer.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall()
+                return [(source, collector, status) for source, collector, status, _ in status_rows(writer.read_conn)]
 
             assert _wait_for_condition(lambda: statuses() == [(new_norm, "image", "pending")], timeout=20.0), statuses()
             assert _sources(writer) == [new_norm]
-            assert writer.read_conn.execute("SELECT path FROM meta_info WHERE key='mark.1'").fetchall() == [(new_norm,)]
+            assert [path for path, key, *_ in meta_rows(writer.read_conn) if key == "mark.1"] == [new_norm]
         finally:
             watcher.stop()
             scanner.stop()

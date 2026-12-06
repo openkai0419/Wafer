@@ -1,7 +1,7 @@
 import pytest
 
 from wafer.core.db.file_db import SOURCE_TRIGGER_KEYS, FileDB, _split_trigger_keys
-from test_support.db_rows import meta_rows, source_rows, tag_rows
+from test_support.db_rows import meta_rows, source_rows, status_rows, tag_rows
 
 
 @pytest.fixture
@@ -246,5 +246,5 @@ def test_hash_change_requeues_the_other_file_hash_parsers_in_its_transaction(db)
     db.conn.set_trace_callback(None)
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
     assert changed == ["src1"]
-    assert db.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall() == [("src1", "duplicate", "pending")]
+    assert status_rows(db.read_conn) == [("src1", "duplicate", "pending", None)]
     assert seen == [{"duplicate": 1}]

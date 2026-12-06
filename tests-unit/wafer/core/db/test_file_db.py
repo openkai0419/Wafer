@@ -1388,8 +1388,8 @@ def test_delete_orphans_drops_unused_keys(tmp_path):
     db.close()
 
 
-def _statuses(db):
-    return sorted(db.read_conn.execute("SELECT source, collector, status FROM collection_status").fetchall())
+def _all_statuses(db):
+    return [(source, collector, status) for source, collector, status, _ in status_rows(db.read_conn)]
 
 
 def test_registered_sources_and_their_pending_rows_commit_in_one_transaction(tmp_path):
@@ -1409,7 +1409,7 @@ def test_registered_sources_and_their_pending_rows_commit_in_one_transaction(tmp
 
     db.conn.set_trace_callback(None)
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
-    assert _statuses(db) == [("a", "exif", "pending"), ("a", "full_hash", "pending"), ("b", "full_hash", "pending")]
+    assert _all_statuses(db) == [("a", "exif", "pending"), ("a", "full_hash", "pending"), ("b", "full_hash", "pending")]
     assert seen == [{"exif": 1, "full_hash": 2}]
     db.close()
 
@@ -1440,7 +1440,7 @@ def test_result_write_adds_the_triggered_pending_rows_in_its_transaction(tmp_pat
 
     db.conn.set_trace_callback(None)
     assert [s for s in statements if s in ("BEGIN ", "COMMIT")] == ["BEGIN ", "COMMIT"]
-    assert ("src1", "nai", "pending") in _statuses(db)
+    assert ("src1", "nai", "pending") in _all_statuses(db)
     assert seen == [{"nai": 1}]
     db.close()
 
@@ -1462,7 +1462,7 @@ def test_rename_adds_only_the_missing_pending_rows_of_the_new_name(tmp_path):
     missing = db.rename_paths([("c:/a.txt", "c:/a.png")], pending={"exif": ["c:/a.png"], "color": ["c:/a.png"]})
 
     assert missing == []
-    assert _statuses(db) == [("c:/a.png", "color", "ok"), ("c:/a.png", "exif", "pending")]
+    assert _all_statuses(db) == [("c:/a.png", "color", "ok"), ("c:/a.png", "exif", "pending")]
     assert seen == [{"exif": 1}]
     db.close()
 
@@ -1486,5 +1486,5 @@ def test_rename_adds_no_pending_rows_to_a_name_it_did_not_rename(tmp_path):
     missing = db.rename_paths([("c:/unknown.wafer-partial", "c:/a.txt")], pending={"exif": ["c:/a.txt"]})
 
     assert missing == ["c:/a.txt"]
-    assert _statuses(db) == [("c:/a.txt", "color", "ok")]
+    assert _all_statuses(db) == [("c:/a.txt", "color", "ok")]
     db.close()

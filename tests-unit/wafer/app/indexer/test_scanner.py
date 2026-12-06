@@ -850,7 +850,7 @@ def test_registration_batches_writes_by_rows_and_time(tmp_path, monkeypatch, max
 
 
 def _sources_without(harness, name):
-    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE source NOT IN (SELECT source FROM collection_status WHERE collector = ?)", (name,))]
+    return [row[0] for row in harness.db.read_conn.execute("SELECT source FROM sources WHERE id NOT IN (SELECT cs.source_id FROM collection_status AS cs JOIN collectors AS c ON c.id = cs.collector_id WHERE c.name = ?)", (name,))]
 
 
 def _source_count(harness):

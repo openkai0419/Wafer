@@ -9,6 +9,7 @@ from wafer.plugin.query.composer import (
     CONTAINED_SEPARATE,
     SearchComposer,
     group_contained,
+    normalize_contained_order,
 )
 from wafer.plugin.query.base import BaseFilterPlugin, BaseSortPlugin
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter, SourceChildrenFilter
@@ -1032,3 +1033,11 @@ class TestComposerContainedOrder:
         assert separate == [plain, child_b, child_a]
         paths, _, _ = composer.execute(engine, entries, NaturalPathSort, False, CONTAINED_GROUPED)
         assert paths == [plain, child_a, child_b]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("grouped", "grouped"), ("grouped_reversed", "grouped_reversed"), ("separate", "separate"), ("bogus", "separate"), (None, "separate")],
+)
+def test_normalize_contained_order_falls_back_to_separate(value, expected):
+    assert normalize_contained_order(value) == expected

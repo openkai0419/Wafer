@@ -11,6 +11,12 @@ CONTAINED_SEPARATE = "separate"
 CONTAINED_GROUPED = "grouped"
 CONTAINED_GROUPED_REVERSED = "grouped_reversed"
 CONTAINED_ORDERS = (CONTAINED_SEPARATE, CONTAINED_GROUPED, CONTAINED_GROUPED_REVERSED)
+
+
+def normalize_contained_order(value) -> str:
+    return value if value in CONTAINED_ORDERS else CONTAINED_SEPARATE
+
+
 SET_OPERATORS = {"AND": "INTERSECT", "OR": "UNION", "NOT": "EXCEPT"}
 
 

@@ -8,7 +8,7 @@ from PySide6 import QtCore
 from ...core.common.paths import list_setting_db_names
 from ...core.store.state import StateStore
 from ...core.logs import AppLogger
-from ...plugin.query.composer import CONTAINED_ORDERS, CONTAINED_SEPARATE
+from ...plugin.query.composer import CONTAINED_SEPARATE, normalize_contained_order
 
 if TYPE_CHECKING:
     from .mainwindow import MainWindow
@@ -121,8 +121,7 @@ class QueryStateCoordinator:
         for key in ("auto_execute", "auto_execute_on_file_update", "auto_execute_on_meta_update"):
             if key in query:
                 param_updates[key] = bool(query[key])
-        contained_order = query.get("contained_order")
-        param_updates["contained_order"] = contained_order if contained_order in CONTAINED_ORDERS else CONTAINED_SEPARATE
+        param_updates["contained_order"] = normalize_contained_order(query.get("contained_order"))
         self._w.search_service.set_params(param_updates)
         self._w.sync_service_from_ui()
 

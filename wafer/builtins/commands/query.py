@@ -266,7 +266,7 @@ class QueryCommands(ActionKit.MenuBase):
             ),
             ActionKit.Command(
                 path="Contained Order/qry.contained_grouped_reversed",
-                display="Grouped (Reversed)",
+                display="Grouped, Reversed Inside",
                 func=_make_contained_func(CONTAINED_GROUPED_REVERSED),
                 action_group=GROUP_CONTAINED,
                 checked=_contained_resolver(CONTAINED_GROUPED_REVERSED),

@@ -172,11 +172,12 @@ class FileListProvider(QtCore.QObject):
                 result = self._execute(dbpath, entries, NaturalPathSort, True, cancel)
             except Exception as e:
                 AppLogger.warning(f"Could not read the files in {source}; the list is unchanged.", exc=e)
+                result = None
+            gathered = None if result is None or cancel.is_cancelled() else gather_contained(paths, sources, source, result[0], path, reverse_inside)
+            if cancel.is_cancelled():
                 return
-            if result is None or cancel.is_cancelled():
-                return
-            gathered = gather_contained(paths, sources, source, result[0], path, reverse_inside)
-            if gathered is None or cancel.is_cancelled():
+            if gathered is None:
+                self._dispatcher.invoke(lambda: self._finish_gather(cancel))
                 return
             new_paths, new_sources = gathered
             path_index = index_paths(new_paths)
@@ -184,12 +185,15 @@ class FileListProvider(QtCore.QObject):
 
         self._dispatcher.post(task, cancel=cancel)
 
-    def _on_gathered(self, base_paths: list[str], paths: list[str], sources: list[str], path_index: dict[str, int], cancel: CancelToken):
-        if cancel.is_cancelled() or self._file_model.paths is not base_paths:
-            return
+    def _finish_gather(self, cancel: CancelToken):
         if self._gather_cancel is cancel:
             self._gather_cancel = None
             self._gathering_source = None
+
+    def _on_gathered(self, base_paths: list[str], paths: list[str], sources: list[str], path_index: dict[str, int], cancel: CancelToken):
+        self._finish_gather(cancel)
+        if cancel.is_cancelled() or self._file_model.paths is not base_paths:
+            return
         self._file_model.set_items(paths, sources, path_index)
         self._gathered_list = self._file_model.paths
 

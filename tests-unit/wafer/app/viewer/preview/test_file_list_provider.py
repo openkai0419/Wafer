@@ -220,6 +220,45 @@ class TestContainedFilesListOption:
 
         assert contained_queries(bg) == [Z]
 
+    def test_already_gathered_archive_is_not_queried_again_after_visiting_another(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, Z, M1, M2, M3, Q, Y, Y1, Y2, Y3, R])
+        provider.set_open_contained_files_as_list(True)
+
+        provider.on_file_set(M3)
+        bg.drain()
+        assert file_model.move_current_next(step=3) == Y1
+        bg.drain()
+        assert file_model.move_current_prev(step=3) == M3
+        bg.drain()
+
+        assert file_model.paths is grid_items.paths
+        assert contained_queries(bg) == [Z, Y]
+
+    def test_failed_archive_is_not_queried_again_after_visiting_another(self, provider, file_model, grid_items, bg, monkeypatch):
+        show_grid(provider, grid_items, [P, M1, Q, Y, Y1, Y2, Y3, R])
+        provider.set_open_contained_files_as_list(True)
+        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.AppLogger.warning", lambda msg, **kw: None)
+        execute = provider._composer.execute
+        queried = []
+
+        def fail_for_z(engine, entries, *args):
+            queried.append(entries[0][1]["source"])
+            if entries[0][1]["source"] == Z:
+                raise RuntimeError("database is locked")
+            return execute(engine, entries, *args)
+
+        monkeypatch.setattr(provider._composer, "execute", fail_for_z)
+
+        provider.on_file_set(M1)
+        bg.drain()
+        assert file_model.move_current_next(step=3) == Y1
+        bg.drain()
+        assert file_model.move_current_prev(step=3) == M1
+        bg.drain()
+
+        assert file_model.paths is grid_items.paths
+        assert queried == [Z, Y]
+
     def test_stale_gather_is_dropped_when_the_list_changes(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M3, Q, M1, R])
         provider.set_open_contained_files_as_list(True)

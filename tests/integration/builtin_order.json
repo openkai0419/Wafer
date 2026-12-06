@@ -144,8 +144,13 @@
         "Query/Sort Order/:Sort Order",
         "Query/Sort Order/qry.order_asc",
         "Query/Sort Order/qry.order_desc",
+        "Query/Contained Order/:Contained Order",
+        "Query/Contained Order/qry.contained_separate",
+        "Query/Contained Order/qry.contained_grouped",
+        "Query/Contained Order/qry.contained_grouped_reversed",
         "Query/qry.cycle_sort",
-        "Query/qry.cycle_order"
+        "Query/qry.cycle_order",
+        "Query/qry.cycle_contained_order"
       ],
       "Selection": [
         "Selection/:Selection",
@@ -493,6 +498,10 @@
       "path_preset.overwrite": "Workspace/path_preset.overwrite",
       "path_preset.rename": "Workspace/path_preset.rename",
       "path_preset.save_current": "Workspace/path_preset.save_current",
+      "qry.contained_grouped": "Query/Contained Order/qry.contained_grouped",
+      "qry.contained_grouped_reversed": "Query/Contained Order/qry.contained_grouped_reversed",
+      "qry.contained_separate": "Query/Contained Order/qry.contained_separate",
+      "qry.cycle_contained_order": "Query/qry.cycle_contained_order",
       "qry.cycle_order": "Query/qry.cycle_order",
       "qry.cycle_sort": "Query/qry.cycle_sort",
       "qry.order_asc": "Query/Sort Order/qry.order_asc",

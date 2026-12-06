@@ -10,11 +10,12 @@ from ....core.common.formatting import natural_key
 from ....core.db.query import run_search
 from ....core.logs import AppLogger
 from ....qt.common.dispatcher import Dispatcher, CancelToken
+from ....qt.common.notifier import Notifier
 from ....qt.common.thread import utility_pool
 from ....plugin.query.composer import CONTAINED_GROUPED_REVERSED, CONTAINED_SEPARATE, SearchComposer
 from ....builtins.filters import DirectoryFilter, SourceChildrenFilter
 from ....builtins.sorts import NaturalPathSort
-from ....core.common.virtual_paths import is_virtual_path, source_path
+from ....core.common.virtual_paths import display_name, is_virtual_path, source_path
 from .file_model import FileViewModel
 from ..grid.items import GridItemModel, index_paths
 
@@ -183,6 +184,7 @@ class FileListProvider(QtCore.QObject):
                 result = self._execute(dbpath, entries, NaturalPathSort, True, cancel)
             except Exception as e:
                 AppLogger.warning(f"Could not read the files in {source}; the list is unchanged.", exc=e)
+                Notifier.warning(f"Could not gather {display_name(source)}")
                 result = None
             gathered = None if result is None or cancel.is_cancelled() else gather_contained(paths, sources, source, result[0], path, reverse_inside)
             if cancel.is_cancelled():
@@ -230,11 +232,21 @@ class FileListProvider(QtCore.QObject):
                     None,
                 )
             ]
-            result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
+            try:
+                result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
+            except Exception as e:
+                AppLogger.warning(f"Could not list the files in {directory}; the list is unchanged.", exc=e)
+                Notifier.warning(f"Could not list {display_name(directory)}")
+                self._dispatcher.invoke(lambda: self._finish_directory(cancel))
+                return
             if not cancel.is_cancelled():
                 self._dispatcher.invoke(lambda r=result: self._on_dir_ready(r, cancel))
 
         self._dispatcher.post(task, cancel=cancel)
+
+    def _finish_directory(self, cancel: CancelToken):
+        if self._dir_cancel is cancel:
+            self._dir_cancel = None
 
     def _execute(self, dbpath, entries, sort_plugin, ascending, cancel: CancelToken):
         return run_search(dbpath, lambda engine: self._composer.execute(engine, entries, sort_plugin, ascending), cancel.is_cancelled)
@@ -242,8 +254,7 @@ class FileListProvider(QtCore.QObject):
     def _on_dir_ready(self, result, cancel):
         if cancel.is_cancelled():
             return
-        if self._dir_cancel is cancel:
-            self._dir_cancel = None
+        self._finish_directory(cancel)
         paths, sources, _ = result
         self._file_model.set_items(paths, sources)
         current = self._file_model.path()

@@ -9,6 +9,7 @@ from wafer.builtins.filters import DirectoryFilter, SourceChildrenFilter
 from wafer.builtins.sorts import NaturalPathSort
 from wafer.core.common.virtual_paths import build_virtual_path, source_path
 from wafer.plugin.query.composer import CONTAINED_GROUPED_REVERSED
+from wafer.qt.common.notifier import Notifier
 
 Z = "C:/a/z.zip"
 M1, M2, M3 = (build_virtual_path(Z, name) for name in ("1.png", "2.png", "3.png"))
@@ -344,8 +345,9 @@ class TestContainedFilesListOption:
     def test_a_failed_contained_query_keeps_the_file_and_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
         show_grid(provider, grid_items, [P, M3, Q, M1, R])
         provider.set_open_contained_files_as_list(True)
-        warnings = []
+        warnings, notices = [], []
         monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.AppLogger.warning", lambda msg, **kw: warnings.append(msg))
+        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append(text))
 
         def broken(*a):
             raise RuntimeError("database is locked")
@@ -358,6 +360,33 @@ class TestContainedFilesListOption:
         assert file_model.path() == M1
         assert file_model.paths is grid_items.paths
         assert len(warnings) == 1 and Z in warnings[0]
+        assert notices == ["Could not gather z.zip"]
+
+    def test_a_failed_folder_query_is_reported_and_gathering_resumes(self, provider, file_model, bg, monkeypatch):
+        module = "wafer.app.viewer.preview.file_list_provider"
+        provider.set_mode(ListMode.DIR)
+        provider.set_open_contained_files_as_list(True)
+        warnings, notices = [], []
+        monkeypatch.setattr(f"{module}.AppLogger.warning", lambda msg, **kw: warnings.append(msg))
+        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append(text))
+        execute = provider._composer.execute
+
+        def fail_for_folders(engine, entries, *args):
+            if entries[0][0] is DirectoryFilter:
+                raise RuntimeError("database is locked")
+            return execute(engine, entries, *args)
+
+        monkeypatch.setattr(provider._composer, "execute", fail_for_folders)
+
+        provider.on_file_set(P)
+        bg.drain()
+        file_model.set_path(M2)
+        bg.drain()
+
+        assert len(warnings) == 1 and str(Path(P).parent) in warnings[0]
+        assert notices == ["Could not list a"]
+        assert contained_queries(bg) == [Z]
+        assert file_model.path() == M2
 
     def test_moving_through_members_gathers_only_where_the_move_settles(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, Y1, M1, Q])

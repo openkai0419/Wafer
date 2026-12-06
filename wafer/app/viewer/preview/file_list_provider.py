@@ -52,6 +52,8 @@ def gather_contained(
 
 
 class FileListProvider(QtCore.QObject):
+    GATHER_DELAY_MS = 200
+
     def __init__(
         self,
         file_model: FileViewModel,
@@ -72,6 +74,9 @@ class FileListProvider(QtCore.QObject):
         self._gathered_list: list[str] | None = None
         self._gathered_sources: set[str] = set()
         self._open_contained_files_as_list = False
+        self._gather_timer = QtCore.QTimer(self)
+        self._gather_timer.setSingleShot(True)
+        self._gather_timer.timeout.connect(self._gather_current)
         file_model.pathChanged.connect(self._on_path_changed)
 
     @property
@@ -129,6 +134,7 @@ class FileListProvider(QtCore.QObject):
 
     def on_file_set(self, path: str):
         self._set_file_by_mode(path)
+        self._gather_timer.stop()
         self._request_gather(path)
 
     def _set_file_by_mode(self, path: str):
@@ -144,7 +150,12 @@ class FileListProvider(QtCore.QObject):
                 self._file_model.set_path(path)
 
     def _on_path_changed(self, path):
-        if is_virtual_path(path):
+        if self._open_contained_files_as_list:
+            self._gather_timer.start(self.GATHER_DELAY_MS)
+
+    def _gather_current(self):
+        path = self._file_model.path()
+        if path and is_virtual_path(path):
             self._request_gather(path)
 
     def _request_gather(self, path: str):
@@ -240,6 +251,7 @@ class FileListProvider(QtCore.QObject):
             self._request_gather(current)
 
     def _cancel_gather(self):
+        self._gather_timer.stop()
         if self._gather_cancel is not None:
             self._gather_cancel.cancel()
             self._gathered_sources.discard(self._gathering_source)

@@ -93,7 +93,7 @@ class TestGatherContained:
         assert sources == sources_of(paths)
 
 
-def install_bg(provider, file_model, monkeypatch):
+def install_bg(provider, file_model, monkeypatch, qtbot):
     queue = []
     calls = []
     directory = {"paths": []}
@@ -113,12 +113,19 @@ def install_bg(provider, file_model, monkeypatch):
         paths = directory["paths"]
         return list(paths), sources_of(paths), [1.0] * len(paths)
 
+    def gather_pending():
+        return provider._gather_timer.isActive()
+
     def drain():
-        while queue:
+        while queue or gather_pending():
+            if not queue:
+                qtbot.waitUntil(lambda: not gather_pending())
+                continue
             fn, cancel = queue.pop(0)
             if cancel is None or not cancel.is_cancelled():
                 fn()
 
+    monkeypatch.setattr(FileListProvider, "GATHER_DELAY_MS", 0)
     monkeypatch.setattr(provider._dispatcher, "post", post)
     monkeypatch.setattr(provider._dispatcher, "invoke", invoke)
     monkeypatch.setattr(provider._composer, "execute", execute)
@@ -127,8 +134,8 @@ def install_bg(provider, file_model, monkeypatch):
 
 
 @pytest.fixture
-def bg(provider, file_model, monkeypatch):
-    return install_bg(provider, file_model, monkeypatch)
+def bg(provider, file_model, monkeypatch, qtbot):
+    return install_bg(provider, file_model, monkeypatch, qtbot)
 
 
 def contained_queries(bg):
@@ -322,9 +329,9 @@ class TestContainedFilesListOption:
         assert file_model.paths is grid_items.paths
         assert file_model.path() == R
 
-    def test_grouped_reversed_search_gathers_in_reverse(self, file_model, grid_items, monkeypatch):
+    def test_grouped_reversed_search_gathers_in_reverse(self, file_model, grid_items, monkeypatch, qtbot):
         provider = FileListProvider(file_model, grid_items, contained_order=lambda: CONTAINED_GROUPED_REVERSED)
-        bg = install_bg(provider, file_model, monkeypatch)
+        bg = install_bg(provider, file_model, monkeypatch, qtbot)
         show_grid(provider, grid_items, [P, M3, Q, M1, R])
         provider.set_open_contained_files_as_list(True)
 
@@ -351,6 +358,72 @@ class TestContainedFilesListOption:
         assert file_model.path() == M1
         assert file_model.paths is grid_items.paths
         assert len(warnings) == 1 and Z in warnings[0]
+
+    def test_moving_through_members_gathers_only_where_the_move_settles(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, Y1, M1, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(P)
+        bg.drain()
+
+        file_model.move_current_next()
+        file_model.move_current_next()
+        assert bg.queue == []
+        bg.drain()
+
+        assert contained_queries(bg) == [P, Z]
+        assert file_model.paths == [P, Y1, M1, M2, M3, Q]
+        assert file_model.path() == M1
+
+    def test_disabling_the_option_cancels_a_pending_delayed_gather(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(P)
+        bg.drain()
+        file_model.move_current_next()
+
+        provider.set_open_contained_files_as_list(False)
+        bg.drain()
+
+        assert contained_queries(bg) == [P]
+
+    def test_a_gather_cancelled_during_the_query_does_not_rebuild_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        execute = provider._composer.execute
+        gathered = []
+
+        def cancel_while_querying(engine, entries, *args):
+            provider._gather_cancel.cancel()
+            return execute(engine, entries, *args)
+
+        monkeypatch.setattr(provider._composer, "execute", cancel_while_querying)
+        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.gather_contained", lambda *a: gathered.append(a))
+
+        provider.on_file_set(M1)
+        bg.drain()
+
+        assert gathered == []
+        assert file_model.paths is grid_items.paths
+
+    def test_a_gather_cancelled_while_rebuilding_does_not_index_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        module = "wafer.app.viewer.preview.file_list_provider"
+        rebuild = gather_contained
+        indexed = []
+
+        def cancel_while_rebuilding(*args):
+            provider._gather_cancel.cancel()
+            return rebuild(*args)
+
+        monkeypatch.setattr(f"{module}.gather_contained", cancel_while_rebuilding)
+        monkeypatch.setattr(f"{module}.index_paths", lambda paths: indexed.append(paths))
+
+        provider.on_file_set(M1)
+        bg.drain()
+
+        assert indexed == []
+        assert file_model.paths is grid_items.paths
 
     def test_disabling_the_option_cancels_a_pending_gather(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M3, Q, M1, R])
@@ -449,7 +522,6 @@ class TestFixMode:
         provider.on_file_set("y")
         assert file_model.paths == ["x", "y", "z"]
         assert file_model.path() == "y"
-
 
     def test_fix_mode_reuses_the_grid_list_until_it_changes(self, provider, file_model, grid_items):
         grid_items.set_items(["a", "b", "c"], ["s1", "s2", "s3"], [1.0, 1.0, 1.0])

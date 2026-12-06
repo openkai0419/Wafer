@@ -1,3 +1,4 @@
+from extensions.additional_layout import _bento_tiles as tiles
 from extensions.additional_layout._bento_seams import Slot
 from extensions.additional_layout._bento_tiles import (
     GRAINS,
@@ -45,12 +46,57 @@ def test_large_frames_are_split_into_leaves():
                 assert_covers(tiling, width, height, shapes)
 
 
-def test_same_frame_gives_same_tilings():
-    frame_tilings.cache_clear()
-    first = frame_tilings(9, 9, "fine")
-    frame_tilings.cache_clear()
-    assert frame_tilings(9, 9, "fine") == first
-
-
 def test_coarse_frame_can_be_one_tile():
     assert frame_tilings(6, 6, "coarse") == ((Slot(0, 0, 6, 6),),)
+
+
+def clear_caches():
+    frame_tilings.cache_clear()
+    tiles.leaf_tilings.cache_clear()
+
+
+def test_same_frame_gives_same_tilings():
+    for width, height in ((9, 9), (36, 36)):
+        clear_caches()
+        first = frame_tilings(width, height, "fine")
+        clear_caches()
+        assert frame_tilings(width, height, "fine") == first
+
+
+def test_thin_frames_are_covered_by_every_grain():
+    for width, height in ((2, 8), (3, 8), (8, 2), (8, 3)):
+        for grain in GRAINS:
+            shapes = {(t.width, t.height) for t in GRAINS[grain_for(width, height, grain)]}
+            for tiling in frame_tilings(width, height, grain):
+                assert_covers(tiling, width, height, shapes)
+
+
+def test_large_frame_has_several_tilings():
+    assert len(frame_tilings(36, 36, "fine")) > 1
+
+
+def test_striped_fallback_covers_when_search_finds_nothing(monkeypatch):
+    monkeypatch.setattr(tiles, "random_tiling", lambda *args: None)
+    clear_caches()
+    try:
+        for grain in GRAINS:
+            shapes = {(t.width, t.height) for t in GRAINS[grain]}
+            for tiling in tiles.leaf_tilings(9, 9, grain):
+                assert_covers(tiling, 9, 9, shapes)
+    finally:
+        clear_caches()
+
+
+def test_pinwheel_parts_cover_the_region():
+    import random
+
+    sides = tiles.sides_of("fine")
+    parts = tiles.pinwheel(0, 0, 18, 18, sides, random.Random(1))
+    assert len(parts) == 5
+    cells = set()
+    for x, y, w, h in parts:
+        assert tiles.tileable(w, sides) and tiles.tileable(h, sides)
+        covered = {(x + c, y + r) for c in range(w) for r in range(h)}
+        assert not cells & covered
+        cells |= covered
+    assert cells == {(c, r) for c in range(18) for r in range(18)}

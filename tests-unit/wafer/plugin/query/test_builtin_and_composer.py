@@ -2,6 +2,7 @@ import pytest
 
 from wafer.core.db.file_db import FileDB
 from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
+import wafer.plugin.query.composer as composer_module
 from wafer.plugin.query.composer import (
     CONTAINED_GROUPED,
     CONTAINED_GROUPED_REVERSED,
@@ -952,6 +953,13 @@ class TestGroupContained:
         out, _, _ = _group(["C:/a/p.png", m10, "C:/a/q.png", m2])
         assert out == ["C:/a/p.png", "C:/a/q.png", m2, m10]
 
+    def test_reverse_inside_without_archive_row_keeps_the_natural_first_position(self):
+        z = "C:/a/z.zip"
+        m2 = build_virtual_path(z, "img2.png")
+        m10 = build_virtual_path(z, "img10.png")
+        out, _, _ = _group(["C:/a/p.png", m2, "C:/a/q.png", m10], reverse_inside=True)
+        assert out == ["C:/a/p.png", m10, m2, "C:/a/q.png"]
+
     def test_no_members_returns_the_same_lists(self):
         paths = ["C:/a/p.png", "C:/a/q.png"]
         sources = list(paths)
@@ -991,13 +999,25 @@ class TestComposerContainedOrder:
         i = paths.index(archive)
         assert paths[i : i + 3] == [archive, child_b, child_a]
 
-    def test_execute_separate_is_unchanged(self, contained_db, composer):
+    def test_execute_separate_is_unchanged(self, contained_db, composer, monkeypatch):
         db_path, *_ = contained_db
         engine = FileSearchEngine(db_path)
-        for sort in (NaturalPathSort, NaturalNameSort, NoSort, ModifiedSort, CreatedSort, SizeSort, CollectedSort):
-            for ascending in (True, False):
-                default = composer.execute(engine, [], sort, ascending)
-                assert composer.execute(engine, [], sort, ascending, CONTAINED_SEPARATE) == default
+        expected = {(sort, asc): composer.execute(engine, [], sort, asc) for sort in (NaturalPathSort, NaturalNameSort, NoSort, ModifiedSort, CreatedSort, SizeSort, CollectedSort) for asc in (True, False)}
+
+        def fail(*args, **kwargs):
+            raise AssertionError("group_contained must not run for separate")
+
+        monkeypatch.setattr(composer_module, "group_contained", fail)
+        for (sort, asc), result in expected.items():
+            assert composer.execute(engine, [], sort, asc, CONTAINED_SEPARATE) == result
+
+    def test_execute_grouped_on_the_fast_path(self, contained_db, composer):
+        db_path, archive, child_a, child_b, plain = contained_db
+        engine = FileSearchEngine(db_path)
+        for sort in (SizeSort, NoSort):
+            paths, _, _ = composer.execute(engine, [], sort, True, CONTAINED_GROUPED)
+            i = paths.index(archive)
+            assert paths[i : i + 3] == [archive, child_a, child_b]
 
     def test_execute_rejects_unknown_order(self, contained_db, composer):
         engine = FileSearchEngine(contained_db[0])

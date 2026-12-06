@@ -53,7 +53,7 @@ class SearchComposer:
         post_filters = [(filter_cls, params) for filter_cls, params, _ in filter_entries if filter_cls.has_post_filter()]
         if not post_filters and "sort_rows" not in vars(sort_plugin) and not getattr(sort_plugin, "META_KEY", None):
             result = self._fetch_paths(engine, file_sql, file_params, getattr(sort_plugin, "SORT_COLUMN", None), ascending)
-            return self._group_contained(result, contained_order)
+            return self.apply_contained_order(result, contained_order)
 
         columns = ["path", "source", "aspect_ratio"]
         for filter_cls, _params, _ in filter_entries:
@@ -71,10 +71,10 @@ class SearchComposer:
             [r["source"] for r in rows],
             [r["aspect_ratio"] or 1.0 for r in rows],
         )
-        return self._group_contained(result, contained_order)
+        return self.apply_contained_order(result, contained_order)
 
     @staticmethod
-    def _group_contained(result, contained_order):
+    def apply_contained_order(result, contained_order):
         if contained_order == CONTAINED_SEPARATE:
             return result
         return group_contained(*result, reverse_inside=contained_order == CONTAINED_GROUPED_REVERSED)

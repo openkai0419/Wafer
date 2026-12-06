@@ -2,6 +2,23 @@
 
 User-facing highlights for each Wafer release. These notes are shown in the Update panel and used as the GitHub Release body.
 
+## [v0.10.0]
+
+### Highlights
+- Databases are about 4x smaller and most searches are faster; each converts once on first open, showing "Updating database…" until done.
+- New layouts: Bento and Spiral.
+- Floating panels in Edit Mode can be minimized and maximized.
+
+### Improvements
+- Filter key lists show every key of the database, with counts for the selected folders.
+- Standard mouse preset: Right+Left toggles selection, Right+X1/X2 select the folder / scroll to the file, Shift+Right opens the Windows shell menu.
+
+### Fixes
+- Fixes for layouts, Folder Manager, floating panels, window restore, bindings and the grid tile size.
+
+### Notes
+- The grid tile size resets once after updating.
+
 ## [v0.9.0]
 
 ### Highlights

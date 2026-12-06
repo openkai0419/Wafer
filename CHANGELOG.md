@@ -4,12 +4,32 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v0.10.0]
+### Added
+- Bento layout: frames of varied sizes, each split into three images fitted to their shape; no straight seam runs across a band.
+- Spiral layout: one golden-ratio spiral per page, long side across the grid, deeper at smaller scales.
+- Floating panels in Edit Mode have minimize and maximize buttons, and a maximized panel comes back maximized.
+- Filter key lists show every key of the database; counts cover only the selected folders and update without rebuilding the list.
+- Standard mouse preset: Right+Left toggles grid selection, Right+X2 / Right+X1 scroll the grid to the file / select its folder from any panel, Shift+Right opens the Windows shell menu, and Shift+Left outside the grid opens the file with another program.
+
 ### Changed
 - Databases store files, keys and hashes as integer ids: about 4x smaller, writes 4-5x faster and most searches faster. Each database is converted once on first open (it resumes if interrupted; until done the Grid View shows "Updating database…" instead of the list).
 - Filters build SQL with `build_file_query` / `build_file_condition`; extensions that override `build_path_query` must rename it.
-- Bento fills each band with frames of varied sizes and splits every frame into three images fitted to their shape; no straight seam runs across a band.
-- Golden Spiral is renamed Spiral (choose it again if it was selected).
+- Filters, sorts, layouts, rename sources and command groups ignore `PRIORITY`: builtins come first, then Plugin Manager's Order, then other extensions.
+- The grid tile size is kept relative to the grid width; the saved size resets once.
+- Copy and paste write each file under a temporary name and show it only when complete; settings, caches and downloads are written the same way.
+- Faster indexing writes, Folder Manager with many subfolders, thumbnail cache cleanup, Tray process lookup, MultiSpan layout and plugin loading.
+
+### Fixed
+- Layouts: MultiSpan and Partition no longer shrink when vertical, Justified (Optimized) no longer makes the first rows too tall, MultiSpan puts wide images in 1x1 cells, MultiSpan Tiling images average the scale, and Partition cells are never a few pixels wide.
+- Grid tiles no longer grow after opening and closing a panel.
+- Folder Manager adds and removes folders created or deleted outside Wafer.
+- The Grid View no longer turns white in its own window while a video viewer is open, panels floating when entering Edit Mode no longer stay white, and toggling Edit Mode quickly no longer shows every panel twice.
+- Quit All, a Tray crash or an update restart no longer skip the next update check or make Restart All reopen closed windows.
+- A file renamed to another file type is collected right away, and pending collection is no longer lost if the indexer stops mid-write.
+- Keep both on a folder numbers the whole name ("2024.01.01 (2)").
+- Reset to Defaults in the binding editors also drops bindings saved earlier, and a key bound to a closed panel can no longer fire on a new one.
+- An extension that needs installing again is warned about once, from the Tray, with the real cause; missing files log one line without a traceback.
 
 ## [v0.9.0]
 ### Added

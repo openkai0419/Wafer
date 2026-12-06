@@ -174,8 +174,8 @@ class BentoTrialCalculator(BaseLayoutCalculator):
         self._emit(orient(cells, hz, reverse, container, total_primary), total_primary, hz)
 
 
-class BentoTrialOneToThreeCalculator(BentoTrialCalculator):
-    COUNTS = (1, 2, 3)
+class BentoTrialThreeCalculator(BentoTrialCalculator):
+    COUNTS = (3,)
 
 
 class BentoTrialLayout(BaseLayoutPlugin):
@@ -189,7 +189,7 @@ class BentoTrialLayout(BaseLayoutPlugin):
         return cls.CALCULATOR(aspect_ratios, base_size, spacing, container_width, container_height, orientation)
 
 
-class BentoTrialOneToThreeLayout(BentoTrialLayout):
-    NAME = "bentoTrial13"
-    DISPLAY_NAME = "Bento trial (1-3)"
-    CALCULATOR = BentoTrialOneToThreeCalculator
+class BentoTrialThreeLayout(BentoTrialLayout):
+    NAME = "bentoTrial3"
+    DISPLAY_NAME = "Bento trial (3)"
+    CALCULATOR = BentoTrialThreeCalculator

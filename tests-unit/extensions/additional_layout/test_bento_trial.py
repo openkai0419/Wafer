@@ -2,12 +2,12 @@ import math
 
 import pytest
 
-from extensions.additional_layout.bento_trial import BentoTrialLayout, BentoTrialOneToThreeLayout, shares
+from extensions.additional_layout.bento_trial import BentoTrialLayout, BentoTrialThreeLayout, shares
 
 BASE = 200
 SPACING = 4
 CONTAINER = 1000
-LAYOUTS = (BentoTrialLayout, BentoTrialOneToThreeLayout)
+LAYOUTS = (BentoTrialLayout, BentoTrialThreeLayout)
 
 
 def rects_of(layout, aspects, container=CONTAINER, orientation=0, base=BASE):
@@ -58,13 +58,13 @@ def test_same_input_same_layout(layout):
     assert rects_of(layout, aspects) == rects_of(layout, aspects)
 
 
-@pytest.mark.parametrize("layout", LAYOUTS)
+@pytest.mark.parametrize(("layout", "least_fitting"), ((BentoTrialLayout, 0.8), (BentoTrialThreeLayout, 0.5)))
 @pytest.mark.parametrize("container", (1000, 1600, 2560))
-def test_portraits_get_tall_slots(layout, container):
+def test_portraits_get_tall_slots(layout, least_fitting, container):
     aspects = [0.68] * 300
     rects = rects_of(layout, aspects, container=container, base=150)
     crops = [abs(math.log(0.68 * r.height() / r.width())) for r in rects]
-    assert sum(c < math.log(1.25) for c in crops) / len(crops) > 0.8
+    assert sum(c < math.log(1.25) for c in crops) / len(crops) > least_fitting
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)

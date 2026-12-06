@@ -8,6 +8,7 @@ from PySide6 import QtCore
 from ...core.common.paths import list_setting_db_names
 from ...core.store.state import StateStore
 from ...core.logs import AppLogger
+from ...plugin.query.composer import CONTAINED_ORDERS, CONTAINED_SEPARATE
 
 if TYPE_CHECKING:
     from .mainwindow import MainWindow
@@ -100,6 +101,7 @@ class QueryStateCoordinator:
             "auto_execute": bool(self._w.search_service.get("auto_execute", True)),
             "auto_execute_on_file_update": bool(self._w.search_service.get("auto_execute_on_file_update", True)),
             "auto_execute_on_meta_update": bool(self._w.search_service.get("auto_execute_on_meta_update", True)),
+            "contained_order": self._w.search_service.get("contained_order", CONTAINED_SEPARATE),
         }
 
     def restore(self, query: dict) -> None:
@@ -119,8 +121,9 @@ class QueryStateCoordinator:
         for key in ("auto_execute", "auto_execute_on_file_update", "auto_execute_on_meta_update"):
             if key in query:
                 param_updates[key] = bool(query[key])
-        if param_updates:
-            self._w.search_service.set_params(param_updates)
+        contained_order = query.get("contained_order")
+        param_updates["contained_order"] = contained_order if contained_order in CONTAINED_ORDERS else CONTAINED_SEPARATE
+        self._w.search_service.set_params(param_updates)
         self._w.sync_service_from_ui()
 
         def _search_after_keys():

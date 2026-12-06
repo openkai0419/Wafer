@@ -85,6 +85,7 @@ class QueryPreset(Preset):
     bars: list[BarSpec] = field(default_factory=list)
     sort_by: str = "none"
     ascending: bool = False
+    contained_order: str = "separate"
 
     def __post_init__(self):
         self.bars = [bar if isinstance(bar, BarSpec) else BarSpec.from_dict(bar) for bar in self.bars]

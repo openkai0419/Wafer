@@ -1,10 +1,12 @@
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
+from ...plugin.query.composer import CONTAINED_GROUPED, CONTAINED_GROUPED_REVERSED, CONTAINED_SEPARATE
 from ...plugin.query.handler import sort_registry
 
 
 GROUP_SORT = "qry_sort"
 GROUP_ORDER = "qry_order"
+GROUP_CONTAINED = "qry_contained"
 
 
 def _sort_choices():
@@ -16,6 +18,12 @@ def _sort_map():
 
 
 _ORDER_MAP = {"qry.order_asc": True, "qry.order_desc": False}
+
+_CONTAINED_MAP = {
+    "qry.contained_separate": CONTAINED_SEPARATE,
+    "qry.contained_grouped": CONTAINED_GROUPED,
+    "qry.contained_grouped_reversed": CONTAINED_GROUPED_REVERSED,
+}
 
 
 def _search_row(ctx):
@@ -30,6 +38,7 @@ def _service(ctx):
 _GROUP_CONFIG = {
     GROUP_SORT: {"search_key": "sort_by", "map": _sort_map, "ui_method": "set_sort_by"},
     GROUP_ORDER: {"search_key": "ascending", "map": _ORDER_MAP, "ui_method": "set_ascending"},
+    GROUP_CONTAINED: {"search_key": "contained_order", "map": _CONTAINED_MAP},
 }
 
 
@@ -37,9 +46,10 @@ def _set_and_update(ctx, group, search_key, value):
     svc = _service(ctx)
     if svc:
         svc.set_param(search_key, value)
-    row = _search_row(ctx)
+    ui_method = _GROUP_CONFIG[group].get("ui_method")
+    row = _search_row(ctx) if ui_method else None
     if row:
-        getattr(row, _GROUP_CONFIG[group]["ui_method"])(value)
+        getattr(row, ui_method)(value)
     if svc:
         svc.execute_if_auto()
 
@@ -54,6 +64,13 @@ def _make_sort_func(key):
 def _make_order_func(ascending):
     def func(ctx):
         _set_and_update(ctx, GROUP_ORDER, "ascending", ascending)
+
+    return func
+
+
+def _make_contained_func(value):
+    def func(ctx):
+        _set_and_update(ctx, GROUP_CONTAINED, "contained_order", value)
 
     return func
 
@@ -94,6 +111,10 @@ def cycle_sort(ctx, reverse=False, **kwargs):
 
 def cycle_order(ctx):
     _cycle_group(ctx, GROUP_ORDER)
+
+
+def cycle_contained_order(ctx):
+    _cycle_group(ctx, GROUP_CONTAINED)
 
 
 def search(ctx, force=False):
@@ -154,6 +175,10 @@ def _sort_resolver(key):
 
 def _order_resolver(ascending):
     return lambda: (_svc().get("ascending") if _svc() else False) == ascending
+
+
+def _contained_resolver(value):
+    return lambda: (_svc().get("contained_order") if _svc() else CONTAINED_SEPARATE) == value
 
 
 class QueryCommands(ActionKit.MenuBase):
@@ -224,6 +249,28 @@ class QueryCommands(ActionKit.MenuBase):
                 action_group=GROUP_ORDER,
                 checked=_order_resolver(False),
             ),
+            "Contained Order/:Contained Order",
+            ActionKit.Command(
+                path="Contained Order/qry.contained_separate",
+                display="Separate",
+                func=_make_contained_func(CONTAINED_SEPARATE),
+                action_group=GROUP_CONTAINED,
+                checked=_contained_resolver(CONTAINED_SEPARATE),
+            ),
+            ActionKit.Command(
+                path="Contained Order/qry.contained_grouped",
+                display="Grouped",
+                func=_make_contained_func(CONTAINED_GROUPED),
+                action_group=GROUP_CONTAINED,
+                checked=_contained_resolver(CONTAINED_GROUPED),
+            ),
+            ActionKit.Command(
+                path="Contained Order/qry.contained_grouped_reversed",
+                display="Grouped (Reversed)",
+                func=_make_contained_func(CONTAINED_GROUPED_REVERSED),
+                action_group=GROUP_CONTAINED,
+                checked=_contained_resolver(CONTAINED_GROUPED_REVERSED),
+            ),
             ActionKit.Command(
                 path="qry.cycle_sort",
                 display="Cycle Sort By",
@@ -231,4 +278,5 @@ class QueryCommands(ActionKit.MenuBase):
                 params=[ActionKit.Param(name=k, value=True) for k in _sort_choices()] + [ActionKit.Param(name="reverse", value=False)],
             ),
             ActionKit.Command(path="qry.cycle_order", display="Toggle Sort Order", func=cycle_order),
+            ActionKit.Command(path="qry.cycle_contained_order", display="Cycle Contained Order", func=cycle_contained_order),
         ]

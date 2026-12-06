@@ -14,6 +14,7 @@ import { load, save } from './store.js';
 import { setIcon, setTip } from './icons.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
+const CONTAINED_ORDERS = ['separate', 'grouped', 'grouped_reversed'];
 
 const state = {
   db: load('db', ''),
@@ -23,9 +24,12 @@ const state = {
   keywordMode: load('keywordMode', KEYWORD_MODE_DEFAULT),
   separator: load('keywordSeparator', KEYWORD_SEPARATOR_DEFAULT),
   directOnly: load('directOnly', false),
+  containedOrder: load('containedOrder', 'separate'),
   sort: load('sort', 'name'),
   ascending: load('ascending', true),
 };
+
+if (!CONTAINED_ORDERS.includes(state.containedOrder)) state.containedOrder = 'separate';
 
 const status = document.getElementById('status');
 const loadBar = document.getElementById('load-bar');
@@ -104,7 +108,7 @@ let unusedQueryIds = [];
 async function runQuery(force = false, expired = null) {
   if (!state.db) return;
   const filters = buildFilters();
-  const snapshot = JSON.stringify([state.db, filters, state.sort, state.ascending]);
+  const snapshot = JSON.stringify([state.db, filters, state.sort, state.ascending, state.containedOrder]);
   if (!force && snapshot === lastSnapshot) return;
   lastSnapshot = snapshot;
   const token = ++queryToken;
@@ -116,7 +120,7 @@ async function runQuery(force = false, expired = null) {
     if (expired === grid.client) runQuery(true, expired);
   });
   try {
-    const result = await client.run(state.db, filters, state.sort, state.ascending, unused);
+    const result = await client.run(state.db, filters, state.sort, state.ascending, state.containedOrder, unused);
     const aspects = token === queryToken ? await client.aspects() : null;
     if (token !== queryToken) {
       unusedQueryIds.push(client.queryId);
@@ -271,6 +275,13 @@ function setupSettings() {
   directOnly.addEventListener('change', () => {
     state.directOnly = directOnly.checked;
     save('directOnly', state.directOnly);
+    runQuery();
+  });
+  const containedOrder = document.getElementById('contained-order');
+  containedOrder.value = state.containedOrder;
+  containedOrder.addEventListener('change', () => {
+    state.containedOrder = containedOrder.value;
+    save('containedOrder', state.containedOrder);
     runQuery();
   });
   const scrollToggle = document.getElementById('auto-scroll-toggle');

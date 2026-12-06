@@ -10,6 +10,7 @@ from aiohttp import web
 from wafer.core.common.folder_scan import scan_children, scan_roots
 from wafer.core.db.path_scope import compile_ignore_patterns, path_in_scope
 from wafer.core.db.setting_db import read_folder_settings
+from wafer.plugin.query.composer import CONTAINED_ORDERS, CONTAINED_SEPARATE
 from wafer.plugin.query.handler import filter_registry, sort_registry
 from wafer.core.logs import AppLogger
 from wafer.core.common.formatting import format_file_entries, format_source_entries
@@ -48,6 +49,7 @@ async def post_query(request: web.Request):
     sort = body.get("sort", "none")
     ascending = bool(body.get("ascending", True))
     previous = body.get("previous") or []
+    contained_order = body.get("contained_order", CONTAINED_SEPARATE)
     if not db:
         raise web.HTTPBadRequest(reason="db is required")
     if not isinstance(filters, list):
@@ -56,8 +58,10 @@ async def post_query(request: web.Request):
         raise web.HTTPBadRequest(reason="sort must be a string")
     if not isinstance(previous, list) or not all(isinstance(query_id, str) for query_id in previous):
         raise web.HTTPBadRequest(reason="previous must be a list of query ids")
+    if contained_order not in CONTAINED_ORDERS:
+        raise web.HTTPBadRequest(reason=f"contained_order must be one of {', '.join(CONTAINED_ORDERS)}")
     try:
-        session = await request.app[QUERY_SERVICE].execute(db, filters, sort, ascending, previous)
+        session = await request.app[QUERY_SERVICE].execute(db, filters, sort, ascending, previous, contained_order)
     except KeyError:
         raise web.HTTPNotFound(reason=f"unknown db: {db}") from None
     except ValueError as e:

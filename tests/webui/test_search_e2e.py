@@ -229,3 +229,20 @@ def test_a_new_search_drops_the_replaced_session_on_the_search_after(ready_page,
     after = set(webui_query_service._sessions)
     assert after - before == set(shown[-2:])
     assert shown[0] not in after
+
+
+def test_contained_order_setting_is_saved_and_requeries(ready_page):
+    page = ready_page
+    bodies = []
+    page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "POST" and "/api/query" in r.url else None)
+
+    page.click("#settings-btn")
+    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.select_option("#contained-order", "grouped")
+    page.wait_for_function("document.querySelector('#status').textContent.includes('files')")
+    page.wait_for_timeout(0)
+    assert bodies and bodies[-1]["contained_order"] == "grouped"
+
+    page.reload()
+    page.wait_for_selector("#grid-canvas .cell")
+    assert page.input_value("#contained-order") == "grouped"

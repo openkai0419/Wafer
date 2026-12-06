@@ -116,6 +116,25 @@ def test_query_previous_must_be_a_list_of_ids(client):
     assert resp.status == 400
 
 
+def test_query_accepts_every_contained_order(client):
+    for order in ("separate", "grouped", "grouped_reversed"):
+        resp, body = client.post("/api/query", json={"db": DB, "sort": "random", "contained_order": order})
+        assert resp.status == 200
+        assert jbody(body)["total"] == 5
+
+
+def test_query_without_contained_order_is_separate(client):
+    _, plain = client.post("/api/query", json={"db": DB})
+    _, separate = client.post("/api/query", json={"db": DB, "contained_order": "separate"})
+    assert jbody(plain)["total"] == jbody(separate)["total"]
+
+
+def test_query_rejects_unknown_contained_order(client):
+    resp, _ = client.post("/api/query", json={"db": DB, "contained_order": "bogus"})
+    assert resp.status == 400
+    assert resp.reason == "contained_order must be one of separate, grouped, grouped_reversed"
+
+
 def test_query_session_not_found(client):
     resp, _ = client.get("/api/query/deadbeef/items")
     assert resp.status == 404

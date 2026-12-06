@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...constants import VIRTUAL_PATH_SEPARATOR
 from ...core.common.formatting import natural_key
 from ...core.common.virtual_paths import source_path
 from ...core.profiling import profiler
@@ -32,7 +33,8 @@ def group_contained(paths, sources, aspects, reverse_inside):
     blocks = {}
     anchors = {}
     for source, indices in members.items():
-        indices.sort(key=lambda i: natural_key(paths[i]))
+        offset = len(source) + len(VIRTUAL_PATH_SEPARATOR)
+        indices.sort(key=lambda i: natural_key(paths[i][offset:]))
         if source not in with_archive:
             anchors[indices[0]] = source
         blocks[source] = indices[::-1] if reverse_inside else indices

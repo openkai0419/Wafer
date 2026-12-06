@@ -229,33 +229,13 @@ class QueryCommands(ActionKit.MenuBase):
                 func=toggle_include_subfolders,
                 checked=lambda: _svc().get("include_subfolders", True) if _svc() else True,
             ),
+            "-",
+            ":Contained",
             ActionKit.Command(
                 path="qry.toggle_include_contained_files",
                 display="Include Contained/Virtual Files",
                 func=toggle_include_contained_files,
                 checked=lambda: _svc().get("include_contained_files", True) if _svc() else True,
-            ),
-            "-",
-            ":Sort",
-            "Sort By/:Sort By",
-            *[
-                ActionKit.Command(
-                    path=f"Sort By/qry.sort_{k}",
-                    display=k.capitalize(),
-                    func=_make_sort_func(k),
-                    action_group=GROUP_SORT,
-                    checked=_sort_resolver(k),
-                )
-                for k in _sort_choices()
-            ],
-            "Sort Order/:Sort Order",
-            ActionKit.Command(path="Sort Order/qry.order_asc", display="Ascending", func=_make_order_func(True), action_group=GROUP_ORDER, checked=_order_resolver(True)),
-            ActionKit.Command(
-                path="Sort Order/qry.order_desc",
-                display="Descending",
-                func=_make_order_func(False),
-                action_group=GROUP_ORDER,
-                checked=_order_resolver(False),
             ),
             "Contained Order/:Contained Order",
             ActionKit.Command(
@@ -279,6 +259,29 @@ class QueryCommands(ActionKit.MenuBase):
                 action_group=GROUP_CONTAINED,
                 checked=_contained_resolver(CONTAINED_GROUPED_REVERSED),
             ),
+            ActionKit.Command(path="qry.cycle_contained_order", display="Cycle Contained Order", func=cycle_contained_order),
+            "-",
+            ":Sort",
+            "Sort By/:Sort By",
+            *[
+                ActionKit.Command(
+                    path=f"Sort By/qry.sort_{k}",
+                    display=k.capitalize(),
+                    func=_make_sort_func(k),
+                    action_group=GROUP_SORT,
+                    checked=_sort_resolver(k),
+                )
+                for k in _sort_choices()
+            ],
+            "Sort Order/:Sort Order",
+            ActionKit.Command(path="Sort Order/qry.order_asc", display="Ascending", func=_make_order_func(True), action_group=GROUP_ORDER, checked=_order_resolver(True)),
+            ActionKit.Command(
+                path="Sort Order/qry.order_desc",
+                display="Descending",
+                func=_make_order_func(False),
+                action_group=GROUP_ORDER,
+                checked=_order_resolver(False),
+            ),
             ActionKit.Command(
                 path="qry.cycle_sort",
                 display="Cycle Sort By",
@@ -286,5 +289,4 @@ class QueryCommands(ActionKit.MenuBase):
                 params=[ActionKit.Param(name=k, value=True) for k in _sort_choices()] + [ActionKit.Param(name="reverse", value=False)],
             ),
             ActionKit.Command(path="qry.cycle_order", display="Toggle Sort Order", func=cycle_order),
-            ActionKit.Command(path="qry.cycle_contained_order", display="Cycle Contained Order", func=cycle_contained_order),
         ]

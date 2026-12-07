@@ -147,3 +147,8 @@ class FileViewModel(QtCore.QObject):
         i = self.prev_index(step=step, loop=loop)
         self.set_current_index(i)
         return self.path_at(i)
+
+    def move_current_by(self, offset: int, loop: bool = False) -> str | None:
+        if offset < 0:
+            return self.move_current_prev(step=-offset, loop=loop)
+        return self.move_current_next(step=offset, loop=loop)

@@ -114,19 +114,12 @@ def install_bg(provider, file_model, monkeypatch, qtbot):
         paths = directory["paths"]
         return list(paths), sources_of(paths), [1.0] * len(paths)
 
-    def gather_pending():
-        return provider._gather_timer.isActive()
-
     def drain():
-        while queue or gather_pending():
-            if not queue:
-                qtbot.waitUntil(lambda: not gather_pending())
-                continue
+        while queue:
             fn, cancel = queue.pop(0)
             if cancel is None or not cancel.is_cancelled():
                 fn()
 
-    monkeypatch.setattr(FileListProvider, "GATHER_DELAY_MS", 0)
     monkeypatch.setattr(provider._dispatcher, "post", post)
     monkeypatch.setattr(provider._dispatcher, "invoke", invoke)
     monkeypatch.setattr(provider._composer, "execute", execute)
@@ -388,32 +381,122 @@ class TestContainedFilesListOption:
         assert contained_queries(bg) == [Z]
         assert file_model.path() == M2
 
-    def test_moving_through_members_gathers_only_where_the_move_settles(self, provider, file_model, grid_items, bg):
+    def test_every_archive_a_step_lands_on_is_gathered(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, Y1, M1, Q])
         provider.set_open_contained_files_as_list(True)
         provider.on_file_set(P)
         bg.drain()
 
-        file_model.move_current_next()
-        file_model.move_current_next()
-        assert bg.queue == []
+        assert provider.navigate(1) == Y1
+        assert provider.navigate(1) is None
         bg.drain()
 
-        assert contained_queries(bg) == [P, Z]
-        assert file_model.paths == [P, Y1, M1, M2, M3, Q]
-        assert file_model.path() == M1
+        assert contained_queries(bg) == [P, Y]
+        assert file_model.paths == [P, Y1, Y2, Y3, M1, Q]
+        assert file_model.path() == Y2
 
-    def test_disabling_the_option_cancels_a_pending_delayed_gather(self, provider, file_model, grid_items, bg):
-        show_grid(provider, grid_items, [P, M1, Q])
+    def test_steps_pressed_while_gathering_move_through_the_gathered_list(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q, M3, R])
         provider.set_open_contained_files_as_list(True)
         provider.on_file_set(P)
         bg.drain()
-        file_model.move_current_next()
+
+        provider.navigate(1)
+        provider.navigate(1)
+        provider.navigate(1)
+        bg.drain()
+
+        assert file_model.paths == [P, M1, M2, M3, Q, R]
+        assert file_model.path() == M3
+
+    @pytest.mark.parametrize("offsets", [[1] * 7, [1, 1, 1, -1, 1, 1, 1, -2, 3], [2, 2, -1, 3]])
+    def test_the_list_does_not_depend_on_how_fast_steps_are_pressed(self, file_model, grid_items, monkeypatch, qtbot, offsets):
+        grid = [P, M2, Y3, Q, M1, Y1, R, M3]
+
+        def run(wait_each_step):
+            model = FileViewModel()
+            provider = FileListProvider(model, GridItemModel())
+            bg = install_bg(provider, model, monkeypatch, qtbot)
+            provider._grid_items.set_items(grid, sources_of(grid), [1.0] * len(grid))
+            provider.set_mode(ListMode.SYNC)
+            provider.set_open_contained_files_as_list(True)
+            provider.on_file_set(P)
+            bg.drain()
+            for offset in offsets:
+                provider.navigate(offset)
+                if wait_each_step:
+                    bg.drain()
+            bg.drain()
+            return model.paths, model.path()
+
+        assert run(wait_each_step=False) == run(wait_each_step=True)
+
+    def test_a_file_opened_from_the_grid_drops_held_steps_and_keeps_the_running_gather(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        provider.navigate(1)
+
+        provider.on_file_set(P)
+        bg.drain()
+
+        assert file_model.paths == [P, Q, M1, M2, M3, R]
+        assert file_model.path() == P
+
+    def test_a_gather_whose_list_gained_a_file_runs_again_on_the_new_list(self, provider, file_model, grid_items, bg):
+        new = "C:/a/new.png"
+        show_grid(provider, grid_items, [P, M3, Q, M1, R])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+
+        provider.on_file_set(new)
+        bg.drain()
+
+        assert file_model.paths == [P, Q, M1, M2, M3, new, R]
+        assert file_model.path() == new
+        assert contained_queries(bg) == [Z, Z, new]
+
+    def test_new_search_results_drop_held_steps(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        provider.navigate(1)
+
+        provider.on_search_results([P, M1, Q], sources_of([P, M1, Q]))
+        bg.drain()
+        provider.navigate(-1)
+        provider.navigate(1)
+        bg.drain()
+
+        assert file_model.paths == [P, M1, M2, M3, Q]
+        assert file_model.path() == M1
+
+    @pytest.mark.parametrize("mode", [ListMode.FIX, ListMode.DIR])
+    def test_changing_the_list_mode_drops_held_steps(self, provider, file_model, grid_items, bg, mode):
+        show_grid(provider, grid_items, [P, M1, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        provider.navigate(1)
+
+        provider.set_mode(mode)
+        provider.navigate(-1)
+        provider.navigate(1)
+        bg.drain()
+
+        assert file_model.path() == M1
+
+    def test_disabling_the_option_moves_the_held_steps(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q, R])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
+        provider.navigate(1)
+        provider.navigate(1)
 
         provider.set_open_contained_files_as_list(False)
         bg.drain()
 
-        assert contained_queries(bg) == [P]
+        assert file_model.paths is grid_items.paths
+        assert file_model.path() == R
 
     def test_a_gather_cancelled_during_the_query_does_not_rebuild_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
         show_grid(provider, grid_items, [P, M3, Q, M1, R])

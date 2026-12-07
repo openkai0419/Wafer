@@ -53,8 +53,6 @@ def gather_contained(
 
 
 class FileListProvider(QtCore.QObject):
-    GATHER_DELAY_MS = 200
-
     def __init__(
         self,
         file_model: FileViewModel,
@@ -71,13 +69,10 @@ class FileListProvider(QtCore.QObject):
         self._dispatcher = Dispatcher(utility_pool)
         self._dir_cancel: CancelToken | None = None
         self._gather_cancel: CancelToken | None = None
-        self._gathering_source: str | None = None
-        self._gathered_list: list[str] | None = None
+        self._gather_queue: list[tuple[str, str]] = []
         self._gathered_sources: set[str] = set()
+        self._held_steps: list[tuple[int, bool]] = []
         self._open_contained_files_as_list = False
-        self._gather_timer = QtCore.QTimer(self)
-        self._gather_timer.setSingleShot(True)
-        self._gather_timer.timeout.connect(self._gather_current)
         file_model.pathChanged.connect(self._on_path_changed)
 
     @property
@@ -88,8 +83,17 @@ class FileListProvider(QtCore.QObject):
     def open_contained_files_as_list(self) -> bool:
         return self._open_contained_files_as_list
 
+    @property
+    def is_gathering(self) -> bool:
+        return self._gather_cancel is not None
+
     def _sync_from_grid(self):
-        self._file_model.set_items(self._grid_items.paths, self._grid_items.sources, self._grid_items.path_index)
+        self._replace_list(self._grid_items.paths, self._grid_items.sources, self._grid_items.path_index)
+
+    def _replace_list(self, paths: list[str], sources: list[str], path_index: dict[str, int] | None = None):
+        self._cancel_gather()
+        self._held_steps.clear()
+        self._file_model.set_items(paths, sources, path_index)
 
     def set_mode(self, mode: ListMode):
         self._cancel_pending()
@@ -104,6 +108,7 @@ class FileListProvider(QtCore.QObject):
         self._open_contained_files_as_list = enabled
         if not enabled:
             self._cancel_gather()
+            self._move_held_steps()
 
     def save_ui_state(self) -> dict:
         return {
@@ -131,11 +136,11 @@ class FileListProvider(QtCore.QObject):
 
     def on_search_results(self, paths: list[str], sources: list[str], path_index: dict[str, int] | None = None):
         if self._mode == ListMode.SYNC:
-            self._file_model.set_items(paths, sources, path_index)
+            self._replace_list(paths, sources, path_index)
 
     def on_file_set(self, path: str):
+        self._held_steps.clear()
         self._set_file_by_mode(path)
-        self._gather_timer.stop()
         self._request_gather(path)
 
     def _set_file_by_mode(self, path: str):
@@ -150,29 +155,36 @@ class FileListProvider(QtCore.QObject):
                 self._query_directory(path)
                 self._file_model.set_path(path)
 
-    def _on_path_changed(self, path):
-        if self._open_contained_files_as_list:
-            self._gather_timer.start(self.GATHER_DELAY_MS)
+    def navigate(self, offset: int, loop: bool = False) -> str | None:
+        if self.is_gathering:
+            self._held_steps.append((offset, loop))
+            return None
+        return self._file_model.move_current_by(offset, loop)
 
-    def _gather_current(self):
-        path = self._file_model.path()
+    def _move_held_steps(self):
+        while self._held_steps and not self.is_gathering:
+            self._file_model.move_current_by(*self._held_steps.pop(0))
+
+    def _on_path_changed(self, path):
         if path and is_virtual_path(path):
             self._request_gather(path)
 
     def _request_gather(self, path: str):
-        dbpath = self._file_model.dbpath
-        if not self._open_contained_files_as_list or not dbpath or self._dir_cancel is not None:
+        if not self._open_contained_files_as_list or not self._file_model.dbpath or self._dir_cancel is not None:
             return
-        paths = self._file_model.paths
-        if paths is not self._gathered_list:
-            self._gathered_list = paths
-            self._gathered_sources = set()
         source = source_path(path)
         if source in self._gathered_sources:
             return
-        self._cancel_gather()
         self._gathered_sources.add(source)
-        self._gathering_source = source
+        self._gather_queue.append((source, path))
+        self._start_next_gather()
+
+    def _start_next_gather(self):
+        dbpath = self._file_model.dbpath
+        if self.is_gathering or not self._gather_queue or not dbpath:
+            return
+        source, anchor = self._gather_queue.pop(0)
+        paths = self._file_model.paths
         sources = self._file_model.sources
         reverse_inside = self._contained_order() == CONTAINED_GROUPED_REVERSED
         cancel = CancelToken()
@@ -186,7 +198,7 @@ class FileListProvider(QtCore.QObject):
                 AppLogger.warning(f"Could not read the files in {source}; the list is unchanged.", exc=e)
                 Notifier.warning(f"Could not gather {display_name(source)}")
                 result = None
-            gathered = None if result is None or cancel.is_cancelled() else gather_contained(paths, sources, source, result[0], path, reverse_inside)
+            gathered = None if result is None or cancel.is_cancelled() else gather_contained(paths, sources, source, result[0], anchor, reverse_inside)
             if cancel.is_cancelled():
                 return
             if gathered is None:
@@ -194,21 +206,25 @@ class FileListProvider(QtCore.QObject):
                 return
             new_paths, new_sources = gathered
             path_index = index_paths(new_paths)
-            self._dispatcher.invoke(lambda: self._on_gathered(paths, new_paths, new_sources, path_index, cancel))
+            self._dispatcher.invoke(lambda: self._on_gathered(cancel, source, anchor, paths, new_paths, new_sources, path_index))
 
         self._dispatcher.post(task, cancel=cancel)
 
     def _finish_gather(self, cancel: CancelToken):
-        if self._gather_cancel is cancel:
-            self._gather_cancel = None
-            self._gathering_source = None
-
-    def _on_gathered(self, base_paths: list[str], paths: list[str], sources: list[str], path_index: dict[str, int], cancel: CancelToken):
-        self._finish_gather(cancel)
-        if cancel.is_cancelled() or self._file_model.paths is not base_paths:
+        if self._gather_cancel is not cancel:
             return
-        self._file_model.set_items(paths, sources, path_index)
-        self._gathered_list = self._file_model.paths
+        self._gather_cancel = None
+        self._start_next_gather()
+        self._move_held_steps()
+
+    def _on_gathered(self, cancel: CancelToken, source: str, anchor: str, base_paths: list[str], paths: list[str], sources: list[str], path_index: dict[str, int]):
+        if self._gather_cancel is not cancel:
+            return
+        if self._file_model.paths is base_paths:
+            self._file_model.set_items(paths, sources, path_index)
+        else:
+            self._gather_queue.insert(0, (source, anchor))
+        self._finish_gather(cancel)
 
     def _query_directory(self, path: str):
         self._cancel_pending()
@@ -256,21 +272,21 @@ class FileListProvider(QtCore.QObject):
             return
         self._finish_directory(cancel)
         paths, sources, _ = result
-        self._file_model.set_items(paths, sources)
+        self._replace_list(paths, sources)
         current = self._file_model.path()
         if current:
             self._request_gather(current)
 
     def _cancel_gather(self):
-        self._gather_timer.stop()
         if self._gather_cancel is not None:
             self._gather_cancel.cancel()
-            self._gathered_sources.discard(self._gathering_source)
         self._gather_cancel = None
-        self._gathering_source = None
+        self._gather_queue.clear()
+        self._gathered_sources.clear()
 
     def _cancel_pending(self):
         if self._dir_cancel and not self._dir_cancel.is_cancelled():
             self._dir_cancel.cancel()
         self._dir_cancel = None
         self._cancel_gather()
+        self._held_steps.clear()

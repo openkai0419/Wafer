@@ -862,6 +862,18 @@ class TestSpreadFollowsTheGatheredList:
         assert s.rendered[-1] == (self.M1, self.M2)
         assert s.controller.navigate_next(by_display_count=True) == self.M3
 
+    def test_a_spread_step_pressed_while_gathering_moves_through_the_gathered_list(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1, self.R)
+
+        assert s.controller.navigate_next(by_display_count=True) is None
+        s.drain(s.provider_queue)
+
+        assert s.model.path() == self.M3
+        assert s.controller.current_paths() == (self.M3, self.R)
+        assert s.rendered[-1] == (self.M3, self.R)
+
     def test_a_member_at_the_end_of_the_list_shows_the_gathered_neighbour(self, qtbot, monkeypatch):
         s = self._setup(qtbot, monkeypatch, viewer_inline=True, grid_paths=[self.P, self.Q, self.M1])
         s.provider.on_file_set(self.M1)

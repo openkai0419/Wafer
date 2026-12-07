@@ -372,15 +372,18 @@ class FileViewerController(QtCore.QObject):
 
     @profiler.profile
     def navigate_next(self, step: int = 1, loop: bool = False, by_display_count: bool = False, origin: str = "command") -> str | None:
-        if self.model.count() <= 0:
-            return None
-        return self.model.move_current_next(step=self._navigation_step(step, by_display_count), loop=bool(loop))
+        return self._navigate(self._navigation_step(step, by_display_count), bool(loop))
 
     @profiler.profile
     def navigate_prev(self, step: int = 1, loop: bool = False, by_display_count: bool = False, origin: str = "command") -> str | None:
+        return self._navigate(-self._navigation_step(step, by_display_count), bool(loop))
+
+    def _navigate(self, offset: int, loop: bool) -> str | None:
         if self.model.count() <= 0:
             return None
-        return self.model.move_current_prev(step=self._navigation_step(step, by_display_count), loop=bool(loop))
+        if self.file_list_provider is not None:
+            return self.file_list_provider.navigate(offset, loop)
+        return self.model.move_current_by(offset, loop)
 
     def reload_meta(self):
         path = self.model.path()

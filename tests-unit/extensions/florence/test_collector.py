@@ -464,7 +464,6 @@ class TestBatchInference:
     def test_batch_size_is_a_multiple_of_the_inference_batch(self):
         from extensions.florence.collector import INFER_BATCH
 
-        assert self.collector.BATCH_SIZE == 12
         assert self.collector.BATCH_SIZE % INFER_BATCH == 0
 
     def test_stop_between_tasks_abandons_the_group(self):

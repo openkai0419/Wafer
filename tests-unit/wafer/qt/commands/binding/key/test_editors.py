@@ -12,10 +12,10 @@ from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.menu_builder import MenuBuilder
 from wafer.qt.commands.command.payload import CommandPayload
 
-ALL_SECTIONS = ["Space", "Up", "Down", "Del", "1", "Control+A", "A", "Control+C", "D", "F", "K", "M", "Control+N", "S", "Control+V", "W", "Control+X"]
+ALL_SECTIONS = ["Control+A", "A", "Control+C", "D"]
 ALL_MODS = ["(All)", "(None)", "Control"]
-ALL_MAIN = ["(All)", "Space", "Up", "Down", "Del", "1", "A", "C", "D", "F", "K", "M", "N", "S", "V", "W", "X"]
-CONTROL_SECTIONS = ["Control+A", "Control+C", "Control+N", "Control+V", "Control+X"]
+ALL_MAIN = ["(All)", "A", "C", "D"]
+CONTROL_SECTIONS = ["Control+A", "Control+C"]
 
 
 def section_titles(dialog):
@@ -57,8 +57,21 @@ def payload(command_id):
     return {"id": command_id, "args": {}}
 
 
+def preset_item(keys, scopes):
+    return {"key": Key(*keys).to_dict(), "scopes": {scope: payload(command_id) for scope, command_id in scopes.items()}}
+
+
+PRESET = [
+    preset_item(["A"], {"*": "test.a"}),
+    preset_item(["D"], {"*": "test.d"}),
+    preset_item(["Control", "A"], {"*": "test.select_all", "MappingView": "test.view_select_all"}),
+    preset_item(["Control", "C"], {"*": "test.copy"}),
+]
+
+
 @pytest.fixture
-def open_editor(binding_files, scoped_host, ui):
+def open_editor(preset_bindings, scoped_host, ui):
+    preset_bindings(key=PRESET)
     scoped_host.add("GridView")
     scoped_host.add("MappingView")
     scoped_host.add("MappingView")
@@ -91,28 +104,28 @@ def test_choosing_a_key_list_entry_shows_its_sections(open_editor):
 
 def test_adding_a_binding_selects_it_and_ok_saves_it(open_editor, binding_files):
     def scenario(dialog):
-        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("test.next"))
         state = selection(dialog), section_titles(dialog), list_texts(dialog.list_main)
         press_ok(dialog)
         return state
 
-    assert open_editor(scenario) == (("Control", "Q"), ["Control+Q"], ALL_MAIN[:13] + ["Q"] + ALL_MAIN[13:])
-    assert saved_items(binding_files.key_bindings) == {key_of("Control", "Q"): {"*": payload("fv.next_file")}}
+    assert open_editor(scenario) == (("Control", "Q"), ["Control+Q"], ALL_MAIN + ["Q"])
+    assert saved_items(binding_files.key_bindings) == {key_of("Control", "Q"): {"*": payload("test.next")}}
     assert not binding_files.mouse_bindings.exists()
 
 
 def test_an_override_adds_a_scope_to_the_binding_and_ok_saves_it(open_editor, binding_files):
     def scenario(dialog):
-        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("test.next"))
         added = section(dialog, "Control+Q")
         added._add_override("GridView")
-        added._on_select("GridView", CommandPayload("grid.select_all"))
+        added._on_select("GridView", CommandPayload("test.select_all"))
         state = selection(dialog), section_titles(dialog), sorted(section(dialog, "Control+Q").override_edits)
         press_ok(dialog)
         return state
 
     assert open_editor(scenario) == (("Control", "Q"), ["Control+Q"], ["GridView"])
-    assert saved_items(binding_files.key_bindings) == {key_of("Control", "Q"): {"*": payload("fv.next_file"), "GridView": payload("grid.select_all")}}
+    assert saved_items(binding_files.key_bindings) == {key_of("Control", "Q"): {"*": payload("test.next"), "GridView": payload("test.select_all")}}
 
 
 def test_unsetting_an_override_removes_only_that_scope(open_editor, binding_files):
@@ -128,7 +141,7 @@ def test_unsetting_an_override_removes_only_that_scope(open_editor, binding_file
 
 def test_deleting_a_binding_keeps_the_list_entries_that_still_exist(open_editor, binding_files):
     def scenario(dialog):
-        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("test.next"))
         click_delete(section(dialog, "Control+Q"))
         state = selection(dialog), section_titles(dialog), list_texts(dialog.list_main)
         press_ok(dialog)
@@ -140,26 +153,25 @@ def test_deleting_a_binding_keeps_the_list_entries_that_still_exist(open_editor,
 
 def test_deleting_a_default_binding_saves_it_as_null(open_editor, binding_files):
     def scenario(dialog):
-        click_delete(section(dialog, "Down"))
+        click_delete(section(dialog, "D"))
         state = selection(dialog), section_titles(dialog), list_texts(dialog.list_main)
         press_ok(dialog)
         return state
 
-    assert open_editor(scenario) == (("(All)", "(All)"), [t for t in ALL_SECTIONS if t != "Down"], [k for k in ALL_MAIN if k != "Down"])
-    assert saved_items(binding_files.key_bindings) == {key_of("Down"): {"*": None}}
+    assert open_editor(scenario) == (("(All)", "(All)"), [t for t in ALL_SECTIONS if t != "D"], [k for k in ALL_MAIN if k != "D"])
+    assert saved_items(binding_files.key_bindings) == {key_of("D"): {"*": None}}
 
 
 def test_unset_from_the_add_picker_deletes_the_binding(open_editor, binding_files):
     def scenario(dialog):
         dialog.list_mods.setCurrentRow(list_texts(dialog.list_mods).index("(None)"))
-        dialog._on_select_command(Key("Up"), None)
+        dialog._on_select_command(Key("A"), None)
         state = selection(dialog), section_titles(dialog)
         press_ok(dialog)
         return state
 
-    no_modifier = ["Space", "Down", "Del", "1", "A", "D", "F", "K", "M", "S", "W"]
-    assert open_editor(scenario) == (("(None)", "(All)"), no_modifier)
-    assert saved_items(binding_files.key_bindings) == {key_of("Up"): {"*": None}}
+    assert open_editor(scenario) == (("(None)", "(All)"), ["D"])
+    assert saved_items(binding_files.key_bindings) == {key_of("A"): {"*": None}}
 
 
 def test_reassigning_moves_every_scope_and_selects_the_new_keys(open_editor, binding_files):
@@ -173,13 +185,13 @@ def test_reassigning_moves_every_scope_and_selects_the_new_keys(open_editor, bin
     assert open_editor(scenario) == (("Control", "Q"), ["Control+Q"])
     assert saved_items(binding_files.key_bindings) == {
         key_of("Control", "A"): {"*": None, "MappingView": None},
-        key_of("Control", "Q"): {"*": payload("grid.select_all"), "MappingView": payload("mapping.select_all")},
+        key_of("Control", "Q"): {"*": payload("test.select_all"), "MappingView": payload("test.view_select_all")},
     }
 
 
 def test_reset_to_defaults_drops_the_draft_and_selects_all(open_editor, binding_files):
     def scenario(dialog):
-        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("test.next"))
         dialog.btn_reset_all.click()
         state = selection(dialog), section_titles(dialog), list_texts(dialog.list_main)
         press_ok(dialog)
@@ -193,8 +205,8 @@ def test_reset_to_defaults_drops_bindings_saved_earlier(open_editor, binding_fil
     binding_files.key_bindings.parent.mkdir(parents=True, exist_ok=True)
     binding_files.key_bindings.write_text(
         json.dumps({"items": [
-            {"key": Key("Control", "Q").to_dict(), "scopes": {"*": payload("fv.next_file")}},
-            {"key": Key("Control", "A").to_dict(), "scopes": {"GridView": payload("fv.next_file")}},
+            {"key": Key("Control", "Q").to_dict(), "scopes": {"*": payload("test.next")}},
+            {"key": Key("Control", "A").to_dict(), "scopes": {"GridView": payload("test.next")}},
         ]}),
         encoding="utf-8",
     )
@@ -213,7 +225,7 @@ def test_reset_to_defaults_drops_bindings_saved_earlier(open_editor, binding_fil
 
 def test_search_shows_only_the_bindings_of_the_chosen_command(open_editor, ui):
     def scenario(dialog):
-        dialog._on_search_select(CommandPayload("grid.select_all"))
+        dialog._on_search_select(CommandPayload("test.select_all"))
         found = section_titles(dialog)
         entries = ui.run_popup(dialog.btn_search.click, lambda popup: ui.trigger_entry(popup, "None (Unset)"))
         return found, entries, section_titles(dialog)
@@ -232,32 +244,24 @@ def test_the_command_picker_starts_with_none_unset_then_every_root(open_editor, 
     assert entries[2:] == expected_roots
 
 
-def test_the_override_menu_offers_each_registered_scope(open_editor, ui):
-    def scenario(dialog):
-        return ui.popup_entries(section(dialog, "Down")._build_overrides_menu())
-
-    entries = open_editor(scenario)
-    assert entries[0] == "Override"
-    assert set(entries[1:]) == {"GridView", "MappingView"}
-
-
-def test_ok_applies_through_the_binding_manager(qtbot, monkeypatch, binding_files):
+def test_ok_applies_through_the_binding_manager(qtbot, monkeypatch, preset_bindings, binding_files):
+    preset_bindings(key=PRESET)
     store = KeyBindingStore.instance()
     applied = []
     monkeypatch.setattr(BindingManager.instance(), "apply_registered", lambda: applied.append(store.get_all()))
     store.set_all({})
     editor = KeyBindingEditor([])
     qtbot.addWidget(editor)
-    editor._draft.update(Key("SC30"), {"*": CommandPayload("mark.toggle")})
+    editor._draft.update(Key("SC30"), {"*": CommandPayload("test.toggle")})
     editor._apply()
     assert len(applied) == 1
     assert Key("SC30") in applied[0]
-    assert saved_items(binding_files.key_bindings)[key_of("SC30")] == {"*": payload("mark.toggle")}
+    assert saved_items(binding_files.key_bindings)[key_of("SC30")] == {"*": payload("test.toggle")}
 
 
 def test_the_override_menu_offers_each_scope_once_in_name_order(open_editor, ui):
     def scenario(dialog):
-        return ui.popup_entries(section(dialog, "Down")._build_overrides_menu())
+        return ui.popup_entries(section(dialog, "D")._build_overrides_menu())
 
     assert open_editor(scenario) == ["Override", "GridView", "MappingView"]
 
@@ -284,11 +288,11 @@ def count_rebuilds(monkeypatch):
 def test_each_edit_rebuilds_the_sections_once(open_editor, count_rebuilds):
     def scenario(dialog):
         counts = {"open": count_rebuilds()}
-        dialog._on_select_command(Key("Control", "Q"), CommandPayload("fv.next_file"))
+        dialog._on_select_command(Key("Control", "Q"), CommandPayload("test.next"))
         counts["add"] = count_rebuilds()
         click_delete(section(dialog, "Control+Q"))
         counts["delete"] = count_rebuilds()
-        dialog._on_select_command(Key("Up"), None)
+        dialog._on_select_command(Key("D"), None)
         counts["unset"] = count_rebuilds()
         old = section(dialog, "Control+A")
         old.on_reassign(old.sequence, Key("Control", "Q"), old.collect_scopes())

@@ -6,8 +6,6 @@ from wafer.qt.commands.command.core import (
     CommandRegistry,
     CommandMeta,
 )
-from wafer.qt.commands.command.context import CommandContext
-from wafer.qt.commands.command.payload import CommandPayload
 
 
 @pytest.fixture()

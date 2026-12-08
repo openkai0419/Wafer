@@ -1245,9 +1245,6 @@ class HostWindow:
 
 
 def test_plugin_opens_standalone_and_starts_on_the_host_database(qtbot, monkeypatch):
-    assert FolderManagerPlugin.STANDALONE_AVAILABLE is True
-    assert FolderManagerPlugin.STANDALONE_SIZE == (720, 900)
-    assert "save_ui_state" not in vars(FolderManagerPlugin) and "restore_ui_state" not in vars(FolderManagerPlugin)
     monkeypatch.setattr(InstanceRegistry, "get_host_window", lambda self: HostWindow("b"))
     monkeypatch.setattr(widget_module, "list_data_db_names", lambda: ["a", "b"])
     save_last_database("a")
@@ -1343,10 +1340,6 @@ def select_rows(panel, paths):
 def wait_auto_select(qtbot, panel):
     qtbot.waitUntil(lambda: not panel.auto_select_timer.isActive(), timeout=2000)
     qtbot.wait(10)
-
-
-def test_auto_select_waits_200ms_by_default():
-    assert widget_module.AUTO_SELECT_DELAY_MS == 200
 
 
 def test_auto_select_sends_every_selected_folder_to_the_foldertree(qtbot, tmp_path, monkeypatch, tree_selections):

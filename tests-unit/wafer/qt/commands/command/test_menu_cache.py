@@ -1,5 +1,5 @@
 import pytest
-from PySide6 import QtCore, QtWidgets, QtGui
+from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.commands.command.core import (
     CommandMeta,
@@ -10,7 +10,6 @@ from wafer.qt.commands.command.core import (
 from wafer.qt.commands.command.menu_builder import CommandMenuBuilder, MenuBuilder
 from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.state import CommandOptionStore
-from wafer.core.lang.manager import translator
 
 
 PREFIX = "_test_cache_"
@@ -77,25 +76,6 @@ def _register_normal(cmd_id, display):
 
 
 class TestTransientMenuAction:
-    def test_action_can_skip_display_translation(self, qtbot):
-        w = QtWidgets.QWidget()
-        qtbot.addWidget(w)
-        maker = MenuMaker()
-        dynamic_display = 'Remove "sample.png"'
-        action = MenuAction(
-            path=_make_id("raw_display_action"),
-            display=dynamic_display,
-            translate=False,
-            func=lambda ctx: None,
-        )
-
-        before = set(translator.missing_keys)
-        menu = MenuBuilder(maker, w).build(maker.menu([action]))
-        row = menu.actions()[0].defaultWidget()
-
-        assert row._tl.text() == dynamic_display
-        assert translator.missing_keys == before
-
     def test_action_executes_without_global_registration_or_menu_cache(self, qtbot):
         reg = CommandRegistry.instance()
         before = set(reg._commands)
@@ -147,34 +127,7 @@ def _shown(menu):
     return menu
 
 
-def _row(action):
-    return action.defaultWidget()
-
-
 class TestRefreshCheckStatesIndividual:
-    def test_a_checkable_command_gets_a_checkable_row(self, qtbot):
-        _register_checkable(_make_id("chk2"), "Check2")
-        w = QtWidgets.QWidget()
-        qtbot.addWidget(w)
-        [action] = _check_menu(w, [_make_id("chk2")]).actions()
-        assert action.isCheckable()
-
-    def test_showing_the_menu_reflects_resolver_change(self, qtbot):
-        cmd_id = _make_id("chk3")
-        state = {"on": False}
-        _register_checkable(cmd_id, "Check3", checked=lambda: state["on"])
-        w = QtWidgets.QWidget()
-        qtbot.addWidget(w)
-        menu = _check_menu(w, [cmd_id])
-        [widget_action] = menu.actions()
-        assert widget_action.isChecked() is False
-        assert _row(widget_action)._chk.text() == ""
-
-        state["on"] = True
-        _shown(menu)
-        assert widget_action.isChecked() is True
-        assert _row(widget_action)._chk.text() == "✓"
-
     def test_showing_the_menu_does_not_trigger_toggled(self, qtbot):
         cmd_id = _make_id("chk5")
         state = {"on": False}
@@ -197,29 +150,6 @@ class TestRefreshCheckStatesIndividual:
         qtbot.addWidget(w)
         [action] = _check_menu(w, [cmd_id]).actions()
         assert not action.isCheckable()
-
-
-class TestRefreshCheckStatesGroup:
-    def test_group_refresh_after_state_change(self, qtbot):
-        gid = _make_id("grp2")
-        a_id = _make_id("g2a")
-        b_id = _make_id("g2b")
-        sel = {"id": a_id}
-        _register_checkable(a_id, "A", action_group=gid, checked=lambda: sel["id"] == a_id)
-        _register_checkable(b_id, "B", action_group=gid, checked=lambda: sel["id"] == b_id)
-        w = QtWidgets.QWidget()
-        qtbot.addWidget(w)
-        menu = _check_menu(w, [a_id, b_id])
-        wa_a, wa_b = menu.actions()
-        assert wa_a.isChecked() is True
-        assert wa_b.isChecked() is False
-
-        sel["id"] = b_id
-
-        _shown(menu)
-        assert wa_a.isChecked() is False
-        assert wa_b.isChecked() is True
-        assert (_row(wa_a)._chk.text(), _row(wa_b)._chk.text()) == ("", "✓")
 
 
 class TestMenuBuilderCache:

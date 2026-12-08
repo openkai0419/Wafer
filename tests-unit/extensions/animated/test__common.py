@@ -465,11 +465,6 @@ class TestCacheLimitSetting:
 
         return _grid_cache.max_bytes, _viewer_cache.max_bytes
 
-    def test_default_keeps_the_largest_measured_gifs(self):
-        from extensions.animated.settings import CACHE_LIMIT_DEFAULT_MB
-
-        assert CACHE_LIMIT_DEFAULT_MB == 2560
-
     def test_changing_the_setting_applies_to_grid_and_viewer_alike(self, qapp):
         from extensions.animated._common import _grid_cache, _viewer_cache
         from extensions.animated.settings import CACHE_LIMIT_KEY

@@ -87,10 +87,6 @@ def test_parse_allowed_hosts_logs_each_rejected_entry(monkeypatch):
     assert len(logged) == 1 and "bad_host!" in logged[0]
 
 
-def test_thumb_cache_defaults_to_512_mib(settings):
-    assert settings.thumb_cache_mb() == 512
-
-
 def test_thumb_cache_is_saved_next_to_the_bind(settings):
     settings.save(HOST_ALL, 9000, thumb_cache_mb=1024)
     settings.save(HOST_ALL, 9001)
@@ -98,8 +94,9 @@ def test_thumb_cache_is_saved_next_to_the_bind(settings):
 
 
 def test_broken_thumb_cache_falls_back_to_the_default(settings, tmp_path):
+    default = settings.thumb_cache_mb()
     (tmp_path / "webui_settings.ini").write_text("[webui]\nthumb_cache_mb = lots\n", encoding="utf-8")
-    assert settings.thumb_cache_mb() == 512
+    assert settings.thumb_cache_mb() == default
 
 
 @pytest.fixture

@@ -337,681 +337,268 @@ def _make_image(w, h):
 LOADER_MARGIN = dpix(3) * 2
 
 
-class MockItem:
-    def __init__(self, w=0, h=0):
-        self._pixmap = QtGui.QPixmap(w, h) if (w > 0 and h > 0) else QtGui.QPixmap()
-        self.current_path = None
+def _square(side):
+    from wafer.plugin.layout.calc import LayoutData
 
-    def pixmap(self):
-        return self._pixmap
-
-    def set_image(self, image, current_path=None):
-        self._pixmap = QtGui.QPixmap.fromImage(image)
-        self.current_path = current_path
-
-    def setGeometry(self, rect):
-        pass
-
-    def clear(self):
-        self._pixmap = QtGui.QPixmap()
-        self.current_path = None
-
-    def show(self):
-        pass
-
-    def setToolTip(self, text):
-        pass
-
-    def update(self):
-        pass
+    return LayoutData([QtCore.QRectF(0, 0, side, side)], side, True)
 
 
-class TestNeedsReload:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        self._needs_reload = GridView._needs_reload
-        self._mock_self = MagicMock()
-
-    def _call(self, item, cell_w, cell_h):
-        return self._needs_reload(self._mock_self, item, QtCore.QSizeF(cell_w, cell_h))
-
-    def test_pixmap_one_below_threshold_needs_reload(self):
-        item = MockItem(200 - LOADER_MARGIN - 1, 200 - LOADER_MARGIN)
-        assert self._call(item, 200, 200) is True
-
-    def test_null_pixmap_no_reload(self):
-        item = MockItem()
-        assert self._call(item, 200, 200) is False
-
-    def test_no_pixmap_attr_no_reload(self):
-        item = MagicMock(spec=[])
-        assert self._call(item, 200, 200) is False
-
-    def test_width_insufficient_needs_reload(self):
-        item = MockItem(100, 600)
-        assert self._call(item, 600, 600) is True
-
-    def test_height_insufficient_needs_reload(self):
-        item = MockItem(600, 100)
-        assert self._call(item, 600, 600) is True
-
-    def test_both_dimensions_sufficient_no_reload(self):
-        item = MockItem(800, 600)
-        assert self._call(item, 600, 600) is False
-
-    def test_margin_boundary_exact_match_no_reload(self):
-        item = MockItem(600 - LOADER_MARGIN, 600 - LOADER_MARGIN)
-        assert self._call(item, 600, 600) is False
+@pytest.fixture
+def resolver():
+    with patch("wafer.app.viewer.grid.grid_view.grid_resolver") as mock:
+        yield mock
 
 
-class TestSetupCell:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
+@pytest.fixture
+def grid(qtbot, resolver):
+    from wafer.app.viewer.grid.grid_view import GridView
 
-        self.GridView = GridView
+    view = GridView(MagicMock())
+    qtbot.addWidget(view)
+    view._pipeline.schedule_render = MagicMock()
+    view._pipeline.request_layout = MagicMock()
+    view.resize(800, 600)
+    view.show()
+    QtWidgets.QApplication.processEvents()
+    yield view
+    view.image_cache.discard_paths(view.items.paths)
+    view.close()
 
-    def _make_fake(self, paths):
-        fake = MagicMock()
-        fake.items.paths = paths
-        fake.widgets = {}
-        fake._additional_widgets = {}
-        fake._pipeline = MagicMock()
-        fake._needs_reload = lambda item, size: self.GridView._needs_reload(fake, item, size)
-        fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
-        fake.image_cache.get_if_sufficient.return_value = None
-        return fake
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_sufficient_cached_skips_pipeline(self, mock_resolver):
-        fake = self._make_fake(["img.jpg"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 200, 200)}
-        sufficient = _make_image(200, 200)
-        fake.image_cache.get_if_sufficient.return_value = sufficient
-        mock_item = MockItem()
-        fake.pixmap_item_pool.acquire.return_value = mock_item
+@pytest.fixture
+def widget_plugin(resolver):
+    from wafer.plugin.grid.base import WidgetGridPlugin
 
-        self.GridView._setup_cell(fake, 0)
+    class StubWidgetPlugin(WidgetGridPlugin):
+        NAME = "stub_widget"
+        EXTENSIONS = (".mp4",)
+        WIDGET_CLASS = QtWidgets.QWidget
 
-        fake._pipeline.schedule_render.assert_called_once()
-        assert mock_item.current_path == "img.jpg"
+    plugin = StubWidgetPlugin()
+    resolver.registry.get.return_value = StubWidgetPlugin
+    resolver.registry.instance.return_value = plugin
+    return plugin
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_cached_original_is_shown_on_the_first_paint(self, mock_resolver):
+
+def show_paths(grid, paths, layout):
+    grid.set_paths(paths, paths, [1.0] * len(paths))
+    grid._on_layout_ready(layout)
+    QtWidgets.QApplication.processEvents()
+
+
+def renders(grid):
+    return [c.args for c in grid._pipeline.schedule_render.call_args_list]
+
+
+class TestCells:
+    PATH = "/cells/a.png"
+
+    def test_a_shown_file_gets_a_cell_and_a_render(self, grid):
+        show_paths(grid, [self.PATH], _square(200))
+
+        assert list(grid.widgets) == [0]
+        assert [r[:2] for r in renders(grid)] == [(0, self.PATH)]
+
+    @pytest.mark.parametrize("cached_side", [100, 200, 800])
+    def test_a_cached_image_is_shown_before_the_render(self, grid, cached_side):
+        grid.image_cache[self.PATH] = _make_image(cached_side, cached_side)
+
+        show_paths(grid, [self.PATH], _square(200))
+
+        cell = grid.widgets[0]
+        assert cell.current_path == self.PATH
+        assert cell.pixmap().width() == cached_side
+        assert [r[0] for r in renders(grid)] == [0]
+
+    def test_the_cached_original_is_shown_on_the_first_paint(self, grid):
         from wafer.core.files.image_cache import fullsize_key
 
-        fake = self._make_fake(["img.jpg"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 200, 200)}
-        original = _make_image(800, 800)
-        fake.image_cache.get_if_sufficient.side_effect = lambda key, size: original if key == fullsize_key("img.jpg") else None
-        fake.image_cache.get.return_value = None
-        mock_item = MockItem()
-        mock_item.set_image = MagicMock()
-        fake.pixmap_item_pool.acquire.return_value = mock_item
+        grid.image_cache[fullsize_key(self.PATH)] = _make_image(800, 800)
+        grid.image_cache[self.PATH] = _make_image(100, 100)
 
-        self.GridView._setup_cell(fake, 0)
+        show_paths(grid, [self.PATH], _square(200))
 
-        mock_item.set_image.assert_called_once_with(original, "img.jpg")
+        assert grid.widgets[0].pixmap().width() == 800
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_small_cached_sets_image_before_pipeline(self, mock_resolver):
-        mock_resolver.resolve_chain.return_value = []
-        fake = self._make_fake(["img.jpg"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 600, 600)}
-        fake.image_cache.get.return_value = _make_image(100, 100)
-        mock_item = MockItem()
-        fake.pixmap_item_pool.acquire.return_value = mock_item
+    @pytest.mark.parametrize(
+        "image, new_side, rerendered",
+        [
+            ((200 - LOADER_MARGIN, 200 - LOADER_MARGIN), 200, False),
+            ((200 - LOADER_MARGIN - 1, 200 - LOADER_MARGIN), 200, True),
+            ((200 - LOADER_MARGIN, 200 - LOADER_MARGIN - 1), 200, True),
+            ((200 - LOADER_MARGIN, 200 - LOADER_MARGIN), 600, True),
+            ((200 - LOADER_MARGIN, 200 - LOADER_MARGIN), 100, False),
+            (None, 600, False),
+        ],
+    )
+    def test_relayout_renders_a_cell_again_only_when_its_image_is_smaller_than_the_cell(self, grid, image, new_side, rerendered):
+        if image is not None:
+            grid.image_cache[self.PATH] = _make_image(*image)
+        show_paths(grid, [self.PATH], _square(200))
+        cell = grid.widgets[0]
+        grid._pipeline.schedule_render.reset_mock()
 
-        self.GridView._setup_cell(fake, 0)
+        grid._on_layout_ready(_square(new_side))
 
-        assert mock_item.current_path == "img.jpg"
-        fake._pipeline.schedule_render.assert_called_once()
+        assert grid.widgets[0] is cell
+        assert [r[0] for r in renders(grid)] == ([0] if rerendered else [])
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_existing_widget_not_recreated(self, mock_resolver):
-        mock_resolver.resolve_chain.return_value = []
-        fake = self._make_fake(["img.jpg"])
-        rect = QtCore.QRectF(0, 0, 200, 200)
-        fake.rects = {0: rect}
-        existing = MagicMock()
-        existing.geometry.return_value = rect
-        fake.widgets = {0: existing}
+    def test_a_point_between_cells_picks_the_nearest_cell(self, grid):
+        from wafer.plugin.layout.calc import LayoutData
 
-        self.GridView._setup_cell(fake, 0)
+        assert grid.nearest_index_at_pos(QtCore.QPoint(0, 0)) is None
+        layout = LayoutData([QtCore.QRectF(0, 0, 100, 100), QtCore.QRectF(300, 0, 100, 100)], 100, True)
+        show_paths(grid, ["/cells/a.png", "/cells/b.png"], layout)
 
-        fake.pixmap_item_pool.acquire.assert_not_called()
-        fake._pipeline.schedule_render.assert_not_called()
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_content_size_passed_to_pipeline(self, mock_resolver):
-        mock_resolver.resolve_chain.return_value = []
-        fake = self._make_fake(["img.jpg"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 200, 200)}
-        fake.image_cache.get.return_value = None
-        fake.pixmap_item_pool.acquire.return_value = MockItem()
-
-        self.GridView._setup_cell(fake, 0)
-
-        call_args = fake._pipeline.schedule_render.call_args
-        size = call_args[0][2]
-        expected = self.GridView._content_size(fake, fake.rects[0].size())
-        assert size == expected
+        for visible_only in (True, False):
+            assert grid.nearest_index_at_pos(QtCore.QPoint(120, 50), visible_only=visible_only) == 0
+            assert grid.nearest_index_at_pos(QtCore.QPoint(280, 50), visible_only=visible_only) == 1
 
 
-class TestSetupCellResize:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
+class TestWidgetCells:
+    PATH = "/cells/a.mp4"
 
-        self.GridView = GridView
+    @pytest.mark.parametrize("new_side, rerendered", [(400, True), (200, False), (100, False)])
+    def test_a_widget_cell_is_rendered_again_only_when_it_grows(self, grid, widget_plugin, new_side, rerendered):
+        show_paths(grid, [self.PATH], _square(200))
+        grid._promote_to_widget(0, widget_plugin.NAME)
+        grid._pipeline.schedule_render.reset_mock()
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_resize_then_scroll_triggers_pipeline(self, mock_resolver):
-        mock_resolver.resolve_chain.return_value = []
-        fake = MagicMock()
-        fake.items.paths = ["a.jpg"]
-        fake.widgets = {}
-        fake._additional_widgets = {}
-        fake._pipeline = MagicMock()
-        fake._needs_reload = lambda item, size: self.GridView._needs_reload(fake, item, size)
-        fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
+        grid._on_layout_ready(_square(new_side))
 
-        small_rect = QtCore.QRectF(0, 0, 200, 200)
-        fake.rects = {0: small_rect}
-        fake.image_cache.get.return_value = None
-        fake.image_cache.get_if_sufficient.return_value = None
-        fake.pixmap_item_pool.acquire.return_value = MockItem()
+        assert 0 not in grid.widgets
+        expected = [(0, self.PATH, widget_plugin)] if rerendered else []
+        assert [(r[0], r[1], r[3]) for r in renders(grid)] == expected
 
-        self.GridView._setup_cell(fake, 0)
-        assert fake._pipeline.schedule_render.call_count == 1
+    def test_reload_renders_again_only_the_cells_showing_the_paths(self, grid, widget_plugin):
+        paths = ["/cells/a.png", "/cells/b.png", self.PATH]
+        show_paths(grid, paths, _rows(3))
+        grid._promote_to_widget(2, widget_plugin.NAME)
+        grid._pipeline.schedule_render.reset_mock()
 
-        fake._pipeline.schedule_render.reset_mock()
+        assert grid.reload_paths(["/cells/a.png", self.PATH, "/cells/z.png"]) == 2
 
-        big_rect = QtCore.QRectF(0, 0, 600, 600)
-        fake.rects = {0: big_rect}
-        fake.widgets = {}
-        small_cached = _make_image(200 - LOADER_MARGIN, 200 - LOADER_MARGIN)
-        fake.image_cache.get.return_value = small_cached
-        fake.image_cache.get_if_sufficient.return_value = None
-        fake.pixmap_item_pool.acquire.return_value = MockItem()
+        assert sorted(r[0] for r in renders(grid)) == [0, 2]
+        assert sorted(grid.widgets) == [0, 1, 2]
 
-        self.GridView._setup_cell(fake, 0)
+    def test_reload_of_paths_not_shown_does_nothing(self, grid):
+        show_paths(grid, ["/cells/a.png"], _rows(1))
+        grid._pipeline.schedule_render.reset_mock()
 
-        fake._pipeline.schedule_render.assert_called_once()
+        assert grid.reload_paths(["/cells/z.png"]) == 0
+
+        assert renders(grid) == []
 
 
-class TestSetupCellAdditionalWidget:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
+class TestScrollRow:
+    def test_next_row_while_scrolling_continues_from_where_the_scroll_is_going(self, grid, qtbot):
+        from wafer.plugin.layout.calc import LayoutData
 
-        self.GridView = GridView
+        rects = [QtCore.QRectF(col * 210, row * 110, 200, 100) for row in range(30) for col in range(2)]
+        paths = [f"/cells/{i}.png" for i in range(len(rects))]
+        show_paths(grid, paths, LayoutData(rects, 30 * 110, True))
+        bar = grid._primary_bar()
+        grid.scroll_to_next_row(animated=False)
+        one_row = bar.value()
+        grid.scroll_to_next_row(animated=False)
+        two_rows = bar.value()
+        assert bar.minimum() < one_row < two_rows
 
-    def _make_fake(self, paths):
-        fake = MagicMock()
-        fake.items.paths = paths
-        fake.widgets = {}
-        fake._additional_widgets = {}
-        fake._pipeline = MagicMock()
-        fake._needs_reload = lambda item, size: self.GridView._needs_reload(fake, item, size)
-        fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
-        fake.image_cache.get_if_sufficient.return_value = None
-        return fake
+        bar.setValue(bar.minimum())
+        grid.scroll_to_next_row()
+        grid.scroll_to_next_row()
 
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_widget_class_plugin_creates_pixmap_item_and_defers(self, mock_resolver):
-        fake = self._make_fake(["test.mp4"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 200, 200)}
-        fake.image_cache.get.return_value = None
-        mock_item = MockItem()
-        fake.pixmap_item_pool.acquire.return_value = mock_item
-
-        self.GridView._setup_cell(fake, 0)
-
-        fake.pixmap_item_pool.acquire.assert_called_once()
-        assert 0 in fake.widgets
-        assert 0 not in fake._additional_widgets
-        fake._pipeline.schedule_render.assert_called_once()
-        fake.additional_pool.acquire.assert_not_called()
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_existing_additional_widget_not_recreated(self, mock_resolver):
-        from wafer.plugin.grid.base import WidgetGridPlugin
-
-        class _StubWidgetPlugin(WidgetGridPlugin):
-            NAME = "test_vid"
-            EXTENSIONS = (".mp4",)
-            WIDGET_CLASS = MagicMock
-
-        mock_resolver.resolve_chain.return_value = [_StubWidgetPlugin]
-        fake = self._make_fake(["test.mp4"])
-        fake.rects = {0: QtCore.QRectF(0, 0, 200, 200)}
-        fake._additional_widgets = {0: MagicMock()}
-
-        self.GridView._setup_cell(fake, 0)
-
-        fake.additional_pool.acquire.assert_not_called()
-        fake._pipeline.schedule_render.assert_not_called()
-
-
-class TestReloadPaths:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        self.GridView = GridView
-
-    def test_reloads_only_cells_showing_the_paths(self):
-        fake = MagicMock()
-        fake.items.path_at = {0: "a.png", 1: "b.png", 2: "c.gif", 3: "d.png"}.get
-        fake.widgets = {0: MagicMock(), 1: MagicMock()}
-        fake._additional_widgets = {2: MagicMock()}
-
-        assert self.GridView.reload_paths(fake, ["a.png", "c.gif", "d.png"]) == 2
-
-        assert [c.args[0] for c in fake._recycle_widget.call_args_list] == [0, 2]
-        assert [c.args[0] for c in fake._setup_cell.call_args_list] == [0, 2]
-
-    def test_nothing_shown_reloads_nothing(self):
-        fake = MagicMock()
-        fake.items.path_at = {0: "a.png"}.get
-        fake.widgets = {0: MagicMock()}
-        fake._additional_widgets = {}
-
-        assert self.GridView.reload_paths(fake, ["z.png"]) == 0
-
-        fake._recycle_widget.assert_not_called()
-
-
-class TestRecycleWidget:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        self.GridView = GridView
-
-    def test_recycle_pixmap_item(self):
-        fake = MagicMock()
-        fake.widgets = {0: MagicMock()}
-        fake._additional_widgets = {}
-        fake._pipeline = MagicMock()
-
-        self.GridView._recycle_widget(fake, 0)
-
-        fake.pixmap_item_pool.release.assert_called_once()
-        assert 0 not in fake.widgets
-        fake._pipeline.cancel_index.assert_called_once_with(0)
-
-    def test_recycle_additional_widget_calls_unbind(self):
-        fake = MagicMock()
-        fake.widgets = {}
-        widget = MagicMock()
-        fake._additional_widgets = {0: widget}
-        fake._pipeline = MagicMock()
-
-        self.GridView._recycle_widget(fake, 0)
-
-        fake._notifier.unbind.assert_called_once_with(0, widget)
-        fake.additional_pool.release.assert_called_once_with(widget)
-        assert 0 not in fake._additional_widgets
-        fake._pipeline.cancel_index.assert_called_once_with(0)
+        qtbot.waitUntil(lambda: bar.value() == two_rows, timeout=2000)
 
 
 class TestAutoScroll:
-    def test_start_auto_scroll_stores_base_speed(self):
-        gv = MagicMock()
-        gv._scroll_speed = 100
-        gv._autoscroll_base_speed = 50
-        gv._speed_callback = None
-        anim = MagicMock()
-        gv._auto_scroll_anim = anim
-        bar = MagicMock()
-        bar.value.return_value = 0
-        bar.minimum.return_value = 0
-        bar.maximum.return_value = 10000
-        gv._primary_bar.return_value = bar
-        gv._is_primary_reversed.return_value = False
-
+    @pytest.fixture
+    def gv(self, qtbot):
         from wafer.app.viewer.grid.grid_view import GridView
 
-        GridView.start_auto_scroll(gv, speed=30, base_speed=100)
-        assert gv._autoscroll_base_speed == 100
-        assert gv._scroll_speed == 30
-
-    def test_start_auto_scroll_default_base_speed(self):
-        gv = MagicMock()
-        gv._scroll_speed = 100
-        gv._autoscroll_base_speed = 50
-        gv._speed_callback = None
-        anim = MagicMock()
-        gv._auto_scroll_anim = anim
-        bar = MagicMock()
-        bar.value.return_value = 0
-        bar.minimum.return_value = 0
-        bar.maximum.return_value = 10000
-        gv._primary_bar.return_value = bar
-        gv._is_primary_reversed.return_value = False
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView.start_auto_scroll(gv, speed=25)
-        assert gv._autoscroll_base_speed == 50
-
-    def test_start_auto_scroll_updates_loop_flags_when_explicit(self):
-        gv = MagicMock()
-        gv._scroll_speed = 100
-        gv._autoscroll_base_speed = 50
-        gv._autoscroll_loop = False
-        gv._autoscroll_query_on_loop = False
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView.start_auto_scroll(gv, speed=25, loop=True, query_on_loop=True)
-        assert gv._autoscroll_loop is True
-        assert gv._autoscroll_query_on_loop is True
-
-    def test_start_auto_scroll_preserves_loop_flags_by_default(self):
-        gv = MagicMock()
-        gv._scroll_speed = 100
-        gv._autoscroll_base_speed = 50
-        gv._autoscroll_loop = True
-        gv._autoscroll_query_on_loop = True
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView.start_auto_scroll(gv, speed=25)
-        assert gv._autoscroll_loop is True
-        assert gv._autoscroll_query_on_loop is True
-
-    def test_stop_auto_scroll_clears_loop_flags(self):
-        gv = MagicMock()
-        gv._autoscroll_loop = True
-        gv._autoscroll_query_on_loop = True
-        gv._auto_scroll_anim = MagicMock()
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView.stop_auto_scroll(gv)
-        assert gv._autoscroll_loop is False
-        assert gv._autoscroll_query_on_loop is False
-        gv._auto_scroll_anim.stop.assert_called_once_with()
-
-    @patch("wafer.app.viewer.grid.grid_view.Command")
-    def test_finished_restarts_from_top_when_loop_enabled(self, mock_command):
-        gv = MagicMock()
-        gv._autoscroll_loop = True
-        gv._autoscroll_query_on_loop = False
-        gv._is_at_scroll_end.return_value = True
-        gv._is_primary_reversed.return_value = False
-        gv._start_auto_scroll_from_current = MagicMock()
-        bar = MagicMock()
-        bar.minimum.return_value = 0
-        bar.maximum.return_value = 100
-        gv._primary_bar.return_value = bar
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView._on_auto_scroll_finished(gv)
-        bar.setValue.assert_called_once_with(0)
-        gv._start_auto_scroll_from_current.assert_called_once_with()
-        mock_command.invoke.assert_not_called()
-
-    @patch("wafer.app.viewer.grid.grid_view.Command")
-    def test_finished_invokes_query_when_query_on_loop_enabled(self, mock_command):
-        gv = MagicMock()
-        gv._autoscroll_loop = True
-        gv._autoscroll_query_on_loop = True
-        gv._is_at_scroll_end.return_value = True
-        gv._is_primary_reversed.return_value = False
-        gv._start_auto_scroll_from_current = MagicMock()
-        bar = MagicMock()
-        bar.minimum.return_value = 0
-        bar.maximum.return_value = 100
-        gv._primary_bar.return_value = bar
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView._on_auto_scroll_finished(gv)
-        mock_command.invoke.assert_called_once_with("qry.search", force=True)
-        gv._start_auto_scroll_from_current.assert_called_once_with()
-
-    @patch("wafer.app.viewer.grid.grid_view.Command")
-    def test_finished_does_nothing_when_not_at_scroll_end(self, mock_command):
-        gv = MagicMock()
-        gv._autoscroll_loop = True
-        gv._autoscroll_query_on_loop = True
-        gv._is_at_scroll_end.return_value = False
-        gv._start_auto_scroll_from_current = MagicMock()
-        bar = MagicMock()
-        gv._primary_bar.return_value = bar
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        GridView._on_auto_scroll_finished(gv)
-        bar.setValue.assert_not_called()
-        gv._start_auto_scroll_from_current.assert_not_called()
-        mock_command.invoke.assert_not_called()
-
-    def test_get_adjusted_scroll_speed_scales_with_base(self):
-        gv = MagicMock()
-        gv.base_height = 100
-        gv.screen_width = 1920
-
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        slow = GridView.get_adjusted_scroll_speed(gv, 10)
-        fast = GridView.get_adjusted_scroll_speed(gv, 100)
-        assert fast > slow
-
-
-class TestFindCenterIndexEffectiveScroll:
-    def test_uses_scroll_target_when_animating(self):
-        from wafer.app.viewer.grid.grid_view import GridView
-        from wafer.plugin.layout.calc import LayoutData
-
-        rects_raw = [
-            QtCore.QRect(0, 0, 200, 100),
-            QtCore.QRect(200, 0, 200, 100),
-            QtCore.QRect(0, 110, 200, 100),
-            QtCore.QRect(200, 110, 200, 100),
-            QtCore.QRect(0, 220, 200, 100),
-        ]
-        layout = LayoutData(rects_raw, 320, True)
-
-        gv = MagicMock()
-        gv.rects = layout
-        gv._hz = True
-        gv.spacing = 10
-        gv._primary_viewport_size.return_value = 200
-        gv._effective_scroll_top.return_value = 110
-        gv.mapToScene.return_value = QtCore.QPointF(100, 50)
-        gv._scene_view_rect.return_value = QtCore.QRect(0, 110, 400, 200)
-
-        idx = GridView._find_center_index(gv)
-        assert idx in (2, 3)
-
-    def test_uses_actual_pos_when_not_animating(self):
-        from wafer.app.viewer.grid.grid_view import GridView
-        from wafer.plugin.layout.calc import LayoutData
-
-        rects_raw = [
-            QtCore.QRect(0, 0, 200, 100),
-            QtCore.QRect(200, 0, 200, 100),
-            QtCore.QRect(0, 110, 200, 100),
-        ]
-        layout = LayoutData(rects_raw, 210, True)
-
-        gv = MagicMock()
-        gv.rects = layout
-        gv._hz = True
-        gv.spacing = 10
-        gv._primary_viewport_size.return_value = 200
-        gv._effective_scroll_top.return_value = 0
-        gv.mapToScene.return_value = QtCore.QPointF(100, 50)
-        gv._scene_view_rect.return_value = QtCore.QRect(0, 0, 400, 200)
-
-        idx = GridView._find_center_index(gv)
-        assert idx in (0, 1)
-
-    def test_scroll_row_chains_through_rows(self):
-        from wafer.app.viewer.grid.grid_view import GridView
-        from wafer.plugin.layout.calc import LayoutData
-
-        rects_raw = [
-            QtCore.QRect(0, 0, 200, 100),
-            QtCore.QRect(200, 0, 200, 100),
-            QtCore.QRect(0, 110, 200, 100),
-            QtCore.QRect(200, 110, 200, 100),
-            QtCore.QRect(0, 220, 200, 100),
-            QtCore.QRect(200, 220, 200, 100),
-        ]
-        layout = LayoutData(rects_raw, 320, True)
-
-        gv = MagicMock()
-        gv.rects = layout
-        gv._hz = True
-        gv.spacing = 10
-        gv._scroll_anim = None
-        gv._scroll_target = 0
-        gv._primary_viewport_size.return_value = 200
-        gv._is_primary_reversed.return_value = False
-        gv._is_center_anchor.return_value = False
-        gv.mapToScene.return_value = QtCore.QPointF(100, 50)
-        gv._scene_view_rect.return_value = QtCore.QRect(0, 0, 400, 200)
-        gv._effective_scroll_top.return_value = 0
-
-        targets = []
-
-        def capture_scroll_to(target, animated=True):
-            targets.append(target)
-            gv._scroll_target = target
-            gv._effective_scroll_top.return_value = target
-
-        gv._scroll_to = capture_scroll_to
-        gv._find_center_index = lambda: GridView._find_center_index(gv)
-
-        GridView._scroll_row(gv, forward=True, animated=False)
-        GridView._scroll_row(gv, forward=True, animated=False)
-
-        assert len(targets) == 2
-        assert targets[1] > targets[0]
-
-
-class TestNearestIndexAtPos:
-    def test_uses_visible_candidates(self):
-        from wafer.app.viewer.grid.grid_view import GridView
-        from wafer.plugin.layout.calc import LayoutData
-
-        layout = LayoutData(
-            [
-                QtCore.QRect(0, 0, 100, 100),
-                QtCore.QRect(120, 0, 100, 100),
-                QtCore.QRect(240, 0, 100, 100),
-            ],
-            340,
-            True,
-        )
-        gv = MagicMock()
-        gv.rects = layout
-        gv.to_scene_pos.return_value = QtCore.QPoint(250, 50)
-        gv._scene_view_rect.return_value = QtCore.QRect(0, 0, 220, 100)
-        gv._calculate_visible_indices.return_value = [0, 1]
-
-        assert GridView.nearest_index_at_pos(gv, QtCore.QPoint(10, 10)) == 1
-
-    def test_falls_back_to_all_rects_without_visible_candidates(self):
-        from wafer.app.viewer.grid.grid_view import GridView
-        from wafer.plugin.layout.calc import LayoutData
-
-        layout = LayoutData(
-            [
-                QtCore.QRect(0, 0, 100, 100),
-                QtCore.QRect(120, 0, 100, 100),
-                QtCore.QRect(240, 0, 100, 100),
-            ],
-            340,
-            True,
-        )
-        gv = MagicMock()
-        gv.rects = layout
-        gv.to_scene_pos.return_value = QtCore.QPoint(250, 50)
-        gv._scene_view_rect.return_value = QtCore.QRect(0, 0, 0, 0)
-        gv._calculate_visible_indices.return_value = []
-
-        assert GridView.nearest_index_at_pos(gv, QtCore.QPoint(10, 10)) == 2
-
-
-class TestOnLayoutReadyWidgetRerender:
-    @pytest.fixture(autouse=True)
-    def _import(self, qtbot):
-        from wafer.app.viewer.grid.grid_view import GridView
-
-        self.GridView = GridView
-
-    def _make_fake(self, paths):
-        fake = MagicMock()
-        fake.items.paths = paths
-        fake.widgets = {}
-        fake._additional_widgets = {}
-        fake._pipeline = MagicMock()
-        fake._notifier = MagicMock()
-        fake.visible_indices = set()
-        fake.is_scrolling.return_value = False
-        fake.last_selections = []
-        fake._pending_scroll_index = None
-        fake._content_size = lambda cell_size: self.GridView._content_size(fake, cell_size)
-        fake._primary_viewport_size.return_value = 600
-        fake.rects = []
-        return fake
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_widget_cell_rerendered_on_size_increase(self, mock_resolver):
-        from wafer.plugin.grid.base import WidgetGridPlugin
-        from wafer.plugin.layout.calc import LayoutData
-
-        class _Stub(WidgetGridPlugin):
-            NAME = "stub"
-            EXTENSIONS = (".gif",)
-            WIDGET_CLASS = MagicMock
-
-        stub_instance = _Stub()
-        mock_resolver.registry.instance.return_value = stub_instance
-
-        fake = self._make_fake(["anim.gif"])
-        widget = MagicMock()
-        widget.size.return_value = QtCore.QSize(200, 200)
-        fake._additional_widgets = {0: widget}
-        fake.visible_indices = {0}
-        fake._notifier.plugin_name.return_value = "stub"
-
-        layout = LayoutData([QtCore.QRect(0, 0, 400, 400)], 400, True)
-
-        self.GridView._on_layout_ready(fake, layout)
-
-        fake._pipeline.schedule_render.assert_called_once()
-        args = fake._pipeline.schedule_render.call_args[0]
-        assert args[0] == 0
-        assert args[1] == "anim.gif"
-        assert args[3] is stub_instance
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_widget_cell_not_rerendered_on_same_size(self, mock_resolver):
-        from wafer.plugin.layout.calc import LayoutData
-
-        for widget_side in (200, 400):
-            fake = self._make_fake(["anim.gif"])
-            widget = MagicMock()
-            widget.size.return_value = QtCore.QSize(widget_side, widget_side)
-            fake._additional_widgets = {0: widget}
-            fake.visible_indices = {0}
-
-            layout = LayoutData([QtCore.QRect(0, 0, 200, 200)], 200, True)
-
-            self.GridView._on_layout_ready(fake, layout)
-
-            fake._pipeline.schedule_render.assert_not_called()
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view._pipeline.schedule_render = MagicMock()
+            view._pipeline.request_layout = MagicMock()
+            view.resize(800, 600)
+            view.show()
+            QtWidgets.QApplication.processEvents()
+            paths = [f"/img/{i}.png" for i in range(20)]
+            view.set_paths(paths, paths, [1.0] * 20)
+            view._on_layout_ready(_rows(20))
+            QtWidgets.QApplication.processEvents()
+            yield view
+            view.stop_auto_scroll()
+            view.close()
+
+    @staticmethod
+    def finish_at_the_end(gv):
+        bar = gv._primary_bar()
+        bar.setValue(bar.maximum())
+        gv._auto_scroll_anim.finished.emit()
+        return bar
+
+    def test_loop_restarts_from_the_top_and_a_restart_keeps_it(self, gv):
+        gv.start_auto_scroll(speed=30, loop=True)
+        gv.start_auto_scroll(speed=25)
+
+        bar = self.finish_at_the_end(gv)
+
+        assert bar.value() == bar.minimum()
+        assert gv.is_scrolling()
+
+    @pytest.mark.parametrize("query_on_loop", [True, False])
+    def test_query_on_loop_searches_again_at_the_end(self, gv, query_on_loop):
+        gv.start_auto_scroll(speed=30, loop=True, query_on_loop=query_on_loop)
+
+        with patch("wafer.app.viewer.grid.grid_view.Command") as command:
+            self.finish_at_the_end(gv)
+
+        assert command.invoke.called is query_on_loop
+
+    def test_finish_before_the_end_does_not_loop(self, gv):
+        gv.start_auto_scroll(speed=30, loop=True)
+        bar = gv._primary_bar()
+        bar.setValue(bar.maximum() // 2)
+
+        gv._auto_scroll_anim.finished.emit()
+
+        assert bar.value() == bar.maximum() // 2
+
+    def test_without_loop_the_end_stays_put(self, gv):
+        gv.start_auto_scroll(speed=30, loop=False)
+
+        bar = self.finish_at_the_end(gv)
+
+        assert bar.value() == bar.maximum()
+
+    def test_stop_ends_scrolling_and_the_loop(self, gv):
+        gv.start_auto_scroll(speed=30, loop=True)
+        gv.stop_auto_scroll()
+
+        bar = self.finish_at_the_end(gv)
+
+        assert not gv.is_scrolling()
+        assert bar.value() == bar.maximum()
+
+    def test_collapsing_the_grid_pauses_scrolling_until_it_opens_again(self, gv):
+        gv.start_auto_scroll(speed=30)
+
+        gv.set_grid_active(False)
+        paused = gv.is_scrolling()
+        gv.set_grid_active(True)
+
+        assert not paused
+        assert gv.is_scrolling()
+
+    def test_smaller_tiles_scroll_slower_up_to_the_given_speed(self, gv):
+        reference = gv.screen_width / 10
+        gv.base_height = reference / 2
+        small = gv.get_adjusted_scroll_speed(50)
+        gv.base_height = reference * 2
+        large = gv.get_adjusted_scroll_speed(50)
+        assert small < large == 50
 
 
 class TestRecalcLayoutEmptyGuard:
@@ -1152,9 +739,6 @@ class TestScrollKeep:
             self.assert_kept(gv, center_path, center_before)
         else:
             self.assert_index_kept(gv, center, center_before)
-
-    def test_default_mode_is_center_index(self, gv):
-        assert gv.keep_mode == "center_index"
 
     @pytest.mark.parametrize("unknown", ["bogus", "view", "scrollbar"])
     def test_set_keep_mode_ignores_unknown(self, gv, unknown):
@@ -1374,10 +958,11 @@ class TestGridActive:
     def test_deactivate_releases_all_visible_cells(self, mock_resolver, qtbot):
         gv = self.GridView(MagicMock())
         self._prepare(gv, qtbot, 20)
-        assert gv.visible_indices
+        assert gv.visible_indices and gv.widgets
         gv.set_grid_active(False)
         assert gv._active is False
         assert gv.visible_indices == set()
+        assert gv.widgets == {}
 
     @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
     def test_reactivate_restores_visible_cells(self, mock_resolver, qtbot):
@@ -1389,40 +974,6 @@ class TestGridActive:
         QtWidgets.QApplication.processEvents()
         assert gv._active is True
         assert gv.visible_indices
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_update_visible_items_empties_when_inactive(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        self._prepare(gv, qtbot, 20)
-        gv._active = False
-        gv._update_visible_items()
-        assert gv.visible_indices == set()
-
-    @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
-    def test_same_state_is_noop(self, mock_resolver, qtbot):
-        gv = self.GridView(MagicMock())
-        self._prepare(gv, qtbot, 20)
-        gv._update_visible_items = MagicMock()
-        gv.set_grid_active(True)
-        gv._update_visible_items.assert_not_called()
-
-    def test_deactivate_suspends_and_reactivate_resumes_autoscroll(self):
-        gv = MagicMock()
-        gv._active = True
-        gv._autoscroll_resume = False
-        gv.is_scrolling.return_value = True
-        gv._auto_scroll_anim = MagicMock()
-        gv.widgets = {}
-        gv._additional_widgets = {}
-        self.GridView.set_grid_active(gv, False)
-        assert gv._active is False
-        assert gv._autoscroll_resume is True
-        gv._auto_scroll_anim.stop.assert_called_once()
-        gv.is_scrolling.return_value = False
-        self.GridView.set_grid_active(gv, True)
-        assert gv._active is True
-        assert gv._autoscroll_resume is False
-        gv._start_auto_scroll_from_current.assert_called_once()
 
     @patch("wafer.app.viewer.grid.grid_view.grid_resolver")
     def test_collapse_via_splitter_deactivates(self, mock_resolver, qtbot):

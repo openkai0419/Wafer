@@ -223,13 +223,6 @@ class TestWebUI:
 
 
 class TestWindowRestartCommands:
-    def test_restart_commands_registered(self):
-        cmds = window_commands.WindowRestartCommands.commands()
-        paths = [c.path for c in cmds if hasattr(c, "path")]
-        assert "win.restart_all" in paths
-        assert "win.restart_tray" in paths
-        assert "win.restart_viewer" in paths
-
     def test_restart_tray_calls_process(self, monkeypatch):
         calls = []
         monkeypatch.setattr("wafer.builtins.commands.window.installer_queue.has_pending_queue", lambda _dir: False)

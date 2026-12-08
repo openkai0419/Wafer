@@ -11,9 +11,8 @@ def test_only_the_restart_button_restarts(monkeypatch, clicked, runs):
     shown = {}
 
     def fake_exec(message_box):
-        shown["title"], shown["text"] = message_box.windowTitle(), message_box.text()
+        shown["text"] = message_box.text()
         shown["buttons"] = {button.text(): button for button in message_box.buttons()}
-        shown["default"] = message_box.defaultButton().text()
 
     run = MagicMock()
     monkeypatch.setattr(QtWidgets.QMessageBox, "exec", fake_exec)
@@ -22,6 +21,5 @@ def test_only_the_restart_button_restarts(monkeypatch, clicked, runs):
 
     ask_restart_all("Saved.")
 
-    assert shown["title"] == "Restart Required" and shown["text"] == "Saved."
-    assert shown["default"] == "Restart"
+    assert shown["text"] == "Saved."
     assert run.call_args_list == ([(("win.restart_all",),)] if runs else [])

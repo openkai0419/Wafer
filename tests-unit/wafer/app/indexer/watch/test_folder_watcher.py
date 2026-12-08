@@ -1,6 +1,6 @@
 import queue
 import time
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 
 class _Recorder:
@@ -430,27 +430,52 @@ def test_flush_empty():
     assert not scanner.request_update.called
 
 
-def test_exec_cleanup():
-    wf, scheduler, writer, scanner, progress = _make_watcher()
-    wf._exec("cleanup")
-    assert scheduler.submit.called
-    task = scheduler.submit.call_args[0][0]
-    assert task.name == "delete_orphans"
-
-
-def test_set_ignore_patterns_forwards_to_scanner():
+def test_set_ignore_sets_both_and_forwards_to_scanner_once(tmp_path):
+    root = tmp_path / "watched"
     wf, scheduler, writer, scanner, _ = _make_watcher()
-    wf.set_ignore_patterns(["*cache*"])
-    assert wf._ignore_pattern_re.match("my_cache_dir")
-    scanner.set_ignore_patterns.assert_called_once_with(["*cache*"])
+    _set_scope(wf, [root])
+    wf.set_ignore([str(root / "ignored")], ["*cache*"])
+    assert wf._is_in_scope(str(root / "photo.jpg"))
+    assert not wf._is_in_scope(str(root / "ignored" / "photo.jpg"))
+    assert not wf._is_in_scope(str(root / "my_cache_dir" / "photo.jpg"))
+    scanner.set_exclusions.assert_called_once_with([str(root / "ignored")], ["*cache*"])
 
 
-def test_set_ignore_sets_both_and_forwards_to_scanner_once():
-    wf, scheduler, writer, scanner, _ = _make_watcher()
-    wf.set_ignore(["C:/ignored"], ["*cache*"])
-    assert len(wf._ignore_paths) == 1
-    assert wf._ignore_pattern_re.match("my_cache_dir")
-    scanner.set_exclusions.assert_called_once_with(["C:/ignored"], ["*cache*"])
+@patch("wafer.app.indexer.watch.folder_watcher.Observer")
+def test_start_and_refresh_watch_the_existing_roots_and_rescan_all(mock_observer_cls, tmp_path):
+    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
+
+    existing = tmp_path / "watched"
+    existing.mkdir()
+    scanner = MagicMock()
+    wf = FolderWatcher(MagicMock(), MagicMock(), scanner, MagicMock())
+    try:
+        wf.start([str(existing), str(tmp_path / "missing")])
+        _wait(lambda: scanner.request_scan.call_count == 1)
+        wf.refresh_watch()
+        _wait(lambda: scanner.request_scan.call_count == 2)
+    finally:
+        wf.stop()
+
+    assert mock_observer_cls.call_count == 2
+    assert [c.args[1] for c in mock_observer_cls.return_value.schedule.call_args_list] == [str(existing)] * 2
+    first, second = (c.args[0] for c in scanner.request_scan.call_args_list)
+    assert first == second and len(first) == 2
+
+
+def test_request_cleanup_deletes_orphans_in_the_background():
+    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
+
+    scheduler, writer = MagicMock(), MagicMock()
+    wf = FolderWatcher(scheduler, writer, MagicMock(), MagicMock())
+    try:
+        wf.request_cleanup()
+        _wait(lambda: scheduler.submit.called)
+    finally:
+        wf.stop()
+
+    scheduler.submit.call_args.args[0].run()
+    writer.delete_orphans.assert_called_once_with()
 
 
 def test_is_in_scope_respects_ignore_pattern(tmp_path):
@@ -560,48 +585,6 @@ def test_is_in_scope_skips_normalize_when_no_ignore_pattern(monkeypatch):
     wf._is_in_scope("./photo.jpg")
 
     assert calls == []
-
-
-@patch("wafer.app.indexer.watch.folder_watcher.Observer")
-def test_start_reuses_observer_setup_and_rescans(mock_observer_cls, tmp_path):
-    from wafer.app.indexer.watch.path_scope import normalize_prefixes
-
-    existing = tmp_path / "watched"
-    existing.mkdir()
-    missing = tmp_path / "missing"
-    wf, *_ = _make_watcher()
-    wf.rescan_all = MagicMock()
-
-    wf.start([str(existing), str(missing)])
-
-    observer = mock_observer_cls.return_value
-    observer.schedule.assert_called_once_with(wf._emitter, str(existing), recursive=True)
-    observer.start.assert_called_once()
-    assert wf._watch_roots == [str(existing), str(missing)]
-    assert wf._folders == normalize_prefixes([str(existing), str(missing)])
-    wf.rescan_all.assert_called_once()
-
-
-def test_refresh_restarts_observer_and_rescans():
-    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
-
-    scheduler = MagicMock()
-    writer = MagicMock()
-    scanner = MagicMock()
-    progress = MagicMock()
-    wf = FolderWatcher(scheduler, writer, scanner, progress)
-    wf._folders = ["/watched"]
-    wf._watch_roots = ["/watched"]
-    wf._start_observer = MagicMock()
-    wf._exec = MagicMock()
-
-    wf.refresh_watch()
-    wf._q.put(("__stop__", None))
-    wf._worker.join(timeout=1.0)
-
-    assert not wf._worker.is_alive()
-    wf._start_observer.assert_called_once_with()
-    wf._exec.assert_called_once_with("rescan", ["/watched"])
 
 
 class TestExtractStable:

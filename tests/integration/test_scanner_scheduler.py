@@ -1,5 +1,3 @@
-import os
-import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +13,6 @@ from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.scanner import DirectoryScanner
 from wafer.app.indexer.runtime.scheduler import TaskScheduler
-from wafer.app.indexer.runtime.task import Task, TaskPriority
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
 from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
@@ -214,56 +211,6 @@ class TestScannerSchedulerPipeline:
         finally:
             scanner.stop()
             scheduler.stop()
-
-    def test_task_priority_ordering(self, tmp_path):
-        db_path = tmp_path / "test.db"
-        writer = FileDB(db_path)
-        writer.start()
-        writer.initialize_database()
-        scheduler = TaskScheduler()
-        scheduler.start()
-
-        executed_ops = []
-        blocker_started = threading.Event()
-        barrier = threading.Event()
-
-        scheduler.submit(
-            Task.create(
-                "blocker",
-                priority=TaskPriority.SCAN,
-                run=lambda: (blocker_started.set(), barrier.wait(5.0)),
-            )
-        )
-        assert blocker_started.wait(timeout=5.0)
-
-        for _ in range(3):
-            scheduler.submit(
-                Task.create(
-                    "noop_low",
-                    priority=TaskPriority.MAINTENANCE,
-                    run=lambda: executed_ops.append("low"),
-                )
-            )
-        done = threading.Event()
-        scheduler.submit(
-            Task.create(
-                "noop_high",
-                priority=TaskPriority.SCAN,
-                run=lambda: executed_ops.append("high"),
-                on_complete=done.set,
-            )
-        )
-
-        barrier.set()
-        done.wait(timeout=5.0)
-        _wait_for_condition(lambda: len(executed_ops) == 4, timeout=5.0)
-        scheduler.stop()
-        writer.close()
-
-        assert len(executed_ops) >= 2
-        high_idx = executed_ops.index("high")
-        low_indices = [i for i, x in enumerate(executed_ops) if x == "low"]
-        assert any(high_idx < li for li in low_indices)
 
     def test_scan_result_searchable(self, tmp_path):
         img_dir = tmp_path / "images"

@@ -1,7 +1,6 @@
 import pytest
 from PySide6 import QtWidgets
 
-from wafer.qt.common.dpi import dpix
 from wafer.qt.install.splash import InstallSplash
 
 
@@ -11,12 +10,6 @@ def app():
     if instance is None:
         instance = QtWidgets.QApplication([])
     return instance
-
-
-def test_log_area_present_by_default(app):
-    splash = InstallSplash("Test")
-    assert splash.findChild(QtWidgets.QTextEdit) is not None
-    assert splash.height() > dpix(80)
 
 
 def test_append_log_writes_text(app):

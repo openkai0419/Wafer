@@ -8,7 +8,6 @@ from wafer.app.viewer.state_coordinator import (
     QueryStateCoordinator,
     UIStateCoordinator,
 )
-from wafer.core.store.state import StateStore
 
 
 class _SearchService:
@@ -173,16 +172,6 @@ class TestQueryStateCoordinator:
         w.search_service.set_params = spy
         QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False})
         spy.assert_called_once_with({"contained_order": "separate"})
-
-    def test_restore_ignores_the_old_update_key(self, monkeypatch):
-        from PySide6 import QtCore
-
-        monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, fn: None)
-        w = _make_window()
-        QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False, "auto_execute_on_update": False})
-        assert w.search_service.get("auto_execute_on_file_update") is True
-        assert w.search_service.get("auto_execute_on_meta_update") is True
-        assert w.search_service.get("auto_execute_on_update") is None
 
     def test_contained_order_round_trips(self, monkeypatch):
         from PySide6 import QtCore

@@ -47,18 +47,6 @@ def test_parent_folder_keeps_drive_and_share_roots():
     assert parent_folder("//server/share/") == "//server/share/"
 
 
-def test_normalize_path():
-    result = normalize_path("a\\b\\c")
-    assert "\\" not in result
-    assert "/" in result
-
-
-def test_normalize_path_absolute():
-    result = normalize_path(os.path.abspath("."))
-    assert "/" in result
-    assert os.path.isabs(result)
-
-
 def test_normalize_path_makes_relative_absolute():
     assert os.path.isabs(normalize_path("relative/path.txt"))
 

@@ -64,14 +64,13 @@ def test_toasts_on_another_target_start_their_own_stack(qtbot):
     window.close()
 
 
-def test_stack_keeps_at_most_ten(qtbot):
+def test_stack_keeps_at_most_max_toasts(qtbot):
     window, target = make_target(qtbot)
 
     toasts = [show_toast(target, "notice 0", "info")]
     top = toasts[0].pos()
     toasts += [show_toast(target, f"notice {i}", "info") for i in range(1, MAX_TOASTS + 2)]
 
-    assert MAX_TOASTS == 10
     assert set(visible_toasts(window)) == set(toasts[2:])
     qtbot.waitUntil(lambda: toasts[2].pos() == top, timeout=2000)
     window.close()

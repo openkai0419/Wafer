@@ -99,7 +99,7 @@ def test_execute_paste_plans_with_ui_rejects_virtual_plan(monkeypatch, tmp_path)
 
 def test_execute_paste_plans_with_ui_preserves_result_order_with_virtual_plan(monkeypatch, tmp_path):
     from wafer.qt.transfer import paste
-    from wafer.core.platform.file_operations import OperationResult, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import OperationResult, PastePlanItem
 
     called = {}
 

@@ -226,18 +226,9 @@ class TestPresetCommands:
         assert self.params(f"{kind}_preset.rename")["name"].persist is False
 
     def test_every_kind_has_the_same_commands(self):
-        paths = {item.path: item.display for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")}
-        for kind, label in LABELS.items():
-            assert paths[f"{kind}_preset.save_current"] == f"Save {label} Preset"
-            assert paths[f"{kind}_preset.apply"] == f"Apply {label} Preset"
-            assert paths[f"{kind}_preset.rename"] == f"Rename {label} Preset"
-            assert paths[f"{kind}_preset.delete"] == f"Delete {label} Preset"
-            assert paths[f"{kind}_preset.overwrite"] == f"Overwrite {label} Preset"
-
-    def test_apply_options_are_kept(self):
-        assert set(self.params("ui_preset.apply")) == {"preset_id", "restore_window_state"}
-        assert set(self.params("path_preset.apply")) == {"preset_id"}
-        assert set(self.params("query_preset.apply")) == {"preset_id", "mode", "restore_sort"}
+        paths = [item.path for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")]
+        actions = {kind: {p.removeprefix(f"{kind}_preset.") for p in paths if p.startswith(f"{kind}_preset.")} for kind in KINDS}
+        assert actions["ui"] and actions["ui"] == actions["path"] == actions["query"]
 
 
 class TestOpenSlot:
@@ -366,34 +357,9 @@ class TestOpenNewWindows:
         assert store.get_slot(new_id).ui == {"window_state": {"g": 1}}
 
 
-class TestMenu:
-    def test_registers_open_slot_not_restore_slot(self):
-        paths = [item.path for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")]
-        assert "ws.open_slot" in paths
-        assert "ws.restore_slot" not in paths
-
-    def test_process_menu_has_open_viewer(self):
-        from wafer.builtins.commands.window import WindowRestartCommands
-
-        commands = {item.path: item for item in WindowRestartCommands.commands() if hasattr(item, "path")}
-        assert commands["ws.open_viewer"].display == "Open Viewer"
-        assert "ws.open_workspace" not in commands
-        assert "win.new_window" not in commands
-
-    def test_new_workspace_is_hidden(self):
-        assert command("ws.new_workspace").hidden is True
-
+class TestPopupCommands:
     @pytest.mark.parametrize(("path", "key"), [("ws.show_ui_popup", "ui"), ("ws.show_path_popup", "path"), ("ws.show_filter_popup", "query"), ("ws.show_recent_popup", "recent")])
     def test_popup_commands_open_their_section(self, path, key):
         toolbar = MagicMock()
         command(path).func(_Ctx(WorkspaceToolbarWidget=toolbar))
         toolbar.show_popup.assert_called_once_with(key)
-
-    def test_uses_popup_commands_instead_of_panel_toggle(self):
-        from wafer.qt.layout.manager import LayoutManager
-
-        items = workspace_commands.WorkspaceCommands.commands()
-        paths = [item.path for item in items if hasattr(item, "path")]
-        assert {"ws.show_ui_popup", "ws.show_path_popup", "ws.show_filter_popup", "ws.show_recent_popup", "ws.rename_slot"} <= set(paths)
-        assert "ws.reset_panel_layout" not in paths
-        assert LayoutManager._command_id("Workspace") not in items

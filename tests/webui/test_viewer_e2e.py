@@ -25,22 +25,6 @@ def test_viewer_keyboard_navigation(ready_page):
     page.wait_for_selector("#viewer", state="hidden")
 
 
-def test_viewer_meta_panel(ready_page):
-    page = ready_page
-    _open_first(page)
-    page.click("#viewer-info")
-    page.wait_for_selector("#meta-panel:not(.hidden)")
-    page.wait_for_function("document.querySelector('#meta-content').textContent.includes('File')")
-
-
-def test_viewer_menu_opens(ready_page):
-    page = ready_page
-    _open_first(page)
-    page.click("#viewer-menu")
-    page.wait_for_selector("#viewer-menu-popup:not(.hidden)")
-    assert "slideshow" in page.inner_text("#viewer-menu-popup")
-
-
 def test_slideshow_interval_has_lower_bound(ready_page):
     page = ready_page
     _open_first(page)

@@ -7,7 +7,6 @@ from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.binding.mixins import CommandBindingMixin
 from wafer.qt.commands.bridge import UI
 from wafer.qt.commands.command.context import CommandContext, Lazy
-from wafer.qt.commands.command.core import CommandRegistry
 from wafer.qt.commands.command.payload import CommandPayload
 from wafer.qt.commands.command.state import CommandOptionStore
 from wafer.builtins.commands.recollect import FileRecollectCommands, _folder_prefixes
@@ -22,14 +21,6 @@ def _no_registered_instances(monkeypatch):
 
 def _ctx(**extras):
     return CommandContext.create(None, "*", extras=extras)
-
-
-def test_recollect_commands_register_all_12_paths(qtbot):
-    FileRecollectCommands.register()
-    reg = CommandRegistry.instance()
-    for scope in ("files", "folder", "db", "all_db"):
-        for op in ("reset_prefix", "reset_all", "forget"):
-            assert reg.has_command(f"file.recollect.{scope}.{op}")
 
 
 @pytest.fixture

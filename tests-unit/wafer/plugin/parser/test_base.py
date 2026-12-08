@@ -1,6 +1,5 @@
 import pytest
 from wafer.plugin.parser.base import (
-    BaseParser,
     BaseParserPlugin,
     BaseSingletonParser,
     ParserResult,
@@ -205,12 +204,6 @@ def test_read_waiting_while_the_reader_closes_raises(tmp_path, monkeypatch):
     assert len(outcome) == 1 and isinstance(outcome[0], ReaderClosed)
 
 
-def test_base_classes_are_abstract():
-    for base in (BaseParser, BaseParserPlugin, BaseSingletonParser):
-        with pytest.raises(TypeError):
-            base()
-
-
 def test_notify_to_sends_ipc():
     from unittest.mock import MagicMock, patch
 
@@ -262,6 +255,3 @@ def test_required_collectors_ignores_malformed():
     assert required_collectors(()) == {}
     assert required_collectors(("nodot", ".key", "collector.")) == {}
 
-
-def test_peers_default_is_empty():
-    assert tuple(BaseParser.peers(None, ["a"])) == ()

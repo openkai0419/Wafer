@@ -23,7 +23,7 @@ def _answers(*, folder="merge", files=None, default="overwrite"):
 
 
 def test_pasting_a_file_onto_itself_keeps_it_and_saves_a_copy(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "a.txt"
     src.write_text("x", encoding="utf-8")
@@ -326,7 +326,7 @@ def test_a_folder_pasted_onto_a_same_named_folder_is_merged(tmp_path):
 
 
 def test_file_executor_merge_dir_overwrite_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -359,7 +359,7 @@ def test_file_executor_merge_dir_overwrite_child(tmp_path):
 
 
 def test_file_executor_merge_dir_skip_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -387,7 +387,7 @@ def test_file_executor_merge_dir_skip_child(tmp_path):
 
 
 def test_file_executor_merge_dir_rename_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -418,7 +418,7 @@ def test_file_executor_merge_dir_rename_child(tmp_path):
 
 
 def test_file_executor_merge_adds_new_files(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -654,6 +654,46 @@ def test_create_saves_under_a_new_name_when_the_destination_appeared(tmp_path):
     assert res.status == "ok"
     assert dst.read_text(encoding="utf-8") == "appeared"
     assert Path(res.dst).read_text(encoding="utf-8") == "new"
+
+
+def test_no_decision_pastes_and_keeps_an_existing_file(tmp_path):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src" / "a.txt"
+    src.parent.mkdir()
+    src.write_text("data", encoding="utf-8")
+    dst = tmp_path / "a.txt"
+    dst.write_text("existing", encoding="utf-8")
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=dst, conflict=False, suggested_dst=None)
+
+    res = FileExecutor().execute_plans([plan], decisions={})
+
+    assert res[0].status == "ok"
+    assert dst.read_text(encoding="utf-8") == "existing"
+    assert Path(res[0].dst).read_text(encoding="utf-8") == "data"
+
+
+def test_a_nested_merge_conflict_is_asked_where_it_is_found(tmp_path):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src_dir"
+    dst = tmp_path / "dst_dir"
+    (src / "sub").mkdir(parents=True)
+    (dst / "sub").mkdir(parents=True)
+    (src / "sub" / "nested.txt").write_text("src", encoding="utf-8")
+    (dst / "sub" / "nested.txt").write_text("dst", encoding="utf-8")
+    asked = []
+
+    def ask(conflict):
+        asked.append(conflict)
+        return "merge" if conflict.folders else "skip"
+
+    plan = PastePlanItem(index=0, src=src, is_dir=True, action="copy", dst_default=dst, conflict=True, suggested_dst=None)
+    res = FileExecutor(ask_conflict=ask).execute_plans([plan], {})
+
+    assert res[0].status == "ok"
+    assert [(c.dst, c.in_merge, c.selected_item) for c in asked if not c.folders] == [(dst / "sub" / "nested.txt", True, False)]
+    assert (dst / "sub" / "nested.txt").read_text(encoding="utf-8") == "dst"
 
 
 def test_create_never_merges_into_a_folder_that_appeared(tmp_path):

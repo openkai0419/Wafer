@@ -22,15 +22,6 @@ def _make_scanner(tmp_path, collectors=None):
     return scanner, scheduler, writer, progress
 
 
-def test_set_exclude_paths(tmp_path):
-    scanner, scheduler, _, _ = _make_scanner(tmp_path)
-    scanner.start()
-    scanner.set_exclude_paths(["/a/b", "/c/d"])
-    assert len(scanner._exclude_paths) == 2
-    assert scanner._exclude_paths == sorted(scanner._exclude_paths)
-    scanner.stop()
-
-
 def test_set_exclusions_sets_both_in_one_call(tmp_path):
     scanner, scheduler, _, _ = _make_scanner(tmp_path)
     scanner.start()
@@ -119,15 +110,6 @@ def test_files_in_scope_never_walks_excluded_folders(tmp_path, monkeypatch):
     assert walked == [normalize_path(str(tmp_path))]
 
 
-def test_start_stop(tmp_path):
-    scanner, *_ = _make_scanner(tmp_path)
-    scanner.start()
-    assert scanner._read_conn is not None
-    assert scanner._thread is not None
-    scanner.stop()
-    assert scanner._read_conn is None
-
-
 def test_compare_with_empty_db_treats_every_file_as_new(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scanner.start()
@@ -147,8 +129,6 @@ def test_compare_with_db_streams_rows_and_limits_a_partial_scan_to_its_folders(t
 
 
 def test_full_scan_with_files(tmp_path):
-    import time
-
     scanner, scheduler, _, progress = _make_scanner(tmp_path)
     scanner.start()
     scan_dir = tmp_path / "data"

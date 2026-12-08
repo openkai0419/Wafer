@@ -22,16 +22,6 @@ class TestThemedIcon:
         assert icon.isNull()
 
 
-class TestIconDraw:
-    def test_unknown_key_noop(self):
-        from wafer.qt.common.icon_engine import icon_draw
-
-        pm = QPixmap(32, 32)
-        p = QPainter(pm)
-        icon_draw("nonexistent", p, QRectF(0, 0, 32, 32), QColor(200, 200, 200))
-        p.end()
-
-
 class TestAllRegisteredIcons:
     def test_every_registered_icon_renders(self):
         from wafer.qt.common.icon_engine import _REGISTRY, icon_draw, themed_icon

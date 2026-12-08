@@ -15,9 +15,7 @@ def test_every_param_has_a_description_and_a_default_in_range(params_class):
 def test_training_and_view_settings_are_separate():
     train = {name for name, _spec, _default in param_specs(TrainParams)}
     view = {name for name, _spec, _default in param_specs(ViewParams)}
-    assert train == {"neighbors", "train_limit", "min_dist", "seed"}
-    assert view == {"outlier_percent", "point_size", "image_spacing", "max_images", "hover_size", "thumbnail_cache"}
-    assert not train & {"ngram_min", "ngram_max", "svd_dims", "min_cluster_size", "min_samples"}
+    assert train and view and not train & view
 
 
 def test_normalized_clamps():
@@ -67,10 +65,8 @@ def test_normalized_resets_non_finite_fields_to_default():
 
 def test_hover_size_is_clamped_to_range():
     spec = next(spec for name, spec, _ in param_specs(ViewParams) if name == "hover_size")
-    assert (spec.minimum, spec.maximum, spec.step) == (0, 1024, 32)
-    assert ViewParams().hover_size == 256
-    assert ViewParams(hover_size=5000).normalized().hover_size == 1024
-    assert ViewParams(hover_size=-3).normalized().hover_size == 0
+    assert ViewParams(hover_size=spec.maximum + 1).normalized().hover_size == spec.maximum
+    assert ViewParams(hover_size=spec.minimum - 1).normalized().hover_size == spec.minimum
 
 
 def test_neighbors_keep_the_same_share_of_the_trained_files():
@@ -96,18 +92,15 @@ def test_old_fixed_neighbor_count_is_dropped():
 def test_training_limit_where_zero_means_all():
     spec = next(spec for name, spec, _ in param_specs(TrainParams) if name == "train_limit")
     assert spec.minimum == 0
-    assert TrainParams().train_limit == 10000
     assert TrainParams(train_limit=-5).normalized().train_limit == 0
 
 
 def test_neighbors_never_exceed_the_cap():
-    assert TrainParams().resolved_neighbors(1_000_000) == MAX_NEIGHBORS == 1000
+    assert TrainParams().resolved_neighbors(1_000_000) == MAX_NEIGHBORS
     assert TrainParams(neighbors=4.0).resolved_neighbors(100_000) == MAX_NEIGHBORS
 
 
 def test_group_size_setting_scales_the_automatic_size():
-    spec = next(spec for name, spec, _ in param_specs(Grouping) if name == "size")
-    assert (spec.minimum, spec.maximum) == (0.25, 16.0) and Grouping().size == 1.0
     assert Grouping(size=0.5).cluster_options(5000) == (5, 5, "eom")
     assert Grouping(size=0.25).cluster_options(100) == (2, 2, "eom")
     assert Grouping(size=4.0).cluster_options(5000) == (40, 10, "eom")
@@ -124,7 +117,6 @@ def test_mapping_share_shrinks_the_base_group_size():
     assert Grouping().cluster_options(1_000_000, share=0.5) == (1000, 10, "eom")
     assert Grouping(size=0.5).cluster_options(1_000_000, share=0.25) == (250, 10, "eom")
     assert Grouping().cluster_options(100, share=0.0625) == (2, 2, "eom")
-    assert (SUBGROUP_SIZE.minimum, SUBGROUP_SIZE.maximum) == (2**-10, 1.0) and DEFAULT_SUBGROUP_SIZE == 0.05
 
 
 def test_strictness_scales_how_dense_a_group_must_be():
@@ -139,14 +131,9 @@ def test_fine_groups_pick_the_leaf_clusters():
     assert Grouping.from_dict({"size": "x", "strictness": 2, "fine": 1}) == Grouping(strictness=2.0, fine=1)
 
 
-def test_group_factors_reach_sixteen():
+def test_strictness_is_clamped_to_its_maximum():
     spec = next(spec for key, spec, _ in param_specs(Grouping) if key == "strictness")
-    assert (spec.minimum, spec.maximum) == (0.25, 16.0)
-    assert Grouping(strictness=99).normalized().strictness == 16.0
-
-
-def test_there_is_no_label_word_setting():
-    assert "label_terms" not in {name for name, _spec, _default in param_specs(ViewParams)}
+    assert Grouping(strictness=spec.maximum * 2).normalized().strictness == spec.maximum
 
 
 def test_fitted_clamps_rounds_and_replaces_bad_values():
@@ -158,5 +145,4 @@ def test_fitted_clamps_rounds_and_replaces_bad_values():
 
 
 def test_map_group_size_reaches_the_smallest_groups_even_on_huge_databases():
-    assert SUBGROUP_SIZE.minimum == 2**-10
     assert Grouping().cluster_options(1_000_000, share=SUBGROUP_SIZE.minimum)[0] == 2

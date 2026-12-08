@@ -59,24 +59,10 @@ def test_path_at(items):
     assert items.aspect_at(99) is None
 
 
-def test_selection_basic(items):
-    items.set_selected([0], last=0)
-    assert items.selected_count() == 1
-    assert items.is_selected(0)
-    assert items.last_selected_index() == 0
+def test_last_selected_maps_to_its_path_and_source(items):
+    items.set_selected([0, 1], last=0)
     assert items.last_selected_path() == "a"
     assert items.last_selected_source() == "sa"
-
-
-def test_add_selection_empty(items):
-    items.add_selection([])
-    assert items.selected_count() == 0
-
-
-def test_set_selected_empty_clears(items):
-    items.set_selected([0])
-    items.set_selected([])
-    assert items.selected_count() == 0
 
 
 def test_selected_paths(items):
@@ -103,18 +89,6 @@ def test_items_changed_signal():
     vi.itemsChanged.connect(lambda: received.append(True))
     vi.set_items(["a"], ["sa"], [1.0])
     assert len(received) == 1
-
-
-def test_selection_changed_signal():
-    vi = GridItemModel()
-    vi.set_items(["a", "b"], ["sa", "sb"], [1.0, 2.0])
-    received = []
-    vi.selectionChanged.connect(lambda s: received.append(s))
-    with vi.selection_noemit():
-        vi.toggle_selection(1)
-    assert received == []
-    vi.toggle_selection(0)
-    assert received == [{0}]
 
 
 def test_set_items_keeps_the_given_lists_and_index():

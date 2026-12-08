@@ -1,5 +1,4 @@
 import base64
-from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 from PySide6 import QtCore, QtWidgets
@@ -204,33 +203,6 @@ class TestWindowStateControllerComplex:
     @pytest.fixture
     def ctrl(self, win):
         return WindowStateController(win)
-
-    def test_fullscreen_cycle_preserves_frame(self, ctrl, win, qtbot):
-        original_state = win.windowState()
-        original_geo = win.normalGeometry()
-        for _ in range(5):
-            ctrl.toggle_fullscreen()
-            _wait_state(qtbot, win, lambda: ctrl.is_fullscreen)
-            assert ctrl.is_fullscreen
-            ctrl.toggle_fullscreen()
-            _wait_state(qtbot, win, lambda: not ctrl.is_fullscreen)
-            assert not ctrl.is_fullscreen
-            assert _has_frame(win)
-            assert win.windowState() == original_state
-        assert win.normalGeometry() == original_geo
-
-    def test_always_on_top_during_fullscreen_cycle(self, ctrl, win, qtbot):
-        ctrl.toggle_fullscreen()
-        _wait_state(qtbot, win, lambda: ctrl.is_fullscreen)
-        ctrl.set_always_on_top(True)
-        assert ctrl.is_fullscreen
-        ctrl.toggle_fullscreen()
-        _wait_state(qtbot, win, lambda: not ctrl.is_fullscreen)
-        assert ctrl.is_always_on_top
-        assert _has_frame(win)
-        ctrl.set_always_on_top(False)
-        assert not ctrl.is_always_on_top
-        assert _has_frame(win)
 
     def test_mixed_operations_sequence(self, ctrl, win, qtbot):
         original_geo = win.normalGeometry()

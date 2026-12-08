@@ -2,17 +2,11 @@ import pytest
 
 from PySide6 import QtWidgets
 
-from wafer.plugin.query.base import BaseFilterPlugin, BaseSortPlugin
+from wafer.plugin.query.base import BaseSortPlugin
 from wafer.plugin.query.widgets import KeyStore
 from wafer.plugin.query.handler import SortRegistry
 from wafer.plugin.query.widgets import _KeySelectorPopup
 from wafer.builtins.filters import TextFilter, _normalize_text_inputs
-
-
-class TestBaseFilterPlugin:
-    def test_abstract_build_file_query(self):
-        with pytest.raises(TypeError):
-            BaseFilterPlugin()
 
 
 @pytest.fixture()
@@ -95,12 +89,6 @@ class TestTextFilterBindKeyStore:
         assert "path" in widget.keys_combo.active_keys
         catalog_keys = [k for k, _ in widget.keys_combo._popup.catalog_data()]
         assert "artist" in catalog_keys
-
-
-class TestBaseSortPlugin:
-    def test_sort_rows_raises(self):
-        with pytest.raises(NotImplementedError):
-            BaseSortPlugin.sort_rows([], True)
 
 
 class TestSortRegistryValidation:

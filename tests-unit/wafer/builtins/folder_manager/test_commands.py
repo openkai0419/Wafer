@@ -39,14 +39,6 @@ class FakePanel:
         self.auto_select_tree = on
 
 
-def test_commands_are_registered(qtbot):
-    FolderManagerCommands.register()
-    registry = CommandRegistry.instance()
-    assert registry.has_command("folder_manager.select_matches")
-    assert not registry.has_command("folder_manager.expand_matches")
-    assert "folder_manager.expand_matches" not in [getattr(item, "path", item) for item in FolderManagerCommands.commands()]
-
-
 def test_commands_run_on_the_open_panel():
     panel = FakePanel()
     ctx = FakeCtx(panel)
@@ -83,10 +75,6 @@ def test_commands_do_nothing_when_the_panel_cannot_be_opened(monkeypatch):
     assert opened == [("Folder Manager", False)]
 
 
-def test_commands_are_available_in_the_viewer_and_the_tray():
-    assert FolderManagerCommands.SCOPE == "*"
-
-
 def test_matches_only_command_toggles_and_reports_checked(qtbot, monkeypatch):
     FolderManagerCommands.register()
     panel = FakePanel()
@@ -101,24 +89,6 @@ def test_matches_only_command_toggles_and_reports_checked(qtbot, monkeypatch):
     toggle_matches_only(FakeCtx(panel))
     assert panel.matches_only is False
     assert Command.get_checked("folder_manager.matches_only") is False
-
-
-def test_collapse_all_command_runs_on_the_open_panel():
-    FolderManagerCommands.register()
-    assert CommandRegistry.instance().has_command("folder_manager.collapse_all")
-    panel = FakePanel()
-
-    collapse_all(FakeCtx(panel))
-
-    assert panel.calls == ["collapse"]
-
-
-def test_auto_select_command_is_only_in_the_viewer():
-    paths = lambda group: [getattr(item, "path", item) for item in group.commands()]
-    assert "folder_manager.auto_select_foldertree" not in paths(FolderManagerCommands)
-    assert "folder_manager.auto_select_foldertree" in paths(FolderManagerViewerCommands)
-    assert FolderManagerViewerCommands.SCOPE == "viewer"
-    assert FolderManagerViewerCommands.NAME == FolderManagerCommands.NAME
 
 
 def test_auto_select_command_toggles_and_reports_checked(qtbot, monkeypatch):

@@ -1,8 +1,7 @@
-import pytest
 from PySide6 import QtWidgets
 
 from wafer.qt.commands.bridge import Menu
-from wafer.qt.commands.command.maker import MenuMaker, MenuHub
+from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.menu import is_sep_token, is_section_token
 
 

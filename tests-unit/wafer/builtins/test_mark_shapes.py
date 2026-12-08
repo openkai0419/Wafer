@@ -1,7 +1,13 @@
+import pytest
 from PySide6 import QtCore, QtGui
 
 from wafer.builtins.mark import shapes
-from wafer.qt.common.badge_engine import badge_shape_keys, badge_shape_pixmap, default_badge_shape_key, has_badge_shape
+from wafer.qt.common.badge_engine import badge_shape_pixmap
+
+
+@pytest.fixture(autouse=True)
+def standard_shapes():
+    shapes.register_standard_shapes()
 
 
 def _alpha_bounds(image: QtGui.QImage) -> QtCore.QRect:
@@ -20,15 +26,6 @@ def _alpha_bounds(image: QtGui.QImage) -> QtCore.QRect:
     if right < left or bottom < top:
         return QtCore.QRect()
     return QtCore.QRect(left, top, right - left + 1, bottom - top + 1)
-
-
-def test_builtin_mark_shapes_register_standard_keys(qtbot):
-    shapes.register_standard_shapes()
-    keys = badge_shape_keys()
-    for expected in ("circle", "square", "heart", "star", "triangle_up", "triangle_down", "diamond", "hexagon", "pentagon", "plus_filled", "cross_filled"):
-        assert expected in keys
-        assert has_badge_shape(expected)
-    assert default_badge_shape_key() == shapes.DEFAULT_SHAPE_KEY
 
 
 def test_builtin_mark_shape_pixmap_renders(qtbot):

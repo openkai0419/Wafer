@@ -122,12 +122,17 @@ class TestCommandGroupRegistry:
         reg.set_order(["FakeB", "FakeA"])
         assert reg.list_all() == [_FakeGroupB, _FakeGroup]
 
-    def test_set_order_gives_menu_hub_the_registry_order(self):
+    def test_set_order_orders_the_menu_blocks(self, monkeypatch):
         from wafer.qt.commands.command.menu import MenuHub
 
+        monkeypatch.setattr(MenuHub, "_instance", None)
+        hub = MenuHub.instance()
         reg = CommandGroupRegistry()
-        reg.set_order(["X", "Y"])
-        assert MenuHub.instance()._block_sort == reg.sorted_by_order
+        for group in (_FakeGroup, _FakeGroupB):
+            hub.register_paths(group, {}, [])
+            reg.register(group)
+        reg.set_order(["FakeB", "FakeA"])
+        assert hub.ordered_menu_classes() == [_FakeGroupB, _FakeGroup]
 
     def test_activate_ignores_set_order(self):
         order = []
@@ -235,6 +240,14 @@ def test_registering_the_same_class_again_keeps_its_place():
     assert reg.is_builtin(b1)
 
 
+def test_same_name_with_equal_priority_keeps_the_later_class():
+    reg = PluginRegistry()
+    first, second = _plugin("same", 50, "_First"), _plugin("same", 50, "_Second")
+    reg.register(first)
+    reg.register(second)
+    assert reg.list_all() == [second]
+
+
 def test_priority_kind_keeps_saved_then_priority():
     reg = PluginRegistry(PLUGIN_KIND_VIEWER)
     low, high, saved = _plugin("low", 0), _plugin("high", 100), _plugin("saved", -5)
@@ -242,21 +255,8 @@ def test_priority_kind_keeps_saved_then_priority():
     reg.register(high)
     reg.register(saved)
     assert reg.list_all() == [high, low, saved]
-    reg.set_order(["saved"])
+    reg.set_order(["gone", "saved"])
     assert reg.list_all() == [saved, high, low]
-
-
-def test_command_registry_activates_in_registration_order():
-    calls = []
-
-    def group(name, priority):
-        return type(f"_G_{name}", (PluginBase,), {"NAME": name, "PRIORITY": priority, "SCOPE": "viewer", "register": classmethod(lambda cls: calls.append(cls.NAME))})
-
-    reg = CommandGroupRegistry()
-    reg.register(group("Widgets/Ext", 1000))
-    reg.register(group("Widgets/Other", 0))
-    reg.activate("viewer")
-    assert calls == ["Widgets/Ext", "Widgets/Other"]
 
 
 def test_display_order_accepts_classes_without_name():

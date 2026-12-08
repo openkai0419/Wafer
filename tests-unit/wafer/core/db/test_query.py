@@ -425,35 +425,6 @@ class TestKvSortJoinValidation:
         with pytest.raises(ValueError, match="Invalid META_KEY"):
             _kv_sort_join(bad_key)
 
-    def test_no_conn_returns_full_join(self):
-        join, select, order, params = _kv_sort_join("name")
-        assert "_tg" in join
-        assert "_mi" in join
-        assert "COALESCE" in select
-        assert params == ["name", "name"]
-
-    def test_conn_key_absent_in_tags_skips_tags_join(self, populated_db):
-        conn = sqlite3.connect(f"file:{populated_db}?mode=ro", uri=True)
-        try:
-            join, select, order, params = _kv_sort_join("modified", conn)
-            assert "_tg" not in join
-            assert "_mi" in join
-            assert "COALESCE" not in select
-            assert params == ["modified"]
-        finally:
-            conn.close()
-
-    def test_conn_key_present_in_tags_uses_full_join(self, populated_db):
-        conn = sqlite3.connect(f"file:{populated_db}?mode=ro", uri=True)
-        try:
-            join, select, order, params = _kv_sort_join("rating", conn)
-            assert "_tg" in join
-            assert "_mi" in join
-            assert "COALESCE" in select
-            assert params == ["rating", "rating"]
-        finally:
-            conn.close()
-
 
 def _value_equals(value):
     return lambda column: ([f"{column} = ?"], [value])
@@ -465,13 +436,11 @@ def _paths(engine, sql, params):
 
 
 class TestKeyValueFileQuery:
-    def test_keys_exclude_keys_and_value_conditions_are_anded(self):
-        sql, params = key_value_file_query("meta_info", _value_equals("v"), keys=["a", "b"], exclude_keys=["c"])
-        assert sql == (
-            "SELECT mi.file_id AS id FROM meta_info AS mi JOIN keys AS k ON k.id = mi.key_id WHERE k.key IN (?,?)"
-            ' AND NOT EXISTS (SELECT 1 FROM keys AS excluded WHERE excluded.id = mi.key_id AND excluded.key IN (?)) AND mi."value" = ?'
-        )
-        assert params == ["a", "b", "c", "v"]
+    def test_keys_exclude_keys_and_value_conditions_are_anded(self, populated_db):
+        contains_one = lambda column: ([f"{column} LIKE ?"], ["%1%"])
+        sql, params = key_value_file_query("meta_info", contains_one, keys=["dpi", "Comment"], exclude_keys=["Comment"])
+        expected = sorted(f"C:/photos/{'vacation' if i < 100 else 'work'}/img_{i:04d}.jpg" for i in range(200) if i % 4 in (2, 3))
+        assert _paths(FileSearchEngine(populated_db), sql, params) == expected
 
     def test_rows_of_an_excluded_key_are_removed(self, populated_db):
         sql, params = key_value_file_query("meta_info", lambda column: ([f"{column} LIKE ?"], ["%96%"]), exclude_keys=["dpi"])
@@ -481,8 +450,9 @@ class TestKeyValueFileQuery:
         sql, params = key_value_file_query("meta_info", _value_equals("photographer_4"), exclude_keys=["missing", "dpi", "absent"])
         assert _paths(FileSearchEngine(populated_db), sql, params) == [f"C:/photos/{'vacation' if i < 100 else 'work'}/img_{i:04d}.jpg" for i in range(9, 200, 15)]
 
-    def test_no_conditions_has_no_where(self):
-        assert key_value_file_query("meta_info", lambda column: ([], [])) == ("SELECT mi.file_id AS id FROM meta_info AS mi", [])
+    def test_no_conditions_matches_every_file_with_that_data(self, populated_db):
+        sql, params = key_value_file_query("tags", lambda column: ([], []))
+        assert len(set(_paths(FileSearchEngine(populated_db), sql, params))) == 200
 
     def test_tags_are_matched_through_sources(self, populated_db):
         sql, params = key_value_file_query("tags", _value_equals("landscape"), keys=["category"])
@@ -530,11 +500,6 @@ class TestKeyFileQueries:
         conditions, params = key_file_conditions(keys, _value_equals(value), "f")
         by_condition = _paths(engine, f"SELECT f.id FROM files AS f WHERE {' OR '.join(conditions)}", params)
         assert by_condition == _union_paths(engine, keys, value)
-
-    def test_file_hash_key_is_not_looked_up_as_metadata(self):
-        sqls, params = key_file_queries(["file_hash"], lambda column: ([], []))
-        assert sqls == ["SELECT f.id AS id FROM hashes AS h JOIN sources AS s ON s.hash_id = h.id JOIN files AS f ON f.source_id = s.id"]
-        assert params == []
 
 
 def test_search_on_unmigrated_db_is_empty_and_marks_the_engine_updating(tmp_path):

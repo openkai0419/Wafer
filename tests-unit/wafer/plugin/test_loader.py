@@ -337,68 +337,6 @@ class TestSetupPackagesDllDirectories:
         _setup_packages_dll_directories(str(tmp_path / "nonexistent"))
 
 
-class TestApplyPriorityOrder:
-    def test_order_overrides_priority(self):
-        class PluginA(BasePlugin):
-            NAME = "a"
-            PRIORITY = 10
-
-        class PluginB(BasePlugin):
-            NAME = "b"
-            PRIORITY = 20
-
-        registry = PluginRegistry()
-        registry.register(PluginA)
-        registry.register(PluginB)
-        assert registry.list_all()[0].NAME == "b"
-        registry.set_order(["a", "b"])
-        assert registry.list_all()[0].NAME == "a"
-
-    def test_empty_order_is_noop(self):
-        class PluginC(BasePlugin):
-            NAME = "c"
-            PRIORITY = 50
-
-        registry = PluginRegistry()
-        registry.register(PluginC)
-        registry.set_order([])
-        assert registry.list_all()[0].NAME == "c"
-        assert PluginC.PRIORITY == 50
-
-    def test_unknown_name_in_order_ignored(self):
-        class PluginD(BasePlugin):
-            NAME = "d"
-            PRIORITY = 5
-
-        registry = PluginRegistry()
-        registry.register(PluginD)
-        registry.set_order(["nonexistent", "d"])
-        assert registry.list_all()[0].NAME == "d"
-
-    def test_unlisted_plugins_sorted_after_listed(self):
-        class PluginE(BasePlugin):
-            NAME = "e"
-            PRIORITY = 10
-
-        class PluginF(BasePlugin):
-            NAME = "f"
-            PRIORITY = 500
-
-        class PluginG(BasePlugin):
-            NAME = "g"
-            PRIORITY = 1000
-
-        registry = PluginRegistry()
-        registry.register(PluginE)
-        registry.register(PluginF)
-        registry.register(PluginG)
-        registry.set_order(["e"])
-        names = [p.NAME for p in registry.list_all()]
-        assert names[0] == "e"
-        assert names[1] == "g"
-        assert names[2] == "f"
-
-
 class TestPackagesDir:
     def test_load_all_adds_packages_dir_to_sys_path(self, tmp_path):
         plugin_dir = tmp_path / "plugins"

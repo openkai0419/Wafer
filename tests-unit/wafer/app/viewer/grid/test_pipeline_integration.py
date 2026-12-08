@@ -5,7 +5,7 @@ import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 from unittest.mock import MagicMock
 
-from wafer.qt.common.dispatcher import Dispatcher, CancelToken
+from wafer.qt.common.dispatcher import Dispatcher
 from wafer.app.viewer.grid.pipeline import GridPipeline
 from wafer.core.files.render_target import RenderPlan
 from wafer.plugin.grid.base import WidgetGridPlugin

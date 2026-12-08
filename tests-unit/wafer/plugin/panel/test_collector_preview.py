@@ -1,5 +1,7 @@
+import threading
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from wafer.plugin import CollectorPreviewWidget
@@ -105,3 +107,19 @@ def test_device_info_shows_unknown_on_error(qtbot, monkeypatch):
     w.request_device_info()
     qtbot.waitUntil(lambda: not w._device_ok, timeout=2000)
     assert "No IPC node" in w.device_label.text()
+
+
+def test_dropped_image_decodes_off_the_main_thread(qtbot, monkeypatch):
+    w = PreviewWidget()
+    qtbot.addWidget(w)
+    threads = []
+
+    def fake_load(path, size):
+        threads.append(threading.current_thread())
+        return np.zeros((8, 16, 3), dtype=np.uint8)
+
+    monkeypatch.setattr("wafer.plugin.panel.collector_preview.image_loader_resolver.load", fake_load)
+    monkeypatch.setattr(w, "request_preview", lambda: None)
+    w.set_preview_path("/a.png")
+    qtbot.waitUntil(lambda: not w.thumb_label.pixmap().isNull(), timeout=5000)
+    assert threads and threads[0] is not threading.main_thread()

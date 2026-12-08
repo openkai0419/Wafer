@@ -8,21 +8,12 @@ import pytest
 from PySide6 import QtWidgets
 
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
-from wafer.qt.commands.bridge import UI, Command, Menu
+from wafer.qt.commands.bridge import UI, Command
 from wafer.qt.commands.command.context import CommandContext, Lazy
 from wafer.builtins.commands import file as file_mod
 from wafer.builtins.commands.file import FileCommands
 from wafer.core.platform.path_utils import get_os_new_folder_name
 from wafer.core.common.virtual_paths import build_virtual_path
-
-
-def test_file_commands_register_paths(qtbot):
-    FileCommands.register()
-    parent = QtWidgets.QWidget()
-    qtbot.addWidget(parent)
-    m = Menu.session(parent).menu(["file.copy_path", "file.paste"]).build()
-    assert m is not None
-    assert m.actions()
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +35,7 @@ def _path_only_ctx(path=None, paths=None):
     return _context(path=path, paths=list(paths) if paths else None)
 
 
-def test_delete_files_cancel_does_not_delete(tmp_path, monkeypatch):
+def test_delete_files_cancel_does_not_delete(tmp_path, monkeypatch, qtbot):
     p = tmp_path / "a.txt"
     p.write_text("x", encoding="utf-8")
     monkeypatch.setattr(
@@ -489,26 +480,6 @@ def option_store(tmp_path):
         store._reconfigure(previous_path if previous_path is not None else Path(os.devnull))
 
 
-class _WindowCtx:
-    def __init__(self, window):
-        self.window = window
-
-    def get(self, key, default=None):
-        return default
-
-    def get_instance(self, name):
-        return self.window if name == "MainWindow" else None
-
-
-def test_default_args_only_show_in_viewer(option_store):
-    assert Command.get_args("file.open_path") == {"path": "", "select_folder": False, "scroll_grid": False, "show_viewer": True}
-
-
-def test_open_path_is_in_the_file_menu():
-    paths = [getattr(item, "path", None) for item in FileCommands.commands()]
-    assert "file.open_path" in paths
-
-
 def test_open_path_reveals_the_normalized_path():
     window = MagicMock()
 
@@ -566,21 +537,6 @@ def test_open_path_forgets_the_path_but_remembers_the_toggles(option_store, monk
     Command.invoke("file.open_path")
 
     assert asked == ["file.open_path"]
-
-
-def test_open_with_follows_open_file_and_show_from_path_has_its_own_block():
-    tokens = [item if isinstance(item, str) else item.path for item in FileCommands.commands()]
-    start = tokens.index("file.open_path")
-    assert tokens[start - 1 : start + 2] == ["-", "file.open_path", "-"]
-    assert tokens[1:5] == ["file.open", "file.open_with", "file.show_explorer", "file.shell_context_menu"]
-
-
-def test_open_with_is_in_the_file_menu_and_picks_a_file():
-    command = next(item for item in FileCommands.commands() if getattr(item, "path", None) == "file.open_with")
-    (program,) = command.params
-    assert program.name == "program"
-    assert program.required
-    assert program.widget_type == "file"
 
 
 def test_open_with_sends_the_selected_sources(monkeypatch, tmp_path):

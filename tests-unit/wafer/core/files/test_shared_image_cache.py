@@ -14,9 +14,9 @@ def restore_limit():
     shared_image_cache().max_bytes = before
 
 
-def test_default_limit_is_512_mib():
+def test_no_saved_limit_uses_the_default():
     app_settings.settings.remove(IMAGE_CACHE_KEY)
-    assert IMAGE_CACHE_DEFAULT_MB == 512 and image_cache_limit_mb() == 512
+    assert image_cache_limit_mb() == IMAGE_CACHE_DEFAULT_MB
 
 
 def test_setting_the_limit_saves_it_and_applies_it_at_once():

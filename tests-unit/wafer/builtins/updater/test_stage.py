@@ -262,3 +262,77 @@ class TestClaimResultFile:
 
     def test_missing_returns_none(self, tmp_path):
         assert stage.claim_result_file(tmp_path / "absent.txt") is None
+
+
+class TestRestartIntoLauncher:
+    @staticmethod
+    def install_stubs(monkeypatch):
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(stage, "get_launcher_path", lambda: Path("launcher.exe"))
+        monkeypatch.setattr(stage, "staged_version", lambda *a, **k: "99.0.0")
+        popen_calls: list = []
+        monkeypatch.setattr(stage.subprocess, "Popen", lambda *a, **k: popen_calls.append(a) or SimpleNamespace())
+
+        class FakeAppProcess:
+            waited: list = []
+
+            @staticmethod
+            def terminate_cmd(arg, wait=False):
+                pass
+
+            @staticmethod
+            def list_viewers():
+                return []
+
+            @staticmethod
+            def list_app(*args):
+                return ["webui"] if args == ("--webui",) else []
+
+            @staticmethod
+            def wait_procs_then_kill(procs):
+                FakeAppProcess.waited.append(list(procs))
+
+        monkeypatch.setattr("wafer.core.platform.process.AppProcess", FakeAppProcess)
+        return popen_calls, FakeAppProcess
+
+    @staticmethod
+    def host(qtbot):
+        from PySide6 import QtWidgets
+
+        widget = QtWidgets.QWidget()
+        qtbot.addWidget(widget)
+        return widget
+
+    def test_returns_false_without_staged_update(self, qtbot, monkeypatch):
+        monkeypatch.setattr(stage, "staged_version", lambda *a, **k: "")
+        assert stage.restart_into_launcher(self.host(qtbot)) is False
+
+    def test_webui_host_without_slot_id_restarts(self, qtbot, monkeypatch):
+        popen_calls, _ = self.install_stubs(monkeypatch)
+        host = self.host(qtbot)
+        closed = []
+        host.close = lambda: closed.append(True)
+
+        assert stage.restart_into_launcher(host) is True
+        assert len(popen_calls) == 1
+        assert closed == [True]
+
+    def test_mainwindow_host_shuts_down_other_slots(self, qtbot, monkeypatch):
+        from types import SimpleNamespace
+
+        from wafer.core.store.workspace import WorkspaceStore
+
+        popen_calls, process = self.install_stubs(monkeypatch)
+        monkeypatch.setattr(WorkspaceStore, "open_slot_ids", lambda self: ["s1", "s2"])
+        monkeypatch.setattr(WorkspaceStore, "set_restore_slot_ids", lambda self, ids: None)
+        sent: list = []
+        host = self.host(qtbot)
+        host._node = SimpleNamespace(send=lambda *a, **k: sent.append((a, k)))
+        host.slot_id = "s1"
+        host.close = lambda: None
+
+        assert stage.restart_into_launcher(host) is True
+        assert len(popen_calls) == 1
+        assert sent == [(("slot.shutdown", "s2"), {"dst": "viewer"}), (("app.shutdown",), {"dst": "webui"})]
+        assert process.waited[-1] == ["webui"]

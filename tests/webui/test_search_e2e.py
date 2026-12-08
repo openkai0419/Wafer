@@ -175,7 +175,6 @@ def test_key_catalog_groups_by_prefix(ready_page):
     page.wait_for_selector(".key-row")
 
     assert page.locator(".key-group").all_inner_texts() == ["exiftool", "wd14"]
-    assert page.locator("#key-catalog > *").first.get_attribute("class") == "key-row"
 
     row = page.locator(".key-row", has_text="Model").first
     assert row.inner_text().startswith("Model")

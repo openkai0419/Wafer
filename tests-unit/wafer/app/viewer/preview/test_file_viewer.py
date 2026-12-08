@@ -1,6 +1,6 @@
-from unittest.mock import MagicMock, patch, PropertyMock
+from unittest.mock import MagicMock
 from PySide6 import QtGui
-from wafer.app.viewer.preview.file_viewer import _format_meta, FileViewerController, ViewerBatch
+from wafer.app.viewer.preview.file_viewer import _format_meta, FileViewerController
 from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
 from wafer.plugin.viewer.base import ViewerContext, WidgetViewerPlugin
 from wafer.builtins.image_viewer.viewer import ImageViewer
@@ -462,312 +462,61 @@ class TestPathChangedClear:
         assert len(closed) == 1
 
 
-class _StubWidgetPlugin(WidgetViewerPlugin):
-    NAME = "stub_widget"
-    EXTENSIONS = (".mp4",)
-    PRIORITY = 100
-    WIDGET_CLASS = MagicMock
+class TestReloadShownFiles:
+    FIRST = _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png")
+    SECOND = _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png")
 
+    def _showing(self, qtbot, monkeypatch, current, contexts):
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
 
-def _make_viewer_stub():
-    content_viewer = MagicMock(spec=ContentViewerWidget)
-    image_widget = MagicMock()
-    placeholder = MagicMock()
-    content_viewer._placeholder = placeholder
-    content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
-    content_viewer._stack = MagicMock()
-    content_viewer._widget_map = {
-        _IMAGE_VIEWER_NAME: image_widget,
-        "stub_widget": MagicMock(),
-    }
+        model = FileViewModel()
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv)
+        monkeypatch.setattr(controller._dispatcher, "post", lambda *args, **kwargs: None)
+        monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: None)
+        paths = list(dict.fromkeys([current, *(c.path for c in contexts)]))
+        model.set_items(paths, paths)
+        model.set_path(current)
+        controller._set_target_contexts(contexts)
+        reloaded = []
+        monkeypatch.setattr(controller, "_on_path_changed", reloaded.append)
+        return controller, model, reloaded
 
-    def switch_to(name):
-        content_viewer._current_plugin_name = name
+    def test_settings_change_reloads_from_the_first_shown_file(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.SECOND.path, (self.FIRST, self.SECOND))
 
-    content_viewer.switch_to = switch_to
+        controller._on_viewer_settings_changed()
 
-    meta_viewer = MagicMock()
+        assert model.path() == self.FIRST.path
 
-    viewer = MagicMock(spec=FileViewerController)
-    viewer._pending_meta = None
-    viewer._pending_content = None
-    viewer._meta_shown = False
-    viewer._loading_path = None
-    viewer._target_plugin = None
-    viewer._target_contexts = ()
-    viewer._target_paths = ()
-    viewer._target_render_path = None
-    viewer._target_render_paths = ()
-    viewer.content_viewer = content_viewer
-    viewer.meta_viewer = meta_viewer
-    viewer.image_cache = MagicMock()
-    viewer.image_cache.get.return_value = None
+    def test_settings_change_reloads_in_place_when_the_first_shown_file_is_current(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.FIRST.path, (self.FIRST, self.SECOND))
 
-    viewer._flush = lambda: FileViewerController._flush(viewer)
-    viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-    viewer._on_path_changed = lambda path: FileViewerController._on_path_changed(viewer, path)
-    viewer._load_content = lambda path: FileViewerController._load_content(viewer, path)
-    viewer._set_target_contexts = lambda contexts: FileViewerController._set_target_contexts(viewer, contexts)
-    viewer.current_viewer_contexts = lambda: FileViewerController.current_viewer_contexts(viewer)
-    viewer.current_paths = lambda: FileViewerController.current_paths(viewer)
-    viewer._update_meta = MagicMock()
-    return viewer
+        controller._on_viewer_settings_changed()
 
+        assert model.path() == self.FIRST.path
+        assert reloaded == [self.FIRST.path]
 
-def test_flush_does_not_switch_when_content_missing():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
-    viewer._pending_content = None
-    viewer._flush()
-    assert viewer._pending_meta is not None
+    def test_a_changed_shown_file_rerenders(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, "/a.png", (_context("/a.png"), _context("/b.png")))
 
+        assert controller.reload_paths(["/b.png"]) is True
+        assert reloaded == ["/a.png"]
 
-def test_flush_does_not_switch_when_meta_missing():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    viewer._pending_content = (ViewerBatch(_IMAGE_VIEWER_NAME, "/a.png", (_context("/a.png"),)), MagicMock())
-    viewer._pending_meta = None
-    viewer._flush()
-    assert viewer._pending_content is not None
+    def test_a_changed_render_path_rerenders(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.FIRST.path, (self.FIRST,))
 
+        assert controller.reload_paths([self.FIRST.render_path]) is True
+        assert reloaded == [self.FIRST.path]
 
-def test_flush_shows_image_for_default():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    batch = ViewerBatch(_IMAGE_VIEWER_NAME, "/a.png", (_context("/a.png"),))
-    viewer._pending_content = (batch, None)
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
+    def test_other_files_do_not_rerender(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, "/a.png", (_context("/a.png"),))
 
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        viewer._flush()
-
-    assert viewer.content_viewer._current_plugin_name == _IMAGE_VIEWER_NAME
-    mock_resolver.render.assert_called_once_with(batch.contexts, plugin_name=_IMAGE_VIEWER_NAME)
-    viewer.meta_viewer.set_data.assert_called_once()
-    assert viewer._pending_content is None
-    assert viewer._pending_meta is None
-
-
-def test_flush_renders_widget_plugin():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = "stub_widget"
-    context = ViewerContext(path="/archive.zip::a.mp4", source="/archive.zip", render_path="/cache/a.mp4")
-    viewer._pending_content = (ViewerBatch("stub_widget", "/archive.zip::a.mp4", (context,)), None)
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
-
-    call_order = []
-    rendered = {}
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-
-        def render(contexts, plugin_name=None):
-            rendered["contexts"] = contexts
-            rendered["plugin_name"] = plugin_name
-            call_order.append("render")
-
-        mock_resolver.render = render
-        mock_resolver.deactivate = MagicMock()
-        mock_resolver.activate = MagicMock()
-
-        def tracking_switch(name):
-            call_order.append("switch")
-            viewer.content_viewer._current_plugin_name = name
-
-        viewer.content_viewer.switch_to = tracking_switch
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._flush = lambda: FileViewerController._flush(viewer)
-
-        viewer._flush()
-
-    assert call_order == ["switch", "render"]
-    assert rendered["contexts"] == (context,)
-    assert rendered["plugin_name"] == "stub_widget"
-    assert viewer.content_viewer._current_plugin_name == "stub_widget"
-
-
-def test_on_path_changed_dispatches_both_pipelines():
-    viewer = _make_viewer_stub()
-    viewer._dispatcher = MagicMock()
-    viewer._meta_cancel = MagicMock()
-    viewer._content_cancel = MagicMock()
-    viewer.image_cache = MagicMock()
-    viewer.image_cache.get.return_value = None
-    viewer.model = MagicMock()
-    viewer.model.dbpath = None
-    viewer.model.current_index.return_value = 0
-    viewer.model.path_at.return_value = "/test.mp4"
-    viewer.model.paths = ["/test.mp4"]
-    viewer.model.count.return_value = 1
-
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        mock_resolver.resolve.return_value = None
-        viewer._on_path_changed("/test.png")
-
-    viewer._update_meta.assert_called_once_with("/test.png")
-    assert viewer._target_plugin is None
-
-
-def test_on_path_changed_widget_sets_target():
-    viewer = _make_viewer_stub()
-
-    class _SyncDispatcher:
-        def post(self, task, cancel=None, priority=None):
-            task()
-
-        def invoke(self, callback):
-            callback()
-
-    viewer._dispatcher = _SyncDispatcher()
-    viewer._meta_cancel = MagicMock()
-    cancel_token = MagicMock()
-    cancel_token.is_cancelled.return_value = False
-    viewer._content_cancel = MagicMock()
-    viewer._content_cancel.renew.return_value = cancel_token
-    viewer.model = MagicMock()
-    viewer.model.dbpath = None
-    viewer.model.current_index.return_value = 0
-    viewer.model.path_at.return_value = "/test.mp4"
-    viewer.model.paths = ["/test.mp4"]
-    viewer.model.count.return_value = 1
-    viewer._resolve_viewer_batch = lambda paths, index, path, cancel=None: ViewerBatch("stub_widget", "/test.mp4", (_context("/test.mp4"),))
-    viewer._on_content_ready = lambda cancel, paths, batch: FileViewerController._on_content_ready(viewer, cancel, paths, batch)
-
-    initial_plugin = viewer.content_viewer._current_plugin_name
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        viewer._on_path_changed("/test.mp4")
-
-    assert viewer.content_viewer._current_plugin_name == initial_plugin
-    assert viewer._target_plugin == "stub_widget"
-
-
-def test_switch_to_activates_new_widget_plugin():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("stub_widget")
-
-        mock_resolver.activate.assert_called_once_with("stub_widget")
-    assert viewer.content_viewer._current_plugin_name == "stub_widget"
-
-
-def test_switch_to_deactivates_and_activates_between_plugins():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._widget_map["other_plugin"] = MagicMock()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("other_plugin")
-
-        mock_resolver.deactivate.assert_called_once_with("stub_widget")
-        mock_resolver.activate.assert_called_once_with("other_plugin")
-
-
-def test_switch_to_image_plugin_activates_image():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to(_IMAGE_VIEWER_NAME)
-
-        mock_resolver.deactivate.assert_called_once_with("stub_widget")
-        mock_resolver.activate.assert_called_once_with(_IMAGE_VIEWER_NAME)
-    assert viewer.content_viewer._current_plugin_name == _IMAGE_VIEWER_NAME
-
-
-def test_switch_to_unknown_plugin_uses_placeholder():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("missing_plugin")
-
-        viewer.content_viewer._stack.setCurrentWidget.assert_called_once_with(viewer.content_viewer._placeholder)
-        mock_resolver.activate.assert_not_called()
-
-
-def test_image_viewer_settings_change_reloads_from_current_batch_anchor():
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = "/archive.zip::second.png"
-    viewer._set_target_contexts(
-        (
-            _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png"),
-            _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png"),
-        )
-    )
-    viewer._on_viewer_settings_changed = lambda: FileViewerController._on_viewer_settings_changed(viewer)
-
-    viewer._on_viewer_settings_changed()
-
-    viewer.model.set_path.assert_called_once_with("/archive.zip::first.png")
-
-
-def test_image_viewer_settings_change_forces_reload_when_anchor_matches_current_path():
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = "/archive.zip::first.png"
-    viewer._set_target_contexts(
-        (
-            _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png"),
-            _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png"),
-        )
-    )
-    viewer._on_path_changed = MagicMock()
-    viewer._on_viewer_settings_changed = lambda: FileViewerController._on_viewer_settings_changed(viewer)
-
-    viewer._on_viewer_settings_changed()
-
-    viewer.model.set_path.assert_not_called()
-    viewer._on_path_changed.assert_called_once_with("/archive.zip::first.png")
-
-
-def _reload_stub(current: str, contexts):
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = current
-    viewer._set_target_contexts(contexts)
-    viewer.current_render_paths = lambda: FileViewerController.current_render_paths(viewer)
-    viewer._on_path_changed = MagicMock()
-    return viewer
-
-
-def test_reload_paths_rerenders_when_a_shown_file_changed():
-    viewer = _reload_stub("/a.png", (_context("/a.png"), _context("/b.png")))
-
-    assert FileViewerController.reload_paths(viewer, ["/b.png"]) is True
-
-    viewer._on_path_changed.assert_called_once_with("/a.png")
-
-
-def test_reload_paths_matches_render_paths():
-    viewer = _reload_stub("/x.zip::a.png", (_context("/x.zip::a.png", source="/x.zip", render_path="/cache/a.png"),))
-
-    assert FileViewerController.reload_paths(viewer, ["/cache/a.png"]) is True
-
-
-def test_reload_paths_ignores_other_files():
-    viewer = _reload_stub("/a.png", (_context("/a.png"),))
-
-    assert FileViewerController.reload_paths(viewer, ["/c.png"]) is False
-
-    viewer._on_path_changed.assert_not_called()
+        assert controller.reload_paths(["/c.png"]) is False
+        assert reloaded == []
 
 
 def test_image_viewer_reads_the_new_image_after_its_paths_are_discarded(qtbot, tmp_path):

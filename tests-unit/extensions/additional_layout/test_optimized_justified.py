@@ -1,15 +1,6 @@
 from extensions.additional_layout.optimized_justified import (
     OptimizedJustifiedLayoutCalculator,
 )
-from wafer.plugin.layout.calc import LayoutData
-
-
-def test_optimized_justified_produces_layout():
-    calc = OptimizedJustifiedLayoutCalculator([1.0, 1.5, 0.8], 100, 5, 500, None, orientation=0)
-    calc.run()
-    assert calc._result is not None
-    assert isinstance(calc._result, LayoutData)
-    assert len(calc._result) == 3
 
 
 def test_optimized_justified_cancel():

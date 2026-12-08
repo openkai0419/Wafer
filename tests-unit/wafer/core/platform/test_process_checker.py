@@ -4,8 +4,6 @@ import sys
 import time
 import threading
 
-import psutil
-import pytest
 
 from wafer.core.platform.process_checker import ParentProcessChecker
 
@@ -50,16 +48,10 @@ class TestParentProcessChecker:
         assert fired.wait(timeout=3)
         pc.stop()
 
-    def test_fires_on_pid_reuse_detection(self):
+    def test_fires_when_the_pid_now_belongs_to_a_newer_process(self, monkeypatch):
+        monkeypatch.setattr(ParentProcessChecker, "_get_create_time", staticmethod(lambda pid: 0.0))
         fired = threading.Event()
-        pc = ParentProcessChecker.__new__(ParentProcessChecker)
-        pc._parent_pid = os.getpid()
-        pc._parent_create_time = 0.0
-        pc._on_orphan = fired.set
-        pc._interval = 0.05
-        pc._stop = threading.Event()
-        pc._thread = None
-        pc._fired = False
+        pc = ParentProcessChecker(os.getpid(), on_orphan=fired.set, interval=0.05)
         pc.start()
         assert fired.wait(timeout=3)
         pc.stop()

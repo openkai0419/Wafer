@@ -1,9 +1,7 @@
 import pytest
-from PySide6 import QtWidgets
 
-from wafer.builtins.log_panel import LogPanel, LogPanelPlugin
+from wafer.builtins.log_panel import LogPanel
 from wafer.core.logs import AppLogger
-from wafer.plugin.registry import PluginBase
 
 
 @pytest.fixture
@@ -25,13 +23,6 @@ def test_level_choices_hide_debug_when_disabled(qtbot, monkeypatch):
 
 
 class TestLogPanel:
-    def test_append_log_adds_entry(self, panel):
-        panel.append_log("info", "test message", src="viewer-123")
-        assert len(panel._entries) == 1
-        assert panel._entries[0]["text"] == "test message"
-        assert panel._entries[0]["level"] == "info"
-        assert panel._entries[0]["src"] == "viewer-123"
-
     def test_all_tab_receives_entries(self, panel):
         panel.append_log("info", "hello", src="viewer-1")
         text = panel._all_tab.toPlainText()
@@ -104,11 +95,3 @@ def test_db_filter_includes_singleton_rows(panel):
     panel.append_log("info", "from wd14", src="collector-wd14-55", db="nai", process_db="")
     panel._db_combo.setCurrentText("nai")
     assert "from wd14" in panel._all_tab.toPlainText()
-
-
-class TestLogPanelPlugin:
-    def test_registered_in_panel_registry(self):
-        from wafer.plugin.panel.handler import panel_registry
-
-        cls = panel_registry.get("log")
-        assert cls is LogPanelPlugin

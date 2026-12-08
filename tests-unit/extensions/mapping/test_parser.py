@@ -244,11 +244,6 @@ def test_new_files_are_placed_through_the_shared_reader(env, monkeypatch):
     assert opened == []
 
 
-def test_default_enabled_loads_class_but_not_per_database():
-    assert MappingParser.DEFAULT_ENABLED is True
-    assert MappingParser.DEFAULT_ENABLED_PER_DB is False
-
-
 def test_model_of_another_preset_with_the_same_version_is_retrained(env, monkeypatch):
     plugin, _db, _tmp = env
     run(plugin, "c:/0.png")

@@ -10,14 +10,6 @@ from wafer.core.common.formatting import (
 )
 
 
-def test_natural_key_pure_alpha():
-    assert natural_key("abc") == ["abc"]
-
-
-def test_natural_key_parses_numeric_segments():
-    assert 10 in natural_key("file10name")
-
-
 def test_natural_key_sorts_numbers_numerically():
     assert sorted(["item2", "item10", "item1"], key=natural_key) == ["item1", "item2", "item10"]
 

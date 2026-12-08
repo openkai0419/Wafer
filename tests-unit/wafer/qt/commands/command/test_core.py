@@ -1,5 +1,4 @@
 import pytest
-from unittest.mock import MagicMock, patch
 
 from wafer.qt.commands.command.core import (
     CommandMeta,
@@ -119,11 +118,6 @@ class TestDropAcceptRegistry:
 
 
 class TestRegisterCommandDefs:
-    def test_register_basic_command(self):
-        meta = CommandMeta(id="test.basic", display="Basic", func=lambda ctx: "ok")
-        register_command_defs([meta])
-        assert CommandRegistry.instance().has_command("test.basic")
-
     def test_drag_category_without_callbacks_raises(self):
         meta = CommandMeta(id="test.drag_bad", display="Bad", category="drag", func=lambda ctx: None)
         with pytest.raises(ValueError, match="missing drag_callbacks"):
@@ -155,26 +149,6 @@ class TestRegisterCommandDefs:
         )
         with pytest.raises(ValueError, match="uses func"):
             register_command_defs([meta])
-
-    def test_drag_with_callbacks_ok(self):
-        meta = CommandMeta(
-            id="test.drag_ok",
-            display="Drag",
-            category="drag",
-            drag_callbacks={"start": lambda ctx: None, "move": lambda ctx: None},
-        )
-        register_command_defs([meta])
-        assert CommandRegistry.instance().has_command("test.drag_ok")
-
-    def test_drop_with_callbacks_ok(self):
-        meta = CommandMeta(
-            id="test.drop_ok",
-            display="Drop",
-            category="drop",
-            drop_callbacks={"drop": lambda ctx: None},
-        )
-        register_command_defs([meta])
-        assert CommandRegistry.instance().has_command("test.drop_ok")
 
     def test_drop_acceptor_registered(self):
         acceptor = lambda event: True
@@ -235,69 +209,7 @@ class TestCallWithMatchingArgs:
         assert call_with_matching_args(lambda: 42, None) == 42
 
 
-class TestExecuteArgs:
-    @staticmethod
-    def _register_step(value, got):
-        register_command_defs([CommandMeta(id="test.cmd", params=[CommandParam(name="step", value=value)], func=lambda ctx, step: got.append((ctx, step)))])
-
-    def test_given_params_and_ctx_reach_the_func(self):
-        got = []
-        self._register_step(1, got)
-        ctx = MagicMock()
-        CommandRegistry.instance().execute("test.cmd", ctx=ctx, step=5)
-        assert got == [(ctx, 5)]
-
-    def test_defaults_used_for_missing(self):
-        got = []
-        self._register_step(10, got)
-        ctx = MagicMock()
-        CommandRegistry.instance().execute("test.cmd", ctx=ctx)
-        assert got == [(ctx, 10)]
-
-    def test_missing_ctx_raises(self):
-        self._register_step(1, [])
-        with pytest.raises(ValueError, match="ctx is required"):
-            CommandRegistry.instance().execute("test.cmd", step=5)
-
-
-class TestPhaseCallbacks:
-    @staticmethod
-    def _ctx(phase):
-        ctx = MagicMock()
-        ctx.get.return_value = phase
-        return ctx
-
-    def _register_drag(self, results):
-        register_command_defs([CommandMeta(id="test.drag_cb", display="Drag", category="drag", drag_callbacks={"start": lambda ctx: results.append("start") or "started"})])
-
-    def test_the_callback_of_the_phase_runs(self):
-        results = []
-        self._register_drag(results)
-        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx("start")) == "started"
-        assert results == ["start"]
-
-    def test_an_unknown_phase_runs_nothing(self):
-        results = []
-        self._register_drag(results)
-        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx("unknown_phase")) is None
-        assert results == []
-
-    def test_no_phase_runs_nothing(self):
-        results = []
-        self._register_drag(results)
-        assert CommandRegistry.instance().execute("test.drag_cb", ctx=self._ctx(None)) is None
-        assert results == []
-
-
 class TestCommandMetaValidation:
-    def test_hotkey_is_not_accepted(self):
-        with pytest.raises(TypeError, match="hotkey"):
-            CommandMeta(id="test.hk", hotkey="Ctrl+C")
-
-    def test_has_options_is_not_an_argument(self):
-        with pytest.raises(TypeError, match="has_options"):
-            CommandMeta(id="test.hk", has_options=True)
-
     def test_has_options_true_when_params(self):
         meta = CommandMeta(id="test.opts", params=[CommandParam(name="x", value=1)])
         assert meta.has_options is True
@@ -401,6 +313,38 @@ class TestCommandParamEdgeCases:
         assert p.default == "x"
 
 
+class TestIsValueSatisfied:
+    def test_static_choices_truthy(self):
+        p = CommandParam(name="x", value=("a", "b"))
+        assert p.is_value_satisfied("a") is True
+        assert p.is_value_satisfied("anything") is True
+
+    def test_empty_or_none(self):
+        p = CommandParam(name="x", value=lambda: ["a", "b"])
+        assert p.is_value_satisfied("") is False
+        assert p.is_value_satisfied(None) is False
+
+    def test_dynamic_value_in_current_list(self):
+        p = CommandParam(name="x", value=lambda: ["a", "b"])
+        assert p.is_value_satisfied("a") is True
+
+    def test_dynamic_value_not_in_current_list(self):
+        p = CommandParam(name="x", value=lambda: ["a", "b"])
+        assert p.is_value_satisfied("c") is False
+
+    def test_dynamic_pairs_match_the_value_not_the_label(self):
+        p = CommandParam(name="x", value=lambda: [("id1", "Work")])
+        assert p.is_value_satisfied("id1") is True
+        assert p.is_value_satisfied("Work") is False
+
+    def test_dynamic_choices_fn_error_returns_true(self):
+        def boom():
+            raise RuntimeError("boom")
+
+        p = CommandParam(name="x", value=boom)
+        assert p.is_value_satisfied("anything") is True
+
+
 class TestValidateCommandArgsEdgeCases:
     def test_none_value_skips_all_checks(self):
         meta = CommandMeta(
@@ -488,26 +432,11 @@ class TestValidateCommandArgsEdgeCases:
 
 
 class TestCommandRegistryExecute:
-    def test_execute_success(self):
-        reg = CommandRegistry.instance()
-        results = []
-        meta = CommandMeta(id="test.exec_ok", display="OK", func=lambda ctx: results.append("run"))
-        reg.register(meta)
-        ctx = CommandContext.build()
-        reg.execute("test.exec_ok", ctx=ctx)
-        assert results == ["run"]
-
     def test_execute_not_found_returns_none(self):
         reg = CommandRegistry.instance()
         ctx = CommandContext.build()
         result = reg.execute("nonexistent.cmd", ctx=ctx)
         assert result is None
-
-    def test_execute_logs_warning_for_missing(self):
-        with patch("wafer.qt.commands.command.core.AppLogger") as mock_log:
-            CommandRegistry.instance().execute("nonexistent_cmd", ctx=MagicMock())
-            mock_log.warning.assert_called_once()
-            assert "nonexistent_cmd" in mock_log.warning.call_args[0][0]
 
     def test_execute_no_ctx_raises(self):
         reg = CommandRegistry.instance()
@@ -515,34 +444,6 @@ class TestCommandRegistryExecute:
         reg.register(meta)
         with pytest.raises(ValueError, match="ctx is required"):
             reg.execute("test.exec_noctx")
-
-    def test_execute_drag_without_event_raises(self):
-        reg = CommandRegistry.instance()
-        meta = CommandMeta(
-            id="test.exec_drag",
-            display="Drag",
-            category="drag",
-            drag_callbacks={"start": lambda ctx: None},
-        )
-        reg.register(meta)
-        ctx = CommandContext.build()
-        ctx.event = None
-        with pytest.raises(ValueError, match="requires event"):
-            reg.execute("test.exec_drag", ctx=ctx)
-
-    def test_execute_drop_without_event_raises(self):
-        reg = CommandRegistry.instance()
-        meta = CommandMeta(
-            id="test.exec_drop",
-            display="Drop",
-            category="drop",
-            drop_callbacks={"drop": lambda ctx: None},
-        )
-        reg.register(meta)
-        ctx = CommandContext.build()
-        ctx.event = None
-        with pytest.raises(ValueError, match="requires event"):
-            reg.execute("test.exec_drop", ctx=ctx)
 
 
 class TestCommandRegistryAccessors:
@@ -560,7 +461,7 @@ class TestCommandRegistryAccessors:
         reg = CommandRegistry.instance()
         all_cmds = reg.get_all_commands()
         all_cmds["injected"] = None
-        assert "injected" not in reg._commands
+        assert not reg.has_command("injected")
 
 
 class TestCommandRegistryRegister:

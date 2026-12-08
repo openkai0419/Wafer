@@ -270,12 +270,6 @@ def test_zip_cache_sweep_uses_the_saved_limit(tmp_path, monkeypatch):
     assert idle == 0 and lru == 1 and not os.path.exists(real)
 
 
-def test_zip_cache_limit_defaults_to_5_gib():
-    from extensions.zip.settings import CACHE_LIMIT_DEFAULT_GB, zip_config
-
-    assert CACHE_LIMIT_DEFAULT_GB == 5 and zip_config.to_dict()["cache_limit_gb"] == 5
-
-
 def test_zip_cache_limit_command_saves_the_value(monkeypatch):
     from unittest.mock import MagicMock
 

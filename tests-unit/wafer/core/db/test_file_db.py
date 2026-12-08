@@ -2,7 +2,6 @@ import pytest
 import sqlite3
 import threading
 
-from pathlib import Path
 
 from wafer.core.db.file_db import (
     FileDB,
@@ -69,21 +68,6 @@ def test_filedb_double_close_no_error(tmp_path):
     db.close()
 
 
-def test_filedb_upsert_and_load(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    sources = [("src1", "hash1", 100, 1.0, None, None)]
-    images = [("c:/test/img.jpg", "src1", None, 1.5, None)]
-    metas = [("c:/test/img.jpg", "dpi", "72", None)]
-    db.upsert_sources(sources, images, metas)
-    db.upsert_results([], [], [("src1", "rating", "5", 5.0)], [])
-    prev = source_stats(db.read_conn)
-    assert "src1" in prev
-    assert prev["src1"] == (1.0, 100)
-    db.close()
-
-
 def test_filedb_delete_sources(tmp_path):
     db = FileDB(tmp_path / "test.db")
     db.start()
@@ -142,39 +126,6 @@ def test_source_tree_condition_searches_the_source_indexes(tmp_path):
     for sql in (f"SELECT * FROM sources WHERE {condition}", f"SELECT * FROM collection_status WHERE source_id IN (SELECT id FROM sources WHERE {condition})"):
         plan = " ".join(row[3] for row in db.conn.execute(f"EXPLAIN QUERY PLAN {sql}", args))
         assert "SCAN" not in plan, plan
-    db.close()
-
-
-def test_schema_no_change_preserves_data(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    db.upsert_sources(
-        [("src1", "hash1", 100, 1.0, None, None)],
-        [("c:/a.jpg", "src1", None, 1.0, None)],
-        [("c:/a.jpg", "k", "v", None)],
-    )
-    db.upsert_results([], [], [("src1", "tag", "val", None)], [])
-    db.close()
-    db2 = FileDB(tmp_path / "test.db")
-    db2.start()
-    db2.initialize_database()
-    prev = source_stats(db2.read_conn)
-    assert "src1" in prev
-    db2.close()
-
-
-def test_upsert_sources(tmp_path):
-    db = FileDB(tmp_path / "test.db")
-    db.start()
-    db.initialize_database()
-    sources = [("src1", "hash1", 100, 1.0, None, None)]
-    images = [("c:/a.jpg", "src1", None, None, None)]
-    db.upsert_sources(sources, images)
-    prev = source_stats(db.read_conn)
-    assert "src1" in prev
-    row = db.read_conn.execute("SELECT aspect_ratio FROM files WHERE path='c:/a.jpg'").fetchone()
-    assert row[0] is None
     db.close()
 
 

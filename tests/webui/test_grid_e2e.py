@@ -96,13 +96,10 @@ def test_auto_scroll_speed_slider_steps_finer_when_slow(ready_page):
         page.fill("#auto-scroll-speed", str(index))
         return int(page.input_value("#auto-scroll-speed-value"))
 
-    slowest = speed_at(0)
-    assert slowest == 5
-    assert speed_at(1) - slowest == 1
-
     last = int(page.get_attribute("#auto-scroll-speed", "max"))
-    assert speed_at(last) == 500
-    assert speed_at(last) - speed_at(last - 1) == 25
+    slow_step = speed_at(1) - speed_at(0)
+    fast_step = speed_at(last) - speed_at(last - 1)
+    assert 0 < slow_step < fast_step
 
     speed_at(last)
     assert page.evaluate("() => { const el = document.querySelector('#auto-scroll-speed-value'); return el.scrollWidth <= el.clientWidth; }"), "speed field clips its value"

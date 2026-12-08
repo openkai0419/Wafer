@@ -5,7 +5,6 @@ from wafer.builtins.batch_renamer.popup import ColumnSettingsPopup
 from wafer.builtins.batch_renamer.engine import RenameColumn
 from wafer.builtins.rename_sources import (
     NameSource,
-    FixedSource,
     ExtSource,
     SequentialSource,
 )
@@ -83,14 +82,6 @@ class TestColumnSettingsPopup:
         assert enabled_cb[0].isChecked()
         enabled_cb[0].setChecked(False)
         assert not col.enabled
-
-    def test_source_config_widget_embedded(self, qtbot):
-        src = FixedSource("hello")
-        col = RenameColumn(src)
-        popup = ColumnSettingsPopup(col)
-        qtbot.addWidget(popup)
-        config_widgets = popup.findChildren(RenameConfigWidget)
-        assert len(config_widgets) == 1
 
     def test_sequential_resequence_signal(self, qtbot):
         src = SequentialSource()

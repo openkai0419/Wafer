@@ -1,15 +1,13 @@
 import time
-import struct
 
 import pytest
 from PIL import Image
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 pytestmark = pytest.mark.unstable
 from unittest.mock import MagicMock
 
 from wafer.app.viewer.grid.grid_view import GridView
-from wafer.app.viewer.grid.items import GridItemModel
 
 
 @pytest.fixture(autouse=True, scope="module")

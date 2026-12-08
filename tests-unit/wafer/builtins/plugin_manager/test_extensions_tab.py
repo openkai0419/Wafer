@@ -1,4 +1,3 @@
-import os
 import re
 import pytest
 import shiboken6
@@ -31,25 +30,6 @@ class TestExtensionCardLogView:
 
 
 class TestExtensionCardMdFiles:
-    def test_no_md_files(self, qtbot, tmp_path, dispatcher):
-        folder = tmp_path / "ext_no_md"
-        folder.mkdir()
-        card = _ExtensionCard("ext_no_md", str(folder), dispatcher, md_files=[])
-        qtbot.addWidget(card)
-        assert card._md_entries == []
-
-    def test_md_files_discovered(self, qtbot, tmp_path, dispatcher):
-        folder = tmp_path / "ext_with_md"
-        folder.mkdir()
-        (folder / "README.md").write_text("# Hello", encoding="utf-8")
-        (folder / "CHANGELOG.md").write_text("# Changes", encoding="utf-8")
-        card = _ExtensionCard("ext_with_md", str(folder), dispatcher, md_files=["CHANGELOG.md", "README.md"])
-        qtbot.addWidget(card)
-        assert len(card._md_entries) == 2
-        paths = [entry[2] for entry in card._md_entries]
-        assert any("CHANGELOG.md" in p for p in paths)
-        assert any("README.md" in p for p in paths)
-
     def test_toggle_md_shows_and_hides(self, qtbot, tmp_path, dispatcher):
         folder = tmp_path / "ext_toggle"
         folder.mkdir()

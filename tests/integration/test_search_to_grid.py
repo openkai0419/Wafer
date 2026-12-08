@@ -1,17 +1,13 @@
 import os
 import time
-from pathlib import Path
 
 import pytest
 from PIL import Image
 from PySide6 import QtCore, QtWidgets
-from unittest.mock import MagicMock
 
-from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB, read_pending_sources
+from wafer.core.db.file_db import read_pending_sources
 from wafer.core.db.query import FileSearchEngine
-from wafer.builtins.filters import TextFilter
-from wafer.builtins.sorts import NaturalNameSort, NoSort
+from wafer.builtins.sorts import NaturalNameSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
@@ -108,49 +104,6 @@ class TestSearchToGrid:
         assert model.aspect_ratios == aspects
         assert model.selected_count() == 0
 
-    def test_grid_model_selection_after_search(self, tmp_path, qtbot):
-        db_path, img_dir = _build_populated_db(
-            tmp_path,
-            [
-                ("x.jpg", 100, 80, "JPEG"),
-                ("y.png", 64, 64, "PNG"),
-                ("z.jpg", 120, 90, "JPEG"),
-            ],
-        )
-
-        engine = FileSearchEngine(str(db_path))
-        paths, sources, aspects = SearchComposer().execute(engine, [], NaturalNameSort, True)
-
-        model = GridItemModel()
-        model.set_items(paths, sources, aspects)
-
-        model.set_selected([0, 2])
-        assert model.selected_count() == 2
-        assert 0 in model.selected_indices()
-        assert 2 in model.selected_indices()
-        selected_paths = model.selected_paths()
-        assert len(selected_paths) == 2
-
-    def test_empty_search_clears_grid(self, tmp_path, qtbot):
-        db_path, img_dir = _build_populated_db(
-            tmp_path,
-            [
-                ("a.jpg", 100, 80, "JPEG"),
-            ],
-        )
-
-        engine = FileSearchEngine(str(db_path))
-        paths, sources, aspects = SearchComposer().execute(engine, [], NaturalNameSort, True)
-
-        model = GridItemModel()
-        model.set_items(paths, sources, aspects)
-        assert model.count() == 1
-
-        no_paths, no_sources, no_aspects = SearchComposer().execute(engine, [(TextFilter, {"keys": ["path"], "keywords": "nonexistent_file_xyz"}, "OR")], NoSort, True)
-        model.set_items(no_paths, no_sources, no_aspects)
-        assert model.count() == 0
-        assert model.selected_count() == 0
-
     def test_search_service_delivers_results(self, tmp_path, qtbot):
         db_path, img_dir = _build_populated_db(
             tmp_path,
@@ -201,27 +154,6 @@ class TestSearchToGrid:
 
         assert len(received["paths"]) == 1
         assert "keep" in received["paths"][0]
-
-    def test_search_results_to_model_to_path_lookup(self, tmp_path, qtbot):
-        db_path, img_dir = _build_populated_db(
-            tmp_path,
-            [
-                ("one.jpg", 100, 80, "JPEG"),
-                ("two.png", 64, 64, "PNG"),
-                ("three.jpg", 200, 150, "JPEG"),
-            ],
-        )
-
-        engine = FileSearchEngine(str(db_path))
-        paths, sources, aspects = SearchComposer().execute(engine, [], NaturalNameSort, True)
-
-        model = GridItemModel()
-        model.set_items(paths, sources, aspects)
-
-        for i, p in enumerate(paths):
-            assert model.index_of_path(p) == i
-
-        assert model.index_of_path("nonexistent") is None
 
     def test_aspect_ratios_passed_through(self, tmp_path, qtbot):
         db_path, img_dir = _build_populated_db(

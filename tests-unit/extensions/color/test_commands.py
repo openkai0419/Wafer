@@ -19,11 +19,6 @@ def test_apply_color_filter_appends_ratio_tolerance():
     assert bars[0]["params"]["colors"][0]["tolerance"] == pytest.approx(1.0)
 
 
-def test_apply_selected_color_noops_without_selection():
-    search = SimpleNamespace(param_widgets=MagicMock(return_value=[]))
-    apply_selected_color(search, hex_color="#ff0000")
-
-
 def test_apply_selected_color_updates_selected_widget():
     widget = SimpleNamespace(has_selection=MagicMock(return_value=True), replace_selected_color=MagicMock(return_value=True))
     search = SimpleNamespace(param_widgets=MagicMock(return_value=[widget]))

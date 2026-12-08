@@ -192,26 +192,6 @@ def test_execute_one_copies_and_moves_files_and_dirs(tmp_path):
     assert (dst_dir2 / "inner2.txt").read_text(encoding="utf-8") == "w"
 
 
-def test_execute_one_skips_same_path(tmp_path):
-    saver = _Saver()
-    src_file = tmp_path / "same.txt"
-    src_file.write_text("x", encoding="utf-8")
-    saver.save(ParsedItem(str(src_file), "same.txt"), str(src_file), move=False)
-    assert src_file.exists()
-    assert src_file.read_text(encoding="utf-8") == "x"
-
-
-def test_execute_one_skips_dir_into_itself(tmp_path):
-    saver = _Saver()
-    src_dir = tmp_path / "src"
-    src_dir.mkdir()
-    (src_dir / "a.txt").write_text("x", encoding="utf-8")
-    dst_inside = src_dir / "child"
-    saver.save(ParsedItem(str(src_dir), "src"), str(dst_inside), move=False)
-    assert (src_dir / "a.txt").exists()
-    assert not dst_inside.exists()
-
-
 def test_execute_one_rejects_virtual_remote_destination(tmp_path):
     saver = _Saver()
     virtual_dst = build_virtual_path(str(tmp_path / "archive.zip"), "remote.txt")

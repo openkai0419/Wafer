@@ -6,9 +6,9 @@ import pytest
 import zmq
 
 from wafer.core.ipc import broker as broker_module
-from wafer.core.ipc.broker import PRUNED_PEER_REVIVE_WINDOW, Broker
+from wafer.core.ipc.broker import Broker
 from wafer.core.ipc.message import Message
-from wafer.core.ipc.transport import APP_ID, BROKER_LOST_TIMEOUT
+from wafer.core.ipc.transport import APP_ID
 from wafer.core.store.workspace import WindowSlot, WorkspaceStore
 
 
@@ -94,10 +94,6 @@ def prune(broker: Broker, peer: Peer, *, pruned_ago=0.0):
 
 def settle_workspace(broker: Broker):
     broker._record_workspace(math.inf)
-
-
-def test_window_is_the_node_broker_lost_timeout():
-    assert PRUNED_PEER_REVIVE_WINDOW == BROKER_LOST_TIMEOUT
 
 
 def test_message_from_pruned_peer_revives_it(broker):

@@ -10,9 +10,7 @@ from wafer.qt.commands.command.menu_builder import CommandMenuBuilder, MenuBuild
 from wafer.qt.commands.command.maker import MenuMaker
 from wafer.qt.commands.command.menu import MenuHub
 from wafer.qt.commands.command.state import CommandOptionStore
-from wafer.qt.commands.command.payload import CommandPayload
 from wafer.qt.commands.binding.editors_common import (
-    popup_command_picker,
     ScopedPayloadSectionBase,
 )
 
@@ -181,7 +179,7 @@ class TestScopeCallbackIsolation:
         maker = MenuMaker()
 
         builder1 = MenuBuilder(maker, parent)
-        menu1 = builder1.build_all_roots(
+        builder1.build_all_roots(
             selection_callback=lambda cid: received_scopes.append("first"),
         )
 
@@ -207,59 +205,6 @@ class TestScopedPayloadSectionPickCmd:
         qtbot.addWidget(section)
         return section
 
-    def test_pick_cmd_global_uses_global_edit(self, qtbot):
-        section = self._make_section(qtbot, ["GridView"])
-        section._payloads["*"] = CommandPayload("old_cmd", {})
-        section.global_edit.setText("old_cmd")
-
-        section._on_select("*", CommandPayload("new_cmd", {}))
-
-        assert section._payloads["*"].id == "new_cmd"
-        assert "new_cmd" in section.global_edit.text()
-
-    def test_pick_cmd_override_does_not_modify_global(self, qtbot):
-        section = self._make_section(qtbot, ["GridView"])
-        section._payloads["*"] = CommandPayload("global_cmd", {})
-        section.global_edit.setText("global_cmd")
-        section._add_override("GridView")
-
-        section._on_select("GridView", CommandPayload("override_cmd", {}))
-
-        assert section._payloads["*"].id == "global_cmd"
-        assert section._payloads["GridView"].id == "override_cmd"
-        assert "global_cmd" in section.global_edit.text()
-
-    def test_none_unset_on_global_clears_global(self, qtbot):
-        section = self._make_section(qtbot, ["GridView"])
-        section._payloads["*"] = CommandPayload("cmd", {})
-        section.global_edit.setText("cmd")
-
-        section._on_select("*", None)
-
-        assert "*" not in section._payloads
-        assert section.global_edit.text() == ""
-
-    def test_none_unset_on_override_removes_override_row(self, qtbot):
-        section = self._make_section(qtbot, ["GridView"])
-        section._add_override("GridView")
-        section._payloads["GridView"] = CommandPayload("override_cmd", {})
-
-        section._on_select("GridView", None)
-
-        assert "GridView" not in section._payloads
-        assert "GridView" not in section.override_edits
-
-    def test_collect_scopes_matches_payloads(self, qtbot):
-        section = self._make_section(qtbot, ["GridView"])
-        section._payloads["*"] = CommandPayload("global_cmd", {})
-        section.global_edit.setText("global_cmd")
-        section._add_override("GridView")
-        section._payloads["GridView"] = CommandPayload("override_cmd", {})
-
-        scopes = section.collect_scopes()
-        assert scopes["*"].id == "global_cmd"
-        assert scopes["GridView"].id == "override_cmd"
-
     def test_override_menu_excludes_existing_overrides(self, qtbot):
         section = self._make_section(qtbot, ["GridView", "ImageView"])
 
@@ -278,21 +223,6 @@ class TestScopedPayloadSectionPickCmd:
 
         assert section._build_overrides_menu() is None
         assert not section.btn_overrides.isEnabled()
-
-
-class TestMultipleScopedSectionsIndependence:
-    def test_two_sections_do_not_share_state(self, qtbot):
-        scopes = ["GridView"]
-        s1 = ScopedPayloadSectionBase(None, scopes, header_button_text="Cmd")
-        s2 = ScopedPayloadSectionBase(None, scopes, header_button_text="Cmd")
-        qtbot.addWidget(s1)
-        qtbot.addWidget(s2)
-
-        s1._on_select("*", CommandPayload("cmd_a", {}))
-        s2._on_select("*", CommandPayload("cmd_b", {}))
-
-        assert s1._payloads["*"].id == "cmd_a"
-        assert s2._payloads["*"].id == "cmd_b"
 
 
 def test_opening_the_override_menu_again_adds_nothing(qtbot):

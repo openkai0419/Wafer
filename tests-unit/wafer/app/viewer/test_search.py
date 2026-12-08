@@ -1,4 +1,3 @@
-import sqlite3
 import threading
 
 from wafer.app.viewer.search import SearchService

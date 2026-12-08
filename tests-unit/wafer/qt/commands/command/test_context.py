@@ -118,11 +118,6 @@ class TestCommandContextGet:
         ctx.extras["path"] = "/some/path"
         assert ctx.get("path") == "/some/path"
 
-    def test_get_public_field(self):
-        ctx = CommandContext()
-        ctx.wheel_steps = 3
-        assert ctx.get("wheel_steps") == 3
-
     def test_get_private_field_blocked(self):
         ctx = CommandContext()
         ctx._scope = "viewer"
@@ -135,12 +130,6 @@ class TestCommandContextGet:
     def test_get_default(self):
         ctx = CommandContext()
         assert ctx.get("missing", "fallback") == "fallback"
-
-    def test_get_event(self):
-        ev = MagicMock()
-        ctx = CommandContext()
-        ctx.event = ev
-        assert ctx.get("event") is ev
 
     def test_get_event_method(self):
         ev = MagicMock()

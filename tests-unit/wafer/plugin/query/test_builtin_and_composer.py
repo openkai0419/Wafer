@@ -1,7 +1,7 @@
 import pytest
 
 from wafer.core.db.file_db import FileDB
-from wafer.core.db.query import ALL_FILES_SQL, FileSearchEngine
+from wafer.core.db.query import FileSearchEngine
 import wafer.plugin.query.composer as composer_module
 from wafer.plugin.query.composer import (
     CONTAINED_GROUPED,
@@ -133,26 +133,6 @@ def composer():
     return SearchComposer()
 
 
-class TestTextFilterBuildPathQuery:
-    def test_no_keys_require_false(self, engine):
-        params = {"keys": [], "require_keys": False, "keywords": "photo"}
-        sql, bind = TextFilter.build_file_query(params, np)
-        assert sql is not None
-        assert "files" in sql
-        assert "meta_info" in sql
-        assert "tags" in sql
-
-    def test_glob_mode(self, engine):
-        params = {"keys": ["path"], "keywords": "vacation", "query_mode": "GLOB"}
-        sql, bind = TextFilter.build_file_query(params, np)
-        assert "GLOB" in sql
-
-    def test_and_keyword_mode(self, engine):
-        params = {"keys": ["Comment"], "keywords": "photo,number", "keyword_separator": ",", "keyword_mode": "AND"}
-        sql, bind = TextFilter.build_file_query(params, np)
-        assert " AND " in sql
-
-
 class TestTextFilterExecution:
     def test_search_filepath(self, engine, composer):
         entries = [(TextFilter, {"keys": ["path"], "keywords": "vacation"}, None)]
@@ -199,6 +179,13 @@ class TestTextFilterExecution:
         assert sorted(int(p[-8:-4]) for p in kept) == [5, *range(50, 60)]
         assert len(trimmed) > len(kept)
 
+    def test_and_keyword_mode_needs_every_keyword(self, engine, composer):
+        params = {"keys": ["Comment"], "keywords": "photo,99", "keyword_separator": ","}
+        every, _, _ = composer.execute(engine, [(TextFilter, {**params, "keyword_mode": "AND"}, None)], NaturalPathSort, True)
+        any_of, _, _ = composer.execute(engine, [(TextFilter, params, None)], NaturalPathSort, True)
+        assert every == ["C:/photos/vacation/img_0099.jpg", "C:/photos/work/img_0199.jpg"]
+        assert len(any_of) == 200
+
 
 class TestContainedFilesFilterBuildPathQuery:
     def test_include_true_noops(self):
@@ -206,18 +193,8 @@ class TestContainedFilesFilterBuildPathQuery:
         assert sql is None
         assert bind == []
 
-    def test_include_false_uses_source_extension_index(self):
-        sql, bind = ContainedFilesFilter.build_file_query({"include": False}, np)
-        assert sql == "SELECT id FROM files WHERE source_extension IS NULL"
-        assert bind == []
-
 
 class TestSourceChildrenFilterBuildPathQuery:
-    def test_source_children_query_uses_source_and_prefix(self):
-        sql, bind = SourceChildrenFilter.build_file_query({"source": "C:/archives/temp.zip"}, np)
-        assert sql == "SELECT id FROM files WHERE source_id = (SELECT id FROM sources WHERE source = ?) AND (path >= ? AND path < ?)"
-        assert bind == ["C:/archives/temp.zip", "C:/archives/temp.zip::", "C:/archives/temp.zip:;"]
-
     def test_source_children_empty_source_noops(self):
         sql, bind = SourceChildrenFilter.build_file_query({"source": ""}, np)
         assert sql is None
@@ -482,31 +459,6 @@ class TestPostFilter:
         assert len(paths) == 100
 
 
-class TestComposerCombineStatic:
-    def test_and_or_groups(self):
-        sql, params = SearchComposer._combine(
-            [
-                ("SELECT id FROM a", ["p1"], None),
-                ("SELECT id FROM b", ["p2"], "AND"),
-                ("SELECT id FROM c", ["p3"], "OR"),
-            ]
-        )
-        assert "INTERSECT" in sql
-        assert "UNION" in sql
-        assert params == ["p1", "p2", "p3"]
-
-    def test_three_and(self):
-        sql, params = SearchComposer._combine(
-            [
-                ("SELECT id FROM a", [], None),
-                ("SELECT id FROM b", [], "AND"),
-                ("SELECT id FROM c", [], "AND"),
-            ]
-        )
-        assert sql.count("INTERSECT") == 2
-        assert "UNION" not in sql
-
-
 class TestComposerListAllKeys:
     def test_all_keys_returned(self, engine, composer):
         entries = []
@@ -764,44 +716,30 @@ class TestComposerTieOrder:
 
 
 class TestAllPathsFolding:
-    def test_empty_path_text_row_is_all_paths(self):
-        assert TextFilter.build_file_query({"keys": ["path"], "keywords": ""}, np) == (ALL_FILES_SQL, [])
-        assert TextFilter.build_file_query({"keys": ["path", "Artist"], "keywords": " , ", "keyword_separator": ","}, np) == (ALL_FILES_SQL, [])
+    OFFICE = (TextFilter, {"keys": ["category"], "keywords": "office"})
+    ALL_PATHS = (TextFilter, {"keys": ["path"]})
 
-    def test_keys_without_path_are_not_all_paths(self):
-        sql, _ = TextFilter.build_file_query({"keys": ["Artist"], "keywords": ""}, np)
-        assert sql != ALL_FILES_SQL
+    def test_blank_keywords_with_path_match_every_file(self, engine, composer):
+        entries = [(TextFilter, {"keys": ["path", "Artist"], "keywords": " , ", "keyword_separator": ","}, None)]
+        assert len(composer.execute(engine, entries, NaturalPathSort, True)[0]) == 200
 
-    def test_and_with_all_paths_keeps_the_other_side(self):
-        other = ("SELECT id FROM a", ["p"])
-        assert SearchComposer._combine([(ALL_FILES_SQL, [], None), (*other, "AND")]) == other
-        assert SearchComposer._combine([(*other, None), (ALL_FILES_SQL, [], "AND")]) == other
+    def test_blank_keywords_without_path_match_files_with_the_key(self, engine, composer):
+        paths, _, _ = composer.execute(engine, [(TextFilter, {"keys": ["Artist"], "keywords": ""}, None)], NaturalPathSort, True)
+        assert sorted(int(p[-8:-4]) for p in paths) == list(range(0, 200, 3))
 
-    def test_or_with_all_paths_is_all_paths(self):
-        assert SearchComposer._combine([("SELECT id FROM a", ["p"], None), (ALL_FILES_SQL, [], "OR")]) == (ALL_FILES_SQL, [])
-
-    def test_no_constraint_reads_files_directly(self, engine):
-        assert SearchComposer.compose_file_query(engine, [(TextFilter, {"keys": ["path"]}, None)]) == (ALL_FILES_SQL, [])
-
-    def test_and_all_paths_matches_filter_alone(self, engine, composer):
-        tagged = (TextFilter, {"keys": ["category"], "keywords": "office"})
-        alone, _, _ = composer.execute(engine, [(*tagged, None)], ModifiedSort, True)
-        with_all, _, _ = composer.execute(engine, [(TextFilter, {"keys": ["path"]}, None), (*tagged, "AND")], ModifiedSort, True)
-        assert with_all == alone
+    def test_and_with_all_paths_matches_the_other_filter_alone(self, engine, composer):
+        alone, _, _ = composer.execute(engine, [(*self.OFFICE, None)], ModifiedSort, True)
+        all_first, _, _ = composer.execute(engine, [(*self.ALL_PATHS, None), (*self.OFFICE, "AND")], ModifiedSort, True)
+        all_last, _, _ = composer.execute(engine, [(*self.OFFICE, None), (*self.ALL_PATHS, "AND")], ModifiedSort, True)
         assert len(alone) == 50
+        assert all_first == alone and all_last == alone
+
+    def test_or_with_all_paths_matches_every_file(self, engine, composer):
+        paths, _, _ = composer.execute(engine, [(*self.OFFICE, None), (*self.ALL_PATHS, "OR")], ModifiedSort, True)
+        assert len(paths) == 200
 
 
 class TestDirectoryFilterCondition:
-    def test_condition_is_a_path_range_on_the_given_files_alias(self):
-        condition, bind = DirectoryFilter.build_file_condition({"directories": ["C:/photos/work"]}, np, "i")
-        assert condition == "((i.path >= ? AND i.path < ?))"
-        assert bind == ["C:/photos/work/", "C:/photos/work0"]
-
-    def test_no_subfolders_adds_a_slash_check(self):
-        condition, bind = DirectoryFilter.build_file_condition({"directories": ["C:/data"], "include_subfolders": False}, np)
-        assert "instr(" in condition
-        assert bind == ["C:/data/", "C:/data0", len("C:/data/") + 1, len("C:/data/") + 1]
-
     def test_sibling_folders_with_longer_names_are_excluded(self, tmp_path, composer):
         db_path = str(tmp_path / "siblings.db")
         db = FileDB(db_path)
@@ -838,10 +776,6 @@ class TestDirectoryFilterCondition:
             engine.close()
         assert sorted(paths) == ["D:/a.jpg", "D:/x/b.jpg"]
         assert direct == ["D:/a.jpg"]
-
-    def test_default_condition_wraps_the_file_query(self):
-        assert ContainedFilesFilter.build_file_condition({"include": False}, np, "i") == ("i.id IN (SELECT id FROM files WHERE source_extension IS NULL)", [])
-        assert ContainedFilesFilter.build_file_condition({"include": True}, np) == (None, [])
 
 
 class TestComposerFastFetch:

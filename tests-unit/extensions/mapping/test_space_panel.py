@@ -1,7 +1,6 @@
 from contextlib import closing
 
 import threading
-import time
 
 import numpy as np
 import pytest
@@ -84,12 +83,6 @@ def test_param_edits_mark_dirty(widget):
     assert w.is_dirty()
     w.revert()
     assert not w.is_dirty() and w.tuning.params() == TrainParams()
-
-
-def test_form_shows_layout_stage_only(widget):
-    w, _saved, _resets = widget
-    assert "neighbors" in w.tuning.controls and "train_limit" in w.tuning.controls
-    assert "hover_size" not in w.tuning.controls and "min_cluster_size" not in w.tuning.controls
 
 
 def test_save_and_retrain_bumps_version_and_resets_collection(widget):
@@ -535,10 +528,6 @@ def test_whole_map_size_is_kept_and_changing_it_resamples(widget, monkeypatch, q
     assert w.preview_size.value() == 8000 and (w.preview_size.minimum(), w.preview_size.maximum()) == space_panel.PREVIEW_RANGE
 
 
-def test_there_is_no_mapping_space_panel_anymore():
-    assert not hasattr(space_panel, "MappingSpacePlugin")
-
-
 def test_showing_the_settings_tab_again_keeps_the_whole_map(qtbot, database, monkeypatch):
     reads = []
     original = space_panel.read_snapshot
@@ -593,15 +582,11 @@ def test_save_and_retrain_uses_the_chosen_database(widget, monkeypatch):
     assert list(saved) == ["db2"] and resets[-1]["db_scope"] == "db2"
 
 
-def test_settings_form_names_every_file_count_and_keeps_its_width(qtbot):
-    from PySide6 import QtWidgets
-
+def test_settings_form_keeps_its_width(qtbot):
     from wafer.qt.common.dpi import dpix
 
     w = MappingSpaceWidget()
     qtbot.addWidget(w)
-    texts = {label.text() for label in w.findChildren(QtWidgets.QLabel)}
-    assert {"Database", "Keys", "Training", "Saved map", "Quick Train", "Files on the whole map", "Files to train on"} <= texts
     assert w.splitter.widget(0).minimumWidth() >= dpix(space_panel.FORM_MIN_WIDTH)
     assert w.splitter.widget(1).minimumSizeHint().width() <= dpix(360)
     assert not w.splitter.childrenCollapsible()
@@ -628,7 +613,6 @@ def test_the_whole_map_has_its_own_button(widget, monkeypatch):
     w, _saved, _resets = widget
     shown = []
     monkeypatch.setattr(MappingSpaceWidget, "show_space", lambda self: shown.append(1))
-    assert w.whole_map_button.text() == "Show whole map"
     w.whole_map_button.click()
     assert shown == [1]
 

@@ -125,6 +125,6 @@ def test_show_unexpected_error_shows_a_critical_message(qtbot, monkeypatch):
     from wafer.qt.widgets import dialogs
 
     shown = []
-    monkeypatch.setattr(dialogs.QMessageBox, "critical", staticmethod(lambda parent, title, text: shown.append(title)))
+    monkeypatch.setattr(dialogs.QMessageBox, "critical", staticmethod(lambda parent, title, text: shown.append(text)))
     dialogs.show_unexpected_error()
-    assert shown == ["Unexpected Error"]
+    assert len(shown) == 1

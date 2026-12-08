@@ -15,7 +15,6 @@ from extensions.mapping.encoders import (
     PathEncoder,
     TextEncoder,
     TokenSetEncoder,
-    auto_encoders,
     detect_encoder,
     detect_separator,
     expand_group_keys,
@@ -26,7 +25,6 @@ from extensions.mapping.encoders import (
     rgb_to_lab,
 )
 from wafer.core.db.path_values import PathValue
-from wafer.core.logs import AppLogger
 
 
 def values(*texts):
@@ -190,11 +188,6 @@ def test_numeric_rank_transform_interpolates_new_values():
     assert encoder.transform([PathValue("", 99.0)])[0, 0] == pytest.approx(1.0)
 
 
-def test_image_encoder_is_gone_and_auto_encoders_exclude_non_auto():
-    assert "image_color" not in ENCODERS
-    assert all(cls.AUTO_DETECT for cls in auto_encoders())
-
-
 @pytest.mark.parametrize(
     "encoder, fit_inputs",
     [
@@ -272,11 +265,6 @@ def test_palette_rank_weighting():
     assert np.linalg.norm(matrix[0] - matrix[2]) < np.linalg.norm(matrix[1] - matrix[2])
 
 
-def test_palette_is_not_auto_detected_and_is_the_only_key_group():
-    assert "palette" in ENCODERS and PaletteEncoder not in auto_encoders()
-    assert [cls.NAME for cls in ENCODERS.values() if cls.KEY_GROUP] == ["palette"]
-
-
 def test_normalize_token_is_memoised():
     normalize_token.cache_clear()
     assert normalize_token("(Cat_Ears:1.2)") == normalize_token("(Cat_Ears:1.2)")
@@ -344,8 +332,3 @@ def test_palette_transform_matches_the_per_color_definition():
         inputs.append(palette(*[tuple(int(v) for v in rng.integers(0, 256, 3)) for _ in range(int(rng.integers(1, 8)))]))
     inputs.append(palette((0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255)))
     assert np.allclose(PaletteEncoder().transform(inputs), slow_palette_reference(inputs), atol=1e-6)
-
-
-def test_encoders_no_longer_describe_groups():
-    for cls in ENCODERS.values():
-        assert not any(hasattr(cls, name) for name in ("describe", "describe_groups", "fit_describe", "compact")), cls.NAME

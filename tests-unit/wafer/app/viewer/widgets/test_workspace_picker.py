@@ -86,8 +86,6 @@ def test_open_rows_carry_a_separate_marker(qtbot):
 
 
 def test_open_marker_stays_visible_with_a_long_subtitle(qtbot):
-    from wafer.app.viewer.widgets.workspace_picker import WorkspaceRowDelegate
-
     slots = [WindowSlot(slot_id="a", name="Alpha", path={"database_name": "d" * 80, "selected": ["C:/x/" + "p" * 80]})]
     dlg = WorkspacePickerDialog(slots, {"a"}, allow_open=True, databases=[])
     qtbot.addWidget(dlg)

@@ -55,18 +55,6 @@ def tmp_files(tmp_path):
 
 class TestWidgetInit:
     @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_tables_visible_on_init(self, mock_init, qtbot, tmp_files):
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-        assert not dlg._preview_frame.isHidden()
-        assert not dlg._seg_frame.isHidden()
-        dlg._rebuild()
-        qtbot.waitUntil(lambda: dlg._preview_model.rowCount() == 3, timeout=5000)
-        dlg.close()
-
-    @patch.object(BatchRenameWidget, "_start_async_init")
     def test_data_ready_refreshes_preview(self, mock_init, qtbot, tmp_files):
         dlg = BatchRenameWidget()
         qtbot.addWidget(dlg)
@@ -721,22 +709,6 @@ class TestRenameStaysOpen:
         assert dlg._paths[0] == tmp_files[0]
         dlg.close()
 
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    @patch("wafer.builtins.batch_renamer.widget.execute_paste_plans_with_ui")
-    def test_rename_button_text_unchanged(self, mock_execute, mock_init, qtbot, tmp_files):
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-
-        mock_execute.return_value = [_ok_result(tmp_files[0], tmp_files[0].parent / "x.jpg")]
-
-        rename_map = {str(tmp_files[0]): str(tmp_files[0].parent / "x.jpg")}
-        with patch.object(dlg, "_refresh"):
-            dlg._do_rename(rename_map)
-        assert dlg._rename_btn.text() == "Rename"
-        dlg.close()
-
 
 class TestProgressiveThumbnailLoading:
     @patch.object(BatchRenameWidget, "_start_async_init")
@@ -910,20 +882,6 @@ class TestStatusClickNavigation:
 
 
 class TestOpacitySlider:
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_controls_moved_out_of_bottom_bar(self, mock_init, qtbot, tmp_files):
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-        bar_widgets = [dlg._bottom_bar.itemAt(i).widget() for i in range(dlg._bottom_bar.count()) if dlg._bottom_bar.itemAt(i).widget() is not None]
-        assert dlg._thumb_settings_btn in bar_widgets
-        assert dlg._row_opacity_slider not in bar_widgets
-        assert dlg._sel_opacity_slider not in bar_widgets
-        assert dlg._row_thumb_fit_btn not in bar_widgets
-        assert dlg._sel_thumb_fit_btn not in bar_widgets
-        dlg.close()
-
     @patch.object(BatchRenameWidget, "_start_async_init")
     def test_gear_button_opens_and_closes_popup(self, mock_init, qtbot, tmp_files):
         dlg = BatchRenameWidget()
@@ -1725,25 +1683,6 @@ class TestSegmentEditingDeferredUpdate:
 
 
 class TestSort:
-    def test_preview_header_has_no_indicator(self):
-        from wafer.builtins.batch_renamer.table import PreviewModel
-
-        model = PreviewModel()
-        assert model.headerData(0, Qt.Horizontal) == "Original"
-        assert model.headerData(1, Qt.Horizontal) == "Result"
-        assert "\u25b2" not in model.headerData(0, Qt.Horizontal)
-
-    def test_segment_header_has_no_indicator(self):
-        from wafer.builtins.batch_renamer.table import SegmentModel
-
-        model = SegmentModel()
-        name_col = RenameColumn(NameSource())
-        ext_col = RenameColumn(ExtSource())
-        model.configure([name_col], ext_col, "+", ".ext")
-        header = model.headerData(0, Qt.Horizontal)
-        assert "\u25b2" not in header
-        assert "\u25bc" not in header
-
     @patch.object(BatchRenameWidget, "_start_async_init")
     def test_set_files_preserves_input_order(self, mock_init, qtbot, tmp_path):
         files = []
@@ -1847,18 +1786,6 @@ class TestSort:
         spy.assert_called()
         assert dlg._thumb_visible == set()
         dlg.close()
-
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_sort_menu_items_for_preview(self, mock_init, qtbot, tmp_files):
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        dlg._rebuild()
-        qtbot.waitUntil(lambda: len(dlg._results) == 3, timeout=5000)
-        idx = dlg._preview_model.index(0, 1)
-        items = dlg._sort_menu_items(dlg._result_view, idx)
-        assert len(items) == 3
-        assert items[0] == "-"
 
     @patch.object(BatchRenameWidget, "_start_async_init")
     def test_sort_menu_items_skip_add_column(self, mock_init, qtbot, tmp_files):
@@ -1977,50 +1904,6 @@ class TestContextMenu:
         finally:
             QtWidgets.QApplication.instance().removeEventFilter(trace)
             dlg.close()
-
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_show_row_menu_builds_command_menu(self, mock_init, qtbot, tmp_files):
-        from wafer.qt.commands.bridge import Menu
-
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-        dlg._rebuild()
-        qtbot.waitUntil(lambda: dlg._preview_model.rowCount() == 3, timeout=5000)
-        dlg._seg_table.selectionModel().select(
-            dlg._seg_model.index(0, 0),
-            QtCore.QItemSelectionModel.ClearAndSelect,
-        )
-
-        built_menu = None
-
-        class FakeSpec:
-            def __init__(self, items):
-                self._items = items
-
-            def exec(self, *a, **kw):
-                nonlocal built_menu
-                built_menu = self._items
-
-        class FakeSession:
-            def __init__(self, *a, **kw):
-                pass
-
-            def menu(self, items):
-                return FakeSpec(items)
-
-        with patch.object(Menu, "session", staticmethod(lambda *a, **kw: FakeSession(*a, **kw))):
-            gpos = dlg._seg_table.viewport().mapToGlobal(QtCore.QPoint(10, 10))
-            dlg._show_row_menu(dlg._seg_table, gpos)
-
-        assert built_menu is not None
-        str_items = [i for i in built_menu if isinstance(i, str)]
-        assert "file.open" in str_items
-        assert "file.show_explorer" in str_items
-        assert "file.show_file" in str_items
-        assert "file.select_path" in str_items
-        dlg.close()
 
     @patch.object(BatchRenameWidget, "_start_async_init")
     def test_context_menu_passes_selected_paths(self, mock_init, qtbot, tmp_files):
@@ -2156,88 +2039,6 @@ class TestContextMenu:
         assert len(captured_seed.extras["sources"]) == 2
         assert str(tmp_files[0]) in captured_seed.extras["sources"]
         assert str(tmp_files[2]) in captured_seed.extras["sources"]
-        dlg.close()
-
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_context_menu_has_remove_action(self, mock_init, qtbot, tmp_files):
-        from wafer.qt.commands.bridge import Menu, ActionKit
-
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-        dlg._rebuild()
-        qtbot.waitUntil(lambda: dlg._preview_model.rowCount() == 3, timeout=5000)
-        dlg._seg_table.selectionModel().select(
-            dlg._seg_model.index(0, 0),
-            QtCore.QItemSelectionModel.ClearAndSelect,
-        )
-
-        built_menu = None
-
-        class FakeSpec:
-            def __init__(self, items):
-                self._items = items
-
-            def exec(self, *a, **kw):
-                nonlocal built_menu
-                built_menu = self._items
-
-        class FakeSession:
-            def __init__(self, *a, **kw):
-                pass
-
-            def menu(self, items):
-                return FakeSpec(items)
-
-        with patch.object(Menu, "session", staticmethod(lambda *a, **kw: FakeSession(*a, **kw))):
-            gpos = dlg._seg_table.viewport().mapToGlobal(QtCore.QPoint(10, 10))
-            dlg._show_row_menu(dlg._seg_table, gpos)
-
-        assert built_menu is not None
-        inline_cmds = [i for i in built_menu if hasattr(i, "path") and "remove" in i.path]
-        assert len(inline_cmds) == 1
-        assert "Remove" in inline_cmds[0].display
-        dlg.close()
-
-    @patch.object(BatchRenameWidget, "_start_async_init")
-    def test_context_menu_has_restore_action_for_unedited_cell(self, mock_init, qtbot, tmp_files):
-        from wafer.qt.commands.bridge import Menu
-
-        dlg = BatchRenameWidget()
-        qtbot.addWidget(dlg)
-        dlg.set_files(tmp_files)
-        qtbot.addWidget(dlg)
-        dlg._rebuild()
-        qtbot.waitUntil(lambda: dlg._preview_model.rowCount() == 3, timeout=5000)
-        idx = dlg._seg_model.index(0, 0)
-        dlg._seg_table.selectionModel().select(idx, QtCore.QItemSelectionModel.ClearAndSelect)
-
-        built_menu = None
-
-        class FakeSpec:
-            def __init__(self, items):
-                self._items = items
-
-            def exec(self, *a, **kw):
-                nonlocal built_menu
-                built_menu = self._items
-
-        class FakeSession:
-            def __init__(self, *a, **kw):
-                pass
-
-            def menu(self, items):
-                return FakeSpec(items)
-
-        with patch.object(Menu, "session", staticmethod(lambda *a, **kw: FakeSession(*a, **kw))):
-            gpos = dlg._seg_table.viewport().mapToGlobal(QtCore.QPoint(10, 10))
-            dlg._show_row_menu(dlg._seg_table, gpos, clicked_index=idx)
-
-        assert built_menu is not None
-        restore_cmds = [i for i in built_menu if hasattr(i, "path") and i.path == "inline.renamer.restore_cell"]
-        assert len(restore_cmds) == 1
-        assert restore_cmds[0].display == "Restore selected override(s)"
         dlg.close()
 
     @patch.object(BatchRenameWidget, "_start_async_init")

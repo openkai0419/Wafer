@@ -2,7 +2,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from wafer.qt.meta.tag_edit_service import TagEditService, PendingEdit
+from wafer.qt.meta.tag_edit_service import TagEditService
 
 
 @pytest.fixture

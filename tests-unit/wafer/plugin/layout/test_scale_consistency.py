@@ -36,11 +36,6 @@ def layout_names():
     ]
 
 
-def test_known_layouts_are_registered():
-    names = {cls.NAME for cls in layout_registry.list_all()}
-    assert {"justified", "masonry", "bento", "spiral", "multiSpan", "multiSpanTiling"} <= names
-
-
 @pytest.mark.parametrize("name", layout_names())
 def test_images_average_the_scale(name):
     cls = layout_registry.get(name)

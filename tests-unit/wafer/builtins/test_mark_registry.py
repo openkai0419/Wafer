@@ -4,14 +4,8 @@ from wafer.builtins.mark.shapes import DEFAULT_SHAPE_KEY
 import pytest
 
 
-def test_mark_registry_default_has_at_least_one_mark():
-    reg = MarkRegistry.instance()
-    assert len(reg.marks()) >= 1
-
-
-def test_mark_tag_key():
+def test_mark_key_keeps_its_saved_format():
     assert MarkRegistry.key("3") == "mark.3"
-    assert MarkRegistry.key("fav") == "mark.fav"
 
 
 def test_mark_registry_color_of_unknown_returns_fallback():

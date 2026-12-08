@@ -321,7 +321,7 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
         if not parser.can_accept(data):
             return False
 
-        src_items = parser.parse(data)
+        src_items = parser.parse(data, source=parent_w)
         if not src_items:
             return False
 

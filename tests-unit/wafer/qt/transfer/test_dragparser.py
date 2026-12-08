@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from wafer.qt.transfer.dragparser import MimeDataParser, ParsedItem
 from wafer.core.platform.file_operations import DropPlanItem, FileExecutor, PasteDecision
@@ -70,16 +70,41 @@ def test_mimedata_parser_prefers_local_urls_over_filegroupdescriptor(qtbot, tmp_
     assert str(items[0].source) == normalize_path(str(src))
 
 
-def test_mimedata_parser_ignores_invalid_filegroupdescriptor(monkeypatch):
+def _invalid_descriptor_mime(monkeypatch) -> QtCore.QMimeData:
     monkeypatch.setattr("wafer.qt.transfer.dragparser.platform.system", lambda: "Windows")
     mime = QtCore.QMimeData()
-    fmt = 'application/x-qt-windows-mime;value="FileGroupDescriptorW"'
-    mime.setData(fmt, QtCore.QByteArray())
+    mime.setData('application/x-qt-windows-mime;value="FileGroupDescriptorW"', QtCore.QByteArray())
+    return mime
+
+
+def _record_warnings(monkeypatch) -> list:
+    shown = []
+    monkeypatch.setattr("wafer.qt.transfer.dragparser.Notifier.warning", lambda text, source=None: shown.append(source))
+    return shown
+
+
+def test_invalid_filegroupdescriptor_drops_nothing_and_tells_the_drop_target(monkeypatch, qtbot):
+    mime = _invalid_descriptor_mime(monkeypatch)
+    shown = _record_warnings(monkeypatch)
+    target = QtWidgets.QWidget()
+    qtbot.addWidget(target)
 
     parser = MimeDataParser()
 
     assert parser.can_accept(mime) is True
-    assert parser.parse(mime) == []
+    assert parser.parse(mime, source=target) == []
+    assert shown == [target]
+
+
+def test_invalid_filegroupdescriptor_is_silent_when_another_format_is_dropped(monkeypatch):
+    mime = _invalid_descriptor_mime(monkeypatch)
+    mime.setText("https://example.com/a.png")
+    shown = _record_warnings(monkeypatch)
+
+    items = MimeDataParser().parse(mime)
+
+    assert [item.source for item in items] == ["https://example.com/a.png"]
+    assert shown == []
 
 
 def _descriptor(names: list[str], *, wide: bool) -> bytes:

@@ -741,7 +741,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
         return MimeDataParser().can_accept(mime, deny_formats=(INTERNAL_MIME_TYPE.decode(),))
 
     @staticmethod
-    def _extract_items(event):
+    def _extract_items(event, view):
         if event is None or not hasattr(event, "mimeData"):
             return []
         mime = event.mimeData()
@@ -749,7 +749,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
             return []
         if mime.hasFormat(INTERNAL_MIME_TYPE.decode()):
             return []
-        return MimeDataParser().parse(mime)
+        return MimeDataParser().parse(mime, source=view)
 
     @staticmethod
     def _hover_index(ctx, view) -> int | None:
@@ -902,7 +902,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
         try:
             view = GridViewCommands.get_view(ctx)
             items = GridViewCommands.get_items(ctx)
-            src_items = GridViewDropCommands._extract_items(event)
+            src_items = GridViewDropCommands._extract_items(event, view)
             if not src_items:
                 return
 

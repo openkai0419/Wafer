@@ -15,9 +15,22 @@ export class ToolbarMenu {
       onOpen();
       this.place();
     });
+    this.closingClick = false;
+    document.addEventListener('pointerdown', (e) => {
+      this.closingClick = this.isOpen && !button.contains(e.target) && !popup.contains(e.target);
+      if (!this.closingClick) return;
+      e.stopPropagation();
+      this.close();
+    }, true);
+    document.addEventListener('touchstart', (e) => {
+      if (this.closingClick) e.stopPropagation();
+    }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
-      if (!button.contains(e.target) && !popup.contains(e.target)) this.close();
-    });
+      if (!this.closingClick) return;
+      this.closingClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.close();
     });
@@ -31,6 +44,10 @@ export class ToolbarMenu {
     this.popup.style.top = `${top}px`;
     this.popup.style.maxHeight = `${window.innerHeight - top - TOOLBAR_MENU_GAP}px`;
     this.popup.style.left = `${Math.max(TOOLBAR_MENU_GAP, Math.min(box.right - this.popup.offsetWidth, widest))}px`;
+  }
+
+  get isOpen() {
+    return !this.popup.classList.contains('hidden');
   }
 
   close() {

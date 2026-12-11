@@ -44,9 +44,29 @@ def test_menu_opens_and_closes_on_outside_click_and_escape(ready_page):
 def test_changing_a_setting_keeps_the_menu_open(ready_page):
     page = ready_page
     _open_menu(page)
-    page.select_option("#contained-order", "grouped")
+    page.click("#include-contained")
     _wait_idle(page)
     assert page.locator(POPUP_SHOWN).count() == 1
+
+
+def test_a_click_outside_only_closes_the_menu(ready_page):
+    page = ready_page
+    page.set_viewport_size({"width": 900, "height": 300})
+    page.wait_for_function("document.querySelector('#grid-scroll').scrollHeight > document.querySelector('#grid-scroll').clientHeight")
+    _open_menu(page)
+    page.click("#auto-scroll-toggle")
+    cell = page.locator("#grid-canvas .cell").first.bounding_box()
+    page.mouse.click(cell["x"] + 5, cell["y"] + 5)
+    page.wait_for_selector(POPUP_HIDDEN, state="attached")
+    assert page.locator("#viewer").is_hidden()
+    assert page.inner_text("#auto-scroll-toggle") == "on"
+
+
+def test_opening_another_popup_closes_the_menu(ready_page):
+    page = ready_page
+    _open_menu(page)
+    page.click("#key-picker")
+    page.wait_for_selector(POPUP_HIDDEN, state="attached")
 
 
 def test_menu_stays_inside_a_narrow_screen(ready_page):

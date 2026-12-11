@@ -25,6 +25,7 @@ const state = {
   keywordMode: load('keywordMode', KEYWORD_MODE_DEFAULT),
   separator: load('keywordSeparator', KEYWORD_SEPARATOR_DEFAULT),
   directOnly: load('directOnly', false),
+  includeContained: load('includeContained', true),
   containedOrder: load('containedOrder', 'separate'),
   sort: load('sort', 'name'),
   ascending: load('ascending', true),
@@ -87,6 +88,7 @@ function buildFilters() {
   if (state.folder) {
     filters.push({ name: 'directory', params: { directories: [state.folder], include_subfolders: !state.directOnly } });
   }
+  if (!state.includeContained) filters.push({ name: 'contained_files', params: { include: false } });
   if (state.keywords || state.keys.length) {
     const params = {
       keywords: state.keywords,
@@ -270,6 +272,13 @@ function setupToolbarMenu() {
   folderScope.addEventListener('change', () => {
     state.directOnly = folderScope.value === 'direct';
     save('directOnly', state.directOnly);
+    runQuery();
+  });
+  const includeContained = document.getElementById('include-contained');
+  includeContained.checked = state.includeContained;
+  includeContained.addEventListener('change', () => {
+    state.includeContained = includeContained.checked;
+    save('includeContained', state.includeContained);
     runQuery();
   });
   const containedOrder = document.getElementById('contained-order');

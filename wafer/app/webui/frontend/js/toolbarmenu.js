@@ -27,7 +27,9 @@ export class ToolbarMenu {
   place() {
     const box = this.button.getBoundingClientRect();
     const widest = window.innerWidth - this.popup.offsetWidth - TOOLBAR_MENU_GAP;
-    this.popup.style.top = `${box.bottom + TOOLBAR_MENU_GAP / 2}px`;
+    const top = box.bottom + TOOLBAR_MENU_GAP / 2;
+    this.popup.style.top = `${top}px`;
+    this.popup.style.maxHeight = `${window.innerHeight - top - TOOLBAR_MENU_GAP}px`;
     this.popup.style.left = `${Math.max(TOOLBAR_MENU_GAP, Math.min(box.right - this.popup.offsetWidth, widest))}px`;
   }
 

@@ -57,7 +57,7 @@ def build_webui_dataset(root: Path) -> dict:
         tags.append((path, "wd14.rating", "general", None))
     zip_stat = os.stat(zip_path)
     sources.append((zip_source, "hashzip", zip_stat.st_size, zip_stat.st_mtime, None, None))
-    imgs.append((virtual, zip_source, None, 1.5, None))
+    imgs.append((virtual, zip_source, None, 1.5, "zip"))
     db.upsert_sources(sources, imgs, metas)
     db.upsert_results([], [], tags, [])
     db.close()

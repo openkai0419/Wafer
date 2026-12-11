@@ -97,3 +97,56 @@ def test_folder_scope_survives_a_reload(ready_page):
     _wait_total(page, "4")
     _open_menu(page)
     assert page.input_value("#folder-scope") == "direct"
+
+
+CONTAINED_EXCLUDED = {"name": "contained_files", "params": {"include": False}}
+
+
+def _record_queries(page):
+    bodies = []
+    page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "POST" and "/api/query" in r.url else None)
+    return bodies
+
+
+def _set_include_contained(page, checked):
+    _open_menu(page)
+    page.set_checked("#include-contained", checked)
+    _close_menu(page)
+
+
+def test_excluding_contained_files_drops_archive_members_and_survives_reload(ready_page):
+    page = ready_page
+    bodies = _record_queries(page)
+    _wait_total(page, "5")
+
+    _set_include_contained(page, False)
+    _wait_total(page, "4")
+    assert CONTAINED_EXCLUDED in bodies[-1]["filters"]
+
+    page.reload()
+    _wait_total(page, "4")
+    _open_menu(page)
+    assert not page.is_checked("#include-contained")
+
+
+def test_excluding_contained_files_combines_with_a_folder(ready_page):
+    page = ready_page
+    bodies = _record_queries(page)
+    _select_root_folder(page)
+
+    _set_include_contained(page, False)
+    _wait_total(page, "4")
+    names = [f["name"] for f in bodies[-1]["filters"]]
+    assert "directory" in names
+    assert CONTAINED_EXCLUDED in bodies[-1]["filters"]
+
+
+def test_menu_scrolls_to_its_last_control_on_a_short_screen(ready_page):
+    page = ready_page
+    page.set_viewport_size({"width": 500, "height": 240})
+    _open_menu(page)
+    bottom, height = page.evaluate(
+        "() => [document.getElementById('toolbar-menu-popup').getBoundingClientRect().bottom, innerHeight]"
+    )
+    assert bottom <= height
+    page.click("#auto-scroll-speed-value")

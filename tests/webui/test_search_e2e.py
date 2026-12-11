@@ -235,8 +235,8 @@ def test_contained_order_setting_is_saved_and_requeries(ready_page):
     bodies = []
     page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "POST" and "/api/query" in r.url else None)
 
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
     page.select_option("#contained-order", "grouped")
     page.wait_for_function("document.querySelector('#status').textContent.includes('files')")
     page.wait_for_timeout(0)

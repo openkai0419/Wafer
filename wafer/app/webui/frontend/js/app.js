@@ -9,7 +9,8 @@ import { Viewer } from './viewer.js';
 import { connectEvents } from './ws.js';
 import { debounce } from './ratelimit.js';
 import { PullRefresh } from './pullrefresh.js';
-import { AutoScroll, SPEED_STEPS, SPEED_DEFAULT, nearestSpeedIndex } from './autoscroll.js';
+import { AutoScroll } from './autoscroll.js';
+import { ToolbarMenu } from './toolbarmenu.js';
 import { load, save } from './store.js';
 import { setIcon, setTip } from './icons.js';
 
@@ -55,11 +56,8 @@ const grid = new Grid(
   (index) => viewer.open(index, grid.item(index)),
 );
 viewer.knownItem = (i) => grid.item(i);
-const autoScroll = new AutoScroll(document.getElementById('grid-scroll'), document.getElementById('grid-canvas'), (running) => {
-  const toggle = document.getElementById('auto-scroll-toggle');
-  toggle.classList.toggle('active', running);
-  toggle.textContent = running ? 'on' : 'off';
-});
+const autoScroll = new AutoScroll(document.getElementById('grid-scroll'), document.getElementById('grid-canvas'), (running) => toolbarMenu.showRunning(running));
+const toolbarMenu = new ToolbarMenu(document.getElementById('toolbar-menu'), document.getElementById('toolbar-menu-popup'), autoScroll);
 new PullRefresh(document.getElementById('grid-scroll'), () => runQuery(true));
 const tree = new FolderTree(document.getElementById('folder-tree'), (path) => {
   state.folder = path;
@@ -237,7 +235,7 @@ function setOrderIcon() {
 }
 
 setupSidebar();
-setupSettings();
+setupToolbarMenu();
 
 function setupSidebar() {
   const sidebar = document.getElementById('sidebar');
@@ -254,11 +252,8 @@ function setupSidebar() {
   toggle.addEventListener('click', () => setCollapsed(sidebar.classList.contains('collapsed') === false));
 }
 
-function setupSettings() {
-  const button = document.getElementById('settings-btn');
-  const modal = document.getElementById('settings-modal');
+function setupToolbarMenu() {
   const thumbSelect = document.getElementById('thumb-size');
-  setIcon(button, 'gear');
   for (const px of THUMB_STEPS) {
     const opt = document.createElement('option');
     opt.value = String(px);
@@ -270,10 +265,10 @@ function setupSettings() {
     save('thumbSize', Number(thumbSelect.value));
     grid.relayout();
   });
-  const directOnly = document.getElementById('direct-only');
-  directOnly.checked = state.directOnly;
-  directOnly.addEventListener('change', () => {
-    state.directOnly = directOnly.checked;
+  const folderScope = document.getElementById('folder-scope');
+  folderScope.value = state.directOnly ? 'direct' : 'all';
+  folderScope.addEventListener('change', () => {
+    state.directOnly = folderScope.value === 'direct';
     save('directOnly', state.directOnly);
     runQuery();
   });
@@ -283,31 +278,6 @@ function setupSettings() {
     state.containedOrder = containedOrder.value;
     save('containedOrder', state.containedOrder);
     runQuery();
-  });
-  const scrollToggle = document.getElementById('auto-scroll-toggle');
-  const speedSlider = document.getElementById('auto-scroll-speed');
-  const speedValue = document.getElementById('auto-scroll-speed-value');
-  speedSlider.max = String(SPEED_STEPS.length - 1);
-  const showSpeed = () => {
-    speedSlider.value = String(nearestSpeedIndex(autoScroll.speed));
-    speedValue.value = String(autoScroll.speed);
-  };
-  showSpeed();
-  scrollToggle.addEventListener('click', () => autoScroll.toggle());
-  speedSlider.addEventListener('input', () => {
-    autoScroll.setSpeed(SPEED_STEPS[Number(speedSlider.value)]);
-    showSpeed();
-  });
-  speedValue.addEventListener('change', () => {
-    autoScroll.setSpeed(Number(speedValue.value) || SPEED_DEFAULT);
-    showSpeed();
-  });
-  button.addEventListener('click', () => modal.classList.remove('hidden'));
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.add('hidden');
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') modal.classList.add('hidden');
   });
 }
 

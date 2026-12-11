@@ -55,7 +55,6 @@ body {
 
 #sidebar-header { display: flex; gap: 6px; margin: 8px; flex-shrink: 0; }
 #sidebar-header #db-select { flex: 1; min-width: 0; margin: 0; }
-#settings-btn { flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 
 select, input, button {
   background: #333;
@@ -379,27 +378,33 @@ input.switch:disabled { opacity: 0.4; cursor: default; }
 #viewer-menu-popup button.menu-item:hover { background: var(--hover); }
 #viewer-menu-popup input:not(.switch) { width: 64px; }
 
-#settings-modal {
+#toolbar-menu-popup {
   position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  z-index: 110;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#settings-modal.hidden { display: none; }
-#settings-panel {
-  background: var(--bg2);
+  background: var(--menu-bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: var(--menu-pad);
-  min-width: 320px;
+  min-width: 260px;
+  max-width: calc(100vw - 16px);
   display: flex;
   flex-direction: column;
   gap: var(--menu-gap);
+  z-index: 50;
 }
-#settings-title { display: flex; align-items: center; min-height: var(--menu-row); padding: 0 var(--menu-inset); font-size: 14px; color: var(--fg); }
+#toolbar-menu-popup.hidden { display: none; }
+#toolbar-menu-popup .menu-item { display: flex; align-items: center; min-height: var(--menu-row); padding: 0 var(--menu-inset); color: var(--fg); }
+#toolbar-menu-popup button.menu-item {
+  width: 100%;
+  border-radius: 3px;
+  background: none;
+  border: none;
+  text-align: left;
+  font-size: 13px;
+}
+#toolbar-menu-popup button.menu-item:hover { background: var(--hover); }
+#toolbar-menu-popup button.menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
+#toolbar-menu-popup .settings-row > span { white-space: nowrap; }
+#folder-scope { min-width: 0; text-overflow: ellipsis; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--menu-row); padding: 0 var(--menu-inset); }
 .settings-row :is(select, button, input:not([type="range"], .switch)),
 #viewer-menu-popup input:not(.switch) { height: var(--menu-control); padding-block: 0; }

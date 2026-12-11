@@ -28,8 +28,8 @@ THUMB_SIZE_MAX = 1024
 def _start_auto_scroll(page, speed):
     page.set_viewport_size({"width": 500, "height": 320})
     page.wait_for_function("document.querySelector('#grid-scroll').scrollHeight > document.querySelector('#grid-scroll').clientHeight")
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
     _set_speed(page, speed)
     page.click("#auto-scroll-toggle")
     assert page.inner_text("#auto-scroll-toggle") == "on"
@@ -41,9 +41,9 @@ def _set_speed(page, speed):
     page.press("#auto-scroll-speed-value", "Enter")
 
 
-def _close_settings(page):
+def _close_menu(page):
     page.keyboard.press("Escape")
-    page.wait_for_selector("#settings-modal", state="hidden")
+    page.wait_for_selector("#toolbar-menu-popup.hidden", state="attached")
 
 
 def test_auto_scroll_loops_back_to_top(ready_page):
@@ -68,7 +68,7 @@ def test_auto_scroll_loops_back_to_top(ready_page):
 def test_auto_scroll_stops_on_wheel(ready_page):
     page = ready_page
     _start_auto_scroll(page, 500)
-    _close_settings(page)
+    _close_menu(page)
 
     page.mouse.move(250, 200)
     page.mouse.wheel(0, 50)
@@ -80,8 +80,8 @@ def test_auto_scroll_stops_on_wheel(ready_page):
 
 def test_auto_scroll_speed_persists(ready_page):
     page = ready_page
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
     _set_speed(page, 7)
     assert page.input_value("#auto-scroll-speed-value") == "7"
     assert page.evaluate("JSON.parse(localStorage.getItem('wafer.ui')).autoScrollSpeed") == 7
@@ -89,8 +89,8 @@ def test_auto_scroll_speed_persists(ready_page):
 
 def test_auto_scroll_speed_slider_steps_finer_when_slow(ready_page):
     page = ready_page
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
 
     def speed_at(index):
         page.fill("#auto-scroll-speed", str(index))
@@ -169,12 +169,12 @@ def test_grid_does_not_refetch_items_the_server_left_out(page, webui_base_url):
     assert len(calls) == 1
 
 
-def test_settings_rows_match_the_viewer_menu_rows(ready_page):
+def test_toolbar_menu_rows_match_the_viewer_menu_rows(ready_page):
     page = ready_page
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
-    settings_row = page.eval_on_selector(".settings-row", "el => el.offsetHeight")
-    _close_settings(page)
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
+    settings_row = page.eval_on_selector("#toolbar-menu-popup .settings-row", "el => el.offsetHeight")
+    _close_menu(page)
     page.query_selector_all("#grid-canvas .cell")[0].click()
     page.click("#viewer-menu")
     menu_row = page.eval_on_selector("#viewer-menu-popup .menu-item", "el => el.offsetHeight")

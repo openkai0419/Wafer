@@ -1179,7 +1179,7 @@ class TestSplitters:
 
         QApplication.processEvents()
 
-        state = dlg._save_ui_state()
+        state = dlg.save_state()
         assert "paths_splitter" in state
         assert "detail_splitter" in state
         assert isinstance(state["paths_splitter"], list)
@@ -1188,7 +1188,7 @@ class TestSplitters:
 
         dlg._tabs.setCurrentIndex(1)
         QApplication.processEvents()
-        state = dlg._save_ui_state()
+        state = dlg.save_state()
         assert "data_splitter" in state
         assert len(state["data_splitter"]) == 2
 
@@ -1211,15 +1211,15 @@ class TestSplitters:
 
         QApplication.processEvents()
 
-        saved_paths = dlg._save_ui_state()
+        saved_paths = dlg.save_state()
         dlg._tabs.setCurrentIndex(1)
         QApplication.processEvents()
-        saved_data = dlg._save_ui_state()
+        saved_data = dlg.save_state()
 
         dlg._tabs.setCurrentIndex(0)
         dlg._paths_splitter.setSizes([300, 500])
         QApplication.processEvents()
-        dlg._restore_ui_state({**saved_paths, **saved_data})
+        dlg.restore_state({**saved_paths, **saved_data})
         assert dlg._paths_splitter.sizes() == saved_paths["paths_splitter"]
         assert dlg._detail_widget.splitter.sizes() == saved_paths["detail_splitter"]
         assert dlg._data_tab.splitter.sizes() == saved_data["data_splitter"]
@@ -1237,19 +1237,4 @@ class TestSplitters:
 
         dlg = DatabaseManagerWidget()
         qtbot.addWidget(dlg)
-        dlg._restore_ui_state({"paths_splitter": [200, 400]})
-
-
-class TestDatabaseManagerPluginState:
-    def test_plugin_save_state_empty_without_widget(self):
-        from wafer.builtins.database_manager.widget import DatabaseManagerPlugin
-
-        plugin = DatabaseManagerPlugin()
-        assert plugin.save_ui_state() == {}
-
-    def test_plugin_restore_then_save_returns_cached(self):
-        from wafer.builtins.database_manager.widget import DatabaseManagerPlugin
-
-        plugin = DatabaseManagerPlugin()
-        plugin.restore_ui_state({"paths_splitter": [200, 400]})
-        assert plugin.save_ui_state() == {"paths_splitter": [200, 400]}
+        dlg.restore_state({"paths_splitter": [200, 400]})

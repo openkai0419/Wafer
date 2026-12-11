@@ -2,12 +2,35 @@ from __future__ import annotations
 
 import os
 import re
+from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
+from ...core.common.paths import normalize_path
+from ...core.lang.manager import t
 from ...core.platform.path_utils import validate_filename
-from ...plugin.rename.base import BaseRenameSourcePlugin, SegmentInfo
-from ...core.logs import AppLogger
+from ...plugin.rename.base import BaseRenameSourcePlugin, RenameConfigWidget, SegmentInfo
+
+CHECK_EVERY = 256
+SCAN_FOLDER_FROM = 64
+
+
+class PreviewCancelled(Exception):
+    pass
+
+
+def file_key(path: Path | str) -> str:
+    return normalize_path(path)
+
+
+@lru_cache(maxsize=64)
+def compile_pattern(pattern: str) -> re.Pattern | re.error:
+    try:
+        return re.compile(pattern)
+    except re.error as exc:
+        return exc
 
 
 @dataclass
@@ -21,18 +44,17 @@ class PostProcess:
     prefix: str = ""
     suffix: str = ""
 
+    def regex_error(self) -> str | None:
+        if not (self.find_regex and self.find):
+            return None
+        pattern = compile_pattern(self.find)
+        return str(pattern) if isinstance(pattern, re.error) else None
+
     def apply(self, text: str) -> str:
-        s, e = self.trim_start, self.trim_end
-        if s is not None or e is not None:
-            text = text[s:e]
+        if self.trim_start is not None or self.trim_end is not None:
+            text = text[self.trim_start : self.trim_end]
         if self.find:
-            if self.find_regex:
-                try:
-                    text = re.sub(self.find, self.replace, text)
-                except re.error as exc:
-                    AppLogger.debug(f"Regex error in PostProcess.apply: {exc}")
-            else:
-                text = text.replace(self.find, self.replace)
+            text = self._replace(text)
         if self.case_mode == "upper":
             text = text.upper()
         elif self.case_mode == "lower":
@@ -41,21 +63,56 @@ class PostProcess:
             text = text.title()
         return self.prefix + text + self.suffix
 
+    def _replace(self, text: str) -> str:
+        if not self.find_regex:
+            return text.replace(self.find, self.replace)
+        pattern = compile_pattern(self.find)
+        if isinstance(pattern, re.error):
+            return text
+        try:
+            return pattern.sub(self.replace, text)
+        except re.error:
+            return text
+
+
+class ExtSource(BaseRenameSourcePlugin):
+    NAME = "ext"
+    DISPLAY_NAME = ".ext"
+
+    def __init__(self, mode: str = "keep", custom: str = ""):
+        self.mode = mode
+        self.custom = custom
+
+    def evaluate(self, segment):
+        if self.mode == "keep":
+            return f".{segment.ext}" if segment.ext else ""
+        if self.mode == "remove":
+            return ""
+        ext = self.custom.lstrip(".")
+        return f".{ext}" if ext else ""
+
+    def settings(self):
+        return {"mode": self.mode, "custom": self.custom}
+
+    def load_settings(self, settings):
+        self.mode = settings.get("mode", "keep")
+        self.custom = settings.get("custom", "")
+
+    def create_config_widget(self, parent=None, **context):
+        w = RenameConfigWidget(parent)
+        w.add_choice("Mode", ["keep", "custom", "remove"], self, "mode")
+        w.add_text(self, "custom", t("ext (no dot)"))
+        return w
+
 
 class RenameColumn:
-    def __init__(
-        self,
-        source: BaseRenameSourcePlugin,
-        post: PostProcess | None = None,
-        enabled: bool = True,
-    ):
+    def __init__(self, source: BaseRenameSourcePlugin, post: PostProcess | None = None, enabled: bool = True):
         self.source = source
         self.post = post or PostProcess()
         self.enabled = enabled
         self.overrides: dict[str, str] = {}
 
-    def evaluate(self, segment: SegmentInfo) -> str:
-        key = str(segment.original_path)
+    def evaluate(self, segment: SegmentInfo, key: str) -> str:
         if key in self.overrides:
             return self.overrides[key]
         return self.post.apply(self.source.evaluate(segment))
@@ -70,6 +127,14 @@ class RenameResult:
     errors: list[str] = field(default_factory=list)
     missing: bool = False
 
+    @property
+    def has_issue(self) -> bool:
+        return bool(self.conflict or self.errors or self.missing)
+
+
+def _never_cancelled() -> bool:
+    return False
+
 
 class RenameEngine:
     @staticmethod
@@ -78,65 +143,63 @@ class RenameEngine:
         columns: list[RenameColumn],
         ext_column: RenameColumn,
         metadata: dict[str, dict[str, str]] | None = None,
-        keys: list[str] | None = None,
-        initial_keys: list[str] | None = None,
+        sequence: list[Path] | None = None,
+        cancelled: Callable[[], bool] = _never_cancelled,
     ) -> tuple[list[RenameResult], list[str]]:
         metadata = metadata or {}
         total = len(paths)
-        if keys is None:
-            keys = [str(p).replace("\\", "/") for p in paths]
-        seq_base = initial_keys if initial_keys is not None else keys
-        seq_map = {k: i for i, k in enumerate(seq_base)}
+        keys = [file_key(p) for p in paths]
+        order = {file_key(p): i for i, p in enumerate(sequence)} if sequence is not None else {}
         results: list[RenameResult] = []
         for i, (p, key) in enumerate(zip(paths, keys)):
-            stem, ext = p.stem, p.suffix.lstrip(".")
-            segment = SegmentInfo(
-                index=seq_map.get(key, i),
-                total=total,
-                original_path=p,
-                stem=stem,
-                ext=ext,
-                metadata=metadata.get(key, {}),
-            )
-            segs = [col.evaluate(segment) for col in columns]
-            ext_part = ext_column.evaluate(segment)
-            enabled_parts = [s for s, col in zip(segs, columns) if col.enabled]
-            results.append(
-                RenameResult(
-                    original=p.name,
-                    segments=segs + [ext_part],
-                    new_name="".join(enabled_parts) + (ext_part if ext_column.enabled else ""),
-                )
-            )
-        regex_errors: list[str] = []
-        for col in [*columns, ext_column]:
-            if col.post.find_regex and col.post.find:
-                try:
-                    re.compile(col.post.find)
-                except re.error as exc:
-                    regex_errors.append(f"regex: {exc}")
-        existing_full = {str(p).lower() for p in paths}
-        seen: dict[str, list[int]] = {}
+            if i % CHECK_EVERY == 0 and cancelled():
+                raise PreviewCancelled
+            segment = SegmentInfo(index=order.get(key, i), total=total, original_path=p, stem=p.stem, ext=p.suffix.lstrip("."), metadata=metadata.get(key, {}))
+            segs = [col.evaluate(segment, key) for col in columns]
+            ext_part = ext_column.evaluate(segment, key)
+            new_name = "".join(s for s, col in zip(segs, columns) if col.enabled) + (ext_part if ext_column.enabled else "")
+            results.append(RenameResult(original=p.name, segments=[*segs, ext_part], new_name=new_name))
+        regex_errors = [f"regex: {error}" for col in [*columns, ext_column] if (error := col.post.regex_error())]
+        RenameEngine._mark_duplicates(paths, results)
+        return results, regex_errors
+
+    @staticmethod
+    def _mark_duplicates(paths: list[Path], results: list[RenameResult]) -> None:
+        existing = {str(p).lower() for p in paths}
+        seen: dict[str, list[int]] = defaultdict(list)
         for idx, (r, p) in enumerate(zip(results, paths)):
-            issues = validate_filename(r.new_name)
-            if issues:
-                r.errors = issues
-            full = str(p.parent / r.new_name).lower()
-            seen.setdefault(full, []).append(idx)
+            r.errors = validate_filename(r.new_name)
+            seen[str(p.parent / r.new_name).lower()].append(idx)
         for full_path, indices in seen.items():
             if len(indices) > 1:
                 for idx in indices:
                     results[idx].conflict = True
-            elif full_path in existing_full:
-                idx = indices[0]
-                if results[idx].new_name.lower() != paths[idx].name.lower():
-                    results[idx].conflict = True
-        return results, regex_errors
+            elif full_path in existing and results[indices[0]].new_name.lower() != paths[indices[0]].name.lower():
+                results[indices[0]].conflict = True
 
     @staticmethod
-    def check_files(paths: list[Path], results: list[RenameResult]) -> None:
-        for p, r in zip(paths, results):
-            if not os.path.exists(p):
-                r.missing = True
-            elif not r.errors and r.new_name.lower() != p.name.lower() and os.path.exists(p.parent / r.new_name):
-                r.conflict = True
+    def check_files(paths: list[Path], results: list[RenameResult], cancelled: Callable[[], bool] = _never_cancelled) -> None:
+        rows_by_folder: dict[Path, list[int]] = defaultdict(list)
+        for i, p in enumerate(paths):
+            rows_by_folder[p.parent].append(i)
+        for folder, rows in rows_by_folder.items():
+            if cancelled():
+                raise PreviewCancelled
+            exists = _folder_lookup(folder) if len(rows) >= SCAN_FOLDER_FROM else None
+            for i in rows:
+                p, r = paths[i], results[i]
+                if not (exists(p.name) if exists else os.path.exists(p)):
+                    r.missing = True
+                elif not r.errors and r.new_name.lower() != p.name.lower() and (exists(r.new_name) if exists else os.path.exists(p.parent / r.new_name)):
+                    r.conflict = True
+
+
+def _folder_lookup(folder: Path) -> Callable[[str], bool] | None:
+    try:
+        with os.scandir(folder) as entries:
+            names = {os.path.normcase(entry.name) for entry in entries}
+    except FileNotFoundError:
+        names = set()
+    except OSError:
+        return None
+    return lambda name: os.path.normcase(name) in names

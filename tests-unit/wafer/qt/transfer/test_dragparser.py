@@ -19,8 +19,6 @@ class _Saver:
             is_dir=bool(src and src.is_dir()),
             action="cut" if move else "copy",
             dst_default=dst,
-            conflict=dst.exists(),
-            suggested_dst=None,
             parsed_item=item,
         )
         return FileExecutor(ask_conflict=lambda conflict: "overwrite").execute_one(plan, PasteDecision(mode="create"))

@@ -181,8 +181,6 @@ class TestExecutePasteItems:
                 is_dir=False,
                 action="cut",
                 dst_default=dst,
-                conflict=False,
-                suggested_dst=None,
             )
         ]
         decisions = {0: PasteDecision(mode="create")}
@@ -206,8 +204,6 @@ class TestExecutePasteItems:
                 is_dir=False,
                 action="copy",
                 dst_default=dst,
-                conflict=False,
-                suggested_dst=None,
             )
         ]
         decisions = {0: PasteDecision(mode="skip")}
@@ -234,8 +230,6 @@ class TestExecutePasteItems:
                     is_dir=False,
                     action="copy",
                     dst_default=dst,
-                    conflict=False,
-                    suggested_dst=None,
                 )
             )
             decisions[i] = PasteDecision(mode="create")
@@ -507,7 +501,7 @@ class TestConflictsAskedDuringTheCopy:
             src = tmp_path / f"f{i}.txt"
             src.write_text(f"new {i}", encoding="utf-8")
             (dst_dir / src.name).write_text(f"old {i}", encoding="utf-8")
-            plans.append(PastePlanItem(index=i, src=src, is_dir=False, action="copy", dst_default=dst_dir / src.name, conflict=True, suggested_dst=None))
+            plans.append(PastePlanItem(index=i, src=src, is_dir=False, action="copy", dst_default=dst_dir / src.name))
         return plans, dst_dir
 
     def test_a_conflict_is_asked_on_the_main_thread_and_its_answer_is_applied(self, qapp, tmp_path):

@@ -33,6 +33,7 @@ _EXPORTS = {
     "MODE_WHITELIST": (".key_filter", None),
     "BaseKeyValuePanelPlugin": (".key_value_panel.base", None),
     "BaseRenameSourcePlugin": (".rename.base", None),
+    "RenameConfigWidget": (".rename.base", None),
     "SegmentInfo": (".rename.base", None),
     "BaseImageLoader": (".imageloader.base", None),
     "ActionKit": ("..qt.commands.bridge", None),

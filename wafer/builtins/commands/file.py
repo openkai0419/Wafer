@@ -9,9 +9,9 @@ from ...qt.commands.bridge import ActionKit
 from ...qt.commands.command.require import require
 from ...qt.widgets.dialogs import ThumbnailConfirmDialog
 from ...qt.transfer.copy import ClipboardFileTransfer
-from ...qt.transfer.paste import paste_clipboard_files, execute_paste_plans_with_ui
+from ...qt.transfer.paste import paste_clipboard_files, rename_files_with_ui
 from ...core.platform.path_utils import unique_path, get_os_new_folder_name, validate_filename
-from ...core.platform.file_operations import PastePlanItem, delete_to_trash
+from ...core.platform.file_operations import delete_to_trash
 from ...core.platform.folders import show_in_explorer as reveal_in_explorer, open_with as platform_open_with, make_directory
 from ...core.logs import AppLogger
 from ...qt.common.notifier import Notifier, notification_target
@@ -267,21 +267,7 @@ def rename_file(ctx):
     if issues:
         Notifier.warning(f"Invalid filename: {', '.join(issues)}")
         return
-    src = Path(path)
-    dst = src.parent / new_name
-    conflict = dst.exists() and not _is_same_file(src, dst)
-    plan = [
-        PastePlanItem(
-            index=0,
-            src=src,
-            is_dir=False,
-            action="cut",
-            dst_default=dst,
-            conflict=conflict,
-            suggested_dst=Path(unique_path(dst.parent, new_name)) if conflict else None,
-        )
-    ]
-    results = execute_paste_plans_with_ui(plans=plan, overwrite_mode="ask", parent=parent)
+    results = rename_files_with_ui([(Path(path), Path(path).parent / new_name)], parent=parent)
     if not results or results[0].status == "skipped":
         return
     if results[0].status == "ok":
@@ -292,64 +278,34 @@ def rename_file(ctx):
         Notifier.warning(f"Rename failed: {results[0].error}")
 
 
-def _is_same_file(a: Path, b: Path) -> bool:
-    try:
-        return a.resolve() == b.resolve()
-    except OSError:
-        return False
+def _send_to_batch_renamer(ctx, w, send, *, show=True):
+    sources = _ctx_sources(ctx)
+    if not sources:
+        Notifier.info("No files selected")
+        return
+    from ..batch_renamer.widget import BatchRenamerPlugin, BatchRenameWidget
 
-
-def _batch_rename_widget(w):
-    from wafer.builtins.batch_renamer import BatchRenameWidget
-
-    panel = w._layout_manager.panel_widget("Batch Renamer")
-    if isinstance(panel, BatchRenameWidget):
-        return panel
-    return None
+    widget = w._layout_manager.panel_widget(BatchRenamerPlugin.DISPLAY_NAME)
+    if not isinstance(widget, BatchRenameWidget):
+        return
+    send(widget, [Path(p) for p in sources])
+    if show:
+        w._layout_manager.ensure_panel_visible(BatchRenamerPlugin.DISPLAY_NAME)
 
 
 @require(w="MainWindow")
 def batch_rename(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    widget.set_files(file_paths, keys=source_paths, db_path=w.database_path)
-    w._layout_manager.ensure_panel_visible("Batch Renamer")
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.set_files(paths, db_path=w.database_path))
 
 
 @require(w="MainWindow")
 def batch_rename_add(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    if widget._db_path != w.database_path:
-        widget.set_files(file_paths, keys=source_paths, db_path=w.database_path)
-    else:
-        widget.add_files(file_paths, keys=source_paths)
-    w._layout_manager.ensure_panel_visible("Batch Renamer")
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.add_files(paths, db_path=w.database_path))
 
 
 @require(w="MainWindow")
 def batch_rename_remove(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    widget.remove_files(file_paths)
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.remove_files(paths), show=False)
 
 
 def shell_context_menu(ctx):

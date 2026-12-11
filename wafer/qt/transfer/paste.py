@@ -18,7 +18,6 @@ from ...core.lang.manager import t
 from ...core.store.settings import app_settings
 from ...core.common.paths import safe_exists, safe_is_dir
 from ...core.common.virtual_paths import is_virtual_path
-from ...core.platform.path_utils import unique_path
 from ...core.platform.file_operations import (
     CANCELLED,
     AskConflict,
@@ -175,8 +174,6 @@ class ClipboardFilePaster:
         plan: list[PastePlanItem] = []
         for i, src in enumerate(unique_paths):
             dst_default = dest_dir / src.name
-            conflict = safe_exists(dst_default)
-            suggested = Path(unique_path(dest_dir, src.name)) if conflict else None
             plan.append(
                 PastePlanItem(
                     index=i,
@@ -184,8 +181,6 @@ class ClipboardFilePaster:
                     is_dir=safe_is_dir(src),
                     action=action,
                     dst_default=dst_default,
-                    conflict=conflict,
-                    suggested_dst=suggested,
                 )
             )
         return plan
@@ -204,15 +199,14 @@ def _is_virtual_plan_path(path: Path | None) -> bool:
 
 def _virtual_paste_plan_result(item: PastePlanItem) -> OperationResult:
     action = "move" if item.action == "cut" else "copy"
-    dst = item.suggested_dst if _is_virtual_plan_path(item.suggested_dst) else item.dst_default
-    return OperationResult(action=action, src=str(item.src), dst=str(dst), status="skipped", error="virtual path rejected")
+    return OperationResult(action=action, src=str(item.src), dst=str(item.dst_default), status="skipped", error="virtual path rejected")
 
 
 def _partition_virtual_paste_plans(plans: list[PastePlanItem]) -> tuple[list[tuple[int, PastePlanItem]], dict[int, OperationResult]]:
     accepted: list[tuple[int, PastePlanItem]] = []
     rejected: dict[int, OperationResult] = {}
     for position, item in enumerate(plans):
-        if _is_virtual_plan_path(item.src) or _is_virtual_plan_path(item.dst_default) or _is_virtual_plan_path(item.suggested_dst):
+        if _is_virtual_plan_path(item.src) or _is_virtual_plan_path(item.dst_default):
             rejected[position] = _virtual_paste_plan_result(item)
             continue
         accepted.append((position, item))
@@ -490,6 +484,11 @@ def paste_clipboard_files(
 
 def paste_in_progress() -> bool:
     return _paste_running.is_set()
+
+
+def rename_files_with_ui(renames: list[tuple[Path, Path]], *, parent: object | None = None) -> list[OperationResult]:
+    plans = [PastePlanItem(index=i, src=Path(src), is_dir=False, action="cut", dst_default=Path(dst)) for i, (src, dst) in enumerate(renames)]
+    return execute_paste_plans_with_ui(plans=plans, overwrite_mode="ask", parent=parent)
 
 
 def execute_paste_plans_with_ui(

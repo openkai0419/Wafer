@@ -398,8 +398,8 @@ def test_rename_file_conflict(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         file_mod,
-        "execute_paste_plans_with_ui",
-        lambda **kw: [OperationResult(action="skip", src=str(f), dst="", status="skipped")],
+        "rename_files_with_ui",
+        lambda renames, **kw: [OperationResult(action="skip", src=str(f), dst="", status="skipped")],
     )
     file_mod.rename_file(_ctx(path=str(f)))
     assert f.exists()

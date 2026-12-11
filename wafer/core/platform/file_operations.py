@@ -263,8 +263,6 @@ class PastePlanItem:
     is_dir: bool
     action: Literal["copy", "cut"]
     dst_default: Path
-    conflict: bool
-    suggested_dst: Path | None
 
 
 @dataclass
@@ -275,8 +273,6 @@ class DropPlanItem:
     is_dir: bool
     action: str
     dst_default: Path
-    conflict: bool
-    suggested_dst: Path | None
     parsed_item: object
 
 
@@ -579,7 +575,6 @@ def build_drop_plans(parsed_items: list[ParsedItem], dst_dir: str, op: str) -> l
             if src_key:
                 seen_local_sources.add(src_key)
         dst_default = os.path.join(dst_dir, name)
-        conflict = safe_exists(dst_default)
         if getattr(item, "is_local_file", lambda: False)():
             src_abs = os.path.abspath(str(getattr(item, "source", "") or ""))
             if not src_abs or not safe_exists(src_abs):
@@ -592,8 +587,6 @@ def build_drop_plans(parsed_items: list[ParsedItem], dst_dir: str, op: str) -> l
                     is_dir=safe_is_dir(src_abs),
                     action=("cut" if op == "move" else "copy"),
                     dst_default=Path(dst_default),
-                    conflict=conflict,
-                    suggested_dst=Path(unique_path(dst_dir, name)) if conflict else None,
                     parsed_item=item,
                 )
             )
@@ -606,8 +599,6 @@ def build_drop_plans(parsed_items: list[ParsedItem], dst_dir: str, op: str) -> l
                     is_dir=False,
                     action=("cut" if op == "move" else "copy"),
                     dst_default=Path(dst_default),
-                    conflict=conflict,
-                    suggested_dst=Path(unique_path(dst_dir, name)) if conflict else None,
                     parsed_item=item,
                 )
             )

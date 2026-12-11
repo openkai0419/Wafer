@@ -80,7 +80,7 @@ def _announced(node, kind):
 def _paste(src, dst):
     from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
-    plan = PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst, conflict=False, suggested_dst=None)
+    plan = PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst)
     return FileExecutor().execute_one(plan, None)
 
 

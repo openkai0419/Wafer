@@ -5,7 +5,6 @@ from typing import Any
 from PySide6 import QtWidgets
 
 from wafer.core.lang.manager import t
-from wafer.core.logs import AppLogger
 from wafer.plugin import BasePanelPlugin
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 
@@ -67,27 +66,16 @@ class MappingPlugin(BasePanelPlugin):
     DEFAULT_ENABLED = True
     STANDALONE_AVAILABLE = True
     STANDALONE_SIZE = (1100, 700)
-    saved_state: dict[str, Any] = {}
 
     def save_ui_state(self) -> dict[str, Any]:
-        panel = MappingPanel.instance()
-        if panel is not None:
-            try:
-                MappingPlugin.saved_state = panel.save_state()
-            except RuntimeError as e:
-                AppLogger.warning("[Mapping] Saving panel state failed", exc=e)
-        return {**MappingPlugin.saved_state, VIEW_STATE_KEY: ViewSettings.instance().to_dict()}
+        return {**super().save_ui_state(), VIEW_STATE_KEY: ViewSettings.instance().to_dict()}
 
     def restore_ui_state(self, state: dict[str, Any]) -> None:
-        MappingPlugin.saved_state = dict(state or {})
-        view = MappingPlugin.saved_state.pop(VIEW_STATE_KEY, None)
+        state = dict(state or {})
+        view = state.pop(VIEW_STATE_KEY, None)
         if isinstance(view, dict):
             ViewSettings.instance().load(view)
-        panel = MappingPanel.instance()
-        if panel is not None:
-            panel.restore_state(MappingPlugin.saved_state)
+        super().restore_ui_state(state)
 
     def create_widget(self):
-        panel = MappingPanel()
-        panel.restore_state(MappingPlugin.saved_state)
-        return panel
+        return self.keep_ui_state(MappingPanel())

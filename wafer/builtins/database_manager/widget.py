@@ -215,7 +215,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if items:
             self._db_list.setCurrentItem(items[0])
 
-    def _save_ui_state(self) -> dict:
+    def save_state(self) -> dict:
         state = {}
         for key, splitter in [
             ("paths_splitter", self._paths_splitter),
@@ -227,7 +227,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
                 state[key] = sizes
         return state
 
-    def _restore_ui_state(self, state: dict):
+    def restore_state(self, state: dict):
         if "paths_splitter" in state:
             self._paths_splitter.setSizes(state["paths_splitter"])
         if "detail_splitter" in state:
@@ -676,32 +676,5 @@ class DatabaseManagerPlugin(BasePanelPlugin):
     STANDALONE_AVAILABLE = True
     STANDALONE_SIZE = (500, 700)
 
-    def __init__(self):
-        self._widget_ref: DatabaseManagerWidget | None = None
-        self._cached_state: dict = {}
-
-    def save_ui_state(self):
-        w = self._widget_ref
-        if w is not None:
-            try:
-                return w._save_ui_state()
-            except RuntimeError as e:
-                AppLogger.warning("[DatabaseManager] save_state failed", exc=e)
-        return dict(self._cached_state)
-
-    def restore_ui_state(self, state):
-        self._cached_state = state
-        w = self._widget_ref
-        if w is not None:
-            try:
-                w._restore_ui_state(state)
-            except RuntimeError as e:
-                AppLogger.warning("[DatabaseManager] restore_state failed", exc=e)
-
     def create_widget(self):
-        w = DatabaseManagerWidget()
-        self._widget_ref = w
-        w.destroyed.connect(lambda: setattr(self, "_widget_ref", None))
-        if self._cached_state:
-            w._restore_ui_state(self._cached_state)
-        return w
+        return self.keep_ui_state(DatabaseManagerWidget())

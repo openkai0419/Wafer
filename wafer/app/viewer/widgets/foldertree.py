@@ -18,7 +18,7 @@ from ....qt.commands.bridge import UI, Context
 from ....qt.commands.binding.common import TEXT_ENTRY_TYPES as INLINE_EDITOR_TYPES
 from ....qt.transfer.dragparser import MimeDataParser
 from ....core.platform.file_operations import PastePlanItem
-from ....core.platform.path_utils import unique_path, validate_filename
+from ....core.platform.path_utils import validate_filename
 from ....qt.transfer.paste import execute_paste_plans_with_ui, drop_files_with_ui, resolve_drop_operation_with_ui
 
 
@@ -163,7 +163,6 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
         if dest_path == old_path:
             return True
 
-        conflict = os.path.exists(dest_path)
         plan = [
             PastePlanItem(
                 index=0,
@@ -171,8 +170,6 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
                 is_dir=True,
                 action="cut",
                 dst_default=Path(dest_path),
-                conflict=conflict,
-                suggested_dst=Path(unique_path(parent_path, new_name, folder=True)) if conflict else None,
             )
         ]
         parent_w = self.parent() or QtWidgets.QApplication.activeWindow()
@@ -299,8 +296,6 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
             for i, src in enumerate(src_paths):
                 name = os.path.basename(src)
                 dst_default = Path(dest_dir) / name
-                conflict = dst_default.exists()
-                suggested = Path(unique_path(dest_dir, name)) if conflict else None
                 plans.append(
                     PastePlanItem(
                         index=i,
@@ -308,8 +303,6 @@ class LazyFolderTreeModel(QtGui.QStandardItemModel):
                         is_dir=True,
                         action=plan_action,
                         dst_default=dst_default,
-                        conflict=conflict,
-                        suggested_dst=suggested,
                     )
                 )
 

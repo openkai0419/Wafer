@@ -125,3 +125,56 @@ class TestPluginLoaderIntegration:
         qtbot.addWidget(widget)
         assert isinstance(widget, QtWidgets.QLabel)
         assert widget.text() == "Test"
+
+
+class _StatefulWidget(QtWidgets.QWidget):
+    def __init__(self):
+        super().__init__()
+        self.value = 0
+
+    def save_state(self):
+        return {"value": self.value}
+
+    def restore_state(self, state):
+        self.value = state.get("value", 0)
+
+
+class _StatefulPanel(BasePanelPlugin):
+    NAME = "stateful"
+
+    def create_widget(self):
+        return self.keep_ui_state(_StatefulWidget())
+
+
+class TestKeepUiState:
+    def test_saved_state_reaches_a_widget_made_later(self, qtbot):
+        plugin = _StatefulPanel()
+        plugin.restore_ui_state({"value": 3})
+        widget = plugin.create_widget()
+        qtbot.addWidget(widget)
+        assert widget.value == 3
+
+    def test_restore_applies_to_the_open_widget(self, qtbot):
+        plugin = _StatefulPanel()
+        widget = plugin.create_widget()
+        qtbot.addWidget(widget)
+        plugin.restore_ui_state({"value": 5})
+        assert widget.value == 5
+
+    def test_state_taken_on_hide_outlives_the_widget(self, qtbot):
+        from shiboken6 import delete
+
+        plugin = _StatefulPanel()
+        widget = plugin.create_widget()
+        widget.show()
+        widget.value = 7
+        widget.hide()
+        delete(widget)
+        assert plugin.save_ui_state() == {"value": 7}
+
+    def test_save_reads_the_open_widget(self, qtbot):
+        plugin = _StatefulPanel()
+        widget = plugin.create_widget()
+        qtbot.addWidget(widget)
+        widget.value = 9
+        assert plugin.save_ui_state() == {"value": 9}

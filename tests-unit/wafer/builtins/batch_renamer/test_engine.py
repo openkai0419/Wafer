@@ -1,17 +1,19 @@
 import pytest
 from pathlib import Path
 
+from wafer.plugin.rename.base import SegmentInfo
 from wafer.builtins.rename_sources import (
     NameSource,
     FixedSource,
     SequentialSource,
-    ExtSource,
 )
 from wafer.builtins.batch_renamer.engine import (
+    ExtSource,
     PostProcess,
     RenameColumn,
     RenameResult,
     RenameEngine,
+    file_key,
 )
 
 
@@ -62,28 +64,13 @@ class TestPostProcess:
 
 
 class TestRenameColumn:
-    def test_basic(self):
-        col = RenameColumn(NameSource())
-        from wafer.plugin.rename.base import SegmentInfo
-
-        seg = SegmentInfo(0, 1, Path("test.jpg"), "test", "jpg")
-        assert col.evaluate(seg) == "test"
-
-    def test_with_post(self):
-        col = RenameColumn(NameSource(), PostProcess(case_mode="upper"))
-        from wafer.plugin.rename.base import SegmentInfo
-
-        seg = SegmentInfo(0, 1, Path("test.jpg"), "test", "jpg")
-        assert col.evaluate(seg) == "TEST"
-
-    def test_override_bypasses_post(self):
+    def test_post_process_applies_unless_the_cell_was_overridden(self):
         col = RenameColumn(NameSource(), PostProcess(prefix="X_"))
-        from wafer.plugin.rename.base import SegmentInfo
-
-        seg = SegmentInfo(0, 1, Path("test.jpg"), "test", "jpg")
-        assert col.evaluate(seg) == "X_test"
-        col.overrides[str(seg.original_path)] = "raw"
-        assert col.evaluate(seg) == "raw"
+        seg = _seg(stem="test")
+        assert col.evaluate(seg, "k") == "X_test"
+        col.overrides["k"] = "raw"
+        assert col.evaluate(seg, "k") == "raw"
+        assert col.evaluate(seg, "other") == "X_test"
 
 
 class TestRenameEngine:
@@ -156,35 +143,22 @@ class TestRenameEngine:
 
         cols = [RenameColumn(MetaSource(key="width"))]
         ext = RenameColumn(ExtSource())
-        key = str(Path("a.jpg")).replace("\\", "/")
-        results, _ = RenameEngine.preview(
-            paths,
-            cols,
-            ext,
-            metadata={key: {"width": "1920"}},
-            keys=[key],
-        )
+        results, _ = RenameEngine.preview(paths, cols, ext, metadata={file_key(paths[0]): {"width": "1920"}})
         assert results[0].new_name == "1920.jpg"
 
-    def test_initial_paths_reindexing(self):
+    def test_sequence_numbers_follow_the_given_order(self):
         paths = [Path("b.jpg"), Path("a.jpg")]
-        keys = [str(p).replace("\\", "/") for p in paths]
-        initial_keys = [str(p).replace("\\", "/") for p in [Path("a.jpg"), Path("b.jpg")]]
         cols = [RenameColumn(SequentialSource(start=1, step=1, padding=1))]
         ext = RenameColumn(ExtSource())
-        results, _ = RenameEngine.preview(paths, cols, ext, keys=keys, initial_keys=initial_keys)
+        results, _ = RenameEngine.preview(paths, cols, ext, sequence=[Path("a.jpg"), Path("b.jpg")])
         assert results[0].new_name == "2.jpg"
         assert results[1].new_name == "1.jpg"
 
     def test_case_insensitive_conflict(self):
         paths = [Path("a.jpg"), Path("b.jpg")]
-        f1 = FixedSource("Name")
-        f2 = FixedSource("name")
-        f1.overrides = {str(Path("a.jpg")): "Name"}
-        f2.overrides = {str(Path("b.jpg")): "name"}
         cols_a = [RenameColumn(FixedSource("test"))]
-        cols_a[0].source.overrides[str(Path("a.jpg"))] = "Name"
-        cols_a[0].source.overrides[str(Path("b.jpg"))] = "name"
+        cols_a[0].overrides[file_key(Path("a.jpg"))] = "Name"
+        cols_a[0].overrides[file_key(Path("b.jpg"))] = "name"
         ext = RenameColumn(ExtSource())
         results, _ = RenameEngine.preview(paths, cols_a, ext)
         assert results[0].conflict
@@ -276,6 +250,14 @@ class TestRenameEngine:
         assert results[0].new_name == "x.jpg"
 
 
+@pytest.fixture(params=["exists", "folder_scan"])
+def lookup(request, monkeypatch):
+    from wafer.builtins.batch_renamer import engine
+
+    monkeypatch.setattr(engine, "SCAN_FOLDER_FROM", 1 if request.param == "folder_scan" else 10**9)
+
+
+@pytest.mark.usefixtures("lookup")
 class TestCheckFiles:
     def _preview(self, paths, name):
         col = RenameColumn(FixedSource(text=name))
@@ -299,3 +281,47 @@ class TestCheckFiles:
         (tmp_path / "a.png").write_text("A")
         results = self._preview([tmp_path / "a.png", tmp_path / "gone.png"], "x")
         assert [r.missing for r in results] == [False, True]
+
+
+def _seg(**kw):
+    return SegmentInfo(**{"index": 0, "total": 5, "original_path": Path("/test/photo.jpg"), "stem": "photo", "ext": "jpg", **kw})
+
+
+class TestExtSource:
+    def test_keep(self):
+        assert ExtSource("keep").evaluate(_seg()) == ".jpg"
+
+    def test_keep_no_ext(self):
+        assert ExtSource("keep").evaluate(_seg(ext="")) == ""
+
+    def test_remove(self):
+        assert ExtSource("remove").evaluate(_seg()) == ""
+
+    def test_custom(self):
+        assert ExtSource("custom", "png").evaluate(_seg()) == ".png"
+
+    def test_custom_empty(self):
+        assert ExtSource("custom", "").evaluate(_seg()) == ""
+
+    def test_custom_ignores_leading_dots(self):
+        assert ExtSource("custom", ".png").evaluate(_seg()) == ".png"
+        assert ExtSource("custom", "..png").evaluate(_seg()) == ".png"
+        assert ExtSource("custom", ".").evaluate(_seg()) == ""
+
+    def test_settings_roundtrip(self):
+        s = ExtSource("custom", "webp")
+        data = s.settings()
+        s2 = ExtSource()
+        s2.load_settings(data)
+        assert s2.mode == "custom"
+        assert s2.custom == "webp"
+
+
+def test_a_cancelled_preview_stops(tmp_path):
+    from wafer.builtins.batch_renamer.engine import PreviewCancelled
+
+    paths = [tmp_path / f"{i}.png" for i in range(3)]
+    with pytest.raises(PreviewCancelled):
+        RenameEngine.preview(paths, [RenameColumn(NameSource())], RenameColumn(ExtSource()), cancelled=lambda: True)
+    with pytest.raises(PreviewCancelled):
+        RenameEngine.check_files(paths, [RenameResult(p.name, [], p.name) for p in paths], cancelled=lambda: True)

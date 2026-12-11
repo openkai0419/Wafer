@@ -20,6 +20,7 @@ from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.icon_engine import themed_icon
 from ...qt.common.thread import utility_pool
 from ...plugin.panel.base import BasePanelPlugin
+from ...qt.commands.binding.instance_registry import InstanceRegistry
 
 
 def _scrollable(widget: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
@@ -207,7 +208,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             self._select_current_db()
 
     def _select_current_db(self):
-        name = getattr(self.window(), "database_name", None)
+        name = getattr(InstanceRegistry.instance().get_host_window(), "database_name", None)
         if not name:
             return
         items = self._db_list.findItems(name, QtCore.Qt.MatchExactly)

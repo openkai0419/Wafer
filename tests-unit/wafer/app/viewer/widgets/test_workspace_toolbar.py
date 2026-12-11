@@ -309,6 +309,34 @@ class TestWorkspaceToolbarWidget:
         assert items["s2"].is_open is True
         assert items["s1"].is_open is False
 
+    def test_floating_toolbar_marks_the_host_window_slot(self, qtbot, monkeypatch):
+        from unittest.mock import MagicMock, patch
+
+        from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
+        from wafer.core.store.workspace import WindowSlot
+        from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+        from wafer.qt.layout.dock import FloatingWindow
+
+        host = QtWidgets.QWidget()
+        host.slot_id = "s2"
+        qtbot.addWidget(host)
+        registry = InstanceRegistry()
+        registry.register("MainWindow", host)
+        monkeypatch.setattr(InstanceRegistry, "_instance", registry)
+        store = MagicMock()
+        store.all_presets.return_value = NO_PRESETS
+        store.list_recent_slots.return_value = [WindowSlot(slot_id="s1"), WindowSlot(slot_id="s2")]
+
+        def current_slots():
+            return [item.slot.slot_id for item in panel.findChildren(workspace_widget._RecentSlotItem) if item.is_current]
+
+        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store), patch.object(workspace_widget.WorkspaceLock, "open_slot_ids", return_value=[]):
+            panel = workspace_widget.WorkspaceToolbarWidget()
+            floating = FloatingWindow("Toolbar", panel, host)
+            qtbot.addWidget(floating)
+            panel.refresh()
+            qtbot.waitUntil(lambda: current_slots() == ["s2"], timeout=2000)
+
     def test_recent_current_slot_has_marker(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
         from wafer.core.store.workspace import WindowSlot

@@ -6,6 +6,7 @@ from PySide6 import QtCore, QtWidgets
 
 from ....qt.theme import ThemeManager
 from ....qt.commands.bridge import Command
+from ....qt.commands.binding.instance_registry import InstanceRegistry
 from ....core.lang.manager import t
 from ....qt.common.icon_engine import themed_icon
 from ....qt.common.dispatcher import Dispatcher
@@ -512,7 +513,7 @@ class WorkspaceToolbarWidget(QtWidgets.QWidget):
         self._recent_col.populate(slots, current_slot_id=current_slot_id, open_slot_ids=open_ids)
 
     def _current_slot_id(self) -> str:
-        return str(getattr(self.window(), "slot_id", "") or "")
+        return str(getattr(InstanceRegistry.instance().get_host_window(), "slot_id", "") or "")
 
     def _on_section_button_clicked(self, key: str):
         if self._active_section == key:

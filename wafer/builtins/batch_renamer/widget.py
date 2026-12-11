@@ -38,6 +38,7 @@ from ...plugin.rename.handler import rename_source_registry
 from ...plugin.panel.base import BasePanelPlugin
 from ...core.lang.manager import t
 from ...qt.commands.bridge import ActionKit, Context, Menu
+from ...qt.commands.binding.instance_registry import InstanceRegistry
 
 
 def _fetch_metadata_sync(db_path, paths_str):
@@ -187,8 +188,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
             return
         event.setDropAction(Qt.DropAction.IgnoreAction)
         event.accept()
-        win = self.window()
-        db_path = getattr(win, "database_path", None)
+        db_path = getattr(InstanceRegistry.instance().get_host_window(), "database_path", None)
         if not self._paths or self._db_path != db_path:
             self.set_files(paths, db_path=db_path)
         else:

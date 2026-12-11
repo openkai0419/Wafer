@@ -33,6 +33,34 @@ class TestDatabaseManagerWidget:
         items = [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())]
         assert items == names
 
+    def test_floating_panel_selects_the_host_window_database(self, qtbot, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "wafer.builtins.database_manager.widget.list_setting_db_names",
+            lambda: ["alpha", "beta", "gamma"],
+        )
+        monkeypatch.setattr(
+            "wafer.builtins.database_manager.widget.setting_db_path",
+            lambda name: str(tmp_path / f"{name}.db"),
+        )
+        from wafer.builtins.database_manager.widget import DatabaseManagerWidget
+        from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+        from wafer.qt.layout.dock import FloatingWindow
+
+        host = QtWidgets.QWidget()
+        host.database_name = "beta"
+        qtbot.addWidget(host)
+        registry = InstanceRegistry()
+        registry.register("MainWindow", host)
+        monkeypatch.setattr(InstanceRegistry, "_instance", registry)
+        floating = FloatingWindow("Database Manager", DatabaseManagerWidget(), host)
+        qtbot.addWidget(floating)
+        dlg = floating.findChild(DatabaseManagerWidget)
+        floating.show()
+        try:
+            assert dlg._db_list.currentItem().text() == "beta"
+        finally:
+            floating.close()
+
     def test_select_db_loads_detail(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "mydb.db")
         sdb = SettingDB(sdb_path)

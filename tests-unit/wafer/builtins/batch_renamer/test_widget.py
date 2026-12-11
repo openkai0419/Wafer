@@ -26,6 +26,8 @@ from wafer.builtins.batch_renamer.widget import BatchRenamerPlugin
 from wafer.core.db.file_db import FileDB
 from wafer.qt.common.dpi import dpix
 from wafer.qt.common.dispatcher import CancelToken
+from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+from wafer.qt.layout.dock import FloatingWindow
 
 
 @pytest.fixture(autouse=True)
@@ -2203,6 +2205,23 @@ class TestDropFiles:
         dlg.dropEvent(event)
         assert len(dlg._paths) == 3
         dlg.close()
+
+    @pytest.mark.parametrize(("host_db", "expected"), [("main.db", ["a.jpg", "b.jpg", "c.jpg"]), ("other.db", ["c.jpg"])])
+    @patch.object(BatchRenameWidget, "_start_async_init")
+    def test_drop_on_floating_panel_adds_only_for_the_host_database(self, mock_init, qtbot, monkeypatch, tmp_files, host_db, expected):
+        host = QtWidgets.QWidget()
+        host.database_path = host_db
+        qtbot.addWidget(host)
+        registry = InstanceRegistry()
+        registry.register("MainWindow", host)
+        monkeypatch.setattr(InstanceRegistry, "_instance", registry)
+        dlg = BatchRenameWidget()
+        floating = FloatingWindow("Batch Renamer", dlg, host)
+        qtbot.addWidget(floating)
+        dlg.set_files(tmp_files[:2], db_path="main.db")
+        mime = _make_mime(tmp_files[2:])
+        dlg.dropEvent(_make_drop_event(mime))
+        assert [p.name for p in dlg._paths] == expected
 
     @patch.object(BatchRenameWidget, "_start_async_init")
     def test_drop_ignores_directories(self, mock_init, qtbot, tmp_path):

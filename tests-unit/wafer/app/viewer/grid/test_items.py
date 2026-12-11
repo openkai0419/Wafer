@@ -65,16 +65,22 @@ def test_last_selected_maps_to_its_path_and_source(items):
     assert items.last_selected_source() == "sa"
 
 
-def test_selected_paths(items):
-    items.set_selected([0, 2])
-    paths = items.selected_paths()
-    assert set(paths) == {"a", "c"}
+def test_selection_is_returned_in_grid_order():
+    vi = GridItemModel()
+    n = 200
+    vi.set_items([f"p{i}" for i in range(n)], [f"s{i}" for i in range(n)], [1.0] * n)
+    picked = [139, 5, 120, 128, 127]
+    vi.set_selected(picked)
+    in_grid_order = sorted(picked)
+    assert vi.selected_paths() == [f"p{i}" for i in in_grid_order]
+    assert vi.selected_sources() == [f"s{i}" for i in in_grid_order]
 
 
-def test_selected_sources(items):
-    items.set_selected([0, 2])
-    sources = items.selected_sources()
-    assert set(sources) == {"sa", "sc"}
+def test_selected_sources_lists_a_shared_source_once_at_its_first_place():
+    vi = GridItemModel()
+    vi.set_items(["a", "b", "c", "d"], ["s1", "s2", "s1", "s3"], [1.0] * 4)
+    vi.set_selected([3, 2, 1, 0])
+    assert vi.selected_sources() == ["s1", "s2", "s3"]
 
 
 def test_selection_cleared_on_set_items(items):

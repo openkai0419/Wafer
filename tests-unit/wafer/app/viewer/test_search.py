@@ -192,7 +192,7 @@ def _run_search_inline(svc, monkeypatch, execute):
     monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: fn())
     monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
     monkeypatch.setattr(svc._composer, "execute", execute)
-    svc._start_search(("none", True, "separate", ()), [], None, True, "separate")
+    svc._start_search(("none", True, "separate", ()), [], None, True, "separate", True)
 
 
 def _queue_searches(svc, monkeypatch, execute):
@@ -343,6 +343,22 @@ def test_a_search_sends_the_path_index_built_off_main(monkeypatch):
     _run_search_inline(svc, monkeypatch, lambda *a: (["a", "b"], ["sa", "sb"], [1.0, 2.0]))
 
     assert finished == [(["a", "b"], ["sa", "sb"], [1.0, 2.0], {"a": 0, "b": 1})]
+
+
+def test_only_a_user_search_logs_its_result_at_info(monkeypatch):
+    svc = _make_service()
+    infos = []
+    monkeypatch.setattr("wafer.app.viewer.search.AppLogger.info", infos.append)
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: (["a"], [""], [1.0]))
+
+    svc._search_now(db_updated=True)
+    tasks.pop()()
+    assert infos == []
+
+    svc.set_param("keywords", "x")
+    svc._search_now()
+    tasks.pop()()
+    assert len(infos) == 1
 
 
 class _SlowSearches:

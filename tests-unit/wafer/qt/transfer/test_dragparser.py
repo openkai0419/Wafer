@@ -77,7 +77,7 @@ def _invalid_descriptor_mime(monkeypatch) -> QtCore.QMimeData:
 
 def _record_errors(monkeypatch) -> list:
     shown = []
-    monkeypatch.setattr("wafer.qt.transfer.dragparser.Notifier.error", lambda text, source=None: shown.append(source))
+    monkeypatch.setattr("wafer.qt.transfer.dragparser.Notifier.error", lambda text, source=None, exc=None: shown.append((source, type(exc))))
     return shown
 
 
@@ -91,18 +91,21 @@ def test_invalid_filegroupdescriptor_drops_nothing_and_tells_the_drop_target(mon
 
     assert parser.can_accept(mime) is True
     assert parser.parse(mime, source=target) == []
-    assert shown == [target]
+    assert shown == [(target, ValueError)]
 
 
 def test_invalid_filegroupdescriptor_is_silent_when_another_format_is_dropped(monkeypatch):
     mime = _invalid_descriptor_mime(monkeypatch)
     mime.setText("https://example.com/a.png")
     shown = _record_errors(monkeypatch)
+    warnings = []
+    monkeypatch.setattr("wafer.qt.transfer.dragparser.AppLogger.warning", lambda text, exc=None: warnings.append(text))
 
     items = MimeDataParser().parse(mime)
 
     assert [item.source for item in items] == ["https://example.com/a.png"]
     assert shown == []
+    assert warnings == []
 
 
 def _descriptor(names: list[str], *, wide: bool) -> bytes:

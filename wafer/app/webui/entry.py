@@ -3,7 +3,6 @@ from __future__ import annotations
 import sys
 import webbrowser
 
-from ...core.logs import AppLogger
 from .instance import SESSION_ID, WebUILock
 from .settings import WebUISettings, browse_url
 from .state import write_state
@@ -11,7 +10,6 @@ from .state import write_state
 
 def _on_started(url: str, open_browser: bool):
     write_state(url)
-    AppLogger.debug(f"WebUI started at {url}")
     if open_browser:
         webbrowser.open(url)
 

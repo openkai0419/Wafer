@@ -815,7 +815,7 @@ def test_files_changed_rescans_only_parent_folders(qtbot, tmp_path, monkeypatch,
     finish_threads.clear()
     listed = []
     real_list = widget_module.list_folder
-    monkeypatch.setattr(widget_module, "list_folder", lambda path, *args: listed.append(path) or real_list(path, *args))
+    monkeypatch.setattr(widget_module, "list_folder", lambda path, *args, **kwargs: listed.append(path) or real_list(path, *args, **kwargs))
     (tmp_path / "root" / "a" / "new.png").write_bytes(b"x")
     (tmp_path / "root" / "b" / "unreported.png").write_bytes(b"x")
 
@@ -964,7 +964,7 @@ def test_renaming_a_folder_walks_only_the_renamed_folder(qtbot, tmp_path, monkey
     real_walk = widget_module.walk_disk
     real_list = widget_module.list_folder
     monkeypatch.setattr(widget_module, "walk_disk", lambda roots, *args: walked.append(list(roots)) or real_walk(roots, *args))
-    monkeypatch.setattr(widget_module, "list_folder", lambda path, *args: listed.append(path) or real_list(path, *args))
+    monkeypatch.setattr(widget_module, "list_folder", lambda path, *args, **kwargs: listed.append(path) or real_list(path, *args, **kwargs))
     panel.view.load_paths_async([root], lambda: None)
     qtbot.waitUntil(lambda: f"{root}/a" in panel.model.path_item_map, timeout=5000)
 
@@ -1064,11 +1064,11 @@ def test_new_files_from_the_watcher_update_their_folders(qtbot, tmp_path, monkey
     entered = gate()
     release = gate()
 
-    def list_folder(path, *args):
+    def list_folder(path, *args, **kwargs):
         if path == f"{root}/a" and not entered.is_set():
             entered.set()
             release.wait(5)
-        return real_list(path, *args)
+        return real_list(path, *args, **kwargs)
 
     monkeypatch.setattr(widget_module, "list_folder", list_folder)
     (tmp_path / "root" / "a" / "x.png").write_bytes(b"x")

@@ -2,9 +2,8 @@ from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
 from ...qt.commands.command.require import require
 from ...core.lang.manager import t
-from ...qt.layout.manager import LayoutManager, MODE_EDIT
+from ...qt.layout.manager import LayoutManager, MODE_EDIT, notify_solo_failed
 from ...core.logs import AppLogger
-from ...qt.common.notifier import Notifier
 
 
 def _is_layout_edit():
@@ -36,13 +35,6 @@ def _resolve_panel_name(name: str, mgr: LayoutManager) -> str | None:
         if candidate.lower() == lowered:
             return candidate
     return None
-
-
-def _notify_solo_failed(name: str = ""):
-    if name:
-        Notifier.warning(t("Panel solo failed: {name}", name=name))
-    else:
-        Notifier.warning(t("Panel solo failed"))
 
 
 def _find_standalone_panel(name: str):
@@ -98,32 +90,26 @@ def reset_floating_position(ctx, *, w):
 def solo_panel(ctx, name: str = "", *, w):
     mgr = getattr(w, "_layout_manager", None)
     if mgr is None:
-        AppLogger.warning("Panel solo failed: LayoutManager is not available")
-        _notify_solo_failed()
+        notify_solo_failed(name, "LayoutManager is not available")
         return
     target = _resolve_panel_name(name, mgr)
     if target is None:
-        AppLogger.warning(f"Panel solo failed: unknown panel '{name}'")
-        _notify_solo_failed(name)
+        notify_solo_failed(name, "unknown panel")
         return
-    if not mgr.solo_panel(target):
-        _notify_solo_failed(target)
+    mgr.solo_panel(target)
 
 
 @require(w="MainWindow")
 def solo_current_panel(ctx, *, w):
     mgr = getattr(w, "_layout_manager", None)
     if mgr is None:
-        AppLogger.warning("Panel solo failed: LayoutManager is not available")
-        _notify_solo_failed()
+        notify_solo_failed("", "LayoutManager is not available")
         return
     target = mgr.panel_at_widget(getattr(ctx, "_widget", None))
     if target is None:
-        AppLogger.warning("Panel solo failed: command context is not inside a panel")
-        _notify_solo_failed()
+        notify_solo_failed("", "command context is not inside a panel")
         return
-    if not mgr.solo_panel(target):
-        _notify_solo_failed(target)
+    mgr.solo_panel(target)
 
 
 class PanelCommands(ActionKit.MenuBase):

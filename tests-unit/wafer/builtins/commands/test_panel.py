@@ -115,10 +115,12 @@ class TestPanelCommandsCategories:
         holder._layout_manager = LayoutManager(win)
         ctx = _Ctx(holder, QtWidgets.QWidget())
 
-        with patch("wafer.builtins.commands.panel.Notifier.warning") as warning:
+        with patch("wafer.qt.layout.manager.Notifier.warning") as warning, patch("wafer.core.logs.AppLogger.warning") as logged:
             solo_current_panel(ctx)
 
         warning.assert_called_once()
+        assert warning.call_args.kwargs["detail"]
+        logged.assert_not_called()
 
     def test_solo_panel_notifies_when_target_is_dormant(self, qtbot):
         win = QtWidgets.QMainWindow()
@@ -129,10 +131,13 @@ class TestPanelCommandsCategories:
         holder._layout_manager = mgr
         ctx = _Ctx(holder)
 
-        with patch("wafer.builtins.commands.panel.Notifier.warning") as warning:
+        with patch("wafer.qt.layout.manager.Notifier.warning") as warning, patch("wafer.core.logs.AppLogger.warning") as logged:
             solo_panel(ctx, "Dormant")
 
         warning.assert_called_once()
+        assert "Dormant" in warning.call_args.args[0]
+        assert warning.call_args.kwargs["detail"]
+        logged.assert_not_called()
 
 
 class TestOpenPanel:

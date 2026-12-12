@@ -55,6 +55,7 @@ class SearchService(QtCore.QObject):
         self._entries_builder = None
         self._running = None
         self._rerun_force = None
+        self._rerun_by_user = False
         self._requested_force = False
         self._requested_by_user = False
         self._last_snapshot = None
@@ -177,17 +178,19 @@ class SearchService(QtCore.QObject):
             if running is None and snapshot == self._last_snapshot:
                 return
         if running is None:
-            self._start_search(snapshot, filter_entries, self.resolve_sort(), self._params.get("ascending", True), self._params.get("contained_order", CONTAINED_SEPARATE))
-        elif other_db or young:
+            self._start_search(snapshot, filter_entries, self.resolve_sort(), self._params.get("ascending", True), self._params.get("contained_order", CONTAINED_SEPARATE), not db_updated)
+            return
+        self._rerun_by_user = self._rerun_by_user or not db_updated
+        if other_db or young:
             running.cancel.cancel()
             self._rerun_force = True
         else:
             self._rerun_force = bool(self._rerun_force) or force
 
     @profiler.profile
-    def _start_search(self, snapshot, filter_entries, sort_plugin, ascending, contained_order):
+    def _start_search(self, snapshot, filter_entries, sort_plugin, ascending, contained_order, by_user):
         dbpath = self._dbpath_getter()
-        running = _RunningSearch(snapshot, dbpath)
+        running = _RunningSearch(snapshot, dbpath, by_user)
         self._running = running
         self.search_started.emit()
 
@@ -216,6 +219,7 @@ class SearchService(QtCore.QObject):
         self._running = None
         if running.dbpath != self._dbpath_getter():
             self._rerun_force = True
+            self._rerun_by_user = True
         elif not running.cancel.is_cancelled():
             if result is None:
                 self.search_failed.emit()
@@ -223,17 +227,20 @@ class SearchService(QtCore.QObject):
                 self.database_updating.emit()
             else:
                 self._last_snapshot = running.snapshot
-                AppLogger.debug(f"search done: {len(result[0])} results")
+                log = AppLogger.info if running.by_user else AppLogger.debug
+                log(f"Search: {len(result[0]):,} results ({time.monotonic() - running.started:.2f}s)")
                 self.search_finished.emit(*result)
         if self._rerun_force is not None:
-            force, self._rerun_force = self._rerun_force, None
-            self._search_now(force=force)
+            force, by_user = self._rerun_force, self._rerun_by_user
+            self._rerun_force, self._rerun_by_user = None, False
+            self._search_now(force=force, db_updated=not by_user)
 
 
 class _RunningSearch:
-    __slots__ = ("cancel", "dbpath", "snapshot", "started")
+    __slots__ = ("by_user", "cancel", "dbpath", "snapshot", "started")
 
-    def __init__(self, snapshot, dbpath):
+    def __init__(self, snapshot, dbpath, by_user):
+        self.by_user = by_user
         self.cancel = CancelToken()
         self.dbpath = dbpath
         self.snapshot = snapshot

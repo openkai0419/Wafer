@@ -179,7 +179,7 @@ class QueryService:
             self._sessions.pop(query_id, None)
         session = QuerySession(uuid.uuid4().hex, db_name, paths, sources, aspects)
         self._store(session)
-        AppLogger.debug(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total} items in {time.perf_counter() - started:.3f}s")
+        AppLogger.info(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total:,} items in {time.perf_counter() - started:.2f}s")
         return session
 
     def run_query(self, engine, entries, sort_plugin, ascending, contained_order) -> tuple[list[str], list[str], array]:

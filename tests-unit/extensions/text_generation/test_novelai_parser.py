@@ -101,15 +101,16 @@ class TestNovelAiImageParser:
     def test_non_json_comment_skipped_without_log(self, monkeypatch):
         logs = []
         monkeypatch.setattr(novelai_parser.AppLogger, "debug", logs.append)
+        monkeypatch.setattr(novelai_parser.AppLogger, "warning", lambda text, **kwargs: logs.append(text))
         infotext = "1girl, solo\nNegative prompt: lowres\nSteps: 28, Sampler: Euler a"
         result = self.parser.process("img.jpg", (100, 1.0), {"exiftool.ExifIFD:UserComment": infotext})
         assert result.status is True
         assert result.meta_info is None
         assert logs == []
 
-    def test_broken_json_logs_path_without_raw(self, monkeypatch):
+    def test_broken_json_warns_with_path_without_raw(self, monkeypatch):
         logs = []
-        monkeypatch.setattr(novelai_parser.AppLogger, "debug", logs.append)
+        monkeypatch.setattr(novelai_parser.AppLogger, "warning", lambda text, **kwargs: logs.append(text))
         raw = '{"prompt": "secret prompt text", '
         result = self.parser.process("img.png", (100, 1.0), {"exiftool.PNG:Comment": raw})
         assert result.status is False

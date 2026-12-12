@@ -21,6 +21,7 @@ class JunctionFilter:
         self.roots = tuple(roots)
         self.real_roots: tuple[str, ...] | None = None
         self.real_paths: dict[str, str] = {}
+        self.skipped = 0
 
     def skips(self, entry: os.DirEntry) -> bool:
         if getattr(entry.stat(follow_symlinks=False), "st_reparse_tag", 0) != stat.IO_REPARSE_TAG_MOUNT_POINT:
@@ -28,11 +29,13 @@ class JunctionFilter:
         target = self.real_path(entry.path)
         if any(real_path_within(target, root) for root in self.real_root_paths()):
             AppLogger.debug(f"[Folders] Skipped junction {normalize_path(entry.path)}: its target {target} is inside a root")
+            self.skipped += 1
             return True
         folder = os.path.dirname(entry.path)
         while True:
             if real_path_within(self.real_path(folder), target):
                 AppLogger.debug(f"[Folders] Skipped junction {normalize_path(entry.path)}: its target {target} contains the junction")
+                self.skipped += 1
                 return True
             parent = os.path.dirname(folder)
             if parent == folder:

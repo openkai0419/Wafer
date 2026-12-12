@@ -1,7 +1,6 @@
 from PySide6 import QtCore
 from wafer.plugin.layout import BaseLayoutPlugin, BaseLayoutCalculator, SCROLLBAR_INT_MAX
 from wafer.core.profiling import profiler
-from wafer.core.logs import AppLogger
 
 MIN_SIDE_RATIO = 0.25
 MIN_AREA_SHARE = 0.3
@@ -95,7 +94,6 @@ class OrganicPartitionCalculator(BaseLayoutCalculator):
 
         if total_primary > SCROLLBAR_INT_MAX:
             total_primary = SCROLLBAR_INT_MAX
-            AppLogger.debug(f"[PartitionLayout] clamped total_primary to {SCROLLBAR_INT_MAX}")
 
         self.min_side = max(1, int(base * MIN_SIDE_RATIO))
         self.min_area = MIN_AREA_SHARE * container * total_primary / n

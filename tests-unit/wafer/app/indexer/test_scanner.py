@@ -39,7 +39,7 @@ def test_scan_directory_skips_files_matching_ignore_pattern(tmp_path):
     scan_dir.mkdir()
     (scan_dir / "keep.txt").write_text("x")
     (scan_dir / "thumbs.cache").write_text("y")
-    scanner.set_ignore_patterns(["*cache*"])
+    scanner.set_exclusions([], ["*cache*"])
     results = dict(scanner._scan_directory(str(scan_dir)))
     assert normalize_path(str(scan_dir / "keep.txt")) in results
     assert normalize_path(str(scan_dir / "thumbs.cache")) not in results
@@ -65,7 +65,7 @@ def test_scan_directory_skips_subdirectories_matching_ignore_pattern(tmp_path):
     (scan_dir / "my_cache_dir").mkdir(parents=True)
     (scan_dir / "my_cache_dir" / "inside.txt").write_text("y")
     (scan_dir / "keep.txt").write_text("x")
-    scanner.set_ignore_patterns(["*cache*"])
+    scanner.set_exclusions([], ["*cache*"])
     results = dict(scanner._scan_directory(str(scan_dir)))
     assert normalize_path(str(scan_dir / "keep.txt")) in results
     assert normalize_path(str(scan_dir / "my_cache_dir" / "inside.txt")) not in results
@@ -883,7 +883,7 @@ def _record_logs(monkeypatch):
 
     logged = []
     for level in ("warning", "info"):
-        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message))))
+        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message)) if message.startswith("[Scanner]") else None))
     return logged
 
 
@@ -898,10 +898,9 @@ def test_periodic_backfill_fills_a_gap_and_reports_it_once(monkeypatch, harness)
     harness.scanner._do_backfill(warn_if_missing=True)
 
     assert harness.wait_for(lambda: not _sources_without(harness, "full_hash") and len(_sources_without(harness, "image")) == 1)
-    assert len(logged) == 1
-    level, message = logged[0]
-    assert level == "warning"
-    assert "image 2" in message and "full_hash" not in message and "report" in message
+    assert [level for level, message in logged if "image" in message] == ["warning"]
+    assert [level for level, message in logged if "full_hash 3" in message] == ["info"]
+    assert len(logged) == 2
 
 
 def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, harness):
@@ -911,7 +910,7 @@ def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, har
     harness.scanner._do_backfill(warn_if_missing=True)
 
     assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
-    assert logged == []
+    assert [level for level, _ in logged] == ["info"]
 
 
 def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
@@ -921,7 +920,9 @@ def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
     harness.scanner._do_backfill()
 
     assert harness.wait_for(lambda: not _sources_without(harness, "image") and not _sources_without(harness, "full_hash"))
-    assert logged == []
+    assert len(logged) == 1
+    level, message = logged[0]
+    assert level == "info" and "image 1" in message and "full_hash 1" in message
 
 
 def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registration_does(monkeypatch, harness):
@@ -934,7 +935,7 @@ def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registrati
     assert harness.wait_for_idle()
     assert sorted(_sources_without(harness, "image")) == ["/x/..png", "/x/.png"]
     assert "image" not in harness.scanner._pending_rows(["/x/.png", "/x/..png"])
-    assert logged == []
+    assert [level for level, _ in logged] == ["info"]
 
 
 def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, harness):
@@ -947,3 +948,67 @@ def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, har
 
     assert harness.wait_for_idle()
     assert logged == []
+
+
+def _record_infos(monkeypatch):
+    from wafer.app.indexer import scanner as scanner_module
+
+    infos = []
+    monkeypatch.setattr(scanner_module.AppLogger, "info", staticmethod(lambda message, *args, **kwargs: infos.append(message)))
+    return infos
+
+
+@pytest.mark.parametrize("files", [0, 2])
+def test_a_full_scan_logs_one_summary_line_even_without_changes(tmp_path, monkeypatch, files):
+    monkeypatch.setattr("wafer.core.platform.thumbnails.FileThumbnailer.get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, *_ = _make_scanner(tmp_path)
+    scanner.start()
+    root = tmp_path / "data"
+    root.mkdir()
+    _write(*(root / f"{i}.png" for i in range(files)))
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_full_scan([str(root)])
+
+    assert len(infos) == 1
+    assert f"{files} added/modified, 0 removed" in infos[0]
+    scanner.stop()
+
+
+def test_an_update_logs_one_line_with_new_and_modified_counts(tmp_path, monkeypatch):
+    from wafer.core.db.file_db import FileDB
+
+    monkeypatch.setattr("wafer.core.platform.thumbnails.FileThumbnailer.get_aspect_ratios", staticmethod(lambda paths: {}))
+    root = tmp_path / "data"
+    _write(root / "edited.png", root / "new.png", root / "same.png")
+    edited, same = (normalize_path(str(root / n)) for n in ("edited.png", "same.png"))
+    unchanged = (root / "same.png").stat()
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    db.upsert_sources([(edited, "h0", 1, 0.0, None, None), (same, "h1", unchanged.st_size, unchanged.st_mtime, None, None)], [])
+    db.close()
+    scanner = DirectoryScanner(tmp_path / "test.db", MagicMock(), MagicMock(), MagicMock())
+    scanner.start()
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_update_files([str(root / n) for n in ("edited.png", "new.png", "same.png")])
+
+    assert len(infos) == 1
+    assert "Updated 2 files (new 1, modified 1)" in infos[0]
+    scanner.stop()
+
+
+@windows_only
+def test_a_full_scan_counts_skipped_junctions_in_its_summary(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    _write(first / "a.png", second / "inner" / "b.png")
+    _junction(first / "to_second", second / "inner")
+    scanner, _ = _scanner_with_sources(tmp_path, [])
+    _capture_registered(scanner)
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_full_scan([str(first), str(second)])
+
+    assert len(infos) == 1 and "skipped 1 junctions" in infos[0]
+    scanner.stop()

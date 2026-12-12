@@ -192,6 +192,12 @@ def _source_ids(source_filter: str) -> str:
     return f"SELECT id FROM sources WHERE {source_filter}"
 
 
+def _user_kv_summary(results: Mapping[str, tuple[str, list[str], list[str]]]) -> str:
+    applied = {key for _, keys, _ in results.values() for key in keys}
+    deleted = {key for _, _, keys in results.values() for key in keys}
+    return f"{len(results)} files, +{len(applied)} -{len(deleted)}"
+
+
 class FileDB:
     def __init__(self, db_path: str | Path):
         self.db_path = Path(db_path)
@@ -210,7 +216,7 @@ class FileDB:
         self.conn.execute(f"PRAGMA busy_timeout={int(WRITE_BUSY_TIMEOUT_SECONDS * 1000)}")
         waited = time.perf_counter() - opening
         if waited > WRITE_BUSY_TIMEOUT_SECONDS:
-            AppLogger.debug(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
+            AppLogger.info(f"waited {waited:.1f}s for {self.db_path.name} to be free before opening it")
         uri = Path(self.db_path).resolve().as_uri()
         self.read_conn = connect_with_retry(f"{uri}?mode=ro", timeout=1.0, uri=True, check_same_thread=False)
         apply_read_pragmas(self.read_conn)
@@ -229,9 +235,11 @@ class FileDB:
         try:
             with self._write_lock:
                 conn = self.conn or self.read_conn
+                if conn is None:
+                    return
                 conn.execute(f"PRAGMA wal_checkpoint({mode})").close()
         except Exception as e:
-            AppLogger.debug(f"wal_checkpoint({mode}) failed: {e}")
+            AppLogger.warning(f"[DB] wal_checkpoint({mode}) failed: {e}", exc=e)
 
     @profiler.profile
     def initialize_database(self) -> bool:
@@ -625,7 +633,7 @@ class FileDB:
         missing_sources = sources - registered
         if missing_sources or missing_paths:
             sample = next(iter(missing_sources or missing_paths))
-            AppLogger.warning(f"[DB] Skipped results not in the database (deleted or moved while processing): {len(missing_sources)} sources, {len(missing_paths)} paths, e.g. {sample}")
+            AppLogger.info(f"[DB] Skipped results not in the database (deleted or moved while processing): {len(missing_sources)} sources, {len(missing_paths)} paths, e.g. {sample}")
         return image_entries, meta_info_entries, tag_entries, collector_status_entries
 
     @staticmethod
@@ -724,11 +732,11 @@ class FileDB:
                 cur.close()
         changed = sum(len(sources) for sources in reset.values())
         if changed:
-            AppLogger.debug(f"[DB] Reset {changed} stale dispatched entries to pending")
+            AppLogger.info(f"[DB] Reset {changed} stale dispatched entries")
         return reset
 
     @profiler.profile
-    def delete_orphans(self):
+    def delete_orphans(self) -> bool:
         AppLogger.debug("CLEANING UP DATABASE")
         try:
             with self._write_lock:
@@ -751,9 +759,9 @@ class FileDB:
                     cur.close()
         except Exception as e:
             AppLogger.warning(f"DATABASE CLEANUP FAILED: {e}", exc=e)
-        else:
-            self.checkpoint()
-            AppLogger.info("[DB] Cleanup and optimize finished")
+            return False
+        self.checkpoint()
+        return True
 
     @staticmethod
     def _source_scopes(sources: Sequence[str] | None, prefixes: Sequence[str] | None):
@@ -947,7 +955,8 @@ class FileDB:
                     results[path] = (target, applied, deleted)
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] apply_user_kv scope={scope} paths={len(paths_list)} resolved={len(results)} renames={len(renames)} upserts={len(upserts)} deletes={len(deletes)}")
+        label = "Tags" if scope == SCOPE_TAG else "Meta info"
+        AppLogger.info(f"[DB] {label} {'locks ' if lock_only else ''}updated: {_user_kv_summary(results)}")
         return results
 
     @staticmethod
@@ -987,7 +996,7 @@ class FileDB:
                         results[path] = (found[0][1][0], [], sorted(deleted))
             finally:
                 cur.close()
-        AppLogger.info(f"[DB] apply_user_kv scope=* paths={len(paths_list)} resolved={len(results)} deletes={len(deletes)}")
+        AppLogger.info(f"[DB] Tags and meta info updated: {_user_kv_summary(results)}")
         return results
 
     def convert_key_scope(self, key: str, to_scope: str) -> dict[str, int | str | list[str] | dict[str, str]]:
@@ -1018,7 +1027,7 @@ class FileDB:
             affected_paths.append(path)
             if file_hash:
                 targets[path] = file_hash
-        AppLogger.info(f"[DB] convert_key_scope key={key} {from_scope}->{to_scope} upserted={upserted} source_deleted={source_deleted}")
+        AppLogger.info(f"[DB] Key scope converted: {key} {from_scope} -> {to_scope}, {len(affected_paths)} files")
         return {
             "key": key,
             "from_scope": from_scope,

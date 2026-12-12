@@ -226,7 +226,7 @@ def show_context_menu(ctx):
         try:
             tree.folder_selected.emit()
         except Exception as e:
-            AppLogger.debug(f"folder_selected emit failed: {e}")
+            AppLogger.warning("[FolderTree] folder_selected handler failed", exc=e)
     sections = folder_menu_sections(path)
     if hasattr(tree, "roots") and path in tree.roots:
         sections["Exclude"] = [ActionKit.Action(path="inline.folder.remove_from_view", display="Remove from view", func=remove_from_view)]

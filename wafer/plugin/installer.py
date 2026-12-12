@@ -86,8 +86,15 @@ def cleanup_legacy_dirs(extensions_dir: str) -> None:
     for name in _LEGACY_DIRS:
         path = os.path.join(extensions_dir, name)
         if os.path.isdir(path):
-            shutil.rmtree(path, ignore_errors=True)
-            AppLogger.debug(f"[Installer] Removed legacy directory: {path}")
+            remove_dir(path, "legacy directory")
+
+
+def remove_dir(path: str, what: str) -> None:
+    shutil.rmtree(path, ignore_errors=True)
+    if os.path.exists(path):
+        AppLogger.warning(f"[Installer] Could not fully remove the {what}; delete it after quitting Wafer: {path}")
+    else:
+        AppLogger.info(f"[Installer] Removed the {what}: {path}")
 
 
 def _extensions_dir_from_plugin(plugin_dir: str) -> str:
@@ -183,7 +190,7 @@ class EmbeddedPython:
     def is_ready(self) -> bool:
         return os.path.isfile(self._exe)
 
-    def pip_install(self, req_file: str, target_dir: str, on_progress=None, is_cancelled=None, context: str = "", on_log=None) -> None:
+    def pip_install(self, req_file: str, target_dir: str, on_progress=None, is_cancelled=None, on_log=None) -> None:
         os.makedirs(target_dir, exist_ok=True)
         _run_subprocess(
             [
@@ -205,8 +212,6 @@ class EmbeddedPython:
             is_cancelled=is_cancelled,
         )
         importlib.invalidate_caches()
-        if context:
-            AppLogger.debug(f"[Installer] pip install complete: {context}")
 
 
 def _ensure_python_version(extensions_dir: str):
@@ -217,8 +222,7 @@ def _ensure_python_version(extensions_dir: str):
         return
     pkg_dir = _packages_dir(extensions_dir)
     if os.path.isdir(pkg_dir):
-        AppLogger.debug(f"[Installer] Python version changed, purging {pkg_dir}")
-        shutil.rmtree(pkg_dir, ignore_errors=True)
+        remove_dir(pkg_dir, "packages of the previous Python version")
     os.makedirs(stamps, exist_ok=True)
     _write_install_stamp(ver_file, _python_version())
 
@@ -233,9 +237,8 @@ def install_requirements(plugin_dir: str, extensions_dir: str, on_progress=None,
             return True
         try:
             ep = EmbeddedPython()
-            ep.pip_install(req_file, pkg_dir, on_progress=on_progress, is_cancelled=is_cancelled, context=os.path.basename(plugin_dir), on_log=on_log)
+            ep.pip_install(req_file, pkg_dir, on_progress=on_progress, is_cancelled=is_cancelled, on_log=on_log)
             _write_install_stamp(_stamp_path(plugin_dir, ".installed"), _requirements_hash(req_file))
-            AppLogger.debug(f"[Installer] Dependencies installed: {os.path.basename(plugin_dir)}")
             return True
         except InstallerCancelled:
             raise

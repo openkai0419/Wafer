@@ -6,8 +6,10 @@ from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
 
+from ...core.lang.manager import t
 from ...core.logs import AppLogger
 from ..common.dpi import dpix
+from ..common.notifier import Notifier
 from .dock import (
     FloatingWindow,
     PanelDockWidget,
@@ -47,6 +49,10 @@ class PanelEntry:
 
     def has_visible_presence(self) -> bool:
         return self.floating_window is not None or self.dock_widget is not None
+
+
+def notify_solo_failed(name: str, reason: str) -> None:
+    Notifier.warning(t("Panel solo failed: {name}", name=name) if name else t("Panel solo failed"), detail=reason)
 
 
 class LayoutManager(QtCore.QObject):
@@ -162,13 +168,14 @@ class LayoutManager(QtCore.QObject):
 
     def solo_panel(self, name: str) -> bool:
         if self._rebuilding:
+            notify_solo_failed(name, "layout is being rebuilt")
             return False
         entry = self._panels.get(name)
         if entry is None:
-            AppLogger.warning(f"Panel solo failed: unknown panel '{name}'")
+            notify_solo_failed(name, "unknown panel")
             return False
         if name not in self._tree.all_names():
-            AppLogger.warning(f"Panel solo failed: panel is not open '{name}'")
+            notify_solo_failed(name, "panel is not open")
             return False
         if name in self._tree.floating:
             return self._maximize_floating_panel(entry, name)
@@ -176,7 +183,7 @@ class LayoutManager(QtCore.QObject):
             self.set_mode(MODE_LOCKED)
         docked = set(self._tree.docked_names())
         if name not in docked:
-            AppLogger.warning(f"Panel solo failed: panel is not docked '{name}'")
+            notify_solo_failed(name, "panel is not docked")
             return False
         others = docked - {name}
         if others and others <= self._tree.collapsed:
@@ -191,7 +198,7 @@ class LayoutManager(QtCore.QObject):
         if target is None and entry.dock_widget and entry.dock_widget.isFloating():
             target = entry.dock_widget
         if target is None:
-            AppLogger.warning(f"Panel solo failed: floating panel has no window '{name}'")
+            notify_solo_failed(name, "floating panel has no window")
             return False
         try:
             target.showMaximized()
@@ -199,7 +206,7 @@ class LayoutManager(QtCore.QObject):
             target.activateWindow()
             return True
         except RuntimeError as e:
-            AppLogger.warning(f"Panel solo failed: floating panel is not available '{name}'", exc=e)
+            notify_solo_failed(name, f"floating panel is not available ({e})")
             return False
 
     def panel_at_widget(self, widget: QtWidgets.QWidget | None) -> str | None:

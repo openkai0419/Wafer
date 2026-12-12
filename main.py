@@ -194,7 +194,7 @@ def _entry_tray():
             exit_code = app.exec()
             restart = tray_icon.restart_requested
     except FileExistsError:
-        AppLogger.debug('tray already running, this instance exits (single-tray lock held by another process)')
+        AppLogger.info('Tray is already running; exiting')
         return
     if restart:
         AppProcess.new_main('--tray')
@@ -237,23 +237,17 @@ def _entry_indexer(name, parent_pid=None):
             if checker:
                 checker.stop()
     except FileExistsError:
-        AppLogger.debug(f"Indexer '{name}' is already running.")
+        AppLogger.info(f"Indexer '{name}' is already running; exiting")
 
 def _entry_collector(name, plugin, parent_pid=None):
-    try:
-        setproctitle.setproctitle(f'{APP_NAME}-collector-{plugin}')
-        from wafer.app.collector.worker import run_collector as _run
-        _run(name, plugin, parent_pid=parent_pid)
-    except FileExistsError:
-        AppLogger.debug(f"Collector '{plugin}' for '{name}' is already running.")
+    setproctitle.setproctitle(f'{APP_NAME}-collector-{plugin}')
+    from wafer.app.collector.worker import run_collector as _run
+    _run(name, plugin, parent_pid=parent_pid)
 
 def _entry_parser(name, plugin, parent_pid=None):
-    try:
-        setproctitle.setproctitle(f'{APP_NAME}-parser-{plugin}')
-        from wafer.app.parser.worker import run_parser as _run
-        _run(name, plugin, parent_pid=parent_pid)
-    except FileExistsError:
-        AppLogger.debug(f"Parser '{plugin}' for '{name}' is already running.")
+    setproctitle.setproctitle(f'{APP_NAME}-parser-{plugin}')
+    from wafer.app.parser.worker import run_parser as _run
+    _run(name, plugin, parent_pid=parent_pid)
 
 def _entry_webui(args):
     setproctitle.setproctitle(f'{APP_NAME}-webui')
@@ -265,7 +259,7 @@ def _entry_webui(args):
     host, port = WebUISettings().resolve_bind(args.host, args.port)
     lock = claim_webui()
     if lock is None:
-        AppLogger.debug('WebUI is already running.')
+        AppLogger.info('WebUI is already running; exiting')
         return
     if args.no_ui:
         lock.mark_headless()

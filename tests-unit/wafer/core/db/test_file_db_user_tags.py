@@ -292,3 +292,36 @@ def test_convert_key_scope_tag_to_meta_expands_to_paths(tmp_path):
     assert _get_meta(db, "child", "mark.1") == ("1", 0)
     assert _get_tag(db, "h1", "mark.1") is None
     db.close()
+
+
+def _record_infos(monkeypatch):
+    import wafer.core.db.file_db as file_db_module
+
+    infos = []
+    monkeypatch.setattr(file_db_module.AppLogger, "info", lambda message, *args, **kwargs: infos.append(message))
+    return infos
+
+
+def test_a_tag_edit_logs_one_line_with_its_files_and_keys(tmp_path, monkeypatch):
+    db = _make_db(tmp_path)
+    _seed(db, "src1", "h1")
+    _seed(db, "src2", "h2")
+    infos = _record_infos(monkeypatch)
+
+    db.apply_user_kv(["src1", "src2"], [("mark.1", "1", None, 0), ("mark.2", "2", None, 0)], ["rating"], scope="tag")
+
+    assert len(infos) == 1
+    assert "2 files, +2 -1" in infos[0]
+    db.close()
+
+
+def test_a_key_scope_conversion_logs_one_line(tmp_path, monkeypatch):
+    db = _make_db(tmp_path)
+    _seed(db)
+    db.apply_user_kv(["src1"], [("mark.1", "1", None, 0)], [], scope="meta_info")
+    infos = _record_infos(monkeypatch)
+
+    db.convert_key_scope("mark.1", "tag")
+
+    assert len(infos) == 1 and "mark.1" in infos[0]
+    db.close()

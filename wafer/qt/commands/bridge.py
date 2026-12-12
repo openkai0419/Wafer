@@ -142,7 +142,7 @@ class Command:
         saved = (store.get(str(command_id)).args or {}) if command.meta.params else {}
         stale = [p.name for p in (command.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
         if stale:
-            AppLogger.debug(f"[{command_id}] stale stored values cleared: {stale}")
+            AppLogger.info(f"[{command_id}] Cleared stale saved options: {', '.join(stale)}")
             store.set(str(command_id), {k: v for k, v in saved.items() if k not in stale})
             store.commit()
 

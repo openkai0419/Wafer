@@ -888,10 +888,7 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
                 selected.append(path)
             for i in range(self.model().rowCount(idx)):
                 stack.append(self.model().index(i, 0, idx))
-        pending = list(self.model_._pending_expands.keys())
-        AppLogger.debug(f"[FolderTree.get_state] expanded={len(expanded)} selected={len(selected)} pending_expands={pending}")
-        if expanded:
-            AppLogger.debug(f"[FolderTree.get_state] paths={expanded}")
+        AppLogger.debug(f"[FolderTree.get_state] selected={len(selected)} pending_expands={list(self.model_._pending_expands)} expanded={expanded}")
         return (expanded, selected)
 
     def set_state_async(self, states, on_complete=None):

@@ -501,6 +501,16 @@ class TestFullPeer:
 
         assert "2 message(s)" in caplog_applogger.warnings[-1]
 
+    @pytest.mark.parametrize(("errno", "warned"), [(zmq.EINVAL, 1), (zmq.ETERM, 0), (zmq.ENOTSOCK, 0), (zmq.EHOSTUNREACH, 0)])
+    def test_a_send_error_is_warned_unless_the_broker_is_stopping(self, broker, caplog_applogger, errno, warned):
+        def fail(frames, flags=0, copy=True):
+            raise zmq.ZMQError(errno)
+
+        broker._router.send_multipart = fail
+        _deliver_all(broker, [(b"ok", [b"y"])])
+
+        assert len(caplog_applogger.warnings) == warned
+
     def test_a_drop_to_an_unregistered_peer_is_logged(self, broker, monkeypatch):
         logged = []
         monkeypatch.setattr("wafer.core.ipc.broker.debug_non_recursive", logged.append)
@@ -511,6 +521,25 @@ class TestFullPeer:
 
         assert len(logged) == 1
         assert "stranger" in logged[0]
+
+
+class TestNodeSendError:
+    @pytest.mark.parametrize(("errno", "warned"), [(zmq.EINVAL, 1), (zmq.ETERM, 0), (zmq.ENOTSOCK, 0)])
+    def test_messages_lost_to_a_send_error_are_warned_in_one_line(self, caplog_applogger, errno, warned):
+        class FailingDealer:
+            def send_multipart(self, frames, flags=0, copy=True):
+                raise zmq.ZMQError(errno)
+
+        node = Node("sender")
+        node._unsent.extend([(b"h", b"p")] * 3)
+
+        try:
+            assert node._flush_unsent(FailingDealer()) is True
+        finally:
+            node._waker.close()
+
+        assert not node._unsent
+        assert len(caplog_applogger.warnings) == warned
 
 
 class TestStalledNode:
@@ -1258,7 +1287,7 @@ class TestBrokerIdentity:
             viewer.stop()
             broker.stop()
 
-    def test_a_node_ignores_a_malformed_message_from_the_broker(self, flush_ipc):
+    def test_a_node_ignores_a_malformed_message_from_the_broker_and_warns_once(self, flush_ipc, caplog_applogger):
         broker = Broker()
         broker.start()
         received = []
@@ -1268,13 +1297,30 @@ class TestBrokerIdentity:
             viewer.start(broker.port)
             assert viewer.wait_registered(3.0)
             ident = viewer.node_id.encode()
-            broker._inject_q.put((ident, (msgpack.packb([1, 2]), msgpack.packb(None))))
+            for _ in range(2):
+                broker._inject_q.put((ident, (msgpack.packb([1, 2]), msgpack.packb(None))))
             broker.dispatch(Message.build("ping", "after", dst="viewer"))
             assert _wait_until(lambda: received == ["after"])
             flush_ipc(viewer)
             assert viewer._io_thread.is_alive()
+            assert len([text for text in caplog_applogger.warnings if viewer.node_id in text]) == 1
         finally:
             viewer.stop()
+            broker.stop()
+
+    def test_an_unreadable_register_is_warned_once(self, raw_dealer, caplog_applogger):
+        broker = Broker()
+        broker.start()
+        try:
+            sock = raw_dealer(broker.port)
+            header, _ = Message.build("mgmt.register", src="probe-1", dst="broker").to_frames()
+            for _ in range(2):
+                sock.send_multipart([header, bytes([0xC1])])
+            probe = Message.build("mgmt.get_count", src="probe-1", dst="broker")
+            assert _exchange(sock, probe).topic == "mgmt.count_reply"
+            assert broker.peer_counts() == {}
+            assert len([text for text in caplog_applogger.warnings if "probe-1" in text]) == 1
+        finally:
             broker.stop()
 
     def test_profiled_broker_never_binds_default_port(self, monkeypatch):

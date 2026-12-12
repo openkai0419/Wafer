@@ -119,7 +119,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
         replaced = [m for m in self._engines if m != keep]
         for loaded in replaced:
             del self._engines[loaded]
-            AppLogger.debug(f"{self.NAME} engine '{loaded}' unloaded for '{model}'")
+            AppLogger.info(f"{self.NAME} engine '{loaded}' unloaded for '{model}'")
         if replaced:
             self.release_unloaded_memory()
         try:
@@ -147,7 +147,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
                 oldest = min(now if self._in_use[m] else self._last_used.get(m, now) for m in self._engines)
                 self._start_idle_timer(oldest + self.ENGINE_IDLE_TIMEOUT - now)
         for model in idle:
-            AppLogger.debug(f"{self.NAME} engine '{model}' unloaded (idle timeout)")
+            AppLogger.info(f"{self.NAME} engine '{model}' unloaded (idle timeout)")
         if idle:
             self.release_unloaded_memory()
 
@@ -175,7 +175,7 @@ class BaseInferenceCollector(BaseSingletonCollector):
         self._pixel_cache.clear()
         if self.model != old_model:
             self.unload_engines(keep=self.model)
-        AppLogger.debug(f"{self.NAME} settings reloaded (caches cleared): {self._settings}")
+        AppLogger.info(f"{self.NAME} settings reloaded (caches cleared): {self._settings}")
 
     def shutdown(self):
         self.stopping.set()

@@ -419,7 +419,7 @@ def run_periodic_once(monkeypatch, run):
     return infos, errors
 
 
-def test_periodic_task_logs_one_info_line_when_it_finishes(monkeypatch):
+def test_periodic_task_logs_one_info_line_after_it_runs(monkeypatch):
     ran = []
     infos, errors = run_periodic_once(monkeypatch, lambda: ran.append(1))
     assert ran == [1]

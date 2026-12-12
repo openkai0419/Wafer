@@ -43,7 +43,7 @@ from .shared_settings import (
     save_last_database,
     save_rules,
 )
-from .stats import DiskTree, count_sources_by_folder, list_folder, walk_disk
+from .stats import DiskTree, count_sources_by_folder, list_folder, walk_disk, warn_unlisted
 from .view import FolderManagerTreeView, RowFilterChange, folders_to_open, row_filter_change, rule_badges
 
 INSTANCE_NAME = "FolderManager"
@@ -659,12 +659,15 @@ class FolderManagerWidget(QtWidgets.QWidget):
 
         def task():
             listed: dict[str, tuple[list[str], int]] = {}
+            unlisted: list[str] = []
             for target in targets:
                 if token.is_cancelled():
                     return
                 path = existing_folder(target, roots)
                 if path not in listed:
-                    listed[path] = list_folder(path, excluded, pattern)
+                    listed[path] = list_folder(path, excluded, pattern, unlisted=unlisted)
+            if unlisted:
+                warn_unlisted(unlisted)
             self.dispatcher.invoke(lambda: self.apply_relist(disk, token, listed))
 
         self.dispatcher.post(task, cancel=token)

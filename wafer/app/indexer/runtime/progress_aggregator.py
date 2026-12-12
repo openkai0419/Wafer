@@ -51,6 +51,7 @@ class ProgressAggregator:
         self._pending = {}
         self._pending_generations = {}
         self._last_change = time.monotonic()
+        self._run_started = None
         self._stall_warned = False
         self._stall_watch_stop = threading.Event()
         self._stall_watch = None
@@ -82,6 +83,8 @@ class ProgressAggregator:
     def open(self, name, total=0):
         with self._lock:
             ticket = ProgressTicket(self, name, max(0, total))
+            if self._run_started is None:
+                self._run_started = time.monotonic()
             self._cancel_timer()
             self._open.append(ticket)
             self._total += ticket.total
@@ -193,7 +196,7 @@ class ProgressAggregator:
 
     def _start_timer(self):
         timer = threading.Timer(FINISH_DELAY, self._finish, args=())
-        timer.args = (timer,)
+        timer.args = (timer, time.monotonic())
         timer.daemon = True
         self._timer = timer
         timer.start()
@@ -203,11 +206,14 @@ class ProgressAggregator:
             self._timer.cancel()
             self._timer = None
 
-    def _finish(self, timer):
+    def _finish(self, timer, ended):
         with self._lock:
             if self._timer is not timer or self._open:
                 return
             self._timer = None
+            if self._total:
+                AppLogger.info(f"[Progress] Indexing finished: {self._total} items in {ended - self._run_started:.1f}s")
+            self._run_started = None
             self._done = self._total
             self._send_progress()
             self._done = 0

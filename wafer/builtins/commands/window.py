@@ -45,8 +45,6 @@ def _is_always_on_top():
 
 def restart_tray(ctx):
     if installer_queue.has_pending_queue(get_plugin_dir()):
-        AppLogger.debug("restart_tray: pending install detected, promoting to restart_all")
-        AppLogger.info("Pending install detected, restarting all windows")
         restart_all(ctx)
         return
     tray = ctx.get_instance("Tray")

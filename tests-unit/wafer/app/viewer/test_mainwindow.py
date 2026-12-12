@@ -866,6 +866,7 @@ class TestWorkspaceLock:
 
         win = self._make_win()
         order = MagicMock()
+        win.slot_id = "s1"
         win._closed = False
         win._folder_callout = None
         win._close_reason = CloseReason.SHUTDOWN

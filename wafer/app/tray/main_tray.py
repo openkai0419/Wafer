@@ -91,12 +91,12 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
         self._shutdown_all(then_restart=True)
 
     def restart_self(self):
-        AppLogger.debug("tray restarting itself after it exits")
+        AppLogger.info("Restart Tray requested")
         self.restart_requested = True
         QtWidgets.QApplication.quit()
 
     def _shutdown_all(self, *, then_restart):
-        AppLogger.info(f"_shutdown_all: shutting down all viewers, then tray (restart={then_restart})")
+        AppLogger.info(f"{'Restart All' if then_restart else 'Quit All'}: closing all windows, then the tray")
         from ...plugin.settings import PluginSettings
 
         PluginSettings().clear_restart_scope()

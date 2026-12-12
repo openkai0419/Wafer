@@ -1,11 +1,22 @@
 import bisect
 from typing import TYPE_CHECKING
 from PySide6 import QtCore
+from ...core.logs import AppLogger
 from ...core.profiling import profiler
 
 if TYPE_CHECKING:
     pass
 SCROLLBAR_INT_MAX = 2147483647
+
+last_scroll_limit: tuple[int, int] | None = None
+
+
+def warn_scroll_limit(shown: int, total: int) -> None:
+    global last_scroll_limit
+    counts = (shown, total) if shown < total else None
+    if counts is not None and counts != last_scroll_limit:
+        AppLogger.warning(f"[Layout] Grid shows only {shown:,} of {total:,} files (scroll limit)")
+    last_scroll_limit = counts
 
 
 class LayoutData:
@@ -202,6 +213,10 @@ class _BaseLayoutCalculator:
 
     def _emit(self, rects, total_extent, hz):
         self._result = LayoutData(rects, total_extent, hz)
+        shown = len(rects)
+        if total_extent >= SCROLLBAR_INT_MAX:
+            shown = sum(1 for r in rects if r is not None and (r.y() if hz else r.x()) < SCROLLBAR_INT_MAX)
+        warn_scroll_limit(shown, len(self.aspect_ratios))
 
     def justified_line_size(self, hz):
         aspects = self.aspect_ratios

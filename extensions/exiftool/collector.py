@@ -158,7 +158,7 @@ class ExifToolCollectorPlugin(BaseCollectorPlugin):
                 meta_info=meta if meta else None,
             )
         except Exception as e:
-            AppLogger.debug(f"[exiftool] flatten failed for {path}: {e}")
+            AppLogger.warning(f"[exiftool] Flatten failed: {path}", exc=e)
             return CollectorResult(source=path, status=False)
 
     def __del__(self):

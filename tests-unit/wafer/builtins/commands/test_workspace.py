@@ -240,10 +240,11 @@ class TestOpenSlot:
             patch.object(workspace_commands.WorkspaceLock, "open_slot_ids", return_value=list(open_ids)) as open_slot_ids,
             patch.object(workspace_commands, "activate_workspace_window", return_value=activated) as activate,
             patch.object(workspace_commands.AppProcess, "new_main") as new_main,
-            patch.object(workspace_commands.AppLogger, "info") as info,
+            patch.object(workspace_commands.Notifier, "info") as info,
+            patch.object(workspace_commands.Notifier, "warning") as warning,
         ):
             workspace_commands.open_slot(_Ctx(window(current)), slot_id=slot_id)
-        return open_slot_ids, activate, new_main, info
+        return open_slot_ids, activate, new_main, (info, warning)
 
     def test_activates_an_open_workspace(self):
         _, activate, new_main, _ = self.open_slot("s2", open_ids=["s2"])
@@ -262,17 +263,17 @@ class TestOpenSlot:
         activate.assert_not_called()
         new_main.assert_not_called()
 
-    def test_an_open_workspace_without_a_window_yet_is_logged(self):
-        _, activate, new_main, info = self.open_slot("s2", open_ids=["s2"], activated=False)
+    def test_an_open_workspace_without_a_window_yet_is_told(self):
+        _, activate, new_main, (info, _) = self.open_slot("s2", open_ids=["s2"], activated=False)
         activate.assert_called_once_with("s2")
         new_main.assert_not_called()
         info.assert_called_once()
 
     def test_ignores_an_unknown_workspace(self):
-        open_ids, activate, new_main, info = self.open_slot("ghost", known=False)
+        open_ids, activate, new_main, (_, warning) = self.open_slot("ghost", known=False)
         open_ids.assert_not_called()
         new_main.assert_not_called()
-        info.assert_called_once()
+        warning.assert_called_once()
 
 
 class TestRenameSlot:

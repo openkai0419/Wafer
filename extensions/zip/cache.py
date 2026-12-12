@@ -113,10 +113,11 @@ class ZipCache:
         cutoff = time.time() - idle_seconds
         idle_removed = 0
         lru_removed = 0
+        failures: list[OSError] = []
         with self._lock:
             entries: list[tuple[float, int, Path]] = []
             dirs: list[Path] = []
-            for dirpath, _dirnames, filenames in os.walk(self.root, onerror=lambda e: AppLogger.debug(f"[zip_cache] sweep could not list {e.filename} ({e})")):
+            for dirpath, _dirnames, filenames in os.walk(self.root, onerror=failures.append):
                 base = Path(dirpath)
                 if base != self.root:
                     dirs.append(base)
@@ -127,7 +128,7 @@ class ZipCache:
                     except FileNotFoundError:
                         continue
                     except OSError as e:
-                        AppLogger.debug(f"[zip_cache] stat failed: {path} ({e})")
+                        failures.append(e)
                         continue
                     if st.st_mtime < cutoff:
                         try:
@@ -137,7 +138,7 @@ class ZipCache:
                             pass
                         except OSError as e:
                             if not _is_sharing_violation(e):
-                                AppLogger.debug(f"[zip_cache] unlink failed: {path} ({e})")
+                                failures.append(e)
                     else:
                         entries.append((st.st_mtime, st.st_size, path))
             total_size = sum(size for _, size, _ in entries)
@@ -154,7 +155,7 @@ class ZipCache:
                         total_size -= size
                     except OSError as e:
                         if not _is_sharing_violation(e):
-                            AppLogger.debug(f"[zip_cache] LRU unlink failed: {path} ({e})")
+                            failures.append(e)
             for path in sorted(dirs, reverse=True):
                 try:
                     path.rmdir()
@@ -162,9 +163,12 @@ class ZipCache:
                     continue
                 except OSError as e:
                     if e.errno != errno.ENOTEMPTY:
-                        AppLogger.debug(f"[zip_cache] rmdir failed: {path} ({e})")
-        if idle_removed or lru_removed:
-            AppLogger.debug(f"[zip_cache] sweep removed idle={idle_removed} lru={lru_removed}")
+                        failures.append(e)
+        removed = f"[zip_cache] Sweep removed idle={idle_removed} lru={lru_removed}"
+        if failures:
+            AppLogger.warning(f"{removed}, failed {len(failures)}, e.g. {failures[0]}")
+        elif idle_removed or lru_removed:
+            AppLogger.info(removed)
         return idle_removed, lru_removed
 
     @staticmethod

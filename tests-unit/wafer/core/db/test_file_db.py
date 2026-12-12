@@ -171,8 +171,9 @@ def test_upsert_results(tmp_path):
 def test_upsert_results_skips_unregistered_entries_and_keeps_the_rest(tmp_path, monkeypatch):
     from wafer.core.db import file_db as file_db_module
 
-    warnings = []
+    warnings, infos = [], []
     monkeypatch.setattr(file_db_module.AppLogger, "warning", lambda msg, *a, **k: warnings.append(msg))
+    monkeypatch.setattr(file_db_module.AppLogger, "info", lambda msg, *a, **k: infos.append(msg))
     db = FileDB(tmp_path / "test.db")
     db.start()
     db.initialize_database()
@@ -190,7 +191,8 @@ def test_upsert_results_skips_unregistered_entries_and_keeps_the_rest(tmp_path, 
     assert meta_rows(conn) == [("c:/a.zip", "zip.entries", "1", 1.0, 0)]
     assert tag_rows(conn) == [("hash1", "zip.k", "v", None, 0)]
     assert status_rows(conn) == [("c:/a.zip", "zip", "ok", 1.0)]
-    assert len(warnings) == 1 and "1 sources, 2 paths" in warnings[0]
+    assert warnings == []
+    assert len(infos) == 1 and "1 sources, 2 paths" in infos[0]
     db.close()
 
 
@@ -516,6 +518,61 @@ def test_reset_stale_does_not_affect_ok(tmp_path):
     db.close()
 
 
+def _record(monkeypatch, level):
+    import wafer.core.db.file_db as file_db_module
+
+    logged = []
+    monkeypatch.setattr(file_db_module.AppLogger, level, lambda message, *args, **kwargs: logged.append(message))
+    return logged
+
+
+@pytest.mark.parametrize(("dispatched", "lines"), [(["src0", "src1"], 1), ([], 0)])
+def test_reset_stale_logs_one_line_only_when_it_reset_something(tmp_path, monkeypatch, dispatched, lines):
+    db = _setup_db_with_pending(tmp_path)
+    db.mark_dispatched(dispatched, "exif")
+    infos = _record(monkeypatch, "info")
+
+    db.reset_stale(["exif"])
+
+    assert len(infos) == lines
+    assert all("2" in line for line in infos)
+    db.close()
+
+
+def test_a_failed_checkpoint_logs_a_warning(tmp_path, monkeypatch):
+    db = _setup_db_with_pending(tmp_path, 1)
+    warnings = _record(monkeypatch, "warning")
+    db.conn.close()
+
+    db.checkpoint()
+
+    assert len(warnings) == 1
+    db.conn = None
+    db.read_conn.close()
+    db.read_conn = None
+
+
+def test_cleanup_reports_success_without_logging_it(tmp_path, monkeypatch):
+    db = _setup_db_with_pending(tmp_path, 1)
+    infos = _record(monkeypatch, "info")
+
+    assert db.delete_orphans() is True
+    assert infos == []
+    db.close()
+
+
+def test_a_failed_cleanup_reports_failure_with_a_warning(tmp_path, monkeypatch):
+    db = _setup_db_with_pending(tmp_path, 1)
+    warnings = _record(monkeypatch, "warning")
+    db.conn.close()
+
+    assert db.delete_orphans() is False
+    assert len(warnings) == 1
+    db.conn = None
+    db.read_conn.close()
+    db.read_conn = None
+
+
 def _write_exif_result(db):
     db.upsert_results([], [("src0", "exif.w", "1", 1.0)], [], [("src0", "exif", "ok", 2.0)])
     (status,) = [(status, collected_at) for _, name, status, collected_at in status_rows(db.read_conn, "src0") if name == "exif"]
@@ -594,14 +651,7 @@ def test_checkpoint_during_writes_from_other_threads_fails_nothing(tmp_path, mon
     db = _setup_db_with_pending(tmp_path, sources_count=2000)
     sources = [f"src{i}" for i in range(2000)]
     failures = []
-    real_debug = file_db_module.AppLogger.debug
-
-    def record_checkpoint_failure(message, *args, **kwargs):
-        if message.startswith("wal_checkpoint"):
-            failures.append(message)
-        return real_debug(message, *args, **kwargs)
-
-    monkeypatch.setattr(file_db_module.AppLogger, "debug", record_checkpoint_failure)
+    monkeypatch.setattr(file_db_module.AppLogger, "warning", lambda message, *args, **kwargs: failures.append(message))
     writing = threading.Event()
     writing.set()
 

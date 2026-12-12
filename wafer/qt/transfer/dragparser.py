@@ -80,7 +80,7 @@ class MimeDataParser:
         return None
 
     def parse(self, mime, source=None):
-        invalid_descriptor = False
+        descriptor_error = None
         items = []
         has_local_url = False
         if mime is not None and mime.hasUrls():
@@ -97,8 +97,8 @@ class MimeDataParser:
                 try:
                     items.extend(self._parse_windows_clipboard(mime, fmt))
                 except ValueError as e:
-                    invalid_descriptor = True
-                    AppLogger.warning("Invalid Windows virtual-file drop data", exc=e)
+                    descriptor_error = e
+                    AppLogger.debug(f"[Drop] Invalid Windows virtual-file data, trying other formats: {e}")
                 if items:
                     return items
         if mime.hasImage():
@@ -131,8 +131,8 @@ class MimeDataParser:
             if is_http_url(text):
                 items.append(ParsedItem(source=text, name="download.bin", is_binary=False, mime_type="url"))
                 return items
-        if invalid_descriptor:
-            Notifier.error(t("Drop failed: unreadable file data"), source=source)
+        if descriptor_error is not None:
+            Notifier.error(t("Drop failed: unreadable file data"), source=source, exc=descriptor_error)
         return items
 
     def _parse_windows_clipboard(self, mime, fmt):

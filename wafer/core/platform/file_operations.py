@@ -492,7 +492,7 @@ class FileExecutor:
     def _overwrite(self, src: Path, dst: Path, action: Literal["copy", "cut"]) -> Path:
         if src.is_dir() or dst.is_dir():
             renamed = _renamed(dst, folder=src.is_dir())
-            AppLogger.debug(f"[{_operation_name(action)}] {dst} is kept because a file and a folder share the name; saved as {renamed.name}")
+            AppLogger.info(f"[{_operation_name(action)}] Kept {dst} (a file and a folder share the name); saved as {renamed.name}")
             return self._copy_or_move(src, renamed, action)
         if action == "copy":
             return _copy_file(src, dst, self._follow_symlinks, self._progress_callback, self._cancel_check, overwrite=True)
@@ -570,7 +570,7 @@ def build_drop_plans(parsed_items: list[ParsedItem], dst_dir: str, op: str) -> l
         if getattr(item, "is_local_file", lambda: False)():
             src_key = os.path.abspath(str(getattr(item, "source", "") or ""))
             if src_key and src_key in seen_local_sources:
-                AppLogger.warning(f"[drop] duplicate source dropped: {src_key}")
+                AppLogger.debug(f"[drop] duplicate source dropped: {src_key}")
                 continue
             if src_key:
                 seen_local_sources.add(src_key)
@@ -613,7 +613,7 @@ def delete_to_trash(paths: list[str | Path]) -> list[OperationResult]:
     raw = [os.path.normpath(os.path.abspath(str(p))) for p in physical]
     norm = list(dict.fromkeys(raw))
     if len(norm) != len(raw):
-        AppLogger.warning(f"[delete] duplicate sources dropped: {len(raw)} -> {len(norm)}")
+        AppLogger.debug(f"[delete] duplicate sources dropped: {len(raw)} -> {len(norm)}")
     if not norm:
         return []
     guarded = current_profile() is not None
@@ -627,7 +627,6 @@ def delete_to_trash(paths: list[str | Path]) -> list[OperationResult]:
     results = {p: OperationResult(action="delete", src=p, dst="", status="skipped") for p in norm}
     for p in refused:
         results[p] = OperationResult(action="delete", src=p, dst="", status="error", error="refused by debug profile")
-    AppLogger.info(f"Deleting {len(existing)} files")
     try:
         if existing:
             send2trash(existing)
@@ -637,6 +636,9 @@ def delete_to_trash(paths: list[str | Path]) -> list[OperationResult]:
         AppLogger.warning(f"send2trash failed for {len(existing)} items; retrying one by one", exc=e)
         for p in existing:
             results[p] = _trash_one(send2trash, p)
+    if existing:
+        moved = sum(results[p].status == "ok" for p in existing)
+        AppLogger.info(f"Moved {moved} to the Recycle Bin, {len(existing) - moved} failed")
     return [results[p] for p in norm]
 
 

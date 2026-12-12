@@ -1,4 +1,5 @@
 import os
+import re
 from unittest.mock import Mock, patch
 
 import pytest
@@ -28,7 +29,7 @@ def _no_real_process_scan():
 def install_failures():
     warnings = []
     AppLogger.on_warning.connect(warnings.append)
-    yield lambda: [line for line in warnings if "Extension install failed" in line]
+    yield lambda: [re.sub(r" \(\d+\.\ds\)$", "", line) for line in warnings if "Extension install failed" in line]
     AppLogger.on_warning.disconnect(warnings.append)
 
 
@@ -61,6 +62,20 @@ def test_processes_queue_and_clears_on_success(ext_dir):
     ma.assert_called_once()
     mb.assert_called_once()
     assert installer_queue.read_queue(ext_dir) == []
+
+
+def test_a_finished_install_is_logged_once_with_its_duration(ext_dir, app_logs):
+    plugin_dir = _make_plugin(ext_dir, "ext_a")
+    installer_queue.enqueue(ext_dir, "ext_a", plugin_dir)
+
+    pa, pb = _patch_phases(True, True)
+    with pa, pb:
+        startup_install.run_pending_installs(ext_dir)
+
+    finished = [(level, text) for level, text in app_logs if "[StartupInstall]" in text and "ext_a" in text]
+    assert len(finished) == 1
+    assert finished[0][0] == "info"
+    assert re.search(r"\(\d+\.\ds\)$", finished[0][1])
 
 
 def test_failed_phase_a_skips_phase_b(ext_dir, install_failures):

@@ -371,7 +371,7 @@ class IndexerProcess:
         from ...plugin.key_filter import KeyFilter
 
         KeyFilter.reload()
-        AppLogger.debug("[Indexer] Key filter reloaded")
+        AppLogger.info("[Indexer] Key filter reloaded")
         return True
 
     def _on_tags_update(self, msg):
@@ -525,13 +525,13 @@ class IndexerProcess:
         return True
 
     def delete(self):
-        AppLogger.info("indexer delete")
         self.zmq.send("db.deleting", self.db_name, dst="ALL")
         self._stop_components()
         if self.setting_db:
             delete_database_files(self.setting_db.db_name, force=True)
         delete_database_files(data_db_path(self.db_name), force=True)
         remove_orphan_databases()
+        AppLogger.info("[Indexer] Database deleted")
         self.zmq.send("db.deleted", self.db_name, dst="ALL")
         self._stop_zmq()
         self.stopped = True

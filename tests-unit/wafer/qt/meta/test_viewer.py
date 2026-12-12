@@ -1,5 +1,6 @@
 from PySide6 import QtCore, QtGui, QtWidgets
-from wafer.qt.meta.viewer import CollapsibleCard
+from wafer.qt.meta import viewer as viewer_module
+from wafer.qt.meta.viewer import CollapsibleCard, MetaRowWidget
 from wafer.qt.common.dpi import dpix
 
 
@@ -60,3 +61,18 @@ def test_collapsible_card_content_hidden_when_collapsed(qtbot):
     assert label.isHidden()
     card.set_expanded(True)
     assert not label.isHidden()
+
+
+def test_failing_formatter_warns_once_per_key_across_rows(qtbot, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(viewer_module.AppLogger, "warning", staticmethod(lambda text, exc=None: warnings.append(exc)))
+    monkeypatch.setattr(viewer_module, "failed_formatter_keys", set())
+
+    def broken(value):
+        raise ValueError(value)
+
+    for index in range(3):
+        row = MetaRowWidget(index, {"a.key": "x", "b.key": "y"}, value_formatters={"a.key": broken, "b.key": broken})
+        qtbot.addWidget(row)
+    assert len(warnings) == 2
+    assert all(isinstance(exc, ValueError) for exc in warnings)

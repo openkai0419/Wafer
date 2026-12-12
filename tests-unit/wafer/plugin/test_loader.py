@@ -560,6 +560,27 @@ def _run_probe(code, tmp_path):
     return subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=25)
 
 
+@pytest.mark.parametrize("load", [_load_all, _load_selected_without_index])
+def test_loaded_extensions_are_logged_in_one_line(plugin_dir, app_logs, load):
+    _write_extension(plugin_dir, "idx_a", collector=_plugin("collector", "ACollector", "a"))
+    _write_extension(plugin_dir, "idx_b", collector=_plugin("collector", "BCollector", "b"))
+    _write_extension(plugin_dir, "idx_off", off=_plugin("parser", "OffParser", "off", enabled=False))
+
+    load(PluginLoader(str(plugin_dir), _registries()))
+
+    lines = [text for level, text in app_logs if level == "info" and "idx_" in text]
+    assert len(lines) == 1
+    assert "idx_a" in lines[0] and "idx_b" in lines[0] and "idx_off" not in lines[0]
+
+
+def test_nothing_is_logged_when_no_extension_loads(plugin_dir, app_logs):
+    _write_extension(plugin_dir, "idx_off", off=_plugin("parser", "OffParser", "off", enabled=False))
+
+    PluginLoader(str(plugin_dir), _registries()).load_all()
+
+    assert [text for level, text in app_logs if level == "info"] == []
+
+
 def test_loader_module_does_not_import_qt(tmp_path):
     result = _run_probe("import sys;import wafer.plugin.loader;sys.exit(1 if 'PySide6' in sys.modules else 0)", tmp_path)
     assert result.returncode == 0, result.stderr

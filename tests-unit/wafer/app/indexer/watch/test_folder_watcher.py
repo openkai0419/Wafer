@@ -2,6 +2,8 @@ import queue
 import time
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 
 class _Recorder:
     def __init__(self):
@@ -478,11 +480,42 @@ def test_request_cleanup_deletes_orphans_in_the_background():
     writer.delete_orphans.assert_called_once_with()
 
 
+def _record_infos(monkeypatch):
+    from wafer.app.indexer.watch import folder_watcher
+
+    infos = []
+    monkeypatch.setattr(folder_watcher.AppLogger, "info", staticmethod(infos.append))
+    return infos
+
+
+@pytest.mark.parametrize(("succeeded", "lines"), [(True, 1), (False, 0)])
+def test_a_manual_cleanup_logs_one_line_only_when_it_succeeds(monkeypatch, succeeded, lines):
+    wf, scheduler, writer, *_ = _make_watcher()
+    writer.delete_orphans.return_value = succeeded
+    infos = _record_infos(monkeypatch)
+
+    wf._exec("cleanup")
+    scheduler.submit.call_args.args[0].run()
+
+    assert len(infos) == lines
+
+
+@pytest.mark.parametrize(("count", "names_an_example"), [(3, True), (4, False)])
+def test_a_rename_line_names_an_example_only_for_a_few_files(monkeypatch, count, names_an_example):
+    wf, *_ = _make_watcher()
+    infos = _record_infos(monkeypatch)
+
+    wf._exec("rename", [(f"C:/w/{i}.png", f"C:/w/r{i}.png") for i in range(count)])
+
+    assert len(infos) == 1
+    assert ("c:/w/r0.png" in infos[0].lower()) is names_an_example
+
+
 def test_is_in_scope_respects_ignore_pattern(tmp_path):
     root = tmp_path / "watched"
     wf, *_ = _make_watcher()
     _set_scope(wf, [root])
-    wf.set_ignore_patterns(["*cache*"])
+    wf.set_ignore([], ["*cache*"])
 
     assert wf._is_in_scope(str(root / "photo.jpg"))
     assert not wf._is_in_scope(str(root / "my_cache_dir" / "file.jpg"))

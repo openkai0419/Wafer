@@ -234,9 +234,8 @@ class WebServer:
         except OSError:
             await runner.cleanup()
             raise
-        AppLogger.info(f"WebUI serving at {self.url}")
-        if self.allowed_hosts:
-            AppLogger.debug(f"WebUI also accepts these host names: {', '.join(self.allowed_hosts)}")
+        also = f" (also accepts {', '.join(self.allowed_hosts)})" if self.allowed_hosts else ""
+        AppLogger.info(f"WebUI serving at {self.url}{also}")
         if self.host not in LOOPBACK_HOSTS:
             AppLogger.warning(f"WebUI is exposed to the network on {self.host}. Access control is your responsibility (firewall/VPN/reverse proxy).")
         if self.on_started is not None:

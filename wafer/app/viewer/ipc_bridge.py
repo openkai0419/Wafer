@@ -111,7 +111,7 @@ class ViewerIpcBridge(QtCore.QObject):
             done = int(msg.payload["done"])
             total = int(msg.payload["total"])
         except (ValueError, TypeError, KeyError) as e:
-            AppLogger.debug(f"[IPC] invalid progress payload: {msg.payload!r}", exc=e)
+            AppLogger.warning(f"[IPC] invalid progress payload: {msg.payload!r}", exc=e)
             return True
         self.progress_changed.emit(msg.db or "", done, total)
         return True

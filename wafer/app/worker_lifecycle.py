@@ -264,4 +264,4 @@ class PluginWorker:
                 if checker:
                     checker.stop()
         except FileExistsError:
-            AppLogger.debug(f"{label} '{plugin_name}' for '{db_name}' is already running.")
+            AppLogger.info(f"{label} '{plugin_name}' for '{db_name}' is already running; exiting")

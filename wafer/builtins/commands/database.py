@@ -49,6 +49,11 @@ def create_database(name: str) -> None:
 
     SettingDB(setting_db_path(name)).set_enabled_collectors(PluginSettings().resolve_default_collectors())
     AppProcess.start_indexer(name)
+    AppLogger.info(f"[Database] Created {name}")
+
+
+def delete_database(node, name: str) -> None:
+    node.send_reliable("db.delete", name, dst="indexer", db=name)
 
 
 def database_name_problem(name: str) -> str | None:
@@ -77,7 +82,6 @@ def add_database(ctx, w):
     if problem := database_name_problem(text):
         Notifier.warning(problem)
         return
-    AppLogger.info(f"[add_database] {text}")
     create_database(text)
     w.database_combo.addItem(text)
     w.database_combo.setCurrentText(text)
@@ -96,7 +100,7 @@ def remove_database(ctx, w):
     )
     if ret == t.tr("Delete"):
         db_name = w.database_name
-        w._node.send_reliable("db.delete", db_name, dst="indexer", db=db_name)
+        delete_database(w._node, db_name)
         w.database_combo.removeItem(db_name)
         w.reload_database(w.database_combo.currentText())
 

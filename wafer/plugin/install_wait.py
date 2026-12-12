@@ -51,7 +51,6 @@ def wait_for_install(
     try:
         tray_pid = prepare_tray(restart_idle_tray)
         if tray_pid is None:
-            AppLogger.debug("[InstallWaiter] pending install skipped; starting without it")
             return
         wait_for_tray(tray_pid)
     finally:
@@ -79,14 +78,14 @@ def acquire_waiter_lock(*, on_idle: Callable[[], None] | None = None) -> SafePro
 def prepare_tray(restart_idle_tray: Callable[[], bool]) -> int | None:
     existing = AppProcess.get_by_args_subset("--tray")
     if not existing:
-        AppLogger.debug("[InstallWaiter] spawning tray for pending install")
+        AppLogger.info("[InstallWaiter] spawning tray for pending install")
         return AppProcess.new_main("--tray").pid
     if status_is_active(read_status()):
-        AppLogger.debug("[InstallWaiter] tray already installing, waiting for it")
+        AppLogger.info("[InstallWaiter] tray already installing, waiting for it")
         return existing[0].pid
     if not restart_idle_tray():
         return None
-    AppLogger.debug("[InstallWaiter] restarting tray to process pending install")
+    AppLogger.info("[InstallWaiter] restarting tray to process pending install")
     AppProcess.terminate_and_wait(existing)
     return AppProcess.new_main("--tray").pid
 

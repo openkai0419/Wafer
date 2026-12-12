@@ -90,7 +90,7 @@ class Broker:
                 self._router.bind(f"tcp://127.0.0.1:{bind_port}")
                 return bind_port
             except zmq.ZMQError as e:
-                AppLogger.debug(f"Broker port {bind_port} unavailable ({e}), binding a free port")
+                AppLogger.info(f"Broker port {bind_port} unavailable ({e}), binding a free port")
         return self._bind_free_port()
 
     def _bind_free_port(self) -> int:
@@ -171,7 +171,7 @@ class Broker:
                 del self._pruned[ident]
             for ident in [i for i, peer in self._peers.items() if now - peer.last_seen > HEARTBEAT_TIMEOUT]:
                 peer = self._peers[ident]
-                AppLogger.debug(f"pruning stale peer: {peer.node_id}")
+                AppLogger.info(f"pruning stale peer: {peer.node_id}")
                 self._unregister_peer(ident)
                 self._pruned[ident] = (peer, now)
 
@@ -186,7 +186,7 @@ class Broker:
             if time.monotonic() - pruned_at > PRUNED_PEER_REVIVE_WINDOW:
                 del self._pruned[ident]
                 return False
-            AppLogger.debug(f"revived stale peer: {peer.node_id}")
+            AppLogger.info(f"revived stale peer: {peer.node_id}")
             self._register_peer(ident, peer.role, peer.db_set, peer.node_id, peer.session_id)
             return True
 
@@ -260,8 +260,8 @@ class Broker:
     def _register(self, ident: bytes, msg: Message, payload_frame: bytes):
         try:
             payload = Message.decode_payload(payload_frame)
-        except Exception as e:
-            AppLogger.debug(f"broker: unreadable register from {msg.source}: {e}")
+        except Exception:
+            self._note_unreadable(ident)
             return
         payload = payload if isinstance(payload, dict) else {}
         if not is_own_peer(payload, self.profile):
@@ -274,7 +274,6 @@ class Broker:
         role = payload.get("role", "")
         self._register_peer(ident, role, db_set, msg.source, payload.get("session_id", ""))
         self._reply(ident, msg.reply({"status": "ok", "node_id": msg.source, "app": APP_ID, "profile": self.profile or ""}, topic="mgmt.registered"))
-        AppLogger.debug(f"registered: {msg.source} role={role} db={db_set}")
 
     def _refuse(self, ident: bytes, msg: Message, payload: dict):
         with self._lock:
@@ -296,8 +295,10 @@ class Broker:
         except zmq.Again:
             self._note_drop(ident)
         except zmq.ZMQError as e:
-            if e.errno != zmq.EHOSTUNREACH:
-                AppLogger.debug(f"broker: send error {e}")
+            if e.errno in (zmq.ETERM, zmq.ENOTSOCK):
+                AppLogger.debug(f"broker: send error while stopping {e}")
+            elif e.errno != zmq.EHOSTUNREACH:
+                AppLogger.warning(f"broker: send error, message dropped: {e}")
 
     def _note_drop(self, ident: bytes):
         with self._lock:

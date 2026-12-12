@@ -70,6 +70,26 @@ def test_check_for_updates_reports_error_when_network_and_cache_unavailable(cach
     assert "offline" in result.error
 
 
+@pytest.mark.parametrize(("current", "expected"), [("0.6.18", "0.6.19"), ("0.6.19", "up to date")])
+def test_each_check_logs_its_result_once(cache_dir, monkeypatch, app_logs, current, expected):
+    monkeypatch.setattr("requests.get", lambda *args, **kwargs: _Response(json_data=_release(), text="notes"))
+
+    service.check_for_updates(current_version=current)
+
+    results = [(level, text) for level, text in app_logs if "Update check" in text]
+    assert len(results) == 1
+    assert results[0][0] == "info"
+    assert expected in results[0][1] and current in results[0][1]
+
+
+def test_a_failed_check_logs_no_result(cache_dir, monkeypatch, app_logs):
+    monkeypatch.setattr("requests.get", lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("offline")))
+
+    service.check_for_updates(current_version="0.6.18")
+
+    assert [text for level, text in app_logs if "Update check" in text] == []
+
+
 def test_build_update_info_blocks_untrusted_urls():
     release = _release(
         html_url="http://example.com/release",

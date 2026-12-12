@@ -14,7 +14,7 @@ from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
 from ...core.db.setting_db import SettingDB
 from ...core.db.db_utils import delete_database_files
-from ..commands.database import create_database, database_name_problem
+from ..commands.database import create_database, database_name_problem, delete_database
 from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
 from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.icon_engine import themed_icon
@@ -291,7 +291,6 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
                 items = self._db_list.findItems(text, QtCore.Qt.MatchExactly)
                 if items:
                     self._db_list.setCurrentItem(items[0])
-                AppLogger.info(f"[DatabaseManager] Created database: {text}")
 
             self._dispatcher.invoke(_on_done)
 
@@ -316,7 +315,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
 
         node = InstanceRegistry.instance().resolve_node()
         if node:
-            node.send_reliable("db.delete", db_name, dst="indexer", db=db_name)
+            delete_database(node, db_name)
             self._forget_database(db_name)
             return
 
@@ -328,6 +327,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
 
     def _on_files_deleted(self, db_name: str, deleted: bool):
         if deleted:
+            AppLogger.info(f"[Database] Deleted {db_name}")
             self._forget_database(db_name)
             return
         Notifier.warning(t("Could not delete database {name}", name=db_name), source=self, detail="Close the apps using it and try again.")
@@ -337,7 +337,6 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         self._deleted_db_names.add(db_name)
         self._initial_paths.pop(db_name, None)
         self._detail_widget.forget(db_name)
-        AppLogger.info(f"[DatabaseManager] Deleted database: {db_name}")
         self._refresh_db_list()
 
     def has_changes(self) -> bool:

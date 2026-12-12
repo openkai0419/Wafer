@@ -149,7 +149,7 @@ class TestScannerSchedulerPipeline:
         writer.initialize_database()
         scheduler = TaskScheduler()
         scanner = DirectoryScanner(db_path, scheduler, writer, progress, collectors)
-        scanner.set_exclude_paths([str(skip_dir)])
+        scanner.set_exclusions([str(skip_dir)], [])
         full_scans = track_full_scans(scanner)
 
         scheduler.start()

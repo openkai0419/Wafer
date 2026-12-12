@@ -56,12 +56,11 @@ def _drain_queue(q: PriorityQueue, lane: str) -> None:
 def _logged(name: str, task: Task) -> Task:
     run = task.run
 
-    def timed_run():
-        started = time.monotonic()
+    def logged_run():
         run()
-        AppLogger.info(f"[Scheduler] Idle task {name} finished in {time.monotonic() - started:.1f}s")
+        AppLogger.info(f"[Scheduler] Idle task {name} ran")
 
-    task.run = timed_run
+    task.run = logged_run
     return task
 
 

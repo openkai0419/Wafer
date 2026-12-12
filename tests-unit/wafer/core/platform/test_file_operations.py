@@ -201,10 +201,13 @@ def test_delete_to_trash_retries_one_by_one_and_continues_after_a_locked_file(tm
         os.remove(paths)
 
     _fake_send2trash(monkeypatch, send)
+    infos = []
+    monkeypatch.setattr("wafer.core.platform.file_operations.AppLogger.info", infos.append)
     results = delete_to_trash([str(f) for f in files])
 
     assert [r.status for r in results] == ["ok", "error", "ok", "ok"]
     assert [f.exists() for f in files] == [False, True, False, False]
+    assert len(infos) == 1 and "3" in infos[0] and "1" in infos[0]
 
 
 def test_delete_to_trash_folder_failure_keeps_folder(tmp_path, monkeypatch):

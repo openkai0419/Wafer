@@ -182,7 +182,7 @@ class CommandRegistry:
         if not meta.id:
             raise ValueError("Command id is required")
         if meta.id in self._commands:
-            AppLogger.debug(f"Command '{meta.id}' overridden")
+            AppLogger.info(f"Command '{meta.id}' overridden")
         self._commands[meta.id] = RegisteredCommand.from_meta(meta)
 
     @profiler.profile

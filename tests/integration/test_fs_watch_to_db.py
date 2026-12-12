@@ -470,7 +470,7 @@ class TestFsWatchToDb:
         scheduler.start()
         scanner.start()
         try:
-            watcher.set_ignore_paths([str(ignored)])
+            watcher.set_ignore([str(ignored)], [])
             watcher.start([str(img_dir)])
             assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 

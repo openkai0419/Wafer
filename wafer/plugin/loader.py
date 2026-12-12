@@ -206,6 +206,8 @@ class PluginLoader:
                 AppLogger.warning(f"[PluginLoader] Failed to load plugin: {name} ({e})", exc=e)
             if on_progress:
                 on_progress()
+        if loaded:
+            AppLogger.info(f"[PluginLoader] Loaded extensions: {', '.join(loaded)}")
         self._fire_configure()
         return loaded
 

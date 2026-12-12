@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from wafer.core.common.folder_scan import scan_child_paths
+from wafer.builtins.folder_manager import stats as stats_module
 from wafer.builtins.folder_manager.stats import (
     DiskTree,
     FolderValues,
@@ -76,6 +77,26 @@ def test_unreadable_folder_counts_as_empty(tmp_path, monkeypatch):
     tree.finish()
     assert tree.values(f"{root}/a") == FolderValues(files=0, all_files=0, folders=0, all_folders=0)
     assert tree.values(root) == FolderValues(files=1, all_files=1, folders=2, all_folders=2)
+
+
+def test_unreadable_folders_warn_once_per_scan(tmp_path, monkeypatch):
+    root = build_tree(tmp_path)
+    denied = {f"{root}/a", f"{root}/c"}
+    real_scandir = os.scandir
+
+    def deny(path):
+        if normalize_path(str(path)) in denied:
+            raise PermissionError(path)
+        return real_scandir(path)
+
+    warnings = []
+    monkeypatch.setattr(stats_module.AppLogger, "warning", staticmethod(lambda text, exc=None: warnings.append(text)))
+    monkeypatch.setattr(os, "scandir", deny)
+    scan(root)
+    assert len(warnings) == 1
+    assert "2" in warnings[0]
+    scan(f"{root}/a/b")
+    assert len(warnings) == 1
 
 
 def test_tree_totals_roll_up_after_finish(tmp_path):

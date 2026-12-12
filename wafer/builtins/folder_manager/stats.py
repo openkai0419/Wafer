@@ -27,7 +27,7 @@ def is_hidden(path: str, excluded: set[str], ignore_pattern_re) -> bool:
     return path in excluded or (ignore_pattern_re is not None and ignore_pattern_re.match(path) is not None)
 
 
-def list_folder(path: str, excluded: set[str], ignore_pattern_re, roots: Iterable[str] = ()) -> tuple[list[str], int]:
+def list_folder(path: str, excluded: set[str], ignore_pattern_re, roots: Iterable[str] = (), unlisted: list[str] | None = None) -> tuple[list[str], int]:
     junctions = JunctionFilter(roots)
     child_dirs: list[str] = []
     file_count = 0
@@ -42,8 +42,14 @@ def list_folder(path: str, excluded: set[str], ignore_pattern_re, roots: Iterabl
                     file_count += 1
     except OSError as exc:
         AppLogger.debug(f"[FolderManager] cannot list {path}: {exc}")
+        if unlisted is not None:
+            unlisted.append(path)
         return [], 0
     return child_dirs, file_count
+
+
+def warn_unlisted(unlisted: list[str]) -> None:
+    AppLogger.warning(f"[FolderManager] {len(unlisted)} folders could not be listed (e.g. {unlisted[0]})")
 
 
 def walk_disk(
@@ -58,18 +64,23 @@ def walk_disk(
     queue = [root for root in normalized if not is_hidden(root, excluded, ignore_pattern_re)]
     head = 0
     batch: list[tuple[str, list[str], int]] = []
+    unlisted: list[str] = []
     while head < len(queue):
         if cancel.is_cancelled():
             return
         path = queue[head]
         head += 1
-        child_dirs, file_count = list_folder(path, excluded, ignore_pattern_re, normalized)
+        child_dirs, file_count = list_folder(path, excluded, ignore_pattern_re, normalized, unlisted)
         queue.extend(child_dirs)
         batch.append((path, child_dirs, file_count))
         if len(batch) >= batch_size:
             on_batch(batch)
             batch = []
-    if batch and not cancel.is_cancelled():
+    if cancel.is_cancelled():
+        return
+    if unlisted:
+        warn_unlisted(unlisted)
+    if batch:
         on_batch(batch)
 
 

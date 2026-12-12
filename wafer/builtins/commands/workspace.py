@@ -5,7 +5,6 @@ from dataclasses import dataclass, replace
 
 from ...app.viewer.workspace_launch import activate_workspace_window
 from ...core.lang.manager import t
-from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.platform.workspace_lock import WorkspaceLock
 from ...core.store.workspace import PathPreset, Preset, QueryPreset, UIPreset, WorkspaceStore
@@ -215,11 +214,11 @@ def open_slot(ctx, w, slot_id: str = ""):
     if not slot_id or slot_id == w.slot_id:
         return
     if store().get_slot(slot_id) is None:
-        AppLogger.info(f"open_slot: unknown workspace {slot_id}")
+        Notifier.warning("Workspace slot not found", detail=slot_id)
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
         if not activate_workspace_window(slot_id):
-            AppLogger.info(f"open_slot: workspace is open but its window is not ready yet ({slot_id})")
+            Notifier.info(t("The workspace window is not ready yet. Try again shortly."), detail=slot_id)
         return
     AppProcess.new_main("--viewer", "--slot", slot_id)
 

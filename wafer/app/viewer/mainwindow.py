@@ -877,17 +877,19 @@ class MainWindow(QtWidgets.QMainWindow):
                 if scope != RestartScope.NONE:
                     ps.clear_restart_scope()
                     if RestartScope.TRAY in scope:
+                        AppLogger.info("Closing restarts Tray (plugins changed)")
                         self._perform_system_restart()
                     elif RestartScope.VIEWER in scope:
+                        AppLogger.info("Closing restarts the other Viewers (plugins changed)")
                         self._restart_other_viewers()
         except Exception as e:
             AppLogger.warning(f"on_close restart failed: {e}", exc=e)
         try:
             if hasattr(self, "_bridge"):
-                AppLogger.info("on_close [STOPPING]")
                 self._bridge.stop()
         except Exception as e:
             AppLogger.warning(f"on_close bridge.stop failed, the IPC thread may stay alive: {e}", exc=e)
+        AppLogger.info(f"Window closed (slot={self.slot_id})")
         self.release_workspace()
 
     def release_workspace(self):

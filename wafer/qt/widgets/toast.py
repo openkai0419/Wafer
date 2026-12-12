@@ -13,13 +13,13 @@ serials = itertools.count()
 
 def toast_colors(level: str) -> tuple[QtGui.QColor, QtGui.QColor]:
     palette = ThemeManager.instance().palette
-    if level == "error":
-        bg, text = QtGui.QColor(palette.error), QtGui.QColor(palette.accent_text)
-        bg.setAlpha(230)
-    else:
-        bg, text = QtGui.QColor(palette.bg_elevated), QtGui.QColor(palette.text_primary)
-        bg.setAlpha(210)
-    return bg, text
+    bg_color, text_color, alpha = {
+        "error": (palette.error, palette.accent_text, 230),
+        "warning": (palette.warning, palette.bg_primary, 230),
+    }.get(level, (palette.bg_elevated, palette.text_primary, 210))
+    bg = QtGui.QColor(bg_color)
+    bg.setAlpha(alpha)
+    return bg, QtGui.QColor(text_color)
 
 
 def stacked_on(target: QtWidgets.QWidget) -> list["Toast"]:

@@ -132,7 +132,7 @@ class MimeDataParser:
                 items.append(ParsedItem(source=text, name="download.bin", is_binary=False, mime_type="url"))
                 return items
         if invalid_descriptor:
-            Notifier.warning(t("Drop failed: unreadable file data"), source=source)
+            Notifier.error(t("Drop failed: unreadable file data"), source=source)
         return items
 
     def _parse_windows_clipboard(self, mime, fmt):

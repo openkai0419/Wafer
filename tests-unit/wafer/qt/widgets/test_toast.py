@@ -36,6 +36,27 @@ def test_toasts_use_the_theme_colors(palette):
     assert bg.rgb() == QtGui.QColor(palette.error).rgb()
 
 
+def contrast(a: QtGui.QColor, b: QtGui.QColor) -> float:
+    def luminance(color):
+        channels = [c / 255 for c in (color.red(), color.green(), color.blue())]
+        r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("level", ["info", "warning", "error"])
+def test_every_level_has_readable_text(palette, level):
+    bg, text = toast_colors(level)
+    assert contrast(bg, text) >= 3
+
+
+def test_levels_are_told_apart_by_color(palette):
+    backgrounds = {toast_colors(level)[0].rgb() for level in ("info", "warning", "error")}
+    assert len(backgrounds) == 3
+
+
 def test_toasts_stack_downward_on_the_same_target(qtbot):
     window, target = make_target(qtbot)
 

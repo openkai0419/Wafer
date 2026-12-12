@@ -53,6 +53,18 @@ def _drain_queue(q: PriorityQueue, lane: str) -> None:
         _close_ticket(task, lane)
 
 
+def _logged(name: str, task: Task) -> Task:
+    run = task.run
+
+    def timed_run():
+        started = time.monotonic()
+        run()
+        AppLogger.info(f"[Scheduler] Idle task {name} finished in {time.monotonic() - started:.1f}s")
+
+    task.run = timed_run
+    return task
+
+
 def _run_task(task: Task, lane: str) -> None:
     try:
         try:
@@ -201,7 +213,7 @@ class TaskScheduler:
         idle_duration = max(0.0, now - self._last_active_time - self._idle_base_delay)
         for periodic in self._periodic_tasks:
             if periodic.should_run(now, idle_duration):
-                self.submit(periodic.create_task())
+                self.submit(_logged(periodic.name, periodic.create_task()))
                 periodic.last_run = now
                 if periodic.once_per_idle:
                     periodic._idle_done = True

@@ -230,9 +230,11 @@ def test_log_startup_update_check_silent_when_up_to_date(monkeypatch):
     assert logs == []
 
 
-def test_startup_check_processes_apply_results_off_the_caller(monkeypatch):
+def test_startup_check_processes_apply_results_off_the_caller_and_logs_them_there(tmp_path, monkeypatch):
     posted = []
-    calls = []
+    errors = []
+    (tmp_path / ".update").mkdir()
+    (tmp_path / ".update" / "failed.txt").write_text("boom", encoding="utf-8")
 
     class _RecordingDispatcher(_Dispatcher):
         def __init__(self, pool):
@@ -241,14 +243,21 @@ def test_startup_check_processes_apply_results_off_the_caller(monkeypatch):
         def post(self, fn, priority=5):
             posted.append(fn)
 
+        def invoke(self, fn):
+            pass
+
     monkeypatch.setattr(startup, "_post_apply_results", _real_post_apply_results)
     monkeypatch.setattr(startup, "_apply_dispatcher", None)
     monkeypatch.setattr(startup, "Dispatcher", _RecordingDispatcher)
-    monkeypatch.setattr(startup.stage, "process_apply_results", lambda invoke=None: calls.append(invoke))
+    monkeypatch.setattr(startup.stage, "get_app_root_dir", lambda: tmp_path)
+    monkeypatch.setattr(startup.stage, "discard_staged", lambda root: None)
     monkeypatch.setattr(startup.state, "is_auto_check_enabled", lambda: False)
+    monkeypatch.setattr(startup.stage.Notifier, "error", staticmethod(lambda text, **kw: errors.append((text, kw["detail"]))))
 
     startup.run_startup_update_check()
 
-    assert calls == []
+    assert errors == []
     posted[0]()
-    assert calls == [startup._apply_dispatcher.invoke]
+    [(text, detail)] = errors
+    assert text == "Update failed. Previous version was restored"
+    assert detail.startswith("boom. See ")

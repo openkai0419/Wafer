@@ -8,7 +8,6 @@ from wafer.plugin import BasePanelPlugin, KeyFilter
 from wafer.plugin.key_filter_dialog import FilterSaveConfirmDialog
 from wafer.core.db.recollect import Recollect
 from wafer.qt.common.dpi import dpix
-from wafer.core.logs import AppLogger
 from wafer.plugin import Notifier
 from wafer.core.lang.manager import t
 from wafer.qt.common.dispatcher import Dispatcher, CancelSlot

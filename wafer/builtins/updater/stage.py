@@ -227,23 +227,17 @@ def claim_result_file(path: Path) -> str | None:
         claimed.unlink(missing_ok=True)
 
 
-def _run_now(fn) -> None:
-    fn()
-
-
-def process_apply_results(invoke=None) -> None:
-    invoke = invoke or _run_now
+def process_apply_results() -> None:
     root = get_app_root_dir()
     base = update_plan.update_dir(root)
     version = claim_result_file(base / update_plan.APPLIED_FILENAME)
     if version is not None:
-        invoke(lambda: Notifier.info(f"Updated to v{version}"))
+        Notifier.info(f"Updated to v{version}")
         discard_staged(root)
         return
     detail = claim_result_file(base / update_plan.FAILED_FILENAME)
     if detail is not None:
-        log_file = base / update_plan.APPLY_LOG_FILENAME
-        invoke(lambda: Notifier.error("Update failed. Previous version was restored", detail=f"{detail}. See {log_file}"))
+        Notifier.error("Update failed. Previous version was restored", detail=f"{detail}. See {base / update_plan.APPLY_LOG_FILENAME}")
         discard_staged(root)
         return
     version = staged_version(root)

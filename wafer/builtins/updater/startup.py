@@ -20,9 +20,9 @@ def schedule_startup_update_check(delay_ms: int = 1000) -> None:
     QtCore.QTimer.singleShot(int(delay_ms), run_startup_update_check)
 
 
-def process_apply_results(invoke=None) -> None:
+def process_apply_results() -> None:
     try:
-        stage.process_apply_results(invoke)
+        stage.process_apply_results()
     except Exception as e:
         AppLogger.warning("Failed to process update apply results", exc=e)
 
@@ -32,7 +32,7 @@ def _post_apply_results() -> None:
     if _apply_dispatcher is None:
         _apply_dispatcher = Dispatcher(utility_pool)
     dispatcher = _apply_dispatcher
-    dispatcher.post(lambda: process_apply_results(dispatcher.invoke))
+    dispatcher.post(process_apply_results)
 
 
 def present_updater():

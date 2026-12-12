@@ -221,19 +221,6 @@ class TestProcessApplyResults:
         stage.process_apply_results()
         assert notes == ["Updated to v2.0.0"]
 
-
-    def test_notification_goes_through_invoke(self, app_root, monkeypatch):
-        base = app_root / ".update"
-        base.mkdir()
-        (base / "failed.txt").write_text("boom", encoding="utf-8")
-        notes = []
-        deferred = []
-        monkeypatch.setattr(stage.Notifier, "error", staticmethod(lambda msg, **kw: notes.append(msg)))
-        stage.process_apply_results(deferred.append)
-        assert notes == []
-        deferred[0]()
-        assert notes == ["Update failed. Previous version was restored"]
-
     def test_discard_logs_undeletable_files(self, app_root, monkeypatch):
         locked = app_root / ".update" / "next" / "locked.bin"
         locked.parent.mkdir(parents=True)

@@ -141,7 +141,7 @@ def wait_for_toasts(qtbot, target, texts):
 
 
 def wait_for_log(qtbot, logs, level, text):
-    qtbot.waitUntil(lambda: logs[level] == [text], timeout=3000)
+    qtbot.waitUntil(lambda: notifier.pending == [] and logs[level] == [text], timeout=3000)
     assert logs == {name: [text] if name == level else [] for name in logs}
 
 

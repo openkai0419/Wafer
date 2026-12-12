@@ -337,7 +337,7 @@ def test_rename_file_tells_the_user_the_new_name(tmp_path, monkeypatch):
     monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
     monkeypatch.setattr(_dlg_mod.InputDialog, "get_text", staticmethod(lambda *a, **k: "new.txt"))
     file_mod.rename_file(_ctx(path=str(f)))
-    assert shown[-1] == "Renamed: old.txt → new.txt"
+    assert shown == ["Renamed: old.txt → new.txt"]
 
 
 def _window_ctx(window, **kwargs):

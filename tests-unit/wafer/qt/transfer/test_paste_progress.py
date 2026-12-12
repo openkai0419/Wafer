@@ -552,3 +552,20 @@ class TestConflictsAskedDuringTheCopy:
 
         assert selected == [True]
         assert (tmp_path / "S1" / "img.png").read_text(encoding="utf-8") == "S1"
+
+
+class TestRename:
+    def test_rename_leaves_reporting_the_result_to_the_caller(self, qapp, monkeypatch, tmp_path):
+        from wafer.qt.transfer import paste
+
+        present = tmp_path / "a.txt"
+        present.write_text("x", encoding="utf-8")
+        notices = []
+        monkeypatch.setattr(paste.Notifier, "info", staticmethod(lambda text, **kw: notices.append(text)))
+        monkeypatch.setattr(paste.Notifier, "warning", staticmethod(lambda text, **kw: notices.append(text)))
+
+        results = paste.rename_files_with_ui([(present, tmp_path / "b.txt"), (tmp_path / "gone.txt", tmp_path / "c.txt")])
+
+        assert [r.status for r in results] == ["ok", "error"]
+        assert (tmp_path / "b.txt").exists()
+        assert notices == []

@@ -316,6 +316,7 @@ def _run_with_progress(
     *,
     progress_total_provider: Callable[[Callable[[], bool]], int] | None = None,
     manual_progress: bool = False,
+    summarize: bool = True,
 ) -> list[OperationResult]:
     if total == 0:
         return []
@@ -395,9 +396,9 @@ def _run_with_progress(
     failed_count = sum(1 for r in results if r.status == "error")
     if token.is_cancelled():
         Notifier.info(t("Operation cancelled ({count} completed)", count=ok_count))
-    elif ok_count:
+    elif ok_count and summarize:
         Notifier.info(t("{count} file(s) processed", count=ok_count))
-    if failed_count:
+    if failed_count and summarize:
         Notifier.warning(t("{count} item(s) failed. See the log.", count=failed_count))
     return results
 
@@ -408,6 +409,7 @@ def _execute_plans(
     parent: QtWidgets.QWidget | None,
     op: str,
     ask_conflict: AskConflict | None = None,
+    summarize: bool = True,
 ) -> list[OperationResult]:
     label = t("Moving files...") if op == "move" else t("Copying files...")
     ask = _asked_on_main_thread(ask_conflict) if ask_conflict is not None else None
@@ -424,7 +426,7 @@ def _execute_plans(
     def progress_total_provider(is_cancelled: Callable[[], bool]) -> int:
         return sum(count_operation_units(plan.src, plan.dst_default, plan.action, cancel_check=is_cancelled) if plan.src is not None else 1 for plan in plans)
 
-    return _run_with_progress(parent, label, len(plans), step, progress_total_provider=progress_total_provider, manual_progress=True)
+    return _run_with_progress(parent, label, len(plans), step, progress_total_provider=progress_total_provider, manual_progress=True, summarize=summarize)
 
 
 def _paste_with_ui(
@@ -434,6 +436,7 @@ def _paste_with_ui(
     overwrite_mode: str,
     parent: object | None,
     folder_message: str,
+    summarize: bool = True,
 ) -> list[OperationResult] | None:
     _check_overwrite_mode(overwrite_mode)
     try:
@@ -441,7 +444,7 @@ def _paste_with_ui(
     except PasteCancelledError:
         return None
     ask = _conflict_asker(plans, op=op, overwrite_mode=overwrite_mode, parent=parent, folder_message=folder_message)
-    return _execute_plans(plans, decisions, parent, op, ask)
+    return _execute_plans(plans, decisions, parent, op, ask, summarize)
 
 
 def paste_clipboard_files(
@@ -488,7 +491,7 @@ def paste_in_progress() -> bool:
 
 def rename_files_with_ui(renames: list[tuple[Path, Path]], *, parent: object | None = None) -> list[OperationResult]:
     plans = [PastePlanItem(index=i, src=Path(src), is_dir=False, action="cut", dst_default=Path(dst)) for i, (src, dst) in enumerate(renames)]
-    return execute_paste_plans_with_ui(plans=plans, overwrite_mode="ask", parent=parent)
+    return execute_paste_plans_with_ui(plans=plans, overwrite_mode="ask", parent=parent, summarize=False)
 
 
 def execute_paste_plans_with_ui(
@@ -498,6 +501,7 @@ def execute_paste_plans_with_ui(
     parent: object | None = None,
     folder_message: str = "Folder with the same name already exists. Proceed?",
     confirm_message: str | None = None,
+    summarize: bool = True,
 ) -> list[OperationResult]:
     if not plans:
         return []
@@ -508,7 +512,7 @@ def execute_paste_plans_with_ui(
         return []
     accepted_plans = [item for _, item in accepted]
     op = "move" if accepted_plans[0].action == "cut" else "copy"
-    accepted_results = _paste_with_ui(accepted_plans, op=op, overwrite_mode=overwrite_mode, parent=parent, folder_message=folder_message)
+    accepted_results = _paste_with_ui(accepted_plans, op=op, overwrite_mode=overwrite_mode, parent=parent, folder_message=folder_message, summarize=summarize)
     if accepted_results is None:
         return []
     return _merge_paste_plan_results(len(plans), accepted, accepted_results, rejected)

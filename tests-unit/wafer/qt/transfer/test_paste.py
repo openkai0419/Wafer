@@ -105,7 +105,7 @@ def test_execute_paste_plans_with_ui_preserves_result_order_with_virtual_plan(mo
         called["resolve_indices"] = [plan.index for plan in plans]
         return {}
 
-    def fake_execute_paste_items(plans, decisions, parent, op, ask_conflict=None):
+    def fake_execute_paste_items(plans, decisions, parent, op, ask_conflict=None, summarize=True):
         called["execute_indices"] = [plan.index for plan in plans]
         called["op"] = op
         return [OperationResult(action="copy", src=str(plan.src), dst=str(plan.dst_default), status="ok") for plan in plans]

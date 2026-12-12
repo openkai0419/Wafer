@@ -454,7 +454,52 @@ def test_call_from_worker_thread_shows_on_main_thread(qtbot, focus_memory):
     window.close()
 
 
-def test_a_burst_shows_only_the_last_toasts_per_panel_and_logs_the_rest(qtbot, focus_memory, logs, shown):
+@pytest.mark.parametrize("level", ["info", "warning", "error"])
+def test_a_shown_notice_is_also_logged_once(qtbot, focus_memory, logs, shown, level):
+    window, (left,) = make_window(qtbot, "Left")
+    focus(qtbot, editor_of(left))
+
+    getattr(Notifier, level)("saved", source=editor_of(left))
+
+    qtbot.waitUntil(lambda: shown == [(left, "saved", level)], timeout=3000)
+    assert logs == {name: ["saved"] if name == level else [] for name in logs}
+    window.close()
+
+
+def test_detail_goes_only_to_the_log(qtbot, focus_memory, logs):
+    window, (left,) = make_window(qtbot, "Left")
+
+    Notifier.warning("Delete failed: a.png", source=editor_of(left), detail="C:/x/a.png (Access denied)")
+
+    wait_for_toasts(qtbot, left, ["Delete failed: a.png"])
+    assert logs["warning"] == ["Delete failed: a.png — C:/x/a.png (Access denied)"]
+    window.close()
+
+
+@pytest.mark.parametrize("level", ["warning", "error"])
+def test_exc_is_logged_with_its_traceback(qtbot, focus_memory, logs, shown, level):
+    window, (left,) = make_window(qtbot, "Left")
+    try:
+        raise ValueError("boom")
+    except ValueError as e:
+        getattr(Notifier, level)("Preview failed", source=editor_of(left), exc=e)
+
+    qtbot.waitUntil(lambda: shown == [(left, "Preview failed", level)], timeout=3000)
+    [line] = logs[level]
+    assert line.startswith("Preview failed\n") and "ValueError: boom" in line
+    window.close()
+
+
+def test_without_a_qt_application_the_notice_is_logged(monkeypatch, logs):
+    monkeypatch.setattr(QtWidgets.QApplication, "instance", staticmethod(lambda: None))
+
+    Notifier.info("from the indexer")
+
+    assert logs["info"] == ["from the indexer"]
+    assert notifier.pending == []
+
+
+def test_a_burst_logs_every_notice_and_shows_only_the_last_toasts_per_panel(qtbot, focus_memory, logs, shown):
     window, (left, right) = make_window(qtbot, "Left", "Right")
     levels = ("info", "warning", "error")
     notices = [(right if i % 50 == 0 else left, f"notice {i}", levels[i % 3]) for i in range(200)]
@@ -464,12 +509,11 @@ def test_a_burst_shows_only_the_last_toasts_per_panel_and_logs_the_rest(qtbot, f
 
     on_left = [(left, text, level) for target, text, level in notices if target is left]
     on_right = [(right, text, level) for target, text, level in notices if target is right]
-    hidden = on_left[:-MAX_TOASTS]
     qtbot.waitUntil(lambda: len(shown) >= MAX_TOASTS + len(on_right), timeout=3000)
     qtbot.wait(50)
     assert [call for call in shown if call[0] is left] == on_left[-MAX_TOASTS:]
     assert [call for call in shown if call[0] is right] == on_right
-    assert logs == {name: [text for _target, text, level in hidden if level == name] for name in levels}
+    assert logs == {name: [text for _target, text, level in notices if level == name] for name in levels}
     assert [toast.level for toast in toasts_on(left)] == [level for _target, _text, level in on_left[-MAX_TOASTS:]]
     window.close()
 

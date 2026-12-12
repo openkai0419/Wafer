@@ -237,14 +237,13 @@ def process_apply_results(invoke=None) -> None:
     base = update_plan.update_dir(root)
     version = claim_result_file(base / update_plan.APPLIED_FILENAME)
     if version is not None:
-        AppLogger.info(f"[Updater] Update applied successfully: v{version}")
         invoke(lambda: Notifier.info(f"Updated to v{version}"))
         discard_staged(root)
         return
     detail = claim_result_file(base / update_plan.FAILED_FILENAME)
     if detail is not None:
-        AppLogger.error(f"[Updater] Update apply failed and was rolled back: {detail}. See {base / update_plan.APPLY_LOG_FILENAME} for details")
-        invoke(lambda: Notifier.error("Update failed. Previous version was restored"))
+        log_file = base / update_plan.APPLY_LOG_FILENAME
+        invoke(lambda: Notifier.error("Update failed. Previous version was restored", detail=f"{detail}. See {log_file}"))
         discard_staged(root)
         return
     version = staged_version(root)

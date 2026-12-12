@@ -17,12 +17,10 @@ def parent_folder(path: str) -> str:
 def scroll_grid_to_path(items, view, path: str) -> None:
     index = items.index_of_path(path)
     if index is None:
-        AppLogger.info(f"[grid] file not found in view: {path}")
-        Notifier.info("File not found in view")
+        Notifier.info("File not found in view", detail=path)
         return
     if index >= len(view.rects):
-        AppLogger.info(f"[grid] file out of visible area: {path}")
-        Notifier.info("File out of visible area")
+        Notifier.info("File out of visible area", detail=path)
         return
     view.scroll_to_index(index, animated=True)
 

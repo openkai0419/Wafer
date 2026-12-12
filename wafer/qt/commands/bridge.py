@@ -101,7 +101,6 @@ class Command:
         reg = Command._registry()
         command = reg.get_command(str(command_id))
         if command is None:
-            AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         validated = dict(args or {})
@@ -116,7 +115,6 @@ class Command:
         reg = Command._registry()
         command = reg.get_command(str(command_id))
         if command is None:
-            AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         store = CommandOptionStore.instance()

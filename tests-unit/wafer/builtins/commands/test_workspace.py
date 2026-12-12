@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -119,7 +119,7 @@ class TestSaveAndOverwrite:
         background()
         saved = store.get_preset(KINDS[kind], preset_id)
         assert saved.name == "Home"
-        notices[0].assert_called_once_with(f"{LABELS[kind]} preset saved: Home")
+        notices[0].assert_called_once_with(f"{LABELS[kind]} preset saved: Home", detail=ANY)
 
     def test_save_without_a_name_numbers_it(self, store, background, notices):
         store.save_preset(QueryPreset(name="Filter 1"))
@@ -141,7 +141,7 @@ class TestSaveAndOverwrite:
         got = store.get_preset(QueryPreset, "q1")
         assert (got.name, got.created_at) == ("Filter", "2026-01-01T00:00:00+00:00")
         assert (got.bars, got.sort_by, got.ascending) == ([BarSpec(params={"keywords": "dog"})], "path", False)
-        notices[0].assert_called_once_with("Query preset overwritten: Filter")
+        notices[0].assert_called_once_with("Query preset overwritten: Filter", detail="q1")
 
     def test_overwriting_a_missing_preset_writes_nothing(self, store, background, notices):
         run_command("path_preset.overwrite", _Ctx(window()), preset_id="nope")
@@ -285,7 +285,7 @@ class TestRenameSlot:
         assert store.get_slot("s2").name == "Old"
         background()
         assert store.get_slot("s2").name == "New"
-        notices[0].assert_called_once_with("Workspace slot renamed: New")
+        notices[0].assert_called_once_with("Workspace slot renamed: New", detail="s2")
 
     def test_this_window_renames_itself_without_a_broadcast(self, store, background, notices):
         store.save_slot(WindowSlot(slot_id="s2", name="Old"))
@@ -317,7 +317,7 @@ class TestDeleteSlot:
         delete_file = self.delete(store, background, "s1")
         assert store.get_slot("s1") is None
         delete_file.assert_called_once_with("s1")
-        notices[0].assert_called_once_with("Workspace slot removed from Recent")
+        notices[0].assert_called_once_with("Workspace slot removed from Recent", detail="s1")
 
     def test_a_missing_slot_changes_nothing(self, store, background, notices):
         delete_file = self.delete(store, background, "missing")

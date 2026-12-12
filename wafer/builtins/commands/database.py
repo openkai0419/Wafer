@@ -74,10 +74,10 @@ def add_database(ctx, w):
     if text is None:
         return
     text = text.strip()
-    AppLogger.info(f"[add_database] {text}")
     if problem := database_name_problem(text):
         Notifier.warning(problem)
         return
+    AppLogger.info(f"[add_database] {text}")
     create_database(text)
     w.database_combo.addItem(text)
     w.database_combo.setCurrentText(text)

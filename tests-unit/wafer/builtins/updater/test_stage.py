@@ -228,7 +228,7 @@ class TestProcessApplyResults:
         (base / "failed.txt").write_text("boom", encoding="utf-8")
         notes = []
         deferred = []
-        monkeypatch.setattr(stage.Notifier, "error", staticmethod(lambda msg: notes.append(msg)))
+        monkeypatch.setattr(stage.Notifier, "error", staticmethod(lambda msg, **kw: notes.append(msg)))
         stage.process_apply_results(deferred.append)
         assert notes == []
         deferred[0]()

@@ -217,9 +217,7 @@ class ExifSettingsWidget(QtWidgets.QWidget):
                     return
                 meta, _ = flatten(data)
             except Exception as e:
-                AppLogger.warning(f"[ExifToolSettings] Preview failed: {e}", exc=e)
-                msg = str(e)
-                self._dispatcher.invoke(lambda: Notifier.warning(f"Preview failed: {msg}", source=self))
+                Notifier.warning(f"Preview failed: {e}", source=self, exc=e)
                 return
             if cancel.is_cancelled():
                 return

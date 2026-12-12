@@ -238,7 +238,7 @@ class TestContainedFilesListOption:
     def test_failed_archive_is_not_queried_again_after_visiting_another(self, provider, file_model, grid_items, bg, monkeypatch):
         show_grid(provider, grid_items, [P, M1, Q, Y, Y1, Y2, Y3, R])
         provider.set_open_contained_files_as_list(True)
-        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.AppLogger.warning", lambda msg, **kw: None)
+        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: None)
         execute = provider._composer.execute
         queried = []
 
@@ -338,9 +338,8 @@ class TestContainedFilesListOption:
     def test_a_failed_contained_query_keeps_the_file_and_the_list(self, provider, file_model, grid_items, bg, monkeypatch):
         show_grid(provider, grid_items, [P, M3, Q, M1, R])
         provider.set_open_contained_files_as_list(True)
-        warnings, notices = [], []
-        monkeypatch.setattr("wafer.app.viewer.preview.file_list_provider.AppLogger.warning", lambda msg, **kw: warnings.append(msg))
-        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append(text))
+        notices = []
+        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append((text, kw)))
 
         def broken(*a):
             raise RuntimeError("database is locked")
@@ -352,16 +351,15 @@ class TestContainedFilesListOption:
 
         assert file_model.path() == M1
         assert file_model.paths is grid_items.paths
-        assert len(warnings) == 1 and Z in warnings[0]
-        assert notices == ["Could not gather z.zip"]
+        [(text, kw)] = notices
+        assert text == "Could not gather z.zip"
+        assert Z in kw["detail"] and isinstance(kw["exc"], RuntimeError)
 
     def test_a_failed_folder_query_is_reported_and_gathering_resumes(self, provider, file_model, bg, monkeypatch):
-        module = "wafer.app.viewer.preview.file_list_provider"
         provider.set_mode(ListMode.DIR)
         provider.set_open_contained_files_as_list(True)
-        warnings, notices = [], []
-        monkeypatch.setattr(f"{module}.AppLogger.warning", lambda msg, **kw: warnings.append(msg))
-        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append(text))
+        notices = []
+        monkeypatch.setattr(Notifier, "warning", lambda text, **kw: notices.append((text, kw)))
         execute = provider._composer.execute
 
         def fail_for_folders(engine, entries, *args):
@@ -376,8 +374,9 @@ class TestContainedFilesListOption:
         file_model.set_path(M2)
         bg.drain()
 
-        assert len(warnings) == 1 and str(Path(P).parent) in warnings[0]
-        assert notices == ["Could not list a"]
+        [(text, kw)] = notices
+        assert text == "Could not list a"
+        assert str(Path(P).parent) in kw["detail"] and isinstance(kw["exc"], RuntimeError)
         assert contained_queries(bg) == [Z]
         assert file_model.path() == M2
 

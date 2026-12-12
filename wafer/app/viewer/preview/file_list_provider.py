@@ -8,7 +8,6 @@ from PySide6 import QtCore
 
 from ....core.common.formatting import natural_key
 from ....core.db.query import run_search
-from ....core.logs import AppLogger
 from ....qt.common.dispatcher import Dispatcher, CancelToken
 from ....qt.common.notifier import Notifier
 from ....qt.common.thread import utility_pool
@@ -195,8 +194,7 @@ class FileListProvider(QtCore.QObject):
             try:
                 result = self._execute(dbpath, entries, NaturalPathSort, True, cancel)
             except Exception as e:
-                AppLogger.warning(f"Could not read the files in {source}; the list is unchanged.", exc=e)
-                Notifier.warning(f"Could not gather {display_name(source)}")
+                Notifier.warning(f"Could not gather {display_name(source)}", detail=f"{source}; the list is unchanged", exc=e)
                 result = None
             gathered = None if result is None or cancel.is_cancelled() else gather_contained(paths, sources, source, result[0], anchor, reverse_inside)
             if cancel.is_cancelled():
@@ -251,8 +249,7 @@ class FileListProvider(QtCore.QObject):
             try:
                 result = self._execute(dbpath, entries, sort_plugin, ascending, cancel)
             except Exception as e:
-                AppLogger.warning(f"Could not list the files in {directory}; the list is unchanged.", exc=e)
-                Notifier.warning(f"Could not list {display_name(directory)}")
+                Notifier.warning(f"Could not list {display_name(directory)}", detail=f"{directory}; the list is unchanged", exc=e)
                 self._dispatcher.invoke(lambda: self._finish_directory(cancel))
                 return
             if not cancel.is_cancelled():

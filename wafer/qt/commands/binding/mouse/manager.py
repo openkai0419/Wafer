@@ -150,7 +150,6 @@ class MouseEventDispatcher(QtCore.QObject):
         if command is None:
             from ....common.notifier import Notifier
 
-            AppLogger.warning(f"Command not found: {payload.id}")
             Notifier.warning(f"Command not found: {payload.id}")
             return None
         args = payload.args or {}
@@ -232,7 +231,6 @@ class MouseEventDispatcher(QtCore.QObject):
             if command is None:
                 from ....common.notifier import Notifier
 
-                AppLogger.warning(f"Command not found: {payload.id}")
                 Notifier.warning(f"Command not found: {payload.id}")
                 event.ignore()
                 return

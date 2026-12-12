@@ -87,8 +87,7 @@ def find_preset(kind: PresetKind, preset_id: str):
 def write_preset(kind: PresetKind, preset: Preset, done: str) -> str:
     def work():
         store().save_preset(preset)
-        Notifier.info(f"{kind.label} preset {done}: {preset.name}")
-        AppLogger.info(f"{kind.label} preset {done}: {preset.name} ({preset.preset_id})")
+        Notifier.info(f"{kind.label} preset {done}: {preset.name}", detail=preset.preset_id)
 
     in_background(work)
     return preset.preset_id
@@ -241,8 +240,7 @@ def rename_slot(ctx, w, slot_id: str = "", name: str = ""):
 
     def work():
         if store().rename_slot(slot_id, new_name):
-            Notifier.info(f"Workspace slot renamed: {new_name}")
-            AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
+            Notifier.info(f"Workspace slot renamed: {new_name}", detail=slot_id)
 
     in_background(work)
 
@@ -252,15 +250,13 @@ def delete_slot(ctx, slot_id: str = ""):
         Notifier.warning("Workspace slot not found")
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
-        AppLogger.info(f"workspace slot not deleted, it is open in a window: {slot_id}")
-        Notifier.info(t("Close this workspace's window before deleting it"))
+        Notifier.info(t("Close this workspace's window before deleting it"), detail=slot_id)
         return
 
     def work():
         if store().delete_slot(slot_id):
             WorkspaceLock.delete_file_if_unused(slot_id)
-            Notifier.info("Workspace slot removed from Recent")
-            AppLogger.info(f"Workspace slot removed from Recent: {slot_id}")
+            Notifier.info("Workspace slot removed from Recent", detail=slot_id)
 
     in_background(work)
 

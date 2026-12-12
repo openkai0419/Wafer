@@ -258,7 +258,7 @@ def test_scroll_skips_a_file_missing_from_the_grid(qtbot):
 @pytest.fixture
 def notices(monkeypatch):
     shown = []
-    monkeypatch.setattr(path_reveal.Notifier, "info", shown.append)
+    monkeypatch.setattr(path_reveal.Notifier, "info", lambda text, **kw: shown.append(text))
     return shown
 
 

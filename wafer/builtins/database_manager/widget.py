@@ -330,8 +330,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if deleted:
             self._forget_database(db_name)
             return
-        AppLogger.warning(f"[DatabaseManager] Could not delete database {db_name}. Close the apps using it and try again.")
-        Notifier.warning(t("Could not delete database {name}", name=db_name), source=self)
+        Notifier.warning(t("Could not delete database {name}", name=db_name), source=self, detail="Close the apps using it and try again.")
         self._refresh_db_list()
 
     def _forget_database(self, db_name: str):
@@ -349,7 +348,6 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             Notifier.info(t("No changes to save"))
             return
         changed = self._detail_widget.commit(self._initial_paths)
-        AppLogger.info(f"[DatabaseManager] Saved path changes for: {sorted(changed)}")
         from ...qt.commands.binding.instance_registry import InstanceRegistry
 
         node = InstanceRegistry.instance().resolve_node()
@@ -360,7 +358,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         current = self._db_list.currentItem()
         if current:
             self._detail_widget.load(current.text())
-        Notifier.info(f"Database settings saved ({len(changed)} changed)")
+        Notifier.info(f"Database settings saved ({len(changed)} changed)", detail=", ".join(sorted(changed)))
 
     def _on_revert(self):
         if not self.has_changes():

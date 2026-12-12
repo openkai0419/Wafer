@@ -258,7 +258,7 @@ class TestDatabaseManagerWidget:
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
         warnings = []
         monkeypatch.setattr("wafer.builtins.database_manager.widget.delete_database_files", lambda path: False)
-        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, source=None: warnings.append(text))
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, source=None, **kw: warnings.append(text))
 
         dlg._delete_database()
 

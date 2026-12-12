@@ -181,7 +181,7 @@ def test_delete_files_keeps_the_file_when_trash_fails(tmp_path, monkeypatch, qtb
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     warnings: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: warnings.append(message))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None, **kw: warnings.append(message))
     file_mod.delete_files(_ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
     assert p.exists()
@@ -219,7 +219,7 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     reported: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: reported.append((message, source)))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None, **kw: reported.append((message, source)))
 
     file_mod.delete_files(_ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)

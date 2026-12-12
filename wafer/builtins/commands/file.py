@@ -180,8 +180,7 @@ def _confirm_delete(ctx, paths) -> bool:
 def _delete_and_report(paths: list[str], source) -> None:
     for r in delete_to_trash(paths):
         if r.status == "error":
-            AppLogger.warning(f"Delete failed: {r.src} ({r.error})")
-            _file_cmd_dispatcher.invoke(lambda name=os.path.basename(r.src): Notifier.warning(f"Delete failed: {name}", source=source))
+            Notifier.warning(f"Delete failed: {os.path.basename(r.src)}", source=source, detail=f"{r.src} ({r.error})")
 
 
 def delete_files(ctx):
@@ -274,8 +273,7 @@ def rename_file(ctx):
         final = Path(results[0].dst).name if results[0].dst else new_name
         Notifier.info(f"Renamed: {old_name} → {final}")
     else:
-        AppLogger.warning(f"Rename failed: {path} ({results[0].error})")
-        Notifier.warning(f"Rename failed: {results[0].error}")
+        Notifier.warning(f"Rename failed: {results[0].error}", detail=path)
 
 
 def _send_to_batch_renamer(ctx, w, send, *, show=True):

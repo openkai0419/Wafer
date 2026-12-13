@@ -8,6 +8,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 BASE_BRANCH = "main_develop"
@@ -19,6 +20,7 @@ READ_ONLY_COPIES = [".claude/settings.json"]
 RUNTIME_WRITTEN = ["_resources/translations.json"]
 REMOVING_SUFFIX = ".removing"
 DISCARD_SUFFIX = ".removing-dir"
+DELETE_ATTEMPTS = 10
 DEBUG_PROFILE_SUFFIX = re.compile(r"[A-Za-z0-9_-]+")
 RESERVED_DEBUG_NAMES = {"main", "template-build", "tools"}
 
@@ -81,8 +83,14 @@ def remove_links(tree: Path):
 
 def delete_tree(path: Path):
     def make_writable_and_retry(function, target, _):
-        os.chmod(target, stat.S_IWRITE)
-        function(target)
+        for attempt in range(DELETE_ATTEMPTS):
+            try:
+                os.chmod(target, stat.S_IWRITE)
+                return function(target)
+            except PermissionError:
+                if attempt == DELETE_ATTEMPTS - 1:
+                    raise
+                time.sleep(0.3)
 
     shutil.rmtree(long_path(path), onerror=make_writable_and_retry)
 

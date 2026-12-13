@@ -63,3 +63,20 @@ def test_teardown_hook_removes_links_a_test_left_in_its_tmp_path(tmp_path):
     with pytest.raises(StopIteration):
         next(hook)
     assert not (ancestor / "loop").exists() and not (ancestor / "up").exists() and (ancestor / "keep.txt").exists()
+
+
+def test_clear_basetemp_removes_links_and_paths_longer_than_260_characters(tmp_path):
+    import _winapi
+
+    import conftest
+    from scripts.worktree import long_path
+
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "keep.txt").write_text("keep", encoding="utf-8")
+    basetemp = tmp_path / "base"
+    deep = basetemp / ("a" * 120) / ("b" * 120) / ("c" * 120)
+    long_path(deep).mkdir(parents=True)
+    _winapi.CreateJunction(str(target), str(basetemp / "loop"))
+    conftest._clear_basetemp(basetemp)
+    assert not basetemp.exists() and (target / "keep.txt").read_text(encoding="utf-8") == "keep"

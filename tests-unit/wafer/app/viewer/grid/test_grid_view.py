@@ -654,9 +654,10 @@ class TestScrollKeep:
             qtbot.addWidget(view)
             view._pipeline.schedule_render = MagicMock()
             view._pipeline.request_layout = MagicMock()
-            view.resize(800, 600)
-            view.show()
-            QtWidgets.QApplication.processEvents()
+            # The resize relayout is debounced; let it run now, or on a slow run it re-snapshots the view mid-test.
+            with qtbot.waitSignal(view.base_height_changed):
+                view.resize(800, 600)
+                view.show()
             view.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
             view._on_layout_ready(_rows(40))
             view._primary_bar().setValue(1950)
@@ -904,8 +905,9 @@ class TestScrollKeepReversed:
             qtbot.addWidget(gv)
             gv._pipeline.schedule_render = MagicMock()
             gv._pipeline.request_layout = MagicMock()
-            gv.resize(800, 600)
-            gv.show()
+            with qtbot.waitSignal(gv.base_height_changed):
+                gv.resize(800, 600)
+                gv.show()
             gv.set_orientation(3)
             gv.set_keep_mode(mode)
             QtWidgets.QApplication.processEvents()

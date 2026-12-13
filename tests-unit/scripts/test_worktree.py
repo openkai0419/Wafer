@@ -72,7 +72,7 @@ def test_remove_touches_nothing_while_a_file_inside_is_open(root):
     assert not tree.exists() and shared_files_are_intact(root)
 
 
-def test_failed_move_aside_puts_the_links_back_and_is_reported_until_it_is_removed(root, monkeypatch):
+def test_failed_move_aside_puts_the_links_back_and_a_retry_still_checks_for_uncommitted_changes(root, monkeypatch):
     tree = worktree.new(root, "task")
     real_rename = worktree.Path.rename
 
@@ -86,7 +86,12 @@ def test_failed_move_aside_puts_the_links_back_and_is_reported_until_it_is_remov
         worktree.remove(root, "task")
     monkeypatch.setattr(worktree.Path, "rename", real_rename)
     assert worktree.missing_links(root, tree) == [] and shared_files_are_intact(root)
-    assert worktree.leftovers(root) == ["task: removal did not finish. Close what uses it, then run `worktree.py remove task`."]
+    assert worktree.leftovers(root) == [] and not worktree.removing_marker(root, "task").exists()
+    (tree / "app.py").write_text("print(2)\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="uncommitted changes"):
+        worktree.remove(root, "task")
+    assert tree.exists() and worktree.missing_links(root, tree) == [] and (tree / "app.py").read_text(encoding="utf-8") == "print(2)\n"
+    run_git(tree, "checkout", "--", "app.py")
     worktree.remove(root, "task")
     assert not tree.exists() and worktree.leftovers(root) == [] and shared_files_are_intact(root)
 
@@ -375,3 +380,30 @@ def test_remove_links_deletes_directory_links_and_file_symlinks_but_not_targets(
         pass
     worktree.remove_links(tree)
     assert worktree.links_inside(tree) == [] and (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def debug_tooling(root, monkeypatch):
+    (root / "debug").mkdir()
+    (root / "debug" / "profile_setup.py").write_text("", encoding="utf-8")
+    calls = []
+    real_run = subprocess.run
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "git":
+            return real_run(cmd, **kwargs)
+        calls.append(cmd[-1])
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(worktree.subprocess, "run", fake_run)
+    return calls
+
+
+@pytest.mark.parametrize("action", ["remove", "finish"])
+def test_the_debug_build_is_stopped_before_the_in_use_check(root, monkeypatch, action):
+    tree = worktree.new(root, "task")
+    calls = debug_tooling(root, monkeypatch)
+    with open(tree / "app.py", encoding="utf-8"):
+        with pytest.raises(SystemExit, match="in use"):
+            getattr(worktree, action)(root, "task")
+    assert calls == ["debug-task"] and tree.exists()
+    getattr(worktree, "remove")(root, "task", force=True)

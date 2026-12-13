@@ -175,7 +175,13 @@ def ensure_unused(tree: Path):
         tree.rename(probe)
     except OSError as error:
         sys.exit(f"{tree} is in use ({error.strerror}). Close the apps, terminals and editors that use it, then run again. Nothing was removed.")
-    probe.rename(tree)
+    for attempt in range(DELETE_ATTEMPTS):
+        try:
+            return probe.rename(tree)
+        except PermissionError:
+            if attempt == DELETE_ATTEMPTS - 1:
+                raise
+            time.sleep(0.3)
 
 
 def ensure_clean(tree: Path):
@@ -269,21 +275,22 @@ def remove(root: Path, name: str, force: bool = False):
     tree, branch, marker, discard = task_worktrees(root).get(name), BRANCH_PREFIX + name, removing_marker(root, name), discard_path(root, name)
     if tree is not None and tree.exists():
         refuse_foreign_links(root, tree)
-        ensure_unused(tree)
-        if not force and not marker.exists():
-            ensure_clean(tree)
         forget_debug_profile(root, name)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(f"worktree.py remove {name}\n", encoding="utf-8")
+        ensure_unused(tree)
+        if not force:
+            ensure_clean(tree)
         unlink_shared(tree)
         try:
             if links_inside(tree):
                 raise OSError("links remain inside")
             unlock(root, tree, force)
+            discard.parent.mkdir(parents=True, exist_ok=True)
             tree.rename(discard)
         except OSError as error:
             link_shared(root, tree)
             sys.exit(f"Could not move {tree} aside ({error}). The links were put back. Close what uses it, then run `worktree.py remove {name}` again (--force if it reports changes).")
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(f"worktree.py remove {name}\n", encoding="utf-8")
     elif tree is not None:
         unlock(root, tree, force)
     elif not marker.exists() and not discard.exists():
@@ -300,6 +307,7 @@ def remove(root: Path, name: str, force: bool = False):
 def finish(root: Path, name: str):
     tree = existing_worktree(root, name)
     refuse_foreign_links(root, tree)
+    forget_debug_profile(root, name)
     ensure_unused(tree)
     ensure_clean(tree)
     current = git("symbolic-ref", "--short", "HEAD", cwd=root)

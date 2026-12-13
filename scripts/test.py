@@ -73,6 +73,7 @@ class LayerResult:
     categories: dict[str, dict[str, int]] = field(default_factory=dict)
     failed_nodes: list[str] = field(default_factory=list)
     error_nodes: list[str] = field(default_factory=list)
+    cleanup_error: str = ""
 
 
 def parse_summary(path: Path) -> dict:
@@ -254,8 +255,12 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
         result.crashed = True
     finally:
         result.duration = time.time() - t0
-        if PYTEST_TEMP.is_dir():
-            remove_links(PYTEST_TEMP)
+        try:
+            if PYTEST_TEMP.is_dir():
+                remove_links(PYTEST_TEMP)
+        except OSError as error:
+            result.cleanup_error = f"could not remove the links under {PYTEST_TEMP}: {error}"
+            print(f"\n  !! {name} CLEANUP FAILED: {result.cleanup_error} !!")
 
         if summary_path.exists() and summary_path.stat().st_size > 0:
             parsed = parse_summary(summary_path)
@@ -297,10 +302,11 @@ def write_combined_summary(results: list[LayerResult], total_elapsed: float):
         if r.crashed:
             crashed_layers.append(r.name)
 
+    cleanup_failures = [f"{r.name}: {r.cleanup_error}" for r in results if r.cleanup_error]
     total = sum(total_counts.values())
     minutes, seconds = divmod(total_elapsed, 60)
 
-    has_failure = total_counts["failed"] > 0 or total_counts["error"] > 0 or crashed_layers
+    has_failure = total_counts["failed"] > 0 or total_counts["error"] > 0 or crashed_layers or cleanup_failures
     exit_status = 1 if has_failure else 0
 
     SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -332,6 +338,11 @@ def write_combined_summary(results: list[LayerResult], total_elapsed: float):
             f.write("\n--- CRASHED LAYERS ---\n")
             for name in crashed_layers:
                 f.write(f"  {name}: process crashed or produced no summary\n")
+
+        if cleanup_failures:
+            f.write("\n--- CLEANUP FAILED ---\n")
+            for line in cleanup_failures:
+                f.write(f"  {line}\n")
 
         if all_failed:
             f.write("\n--- FAILED ---\n")
@@ -377,8 +388,11 @@ def print_final_report(results: list[LayerResult], total_elapsed: float):
 
     if crashed:
         print(f"\n  \033[91m!! CRASHED: {', '.join(crashed)}\033[0m")
+    cleanup_failures = [r for r in results if r.cleanup_error]
+    for r in cleanup_failures:
+        print(f"\n  \033[91m!! CLEANUP FAILED: {r.name}: {r.cleanup_error}\033[0m")
 
-    total_fail = total_counts["failed"] + total_counts["error"] + len(crashed)
+    total_fail = total_counts["failed"] + total_counts["error"] + len(crashed) + len(cleanup_failures)
     if total_fail == 0:
         print(f"\n  \033[92mAll {total_counts['passed']} tests passed.\033[0m")
     else:
@@ -450,14 +464,14 @@ def main():
         r = run_layer(name, cfg, extra_pytest_args=extra if extra else None)
         results.append(r)
 
-        if args.stop_on_layer_fail and (r.crashed or r.counts.get("failed", 0) or r.counts.get("error", 0)):
+        if args.stop_on_layer_fail and (r.crashed or r.cleanup_error or r.counts.get("failed", 0) or r.counts.get("error", 0)):
             stop = True
 
     total_elapsed = time.time() - t0
     write_combined_summary(results, total_elapsed)
     print_final_report(results, total_elapsed)
 
-    has_failure = any((not r.skipped and (r.crashed or r.counts.get("failed", 0) or r.counts.get("error", 0))) for r in results)
+    has_failure = any((not r.skipped and (r.crashed or r.cleanup_error or r.counts.get("failed", 0) or r.counts.get("error", 0))) for r in results)
     sys.exit(1 if has_failure else 0)
 
 

@@ -407,3 +407,101 @@ def test_the_debug_build_is_stopped_before_the_in_use_check(root, monkeypatch, a
             getattr(worktree, action)(root, "task")
     assert calls == ["debug-task"] and tree.exists()
     getattr(worktree, "remove")(root, "task", force=True)
+
+
+def test_new_ignores_a_discarded_folder_that_another_remove_deletes_during_the_scan(root, monkeypatch, capsys):
+    discard = worktree.discard_path(root, "gone")
+    (discard / "sub").mkdir(parents=True)
+    real_scandir = os.scandir
+    deleted = []
+
+    def scandir_racing_another_remove(path):
+        if not deleted and str(path).endswith(worktree.DISCARD_SUFFIX):
+            deleted.append(path)
+            shutil.rmtree(discard)
+        return real_scandir(path)
+
+    monkeypatch.setattr(worktree.os, "scandir", scandir_racing_another_remove)
+    tree = worktree.new(root, "task")
+    monkeypatch.undo()
+    assert deleted and tree.exists() and not discard.exists() and "WARNING" not in capsys.readouterr().out
+
+
+def test_new_warns_and_goes_on_when_a_discarded_folder_cannot_be_deleted(root, monkeypatch, capsys):
+    discard = worktree.discard_path(root, "busy")
+    discard.mkdir(parents=True)
+    monkeypatch.setattr(worktree, "delete_tree", lambda path: (_ for _ in ()).throw(PermissionError(13, "Access is denied")))
+    tree = worktree.new(root, "task")
+    out = capsys.readouterr().out
+    assert tree.exists() and discard.exists()
+    assert "WARNING: busy.removing-dir:" in out and "Access is denied" in out and "worktree.py remove busy" in out
+
+
+def test_a_probe_that_cannot_be_renamed_back_says_where_it_is_and_how_to_put_it_back(root, monkeypatch):
+    tree = worktree.new(root, "task")
+    probe = tree.with_name("task.probe")
+    real_rename = worktree.Path.rename
+
+    def stuck_rename(self, target):
+        if self == probe:
+            raise PermissionError(13, "Access is denied")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(worktree.Path, "rename", stuck_rename)
+    monkeypatch.setattr(worktree.time, "sleep", lambda seconds: None)
+    with pytest.raises(SystemExit) as stop:
+        worktree.remove(root, "task")
+    monkeypatch.undo()
+    assert str(probe) in str(stop.value) and "rename it back" in str(stop.value) and "Nothing was removed" in str(stop.value)
+    assert probe.exists() and not tree.exists() and worktree.is_junction(probe / ".venv") and shared_files_are_intact(root)
+    reported = worktree.leftovers(root)
+    assert len(reported) == 1 and reported[0].startswith("task: ") and str(probe) in reported[0] and "rename it back" in reported[0]
+    probe.rename(tree)
+    worktree.remove(root, "task")
+    assert not tree.exists() and worktree.leftovers(root) == [] and shared_files_are_intact(root)
+
+
+def lose_registration(root, tree):
+    worktree.unlink_shared(tree)
+    worktree.delete_copy(tree)
+    run_git(root, "worktree", "prune")
+    assert "task" not in worktree.task_worktrees(root)
+
+
+def test_remove_deletes_the_merged_branch_of_a_task_whose_registration_was_pruned(root):
+    lose_registration(root, worktree.new(root, "task"))
+    worktree.remove(root, "task")
+    assert not branch_exists(root, "wt/task") and worktree.leftovers(root) == []
+
+
+def test_remove_keeps_an_unmerged_branch_of_a_pruned_task_unless_forced(root):
+    tree = worktree.new(root, "task")
+    (tree / "app.py").write_text("print(2)\n", encoding="utf-8")
+    run_git(tree, "commit", "-am", "change")
+    lose_registration(root, tree)
+    with pytest.raises(worktree.GitError, match="not fully merged"):
+        worktree.remove(root, "task")
+    assert branch_exists(root, "wt/task")
+    worktree.remove(root, "task", force=True)
+    assert not branch_exists(root, "wt/task")
+
+
+def test_remove_without_a_worktree_or_branch_says_so(root):
+    with pytest.raises(SystemExit, match="No worktree is on wt/task"):
+        worktree.remove(root, "task")
+
+
+@pytest.mark.parametrize("reason", [None, "initializing"])
+@pytest.mark.parametrize("action", ["remove", "finish"])
+def test_a_locked_worktree_is_refused_without_force(root, action, reason):
+    tree = worktree.new(root, "task")
+    (tree / "app.py").write_text("print(2)\n", encoding="utf-8")
+    run_git(tree, "commit", "-am", "change")
+    before = head_of(root)
+    run_git(root, "worktree", "lock", *(["--reason", reason] if reason else []), str(tree))
+    with pytest.raises(SystemExit, match="is locked") as refusal:
+        getattr(worktree, action)(root, "task")
+    assert "--force" in str(refusal.value) and (reason is None or reason in str(refusal.value))
+    assert tree.exists() and worktree.missing_links(root, tree) == [] and branch_exists(root, "wt/task") and head_of(root) == before
+    worktree.remove(root, "task", force=True)
+    assert not tree.exists() and not branch_exists(root, "wt/task") and shared_files_are_intact(root)

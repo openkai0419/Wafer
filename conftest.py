@@ -350,7 +350,7 @@ def _remove_links_under(basetemp) -> None:
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_teardown(item):
     yield
-    tmp_path = (item.funcargs or {}).get("tmp_path")
+    tmp_path = (getattr(item, "funcargs", None) or {}).get("tmp_path")
     if tmp_path is not None and Path(tmp_path).is_dir():
         remove_links(Path(tmp_path))
 

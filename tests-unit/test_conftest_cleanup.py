@@ -80,3 +80,14 @@ def test_clear_basetemp_removes_links_and_paths_longer_than_260_characters(tmp_p
     _winapi.CreateJunction(str(target), str(basetemp / "loop"))
     conftest._clear_basetemp(basetemp)
     assert not basetemp.exists() and (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_teardown_hook_skips_items_without_funcargs():
+    import types
+
+    import conftest
+
+    hook = conftest.pytest_runtest_teardown(types.SimpleNamespace(nodeid="spec.yaml::case"))
+    next(hook)
+    with pytest.raises(StopIteration):
+        next(hook)

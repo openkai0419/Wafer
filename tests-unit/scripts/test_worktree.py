@@ -72,23 +72,73 @@ def test_remove_touches_nothing_while_a_file_inside_is_open(root):
     assert not tree.exists() and shared_files_are_intact(root)
 
 
-def test_failed_git_removal_puts_the_links_back_and_is_reported_until_it_is_removed(root, monkeypatch):
+def test_failed_move_aside_puts_the_links_back_and_is_reported_until_it_is_removed(root, monkeypatch):
     tree = worktree.new(root, "task")
-    real_git = worktree.git
+    real_rename = worktree.Path.rename
 
-    def failing_git(*args, cwd):
-        if args[:2] == ("worktree", "remove"):
-            raise worktree.GitError("git worktree remove failed:\nPermission denied")
-        return real_git(*args, cwd=cwd)
+    def failing_rename(self, target):
+        if str(target).endswith(worktree.DISCARD_SUFFIX):
+            raise PermissionError("denied")
+        return real_rename(self, target)
 
-    monkeypatch.setattr(worktree, "git", failing_git)
+    monkeypatch.setattr(worktree.Path, "rename", failing_rename)
     with pytest.raises(SystemExit, match="links were put back"):
         worktree.remove(root, "task")
-    monkeypatch.setattr(worktree, "git", real_git)
+    monkeypatch.setattr(worktree.Path, "rename", real_rename)
     assert worktree.missing_links(root, tree) == [] and shared_files_are_intact(root)
     assert worktree.leftovers(root) == ["task: removal did not finish. Close what uses it, then run `worktree.py remove task`."]
     worktree.remove(root, "task")
     assert not tree.exists() and worktree.leftovers(root) == [] and shared_files_are_intact(root)
+
+
+def test_remove_resumes_after_the_folder_was_moved_aside_but_not_deleted(root, monkeypatch):
+    tree = worktree.new(root, "task")
+    real_delete = worktree.delete_tree
+    monkeypatch.setattr(worktree, "delete_tree", lambda path: (_ for _ in ()).throw(OSError("busy")))
+    with pytest.raises(OSError):
+        worktree.remove(root, "task")
+    monkeypatch.setattr(worktree, "delete_tree", real_delete)
+    discard = worktree.discard_path(root, "task")
+    assert discard.exists() and not tree.exists() and "task" not in worktree.task_worktrees(root) and worktree.links_inside(discard) == []
+    assert shared_files_are_intact(root) and worktree.leftovers(root) == ["task: removal did not finish. Close what uses it, then run `worktree.py remove task`."]
+    worktree.remove(root, "task")
+    assert not discard.exists() and worktree.leftovers(root) == [] and not branch_exists(root, "wt/task") and shared_files_are_intact(root)
+
+
+def test_new_finishes_deleting_a_discarded_folder(root, monkeypatch):
+    worktree.new(root, "task")
+    monkeypatch.setattr(worktree, "delete_tree", lambda path: (_ for _ in ()).throw(OSError("busy")))
+    with pytest.raises(OSError):
+        worktree.remove(root, "task")
+    monkeypatch.undo()
+    worktree.new(root, "other")
+    assert not worktree.discard_path(root, "task").exists()
+
+
+def test_a_discarded_folder_with_a_link_is_kept_and_reported(root, tmp_path, capsys):
+    discard = worktree.discard_path(root, "task")
+    discard.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    worktree._winapi.CreateJunction(str(outside), str(discard / "stray"))
+    try:
+        worktree.new(root, "other")
+        assert "still holds links" in capsys.readouterr().out and worktree.is_junction(discard / "stray")
+        assert (outside / "keep.txt").exists()
+    finally:
+        os.rmdir(discard / "stray")
+    worktree.remove(root, "other")
+
+
+def test_remove_deletes_a_worktree_holding_a_path_longer_than_260_characters(root):
+    tree = worktree.new(root, "task")
+    deep = tree / ".claude" / ("a" * 120) / ("b" * 120) / ("c" * 120)
+    worktree.long_path(deep).mkdir(parents=True)
+    (worktree.long_path(deep) / ("f" * 200)).write_text("x", encoding="utf-8")
+    assert len(str(deep / ("f" * 200))) > 260
+    worktree.remove(root, "task")
+    assert not tree.exists() and not worktree.discard_path(root, "task").exists() and shared_files_are_intact(root)
 
 
 def test_missing_links_are_reported_and_repaired(root, capsys):
@@ -134,6 +184,10 @@ def unfinished_creation(root):
     run_git(root, "worktree", "lock", "--reason", "initializing", str(tree))
     (root / ".git" / "worktrees" / "task" / "index.lock").touch()
     return tree
+
+
+def head_of(root):
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True).stdout.strip()
 
 
 def branch_exists(root, branch):
@@ -281,16 +335,31 @@ def test_remove_refuses_while_a_foreign_link_is_inside_and_removes_nothing(root,
 
 def test_finish_refuses_while_a_foreign_link_is_inside(root, tmp_path):
     tree = worktree.new(root, "task")
+    (tree / "app.py").write_text("print(2)\n", encoding="utf-8")
+    run_git(tree, "commit", "-am", "change")
+    before = head_of(root)
     outside = tmp_path / "outside"
     outside.mkdir()
     worktree._winapi.CreateJunction(str(outside), str(tree / "stray"))
     try:
         with pytest.raises(SystemExit, match="refusing to remove"):
             worktree.finish(root, "task")
-        assert tree.exists() and worktree.is_junction(tree / "stray")
+        assert tree.exists() and worktree.is_junction(tree / "stray") and head_of(root) == before
     finally:
         os.rmdir(tree / "stray")
-    worktree.remove(root, "task")
+    worktree.remove(root, "task", force=True)
+
+
+def test_finish_refuses_while_the_folder_is_in_use_and_does_not_merge(root):
+    tree = worktree.new(root, "task")
+    (tree / "app.py").write_text("print(2)\n", encoding="utf-8")
+    run_git(tree, "commit", "-am", "change")
+    before = head_of(root)
+    with open(tree / "app.py", encoding="utf-8"):
+        with pytest.raises(SystemExit, match="in use"):
+            worktree.finish(root, "task")
+    assert head_of(root) == before and tree.exists()
+    worktree.remove(root, "task", force=True)
 
 
 def test_remove_links_deletes_directory_links_and_file_symlinks_but_not_targets(tmp_path):

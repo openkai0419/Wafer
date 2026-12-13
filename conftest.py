@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.worktree import links_inside
 from test_support.app_data import isolate_app_data
 
 isolate_app_data()
@@ -252,6 +253,7 @@ def pytest_configure(config):
     _error_nodes = []
     _error_messages = {}
     _summary_written = False
+    Path(".temp").mkdir(exist_ok=True)
     atexit.register(_write_summary_atexit)
 
 
@@ -332,8 +334,19 @@ def _write_summary_atexit():
         _write_summary(exitstatus="crashed")
 
 
+def _remove_links_under(basetemp) -> None:
+    if basetemp is None or not Path(basetemp).is_dir():
+        return
+    for link in links_inside(Path(basetemp)):
+        if link.is_dir():
+            os.rmdir(link)
+        else:
+            os.unlink(link)
+
+
 def pytest_sessionfinish(session, exitstatus):
     _write_summary(exitstatus=exitstatus)
+    _remove_links_under(session.config.option.basetemp)
 
 
 

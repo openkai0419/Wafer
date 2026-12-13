@@ -1,4 +1,5 @@
 import os
+import shutil
 import stat
 import subprocess
 
@@ -28,21 +29,29 @@ def root(tmp_path):
     (root / ".venv" / "Scripts" / "python.exe").write_text("venv", encoding="utf-8")
     (root / "docs").mkdir()
     (root / "docs" / "design.md").write_text("design", encoding="utf-8")
-    (root / ".claude" / "rules").mkdir(parents=True)
-    (root / ".claude" / "rules" / "git.md").write_text("rules", encoding="utf-8")
+    (root / ".claude" / "skills" / "check").mkdir(parents=True)
+    (root / ".claude" / "skills" / "check" / "SKILL.md").write_text("skill", encoding="utf-8")
+    (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
     return root
 
 
 def shared_files_are_intact(root):
-    return (root / ".venv" / "Scripts" / "python.exe").read_text(encoding="utf-8") == "venv" and (root / "docs" / "design.md").exists() and (root / ".claude" / "rules" / "git.md").exists()
+    return (root / ".venv" / "Scripts" / "python.exe").read_text(encoding="utf-8") == "venv" and (root / "docs" / "design.md").exists() and (root / ".claude" / "skills" / "check" / "SKILL.md").exists() and (root / ".claude" / "settings.json").exists()
 
 
-def test_new_links_shared_folders_and_copies_rules_read_only(root):
+def test_new_links_shared_folders_and_copies_settings_read_only(root):
     tree = worktree.new(root, "task")
-    assert worktree.is_junction(tree / ".venv") and worktree.is_junction(tree / "docs")
-    rule = tree / ".claude" / "rules" / "git.md"
-    assert rule.read_text(encoding="utf-8") == "rules" and not rule.stat().st_mode & stat.S_IWRITE
+    assert worktree.is_junction(tree / ".venv") and worktree.is_junction(tree / "docs") and worktree.is_junction(tree / ".claude" / "skills")
+    settings = tree / ".claude" / "settings.json"
+    assert settings.read_text(encoding="utf-8") == "{}" and not settings.stat().st_mode & stat.S_IWRITE
+    assert not (tree / ".claude" / "rules").exists() and not (tree / ".claude" / "structure.md").exists()
     assert worktree.missing_links(root, tree) == []
+
+
+def test_a_shared_folder_missing_from_main_is_skipped(root):
+    shutil.rmtree(root / ".claude" / "skills")
+    tree = worktree.new(root, "task")
+    assert not (tree / ".claude" / "skills").exists() and worktree.missing_links(root, tree) == []
 
 
 def test_remove_deletes_the_worktree_and_branch_but_not_the_shared_folders(root):
@@ -100,7 +109,7 @@ def test_a_folder_that_is_no_longer_a_worktree_is_reported(root):
 def test_a_worktree_in_another_folder_is_found_by_its_branch(root):
     tree = root / ".worktrees" / "old"
     run_git(root, "worktree", "add", "-b", "wt/old", str(tree), worktree.BASE_BRANCH)
-    assert worktree.leftovers(root) == ["old: missing .venv, docs, .claude/rules. Run `worktree.py repair old`."]
+    assert worktree.leftovers(root) == ["old: missing .venv, .claude/skills, docs, .claude/settings.json. Run `worktree.py repair old`."]
     worktree.repair(root, "old")
     assert worktree.leftovers(root) == []
     worktree.remove(root, "old")
@@ -230,3 +239,16 @@ def test_remove_skips_forget_without_debug_tooling(root, monkeypatch):
     real_run = subprocess.run
     monkeypatch.setattr(worktree.subprocess, "run", lambda cmd, **kwargs: real_run(cmd, **kwargs) if cmd[0] == "git" else pytest.fail("unexpected subprocess"))
     worktree.remove(root, "task")
+
+
+def test_links_inside_finds_junctions_without_following_them(tmp_path):
+    target = tmp_path / "target"
+    (target / "deep").mkdir(parents=True)
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    worktree._winapi.CreateJunction(str(target), str(tree / "sub" / "link"))
+    try:
+        assert worktree.links_inside(tree) == [tree / "sub" / "link"]
+    finally:
+        os.rmdir(tree / "sub" / "link")
+    assert worktree.links_inside(tree) == []

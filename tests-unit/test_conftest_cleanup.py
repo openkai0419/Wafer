@@ -1,3 +1,5 @@
+import pytest
+
 def test_record_cleanup_error_keeps_message_and_logs(monkeypatch):
     import conftest
 
@@ -12,3 +14,33 @@ def test_record_cleanup_error_keeps_message_and_logs(monkeypatch):
         assert messages == ["[test cleanup] cleanup step: failed"]
     finally:
         conftest._cleanup_errors[:] = previous
+
+
+def test_remove_links_under_deletes_links_but_not_their_targets(tmp_path):
+    import _winapi
+
+    import conftest
+
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "keep.txt").write_text("keep", encoding="utf-8")
+    basetemp = tmp_path / "base"
+    basetemp.mkdir()
+    _winapi.CreateJunction(str(target), str(basetemp / "current"))
+    conftest._remove_links_under(basetemp)
+    assert not (basetemp / "current").exists() and (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_remove_links_under_deletes_file_symlinks(tmp_path):
+    import conftest
+
+    target = tmp_path / "target.txt"
+    target.write_text("keep", encoding="utf-8")
+    basetemp = tmp_path / "base"
+    basetemp.mkdir()
+    try:
+        (basetemp / "file_link.txt").symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks need privilege")
+    conftest._remove_links_under(basetemp)
+    assert not (basetemp / "file_link.txt").is_symlink() and target.read_text(encoding="utf-8") == "keep"

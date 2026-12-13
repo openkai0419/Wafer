@@ -13,9 +13,9 @@ from pathlib import Path
 BASE_BRANCH = "main_develop"
 BRANCH_PREFIX = "wt/"
 WORKTREES_DIR = ".claude/worktrees"
-SHARED_DIRS = [".venv", ".claude/commands", "docs", ".sample", "extensions/.packages"]
+SHARED_DIRS = [".venv", ".claude/skills", "docs", ".sample", "extensions/.packages"]
 SHARED_GLOBS = ["extensions/*/lib"]
-READ_ONLY_COPIES = [".claude/rules", ".claude/structure.md"]
+READ_ONLY_COPIES = [".claude/settings.json"]
 RUNTIME_WRITTEN = ["_resources/translations.json"]
 REMOVING_SUFFIX = ".removing"
 DEBUG_PROFILE_SUFFIX = re.compile(r"[A-Za-z0-9_-]+")
@@ -50,6 +50,19 @@ def is_junction(path: Path) -> bool:
         return bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
     except FileNotFoundError:
         return False
+
+
+def links_inside(tree: Path) -> list[Path]:
+    found, pending = [], [tree]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if is_junction(path):
+                    found.append(path)
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+    return sorted(found)
 
 
 def files_under(path: Path) -> list[Path]:

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import locale
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -25,32 +27,33 @@ LAYERS: dict[str, dict] = {
         "paths": ["tests-unit/"],
         "label": "Layer 1: Unit Tests",
         "maxfail": 20,
-        "timeout": 900,
+        "idle_timeout": 300,
     },
     "smoke": {
         "paths": ["tests/smoke/", "tests/integration/"],
         "label": "Layer 2: Smoke / Integration",
         "maxfail": 10,
+        "idle_timeout": 300,
     },
     "webui": {
         "paths": ["tests/webui/"],
         "label": "Layer 3: WebUI E2E (Playwright)",
         "maxfail": 10,
-        "timeout": 900,
+        "idle_timeout": 300,
     },
     "benchmark": {
         "paths": ["tests/benchmark/"],
         "label": "Layer 4: Benchmark",
         "maxfail": 5,
         "extra_args": ["-m", "benchmark", "--timeout=0"],
-        "timeout": 3600,
+        "idle_timeout": 3600,
     },
     "setup": {
         "paths": ["tests/smoke/test_extension_install.py", "tests/smoke/test_extension_verify.py"],
         "label": "Layer 5: Extension Setup",
         "maxfail": 5,
         "extra_args": ["-m", "setup", "--run-setup"],
-        "timeout": 7800,
+        "idle_timeout": 7800,
     },
 }
 
@@ -176,6 +179,50 @@ def _print_progress(stdout: str):
             print(line)
 
 
+def run_until_silent(cmd: list[str], *, cwd: Path, env: dict[str, str], idle_timeout: float) -> subprocess.CompletedProcess:
+    """Run cmd to the end, killing it once neither stdout nor stderr has written anything for idle_timeout seconds.
+
+    A hang that pytest-timeout cannot break (a deadlock on the GIL) goes silent, while a slow run keeps printing a mark per test.
+    Raises subprocess.TimeoutExpired with what was written up to the kill.
+    """
+    proc = subprocess.Popen(cmd, cwd=cwd, env={**env, "PYTHONUNBUFFERED": "1"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    written: dict[str, list[bytes]] = {"stdout": [], "stderr": []}
+    last_output = time.monotonic()
+
+    def drain(stream, chunks: list[bytes]):
+        nonlocal last_output
+        while chunk := stream.read1(65536):
+            chunks.append(chunk)
+            last_output = time.monotonic()
+
+    readers = [threading.Thread(target=drain, args=(getattr(proc, name), chunks), daemon=True) for name, chunks in written.items()]
+    for reader in readers:
+        reader.start()
+
+    stalled = False
+    while True:
+        remaining = last_output + idle_timeout - time.monotonic()
+        if remaining <= 0:
+            proc.kill()
+            proc.wait()
+            stalled = True
+            break
+        try:
+            proc.wait(timeout=remaining)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+
+    # A grandchild that inherited the pipes can keep them open after the child is gone.
+    for reader in readers:
+        reader.join(timeout=10)
+    encoding = locale.getpreferredencoding(False)
+    stdout, stderr = (b"".join(written[name]).decode(encoding, errors="replace") for name in ("stdout", "stderr"))
+    if stalled:
+        raise subprocess.TimeoutExpired(cmd, idle_timeout, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
 def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) -> LayerResult:
     result = LayerResult(name=name, label=cfg["label"])
     temp_dir = ROOT / ".temp"
@@ -213,17 +260,9 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
     print(f"{'=' * 60}\n")
 
     t0 = time.time()
-    layer_timeout = cfg.get("timeout", 600)
+    idle_timeout = cfg["idle_timeout"]
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=ROOT,
-            env=env,
-            timeout=layer_timeout,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
+        proc = run_until_silent(cmd, cwd=ROOT, env=env, idle_timeout=idle_timeout)
         result.exit_code = proc.returncode
 
         log_stdout.write_text(proc.stdout, encoding="utf-8")
@@ -242,13 +281,13 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
                 print()
 
     except subprocess.TimeoutExpired as e:
-        print(f"\n  !! {name} TIMED OUT ({layer_timeout}s limit) !!")
+        print(f"\n  !! {name} STALLED (no output for {idle_timeout}s) !!")
         result.exit_code = -1
         result.crashed = True
         if e.stdout:
-            log_stdout.write_text(e.stdout if isinstance(e.stdout, str) else e.stdout.decode("utf-8", errors="replace"), encoding="utf-8")
+            log_stdout.write_text(e.stdout, encoding="utf-8")
         if e.stderr:
-            log_stderr.write_text(e.stderr if isinstance(e.stderr, str) else e.stderr.decode("utf-8", errors="replace"), encoding="utf-8")
+            log_stderr.write_text(e.stderr, encoding="utf-8")
     except Exception as exc:
         print(f"\n  !! {name} LAUNCH FAILED: {exc} !!")
         result.exit_code = -1

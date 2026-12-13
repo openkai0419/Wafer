@@ -5,6 +5,8 @@ venv/
 .log/
 .ruff_cache/
 .temp/
+.labs/
+.logs/
 .superpowers/
 .packages/
 .pending/

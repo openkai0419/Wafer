@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.worktree import links_inside
+from scripts.worktree import remove_links
 from test_support.app_data import isolate_app_data
 
 isolate_app_data()
@@ -337,11 +337,15 @@ def _write_summary_atexit():
 def _remove_links_under(basetemp) -> None:
     if basetemp is None or not Path(basetemp).is_dir():
         return
-    for link in links_inside(Path(basetemp)):
-        if link.is_dir():
-            os.rmdir(link)
-        else:
-            os.unlink(link)
+    remove_links(Path(basetemp))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_teardown(item):
+    yield
+    tmp_path = (item.funcargs or {}).get("tmp_path")
+    if tmp_path is not None and Path(tmp_path).is_dir():
+        remove_links(Path(tmp_path))
 
 
 def pytest_sessionfinish(session, exitstatus):

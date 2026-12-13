@@ -44,3 +44,22 @@ def test_remove_links_under_deletes_file_symlinks(tmp_path):
         pytest.skip("symlinks need privilege")
     conftest._remove_links_under(basetemp)
     assert not (basetemp / "file_link.txt").is_symlink() and target.read_text(encoding="utf-8") == "keep"
+
+
+def test_teardown_hook_removes_links_a_test_left_in_its_tmp_path(tmp_path):
+    import types
+
+    import _winapi
+
+    import conftest
+
+    ancestor = tmp_path / "work"
+    ancestor.mkdir()
+    (ancestor / "keep.txt").write_text("keep", encoding="utf-8")
+    _winapi.CreateJunction(str(ancestor), str(ancestor / "loop"))
+    _winapi.CreateJunction(str(tmp_path), str(ancestor / "up"))
+    hook = conftest.pytest_runtest_teardown(types.SimpleNamespace(funcargs={"tmp_path": ancestor}))
+    next(hook)
+    with pytest.raises(StopIteration):
+        next(hook)
+    assert not (ancestor / "loop").exists() and not (ancestor / "up").exists() and (ancestor / "keep.txt").exists()

@@ -11,9 +11,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from scripts.worktree import remove_links  # noqa: E402
+
 VENV_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 SUMMARY_PATH = ROOT / "tests" / "test_summary.txt"
 LOG_DIR = ROOT / ".temp" / "test_logs"
+PYTEST_TEMP = ROOT / ".temp" / "pytest"
 
 LAYERS: dict[str, dict] = {
     "unit": {
@@ -249,6 +254,8 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
         result.crashed = True
     finally:
         result.duration = time.time() - t0
+        if PYTEST_TEMP.is_dir():
+            remove_links(PYTEST_TEMP)
 
         if summary_path.exists() and summary_path.stat().st_size > 0:
             parsed = parse_summary(summary_path)

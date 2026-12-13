@@ -252,3 +252,57 @@ def test_links_inside_finds_junctions_without_following_them(tmp_path):
     finally:
         os.rmdir(tree / "sub" / "link")
     assert worktree.links_inside(tree) == []
+
+
+def test_a_missing_settings_file_in_main_is_skipped(root):
+    (root / ".claude" / "settings.json").unlink()
+    tree = worktree.new(root, "task")
+    assert not (tree / ".claude" / "settings.json").exists() and worktree.missing_links(root, tree) == []
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_remove_refuses_while_a_foreign_link_is_inside_and_removes_nothing(root, tmp_path, force):
+    tree = worktree.new(root, "task")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    worktree._winapi.CreateJunction(str(outside), str(tree / "stray"))
+    try:
+        with pytest.raises(SystemExit, match="refusing to remove") as refusal:
+            worktree.remove(root, "task", force=force)
+        assert str(tree / "stray") in str(refusal.value)
+        assert tree.exists() and worktree.missing_links(root, tree) == [] and not worktree.removing_marker(root, "task").exists()
+        assert (outside / "keep.txt").read_text(encoding="utf-8") == "keep" and shared_files_are_intact(root)
+    finally:
+        os.rmdir(tree / "stray")
+    worktree.remove(root, "task", force=force)
+    assert not tree.exists() and (outside / "keep.txt").exists() and shared_files_are_intact(root)
+
+
+def test_finish_refuses_while_a_foreign_link_is_inside(root, tmp_path):
+    tree = worktree.new(root, "task")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    worktree._winapi.CreateJunction(str(outside), str(tree / "stray"))
+    try:
+        with pytest.raises(SystemExit, match="refusing to remove"):
+            worktree.finish(root, "task")
+        assert tree.exists() and worktree.is_junction(tree / "stray")
+    finally:
+        os.rmdir(tree / "stray")
+    worktree.remove(root, "task")
+
+
+def test_remove_links_deletes_directory_links_and_file_symlinks_but_not_targets(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    (target / "keep.txt").write_text("keep", encoding="utf-8")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    worktree._winapi.CreateJunction(str(target), str(tree / "dir_link"))
+    try:
+        (tree / "file_link.txt").symlink_to(target / "keep.txt")
+    except OSError:
+        pass
+    worktree.remove_links(tree)
+    assert worktree.links_inside(tree) == [] and (target / "keep.txt").read_text(encoding="utf-8") == "keep"

@@ -4,9 +4,14 @@ from pathlib import Path
 
 import pytest
 
+from scripts.worktree import main_root, remove_links
+
 
 @pytest.fixture
 def tmp_path():
-    path = Path(tempfile.mkdtemp(prefix="wafer-debug-"))
+    parent = main_root().parent / ".temp" / "wafer-debug-tests"
+    parent.mkdir(parents=True, exist_ok=True)
+    path = Path(tempfile.mkdtemp(prefix="wafer-debug-", dir=parent))
     yield path
-    shutil.rmtree(path, ignore_errors=True)
+    remove_links(path)
+    shutil.rmtree(path)

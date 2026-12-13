@@ -65,6 +65,21 @@ def links_inside(tree: Path) -> list[Path]:
     return sorted(found)
 
 
+def remove_links(tree: Path):
+    for link in links_inside(tree):
+        try:
+            os.rmdir(link)
+        except OSError:
+            os.unlink(link)
+
+
+def refuse_foreign_links(root: Path, tree: Path):
+    shared = {tree / source.relative_to(root) for source in shared_dirs(root)}
+    if foreign := [link for link in links_inside(tree) if link not in shared]:
+        listed = "\n    ".join(str(link) for link in foreign)
+        sys.exit(f"refusing to remove {tree}: removing it could follow these links. Delete each link itself (cmd /c rmdir), then run again. Nothing was removed.\n    {listed}")
+
+
 def files_under(path: Path) -> list[Path]:
     return [p for p in path.rglob("*") if p.is_file()] if path.is_dir() else [path]
 
@@ -206,6 +221,7 @@ def repair(root: Path, name: str):
 def remove(root: Path, name: str, force: bool = False):
     tree, branch, marker = task_worktrees(root).get(name), BRANCH_PREFIX + name, removing_marker(root, name)
     if tree is not None and tree.exists():
+        refuse_foreign_links(root, tree)
         if not force:
             ensure_clean(tree)
         forget_debug_profile(root, name)

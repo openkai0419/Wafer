@@ -243,7 +243,7 @@ def leftovers(root: Path) -> list[str]:
     registered = {tree.resolve() for tree, _ in worktrees(root)}
     if base.is_dir():
         for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.name.endswith(DISCARD_SUFFIX) and path.name not in unfinished and path.resolve() not in registered):
-            problems.append(f"{folder.name}: the folder is no longer a git worktree. Check it and delete it by hand.")
+            problems.append(f"{folder.name}: the folder is no longer a git worktree. It may still hold links into the main checkout: remove each link with `cmd /c rmdir` first, then delete the folder.")
     return problems
 
 

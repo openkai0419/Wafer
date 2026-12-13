@@ -158,7 +158,7 @@ def test_missing_links_are_reported_and_repaired(root, capsys):
 
 def test_a_folder_that_is_no_longer_a_worktree_is_reported(root):
     (root / worktree.WORKTREES_DIR / "stale").mkdir(parents=True)
-    assert worktree.leftovers(root) == ["stale: the folder is no longer a git worktree. Check it and delete it by hand."]
+    assert worktree.leftovers(root) == ["stale: the folder is no longer a git worktree. It may still hold links into the main checkout: remove each link with `cmd /c rmdir` first, then delete the folder."]
 
 
 def test_a_worktree_in_another_folder_is_found_by_its_branch(root):

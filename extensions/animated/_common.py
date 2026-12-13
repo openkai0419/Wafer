@@ -7,6 +7,7 @@ from PySide6 import QtCore, QtGui
 
 from wafer.core.profiling import profiler
 from wafer.core.store.settings import app_settings
+from wafer.qt.common.image import suffix_reader
 
 from .settings import CACHE_LIMIT_DEFAULT_MB, CACHE_LIMIT_KEY
 
@@ -118,7 +119,7 @@ def decode_frames(path: str, size: QtCore.QSize | None, is_stale) -> tuple[list[
     reader.setAutoTransform(True)
     pixmaps: list[QtGui.QPixmap] = []
     delays: list[int] = []
-    count = reader.imageCount()
+    count = suffix_reader(path).imageCount()
     if count <= 0:
         count = 1024
     for _i in range(count):

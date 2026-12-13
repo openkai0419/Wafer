@@ -142,6 +142,14 @@ def app_logs():
         getattr(AppLogger, f"on_{level}").disconnect(handler)
 
 
+@pytest.fixture(scope="session")
+def qapp(qapp):
+    from wafer.qt.common.image import load_image_plugins
+
+    load_image_plugins()  # as main._create_app does
+    return qapp
+
+
 def pytest_collection_finish(session):
     gc.collect()
     gc.freeze()

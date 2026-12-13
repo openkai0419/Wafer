@@ -73,6 +73,7 @@ def recollect_calls(monkeypatch):
     monkeypatch.setattr(recollect_cmds.ConfirmDialog, "ask", staticmethod(lambda *a, **k: calls.append(("ask", a, k)) or k["buttons"][0]))
     monkeypatch.setattr(recollect_cmds.Recollect, "forget", staticmethod(lambda **kw: calls.append(("forget", kw)) or 1))
     monkeypatch.setattr(recollect_cmds.Recollect, "reset", staticmethod(lambda **kw: calls.append(("reset", kw)) or 1))
+    monkeypatch.setattr(recollect_cmds.Recollect, "rescan", staticmethod(lambda **kw: calls.append(("rescan", kw)) or 1))
     return calls
 
 
@@ -96,6 +97,21 @@ def test_recollect_falls_back_to_the_window_database(recollect_calls, tmp_path):
     assert [call[1]["db_scope"] for call in recollect_calls if call[0] == "forget"] == ["window_db"]
 
 
+def test_folder_rescan_sends_the_folder_without_asking(recollect_calls, tmp_path):
+    recollect_cmds.folder_rescan(_ctx(path=str(tmp_path), database_name="panel_db"))
+
+    assert recollect_calls == [("rescan", {"db_scope": "panel_db", "prefixes": [normalize_path(str(tmp_path))]})]
+
+
+def test_database_rescan(recollect_calls):
+    _register_window("window_db")
+
+    recollect_cmds.db_rescan(_ctx())
+    recollect_cmds.all_db_rescan(_ctx())
+
+    assert recollect_calls == [("rescan", {"db_scope": "window_db", "prefixes": None}), ("rescan", {"db_scope": "*", "prefixes": None})]
+
+
 class NoSelectionPanel(QtWidgets.QWidget, CommandBindingMixin):
     def __init__(self):
         super().__init__()
@@ -105,7 +121,7 @@ class NoSelectionPanel(QtWidgets.QWidget, CommandBindingMixin):
         return {}
 
 
-@pytest.mark.parametrize("command_id", ["file.recollect.folder.reset_all", "file.recollect.folder.forget"])
+@pytest.mark.parametrize("command_id", ["file.recollect.folder.reset_all", "file.recollect.folder.forget", "file.recollect.folder.rescan"])
 def test_folder_recollect_without_a_selection_does_nothing(qtbot, monkeypatch, tmp_path, recollect_calls, command_id):
     monkeypatch.setattr(CommandOptionStore, "_instance", None)
     monkeypatch.setattr(CommandOptionStore, "_default_path", None)

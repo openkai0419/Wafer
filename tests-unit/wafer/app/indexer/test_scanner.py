@@ -294,6 +294,23 @@ def test_backfill_tasks_not_cancellable(tmp_path):
     scanner.stop()
 
 
+@pytest.mark.parametrize(("partial", "cancelled"), [(True, False), (False, True)], ids=["folder scan keeps it", "full scan replaces it"])
+def test_a_scan_request_and_the_writes_of_a_running_full_scan(tmp_path, partial, cancelled):
+    scanner, scheduler, _, _ = _make_scanner(tmp_path)
+    scan_dir = tmp_path / "data"
+    scan_dir.mkdir()
+    (scan_dir / "a.png").write_bytes(b"x")
+    scanner.start()
+    scanner._do_full_scan([str(scan_dir)])
+    writes = [c.args[0] for c in scheduler.submit.call_args_list]
+    assert writes
+
+    scanner.request_scan([str(scan_dir)], partial=partial)
+
+    assert [t.cancel_token.is_cancelled for t in writes] == [cancelled] * len(writes)
+    scanner.stop()
+
+
 def test_loop_survives_exception(tmp_path):
     import time
 

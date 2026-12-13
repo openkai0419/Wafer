@@ -69,7 +69,9 @@ class DirectoryScanner:
             self._read_conn = None
 
     def request_scan(self, folders: list[str], *, partial: bool = False):
-        self._cancel_current()
+        """A full scan replaces the running one; a partial scan only queues behind it (cancelling would drop other folders)."""
+        if not partial:
+            self._cancel_current()
         with self._request_lock:
             self._request_queue.append(("rescan", (folders, partial)))
         self._request_event.set()

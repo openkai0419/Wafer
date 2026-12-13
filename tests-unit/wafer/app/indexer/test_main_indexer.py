@@ -507,6 +507,30 @@ class TestOnRecollect:
         proc._progress.send_event.assert_called_with("files.updated")
 
     @patch("wafer.app.indexer.main_indexer.Node")
+    def test_rescan_prefixes_scans_only_that_folder(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = self._proc()
+        msg = MagicMock()
+        msg.payload = {"mode": "rescan", "prefixes": ["/dir"]}
+        assert proc._on_recollect(msg) is True
+        proc.scanner.request_scan.assert_called_once_with(["/dir"], partial=True)
+        proc.writer.delete_source_trees.assert_not_called()
+        proc.writer.reset_collection.assert_not_called()
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_rescan_without_prefixes_scans_the_whole_database(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = self._proc()
+        proc.rescan = MagicMock()
+        msg = MagicMock()
+        msg.payload = {"mode": "rescan"}
+        assert proc._on_recollect(msg) is True
+        proc.rescan.assert_called_once_with()
+        proc.writer.delete_all_sources.assert_not_called()
+        proc.writer.reset_collection.assert_not_called()
+        proc.scanner.request_scan.assert_not_called()
+
+    @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_delete_collector(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = self._proc()

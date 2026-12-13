@@ -290,6 +290,8 @@ class IndexerProcess:
         mode = payload.get("mode", "reset")
         if mode == "forget":
             self._submit_forget(payload)
+        elif mode == "rescan":
+            self._rescan(payload.get("prefixes") or None)
         else:
             self._submit_reset(payload)
         return True
@@ -320,6 +322,13 @@ class IndexerProcess:
                 on_complete=lambda: self._recollect_dispatch(files_changed=any(removed_children)),
             )
         )
+
+    def _rescan(self, prefixes):
+        AppLogger.info(f"[Indexer] Rescan prefixes={len(prefixes) if prefixes else 'all'}")
+        if prefixes:
+            self.scanner.request_scan(list(prefixes), partial=True)
+        else:
+            self.rescan()
 
     def _submit_forget(self, payload):
         sources = payload.get("sources") or None

@@ -21,6 +21,9 @@ class Recollect:
         or a ``sources``/``prefixes`` scope; a whole-DB wipe must use ``forget``.
       - ``forget``: delete sources (files / folder subtrees / whole DB) and
         re-scan them, re-collecting from scratch.
+      - ``rescan``: scan folder subtrees (``prefixes``) or whole databases
+        against the disk without deleting anything. All databases without
+        prefixes is the app-wide ``rescan`` (ReScan All).
     """
 
     @staticmethod
@@ -62,6 +65,16 @@ class Recollect:
             "re_collect": bool(re_collect),
         }
         return Recollect._send(payload, db_scope)
+
+    @staticmethod
+    def rescan(*, db_scope=DB_SCOPE_ALL, prefixes: Iterable[str] | None = None) -> int:
+        if db_scope == DB_SCOPE_ALL and not prefixes:
+            node = Recollect._node()
+            if node is None:
+                return 0
+            node.send("rescan", coalesce=True)
+            return 1
+        return Recollect._send({"mode": "rescan", "prefixes": list(prefixes) if prefixes else None}, db_scope)
 
     @staticmethod
     def forget(*, db_scope=DB_SCOPE_ALL, sources: Iterable[str] | None = None, prefixes: Iterable[str] | None = None, all: bool = False) -> int:

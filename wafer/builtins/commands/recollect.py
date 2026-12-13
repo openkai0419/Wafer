@@ -72,6 +72,10 @@ def _execute(ctx, *, scope, op, all_db=False, prefix=None, delete=False):
         prefixes = _folder_prefixes(ctx)
         if not prefixes:
             return
+    if op == "rescan":
+        Recollect.rescan(db_scope=db_scope, prefixes=prefixes)
+        Notifier.info("Rescan requested")
+        return
     count = len(sources or prefixes or [])
     if not _confirm(ctx, scope=scope, op=op, all_db=all_db, prefix=prefix, count=count, delete=delete):
         return
@@ -104,6 +108,18 @@ def files_reset_all(ctx, delete: bool = False):
 
 def files_forget(ctx):
     _execute(ctx, scope="files", op="forget")
+
+
+def folder_rescan(ctx):
+    _execute(ctx, scope="folder", op="rescan")
+
+
+def db_rescan(ctx):
+    _execute(ctx, scope="db", op="rescan")
+
+
+def all_db_rescan(ctx):
+    _execute(ctx, scope="db", op="rescan", all_db=True)
 
 
 def folder_reset_prefix(ctx, prefix: str = "", delete: bool = False):
@@ -162,14 +178,17 @@ class FileRecollectCommands(ActionKit.MenuBase):
             ActionKit.Command(path="Recollect/Selected Files/file.recollect.files.reset_all", display="All collector", params=_delete_param(), func=files_reset_all),
             ActionKit.Command(path="Recollect/Selected Files/file.recollect.files.forget", display="Delete and Recollect", func=files_forget),
             "Recollect/Selected Folder/:Selected Folder",
+            ActionKit.Command(path="Recollect/Selected Folder/file.recollect.folder.rescan", display="Rescan", func=folder_rescan),
             ActionKit.Command(path="Recollect/Selected Folder/file.recollect.folder.reset_prefix", display="Specific collector", params=_prefix_param() + _delete_param(), func=folder_reset_prefix),
             ActionKit.Command(path="Recollect/Selected Folder/file.recollect.folder.reset_all", display="All collector", params=_delete_param(), func=folder_reset_all),
             ActionKit.Command(path="Recollect/Selected Folder/file.recollect.folder.forget", display="Delete and Recollect", func=folder_forget),
             "Recollect/This Database/:This Database",
+            ActionKit.Command(path="Recollect/This Database/file.recollect.db.rescan", display="Rescan", func=db_rescan),
             ActionKit.Command(path="Recollect/This Database/file.recollect.db.reset_prefix", display="Specific collector", params=_prefix_param() + _delete_param(), func=db_reset_prefix),
             ActionKit.Command(path="Recollect/This Database/file.recollect.db.reset_all", display="All collector", params=_delete_param(), func=db_reset_all),
             ActionKit.Command(path="Recollect/This Database/file.recollect.db.forget", display="Delete and Recollect", func=db_forget),
             "Recollect/All Databases/:All Databases",
+            ActionKit.Command(path="Recollect/All Databases/file.recollect.all_db.rescan", display="Rescan", func=all_db_rescan),
             ActionKit.Command(path="Recollect/All Databases/file.recollect.all_db.reset_prefix", display="Specific collector", params=_prefix_param() + _delete_param(), func=all_db_reset_prefix),
             ActionKit.Command(path="Recollect/All Databases/file.recollect.all_db.reset_all", display="All collector", params=_delete_param(), func=all_db_reset_all),
             ActionKit.Command(path="Recollect/All Databases/file.recollect.all_db.forget", display="Delete and Recollect", func=all_db_forget),

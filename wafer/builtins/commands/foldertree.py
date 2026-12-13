@@ -189,6 +189,7 @@ def folder_menu_sections(path: str) -> dict[str, list]:
         "Selection": [
             "file.select_path",
             "Recollect/:Recollect",
+            "Recollect/file.recollect.folder.rescan",
             "Recollect/file.recollect.folder.reset_prefix",
             "Recollect/file.recollect.folder.reset_all",
             "Recollect/file.recollect.folder.forget",

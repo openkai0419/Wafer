@@ -14,7 +14,7 @@ from pathlib import Path
 BASE_BRANCH = "main_develop"
 BRANCH_PREFIX = "wt/"
 WORKTREES_DIR = ".claude/worktrees"
-SHARED_DIRS = [".venv", ".claude/skills", "docs", ".sample", "extensions/.packages"]
+SHARED_DIRS = [".venv", ".claude/skills", ".work", ".sample", "extensions/.packages"]
 SHARED_GLOBS = ["extensions/*/lib"]
 READ_ONLY_COPIES = [".claude/settings.json"]
 RUNTIME_WRITTEN = ["_resources/translations.json"]

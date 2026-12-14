@@ -28,7 +28,7 @@ tests/test_summary.txt
 code.bat
 .claude/
 CLAUDE.md
-docs/
+.work/
 
 # Build artifacts
 build/

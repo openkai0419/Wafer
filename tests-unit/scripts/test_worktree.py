@@ -19,7 +19,7 @@ def root(tmp_path):
     run_git(root, "init", "-b", worktree.BASE_BRANCH)
     run_git(root, "config", "user.name", "test")
     run_git(root, "config", "user.email", "test@example.com")
-    (root / ".gitignore").write_text(".worktrees/\n.venv/\ndocs/\n.claude/\n", encoding="utf-8")
+    (root / ".gitignore").write_text(".worktrees/\n.venv/\n.work/\n.claude/\n", encoding="utf-8")
     (root / "_resources").mkdir()
     (root / "_resources" / "translations.json").write_text("{}", encoding="utf-8")
     (root / "app.py").write_text("print(1)\n", encoding="utf-8")
@@ -27,8 +27,8 @@ def root(tmp_path):
     run_git(root, "commit", "-m", "init")
     (root / ".venv" / "Scripts").mkdir(parents=True)
     (root / ".venv" / "Scripts" / "python.exe").write_text("venv", encoding="utf-8")
-    (root / "docs").mkdir()
-    (root / "docs" / "design.md").write_text("design", encoding="utf-8")
+    (root / ".work").mkdir()
+    (root / ".work" / "design.md").write_text("design", encoding="utf-8")
     (root / ".claude" / "skills" / "check").mkdir(parents=True)
     (root / ".claude" / "skills" / "check" / "SKILL.md").write_text("skill", encoding="utf-8")
     (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
@@ -36,12 +36,12 @@ def root(tmp_path):
 
 
 def shared_files_are_intact(root):
-    return (root / ".venv" / "Scripts" / "python.exe").read_text(encoding="utf-8") == "venv" and (root / "docs" / "design.md").exists() and (root / ".claude" / "skills" / "check" / "SKILL.md").exists() and (root / ".claude" / "settings.json").exists()
+    return (root / ".venv" / "Scripts" / "python.exe").read_text(encoding="utf-8") == "venv" and (root / ".work" / "design.md").exists() and (root / ".claude" / "skills" / "check" / "SKILL.md").exists() and (root / ".claude" / "settings.json").exists()
 
 
 def test_new_links_shared_folders_and_copies_settings_read_only(root):
     tree = worktree.new(root, "task")
-    assert worktree.is_junction(tree / ".venv") and worktree.is_junction(tree / "docs") and worktree.is_junction(tree / ".claude" / "skills")
+    assert worktree.is_junction(tree / ".venv") and worktree.is_junction(tree / ".work") and worktree.is_junction(tree / ".claude" / "skills")
     settings = tree / ".claude" / "settings.json"
     assert settings.read_text(encoding="utf-8") == "{}" and not settings.stat().st_mode & stat.S_IWRITE
     assert not (tree / ".claude" / "rules").exists() and not (tree / ".claude" / "structure.md").exists()
@@ -164,7 +164,7 @@ def test_a_folder_that_is_no_longer_a_worktree_is_reported(root):
 def test_a_worktree_in_another_folder_is_found_by_its_branch(root):
     tree = root / ".worktrees" / "old"
     run_git(root, "worktree", "add", "-b", "wt/old", str(tree), worktree.BASE_BRANCH)
-    assert worktree.leftovers(root) == ["old: missing .venv, .claude/skills, docs, .claude/settings.json. Run `worktree.py repair old`."]
+    assert worktree.leftovers(root) == ["old: missing .venv, .claude/skills, .work, .claude/settings.json. Run `worktree.py repair old`."]
     worktree.repair(root, "old")
     assert worktree.leftovers(root) == []
     worktree.remove(root, "old")

@@ -1,4 +1,5 @@
 import random
+from itertools import pairwise
 
 import pytest
 from PySide6 import QtCore
@@ -31,7 +32,7 @@ def test_a_row_takes_as_long_as_its_images():
     rects = rows_layout([4] * 5)
     values = flow_values(rects)
 
-    steps = [b - a for a, b in zip(values[2:17], values[3:18])]
+    steps = [b - a for a, b in pairwise(values[2:18])]
 
     assert steps == [25] * 15
     assert values[6] == center_value(rects)(6)
@@ -46,13 +47,16 @@ def test_rows_of_different_lengths_never_go_back():
 def test_speed_is_constant_between_two_row_middles():
     values = flow_values(rows_layout([4, 6]))
 
-    steps = [b - a for a, b in zip(values[2:8], values[3:9])][:5]
+    steps = [b - a for a, b in pairwise(values[2:8])]
     assert max(steps) - min(steps) <= 1
 
 
 def test_the_flow_runs_the_other_way_in_a_reversed_axis():
     rects = rows_layout([4] * 5)
-    value_at = lambda i: -center_value(rects)(i)
+    forward = center_value(rects)
+
+    def value_at(i):
+        return -forward(i)
 
     values = [flow_scroll_value(rects, i, True, VIEWPORT, value_at) for i in range(20)]
 

@@ -93,4 +93,5 @@ class ViewerFollower(QtCore.QObject):
 
     def catch_up(self) -> None:
         if self.behind:
+            self.behind = False
             self.move_once()

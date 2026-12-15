@@ -263,7 +263,43 @@ def test_relayout_without_a_file_change_keeps_the_position(gv, model, qtbot, fol
 
     gv.invalidate()
     gv._on_layout_ready(_tiles(40, 4))
-    qtbot.wait(50)
+    QtWidgets.QApplication.processEvents()
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 200
+
+
+def test_a_catch_up_refused_by_auto_scroll_is_not_retried_later(gv, model, follower):
+    follower.set_enabled(True)
+    gv.start_auto_scroll(speed=30)
+    gv.invalidate()
+    model.set_current_index(21)
+    gv._on_layout_ready(_tiles(40, 4))
+    QtWidgets.QApplication.processEvents()
+    gv.stop_auto_scroll()
+    gv._primary_bar().setValue(200)
+
+    gv.invalidate()
+    gv._on_layout_ready(_tiles(40, 4))
+    QtWidgets.QApplication.processEvents()
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 200
+
+
+def test_a_catch_up_for_a_missing_file_is_not_retried_for_a_paused_change(gv, model, follower):
+    follower.set_enabled(True)
+    gv.invalidate()
+    model.set_path("/elsewhere/missing.png")
+    gv._on_layout_ready(_tiles(40, 4))
+    QtWidgets.QApplication.processEvents()
+    with follower.paused():
+        model.set_current_index(21)
+    gv._primary_bar().setValue(200)
+
+    gv.invalidate()
+    gv._on_layout_ready(_tiles(40, 4))
+    QtWidgets.QApplication.processEvents()
 
     assert not running(gv)
     assert gv._primary_bar().value() == 200
@@ -287,7 +323,7 @@ def test_turning_it_off_forgets_what_it_missed(gv, model, qtbot, follower):
     follower.set_enabled(False)
 
     gv.set_grid_active(True)
-    qtbot.wait(50)
+    QtWidgets.QApplication.processEvents()
 
     assert not running(gv)
     assert gv._primary_bar().value() == 0

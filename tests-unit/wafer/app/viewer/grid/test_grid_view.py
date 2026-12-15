@@ -1122,3 +1122,168 @@ def test_layout_receives_the_base_height_unchanged_in_every_orientation(qtbot, l
         gv.set_paths(paths, paths, [0.5] * 10)
         assert gv._pipeline.request_layout.call_args.args[1] == 160
         gv.close()
+
+
+def _tiles(n, per_row, height=200, width=800, mirrored=False):
+    from wafer.plugin.layout.calc import LayoutData
+
+    cell = width // per_row
+    groups = -(-n // per_row)
+    rects = []
+    for i in range(n):
+        group = i // per_row
+        group = groups - 1 - group if mirrored else group
+        rects.append(QtCore.QRect(i % per_row * cell, group * height, cell, height))
+    return LayoutData(rects, groups * height, True)
+
+
+def _stacks(n, per_stack, width=200, height=500):
+    from wafer.plugin.layout.calc import LayoutData
+
+    groups = -(-n // per_stack)
+    cell = height // per_stack
+    rects = [QtCore.QRect((groups - 1 - i // per_stack) * width, i % per_stack * cell, width, cell) for i in range(n)]
+    return LayoutData(rects, groups * width, False)
+
+
+class TestFlow:
+    PATHS = [f"/img/{i}.png" for i in range(40)]
+
+    @pytest.fixture
+    def gv(self, qtbot):
+        from wafer.app.viewer.grid.grid_view import GridView
+
+        with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
+            view = GridView(MagicMock())
+            qtbot.addWidget(view)
+            view._pipeline.schedule_render = MagicMock()
+            view._pipeline.request_layout = MagicMock()
+            with qtbot.waitSignal(view.base_height_changed):
+                view.resize(800, 600)
+                view.show()
+            view.set_paths(self.PATHS, self.PATHS, [1.0] * 40)
+            view._on_layout_ready(_tiles(40, 4))
+            QtWidgets.QApplication.processEvents()
+            yield view
+            view.stop_scroll_animation()
+            view.close()
+
+    @staticmethod
+    def wheel_context(gv):
+        ctx = MagicMock()
+        ctx.get_instance.return_value = gv
+        ctx.get.side_effect = lambda key, default=None: 1 if key == "wheel_steps" else default
+        return ctx
+
+    @staticmethod
+    def running(gv):
+        return gv._scroll_anim is not None and gv._scroll_anim.state() == QtCore.QAbstractAnimation.Running
+
+    def test_flow_reaches_the_position_at_constant_speed(self, gv):
+        bar = gv._primary_bar()
+        bar.setValue(0)
+        between_rows = (gv.index_scroll_value(16) + gv.index_scroll_value(20)) // 2
+
+        gv.flow_to_index(20, 1000)
+        anim = gv._scroll_anim
+        anim.setCurrentTime(500)
+        halfway = bar.value()
+        anim.setCurrentTime(1000)
+
+        assert bar.value() == pytest.approx(between_rows, abs=1)
+        assert halfway == pytest.approx(between_rows / 2, abs=1)
+
+    def test_flow_distance_is_how_far_the_image_starts_from_here(self, gv):
+        bar = gv._primary_bar()
+        bar.setValue(100)
+        between_rows = (gv.index_scroll_value(16) + gv.index_scroll_value(20)) // 2
+
+        assert gv.flow_distance(20) == pytest.approx(between_rows - 100, abs=1)
+
+    def test_an_index_beyond_the_layout_is_left_alone(self, gv):
+        gv.flow_to_index(999, 1000)
+
+        assert gv.flow_distance(999) == 0
+        assert not self.running(gv)
+
+    def test_flow_in_a_reversed_orientation_moves_toward_the_next_file(self, gv):
+        gv.set_orientation(3)
+        gv._on_layout_ready(_stacks(40, 2))
+        QtWidgets.QApplication.processEvents()
+        bar = gv._primary_bar()
+        bar.setValue(gv.index_scroll_value(10))
+        start = bar.value()
+
+        gv.flow_to_index(14, 1000)
+        anim = gv._scroll_anim
+        anim.setCurrentTime(500)
+        halfway = bar.value()
+        anim.setCurrentTime(1000)
+
+        assert bar.value() < halfway < start
+
+    def test_the_wheel_stops_a_running_flow(self, gv, qtbot):
+        from wafer.builtins.commands.grid import GridViewCommands
+
+        gv.flow_to_index(30, 5000)
+        gv._scroll_anim.setCurrentTime(100)
+
+        GridViewCommands.wheel_scroll_down(self.wheel_context(gv))
+        value = gv._primary_bar().value()
+        qtbot.wait(100)
+
+        assert not self.running(gv)
+        assert gv._primary_bar().value() == value
+
+    def test_dragging_the_scrollbar_stops_a_running_flow(self, gv, qtbot):
+        bar = gv._primary_bar()
+        gv.flow_to_index(30, 5000)
+        gv._scroll_anim.setCurrentTime(100)
+
+        bar.triggerAction(QtWidgets.QAbstractSlider.SliderPageStepAdd)
+        value = bar.value()
+        qtbot.wait(100)
+
+        assert not self.running(gv)
+        assert bar.value() == value
+
+    def test_a_repeated_scroll_to_the_same_place_does_not_restart(self, gv):
+        gv.scroll_to_index(30, animated=True)
+        gv._scroll_anim.setCurrentTime(150)
+
+        gv.scroll_to_index(30, animated=True)
+
+        assert gv._scroll_anim.currentTime() == 150
+
+    def test_auto_scroll_takes_over_from_a_flow(self, gv):
+        gv.flow_to_index(30, 5000)
+        gv._scroll_anim.setCurrentTime(100)
+        from_here = gv._primary_bar().value()
+
+        gv.start_auto_scroll(speed=30)
+
+        assert not self.running(gv)
+        assert gv.is_scrolling()
+        assert gv._auto_scroll_anim.startValue() == from_here
+        gv.stop_auto_scroll()
+
+    def test_can_scroll_to_items_is_false_until_the_new_layout_arrives(self, gv):
+        assert gv.can_scroll_to_items()
+
+        gv.invalidate()
+        waiting = gv.can_scroll_to_items()
+        gv._on_layout_ready(_tiles(40, 4))
+
+        assert not waiting
+        assert gv.can_scroll_to_items()
+
+    def test_a_collapsed_grid_cannot_scroll_and_announces_when_it_opens(self, gv, qtbot):
+        gv.set_grid_active(False)
+        assert not gv.can_scroll_to_items()
+
+        with qtbot.waitSignal(gv.activated):
+            gv.set_grid_active(True)
+
+        assert gv.can_scroll_to_items()
+        with qtbot.assertNotEmitted(gv.activated):
+            gv.set_grid_active(True)

@@ -14,6 +14,7 @@ from .cachemanager import GraphicsItemPool, AdditionalWidgetPool
 from ....plugin.layout.calc import LayoutData
 from .pipeline import GridPipeline
 from .items import GridItemModel
+from .scroll_flow import flow_scroll_value
 from .scroll_keep import KEEP_MODES, capture_view, resolve_scroll
 from ....qt.theme import ThemeManager
 from ....qt.commands.bridge import ActionKit, Command
@@ -95,6 +96,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     layout_ready = QtCore.Signal()
     base_height_changed = QtCore.Signal()
     resized = QtCore.Signal()
+    activated = QtCore.Signal()
 
     def __init__(self, root, items: GridItemModel | None = None, parent=None):
         super().__init__(parent)
@@ -343,6 +345,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             if self._autoscroll_resume:
                 self._autoscroll_resume = False
                 self._start_auto_scroll_from_current()
+            self.activated.emit()
         else:
             self._autoscroll_resume = self.is_scrolling()
             if self._autoscroll_resume:
@@ -351,7 +354,11 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self._update_visible_items()
             AppLogger.debug(f"Grid collapsed: released {released} cells")
 
+    def can_scroll_to_items(self):
+        return self._active and self._layout_valid
+
     def _on_auto_scroll_user_interaction(self):
+        self.stop_scroll_animation()
         if self.is_scrolling():
             self._start_auto_scroll_from_current()
 
@@ -368,6 +375,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._start_auto_scroll_from_current()
 
     def _start_auto_scroll_from_current(self):
+        self.stop_scroll_animation()
         bar = self._primary_bar()
         start_value = max(bar.minimum(), min(bar.value(), bar.maximum()))
         if self._is_primary_reversed():
@@ -639,26 +647,54 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     def scroll_to_prev_row(self, animated: bool = True):
         self._scroll_row(False, animated)
 
+    def clamp_to_scroll_range(self, value: int) -> int:
+        bar = self._primary_bar()
+        return max(bar.minimum(), min(value, bar.maximum()))
+
     def _scroll_to(self, y: int, animated: bool = True):
         bar = self._primary_bar()
-        target = max(bar.minimum(), min(y, bar.maximum()))
-        self._scroll_target = target
+        target = self.clamp_to_scroll_range(y)
         distance = abs(bar.value() - target)
         if not animated or distance < 2:
-            if self._scroll_anim is not None:
-                self._scroll_anim.stop()
+            self.stop_scroll_animation()
             bar.setValue(target)
             return
-        if self._scroll_anim is None:
-            self._scroll_anim = QtCore.QPropertyAnimation(bar, b"value", self)
-            self._scroll_anim.setEasingCurve(QtCore.QEasingCurve.OutQuad)
+        duration = min(int(40 * math.log2(distance + 1)) + 2, 500)
+        self.start_scroll_animation(target, duration, QtCore.QEasingCurve.OutQuad)
+
+    def start_scroll_animation(self, target: int, duration_ms: int, easing):
+        bar = self._primary_bar()
         anim = self._scroll_anim
+        if anim is None:
+            anim = self._scroll_anim = QtCore.QPropertyAnimation(bar, b"value", self)
+        elif anim.state() == QtCore.QAbstractAnimation.Running and anim.endValue() == target and anim.easingCurve().type() == easing:
+            return
         anim.stop()
+        self._scroll_target = target
         anim.setTargetObject(bar)
-        anim.setDuration(min(int(40 * math.log2(distance + 1)) + 2, 500))
+        anim.setEasingCurve(easing)
+        anim.setDuration(duration_ms)
         anim.setStartValue(bar.value())
         anim.setEndValue(target)
         anim.start()
+
+    def stop_scroll_animation(self):
+        if self._scroll_anim is not None:
+            self._scroll_anim.stop()
+
+    def flow_target(self, index: int) -> int:
+        value = flow_scroll_value(self.rects, index, self._hz, self._primary_viewport_size(), self.index_scroll_value)
+        return self.clamp_to_scroll_range(value)
+
+    def flow_distance(self, index: int) -> int:
+        if not 0 <= index < len(self.rects):
+            return 0
+        return abs(self.flow_target(index) - self._primary_bar().value())
+
+    def flow_to_index(self, index: int, duration_ms: int):
+        if not 0 <= index < len(self.rects):
+            return
+        self.start_scroll_animation(self.flow_target(index), duration_ms, QtCore.QEasingCurve.Linear)
 
     def index_scroll_value(self, ind):
         if ind >= len(self.rects):

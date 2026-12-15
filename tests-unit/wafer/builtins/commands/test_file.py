@@ -566,3 +566,29 @@ def test_open_with_without_program_asks_for_it(option_store, monkeypatch):
     Command.invoke("file.open_with")
 
     assert asked == ["file.open_with"]
+
+
+def test_a_file_opened_from_the_grid_does_not_move_it(followed_grid):
+    ctx = followed_grid.context_at(16, path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert followed_grid.model.path() == "/img/16.png"
+    assert followed_grid.position() == 700
+
+
+def test_a_file_opened_from_another_panel_moves_the_grid(followed_grid):
+    ctx = followed_grid.context_at(16, widget=QtWidgets.QWidget(), path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert followed_grid.model.path() == "/img/16.png"
+    assert followed_grid.position() != 700
+
+
+def test_a_file_opens_without_a_follower(grid_parts):
+    ctx = grid_parts.context_at(16, path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert grid_parts.model.path() == "/img/16.png"

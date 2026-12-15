@@ -99,3 +99,67 @@ class TestWheelScrollCommand:
         assert self._scroll(1.5) == 30
         assert self._scroll(0.5) == 10
         assert self._scroll(0.5, wheel_steps=3, direction="up") == -30
+
+
+class TestSyncWithFileViewerCommands:
+    def test_the_sync_command_turns_following_on_and_off(self, grid_parts):
+        from wafer.builtins.commands import grid as grid_mod
+
+        grid_parts.registry.register("ViewerFollower", grid_parts.follower)
+        ctx = grid_parts.context_at(0)
+        assert not grid_mod.sync_file_viewer_checked()
+
+        GridViewCommands.toggle_sync_file_viewer(ctx)
+        assert grid_parts.follower.enabled and grid_mod.sync_file_viewer_checked()
+
+        GridViewCommands.toggle_sync_file_viewer(ctx)
+        assert not grid_parts.follower.enabled and not grid_mod.sync_file_viewer_checked()
+
+    def test_the_smooth_command_turns_the_flow_on_and_off(self, grid_parts):
+        from wafer.builtins.commands import grid as grid_mod
+
+        grid_parts.registry.register("ViewerFollower", grid_parts.follower)
+        ctx = grid_parts.context_at(0)
+        assert grid_mod.smooth_slideshow_checked()
+
+        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
+        assert not grid_parts.follower.smooth and not grid_mod.smooth_slideshow_checked()
+
+        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
+        assert grid_parts.follower.smooth and grid_mod.smooth_slideshow_checked()
+
+    def test_without_a_follower_the_toggles_do_nothing(self, grid_parts):
+        from wafer.builtins.commands import grid as grid_mod
+
+        ctx = grid_parts.context_at(0)
+
+        GridViewCommands.toggle_sync_file_viewer(ctx)
+        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
+
+        assert not grid_mod.sync_file_viewer_checked()
+        assert not grid_mod.smooth_slideshow_checked()
+        assert not grid_parts.follower.enabled and grid_parts.follower.smooth
+
+    def test_showing_a_cell_does_not_move_the_grid(self, followed_grid):
+        gv = followed_grid.gv
+        ctx = followed_grid.context_at(16)
+        assert gv.index_at_pos(ctx.pos) == 16
+
+        GridViewCommands.show_at_pos(ctx)
+
+        assert followed_grid.model.path() == "/img/16.png"
+        assert followed_grid.position() == 700
+
+    def test_the_grid_follows_a_file_shown_another_way(self, followed_grid):
+        followed_grid.model.set_current_index(16)
+
+        assert followed_grid.position() != 700
+
+    def test_a_cell_is_shown_without_a_follower(self, grid_parts):
+        grid_parts.gv._primary_bar().setValue(700)
+        ctx = grid_parts.context_at(16)
+
+        GridViewCommands.show_at_pos(ctx)
+
+        assert grid_parts.model.path() == "/img/16.png"
+        assert grid_parts.position() == 700

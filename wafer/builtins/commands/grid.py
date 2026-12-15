@@ -5,6 +5,7 @@ from PySide6 import QtCore, QtGui
 
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
+from ...app.viewer.grid.viewer_follow import following_paused
 from ...core.lang.manager import t
 from ...core.logs import AppLogger
 from ...core.common.paths import normalize_path, containing_dir
@@ -89,6 +90,20 @@ def _keep_mode_checked(mode: str):
     return g is not None and getattr(g, "keep_mode", None) == mode
 
 
+def _follower():
+    return InstanceRegistry.instance().get_one("ViewerFollower")
+
+
+def sync_file_viewer_checked():
+    follower = _follower()
+    return follower is not None and follower.enabled
+
+
+def smooth_slideshow_checked():
+    follower = _follower()
+    return follower is not None and follower.smooth
+
+
 def _autoscroll_checked():
     g = _grid()
     return g is not None and g.is_scrolling()
@@ -131,7 +146,8 @@ class GridViewCommands(ActionKit.MenuBase):
         if resolved is None:
             return
         _, path = resolved
-        GridViewCommands.get_file_list_provider(ctx).on_file_set(path)
+        with following_paused(ctx.get_instance("ViewerFollower")):
+            GridViewCommands.get_file_list_provider(ctx).on_file_set(path)
 
     @staticmethod
     def _scroll_to_index(ctx, index: int | None):
@@ -320,6 +336,18 @@ class GridViewCommands(ActionKit.MenuBase):
         scroll.start_auto_scroll(adjusted, new_base)
 
     @staticmethod
+    def toggle_sync_file_viewer(ctx):
+        follower = ctx.get_instance("ViewerFollower")
+        if follower is not None:
+            follower.set_enabled(not follower.enabled)
+
+    @staticmethod
+    def toggle_smooth_slideshow_scroll(ctx):
+        follower = ctx.get_instance("ViewerFollower")
+        if follower is not None:
+            follower.set_smooth(not follower.smooth)
+
+    @staticmethod
     def toggle_overlay(ctx):
         host = _overlay_host()
         if host is None:
@@ -466,6 +494,19 @@ class GridViewCommands(ActionKit.MenuBase):
                 display="Toggle cell overlay",
                 func=cls.toggle_cell_overlay,
                 params=[ActionKit.Param(name="name", value="", required=True)],
+            ),
+            "Sync with FileViewer/:Sync with FileViewer",
+            ActionKit.Command(
+                path="Sync with FileViewer/grid.sync_file_viewer",
+                display="Sync with FileViewer",
+                func=cls.toggle_sync_file_viewer,
+                checked=sync_file_viewer_checked,
+            ),
+            ActionKit.Command(
+                path="Sync with FileViewer/grid.smooth_slideshow_scroll",
+                display="Smooth Scroll in Slideshow",
+                func=cls.toggle_smooth_slideshow_scroll,
+                checked=smooth_slideshow_checked,
             ),
             "Keep Position/:Keep Position",
             *[

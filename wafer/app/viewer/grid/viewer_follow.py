@@ -1,6 +1,10 @@
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from PySide6 import QtCore
+
+
+def following_paused(follower):
+    return nullcontext() if follower is None else follower.paused()
 
 
 class ViewerFollower(QtCore.QObject):

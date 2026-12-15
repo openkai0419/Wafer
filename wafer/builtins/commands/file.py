@@ -16,6 +16,7 @@ from ...core.platform.folders import show_in_explorer as reveal_in_explorer, ope
 from ...core.logs import AppLogger
 from ...qt.common.notifier import Notifier, notification_target
 from ...core.common.paths import containing_dir, normalize_path
+from ...app.viewer.grid.viewer_follow import following_paused
 from ...app.viewer.path_reveal import scroll_grid_to_path
 from ...core.common.virtual_paths import is_virtual_path
 from ...qt.common.dispatcher import CancelToken, Dispatcher
@@ -223,7 +224,10 @@ def show_file(ctx, provider):
     path = _ctx_path(ctx)
     if not path:
         return
-    provider.on_file_set(path)
+    widget = ctx._widget
+    opened_from_grid = widget is not None and widget is ctx.get_instance("GridView")
+    with following_paused(ctx.get_instance("ViewerFollower") if opened_from_grid else None):
+        provider.on_file_set(path)
 
 
 @require(w="MainWindow")

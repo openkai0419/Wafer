@@ -18,6 +18,7 @@ from ...qt.common.rate_limit import qt_debounce
 from ...core.ipc.node import Node
 from .ipc_bridge import ViewerIpcBridge
 from .grid.grid_view import GridView
+from .grid.viewer_follow import ViewerFollower
 from .grid.items import GridItemModel
 from .preview.file_model import FileViewModel
 from .preview.file_viewer import FileViewerController
@@ -426,6 +427,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.meta_viewer_widget = MetaViewerWidget()
         self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self, contained_order=lambda: self.search_service.get("contained_order", CONTAINED_SEPARATE))
         self.file_viewer = FileViewerController(self.file_model, self.content_viewer, self.meta_viewer_widget, self.file_list_provider, self)
+        self.viewer_follower = ViewerFollower(self.grid_view, self.file_model, self.file_viewer, self)
         self.path_revealer = PathRevealer(self)
         self.meta_viewer_widget.reload_requested.connect(self.file_viewer.reload_meta)
         UI.register_instance("FileViewerController", self.file_viewer)
@@ -433,6 +435,7 @@ class MainWindow(QtWidgets.QMainWindow):
         UI.register_instance("ContentViewerWidget", self.content_viewer)
         UI.register_instance("FileViewModel", self.file_model)
         UI.register_instance("GridItemModel", self.grid_items)
+        UI.register_instance("ViewerFollower", self.viewer_follower)
 
         self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False, shows_notices=False)
         self._layout_manager.register("Folder Tree", self._create_folder_panel)
@@ -541,6 +544,8 @@ class MainWindow(QtWidgets.QMainWindow):
             "scroll_index": self.grid_view.get_center_image_index(),
             "scroll_anchor": self.grid_view.scroll_anchor,
             "keep_mode": self.grid_view.keep_mode,
+            "follow_viewer": self.viewer_follower.enabled,
+            "smooth_slideshow": self.viewer_follower.smooth,
         }
 
     def _restore_grid(self, state):
@@ -562,6 +567,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("center")
         if "keep_mode" in state:
             self.grid_view.set_keep_mode(state["keep_mode"])
+        if "smooth_slideshow" in state:
+            self.viewer_follower.set_smooth(bool(state["smooth_slideshow"]))
+        if "follow_viewer" in state:
+            self.viewer_follower.set_enabled(bool(state["follow_viewer"]))
 
     def sync_service_from_ui(self):
         dirs = self.folder_view.get_selected_paths()

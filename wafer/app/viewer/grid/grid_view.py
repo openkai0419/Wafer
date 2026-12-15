@@ -236,6 +236,9 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         vp = self.viewport()
         return vp.height() if self._hz else vp.width()
 
+    def scroll_viewport_length(self):
+        return self._primary_viewport_size()
+
     def _secondary_viewport_size(self):
         vp = self.viewport()
         return vp.width() if self._hz else vp.height()

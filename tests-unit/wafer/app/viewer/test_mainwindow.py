@@ -1032,7 +1032,35 @@ class TestGridState:
             win = MainWindow.__new__(MainWindow)
             win.grid_view = MagicMock()
             win.grid_view.keep_mode = "selection"
+            win.viewer_follower = self._follower()
             return win
+
+    def _follower(self):
+        from wafer.app.viewer.grid.viewer_follow import ViewerFollower
+
+        return ViewerFollower(MagicMock(), MagicMock(), MagicMock())
+
+    def test_the_viewer_follow_settings_come_back_as_saved(self, qtbot):
+        saved = self._make_win()
+        saved.viewer_follower.set_enabled(True)
+        saved.viewer_follower.set_smooth(False)
+        state = saved._save_grid()
+
+        restored = self._make_win()
+        restored._restore_grid(state)
+
+        assert state["follow_viewer"] is True
+        assert state["smooth_slideshow"] is False
+        assert restored.viewer_follower.enabled is True
+        assert restored.viewer_follower.smooth is False
+
+    def test_an_old_state_without_the_viewer_follow_keys_keeps_the_defaults(self, qtbot):
+        win = self._make_win()
+
+        win._restore_grid({"keep_mode": "center_path"})
+
+        assert win.viewer_follower.enabled is False
+        assert win.viewer_follower.smooth is True
 
     def test_save_grid_writes_keep_mode(self):
         state = self._make_win()._save_grid()

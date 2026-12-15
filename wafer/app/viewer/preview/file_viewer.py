@@ -104,6 +104,9 @@ def _format_meta(engine, path, dbpath):
 class FileViewerController(QtCore.QObject):
     _DEFAULT_AUTOPLAY_INTERVAL = 3000
 
+    slide_shown = QtCore.Signal(int, int)
+    slideshow_stopped = QtCore.Signal()
+
     def __init__(self, model: FileViewModel, content_viewer: ContentViewerWidget, meta_viewer: MetaViewerWidget, file_list_provider: FileListProvider | None = None, parent=None):
         super().__init__(parent)
         self.model = model
@@ -441,8 +444,10 @@ class FileViewerController(QtCore.QObject):
             held = plugin.set_autoplay(lambda gen=gen: self._on_plugin_advance(gen))
             if held:
                 self._autoplay_held = True
+                self.slide_shown.emit(0, self._navigation_step(1, True))
                 return
         self._autoplay_timer.start(self._autoplay_interval)
+        self.slide_shown.emit(self._autoplay_interval, self._navigation_step(1, True))
 
     def _unbind_autoplay(self, plugin_name: str):
         if not self._autoplay_active:
@@ -485,6 +490,7 @@ class FileViewerController(QtCore.QObject):
         self._arm_autoplay()
 
     def stop_autoplay(self):
+        was_active = self._autoplay_active
         self._autoplay_active = False
         self._autoplay_timer.stop()
         self._autoplay_generation += 1
@@ -492,6 +498,8 @@ class FileViewerController(QtCore.QObject):
         if plugin is not None:
             plugin.set_autoplay(None)
         self._autoplay_held = False
+        if was_active:
+            self.slideshow_stopped.emit()
 
     def toggle_autoplay(self, interval_ms: int | None = None, loop: bool | None = None):
         if self._autoplay_active:

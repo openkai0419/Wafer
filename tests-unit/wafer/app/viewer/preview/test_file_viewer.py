@@ -288,6 +288,80 @@ class TestAutoplayState:
         assert w._autoplay_interval == 500
         w.stop_autoplay()
 
+    def _record_slides(self, w):
+        slides = []
+        w.slide_shown.connect(lambda duration, count: slides.append((duration, count)))
+        return slides
+
+    def test_a_slide_reports_how_long_it_is_shown(self, qtbot):
+        w, _ = self._make_controller(qtbot)
+        w.content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
+        w._set_target_contexts((_context("a"),))
+        slides = self._record_slides(w)
+
+        w.start_autoplay(interval_ms=1000)
+
+        assert slides == [(1000, 1)]
+        w.stop_autoplay()
+
+    def test_a_slide_with_two_images_reports_both(self, qtbot):
+        w, _ = self._make_controller(qtbot)
+        w.content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
+        w._set_target_contexts((_context("a"), _context("b")))
+        slides = self._record_slides(w)
+
+        w.start_autoplay(interval_ms=1000)
+
+        assert slides == [(1000, 2)]
+        w.stop_autoplay()
+
+    def test_a_plugin_that_decides_the_end_reports_no_duration(self, qtbot):
+        w, _ = self._make_controller(qtbot)
+
+        class HoldPlugin(WidgetViewerPlugin):
+            NAME = "_test_hold_reports"
+            EXTENSIONS = (".test",)
+            PRIORITY = 1
+
+            def set_autoplay(self, advance):
+                return advance is not None
+
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        viewer_resolver.registry._instances[HoldPlugin.NAME] = HoldPlugin()
+        w.content_viewer._current_plugin_name = HoldPlugin.NAME
+        w._set_target_contexts((_context("a"),))
+        slides = self._record_slides(w)
+
+        w.start_autoplay(interval_ms=1000)
+
+        assert slides == [(0, 1)]
+        del viewer_resolver.registry._instances[HoldPlugin.NAME]
+        w.stop_autoplay()
+
+    def test_stopping_the_slideshow_is_reported_once(self, qtbot):
+        w, _ = self._make_controller(qtbot)
+        stops = []
+        w.slideshow_stopped.connect(lambda: stops.append(True))
+        w.start_autoplay(interval_ms=1000)
+
+        w.stop_autoplay()
+        w.stop_autoplay()
+
+        assert stops == [True]
+
+    def test_showing_a_file_without_a_slideshow_reports_nothing(self, qtbot):
+        w, _ = self._make_controller(qtbot)
+        slides = self._record_slides(w)
+        stops = []
+        w.slideshow_stopped.connect(lambda: stops.append(True))
+
+        w._arm_autoplay()
+        w.stop_autoplay()
+
+        assert slides == []
+        assert stops == []
+
 
 class TestViewerBatchNavigation:
     def _make_controller(self, qtbot):

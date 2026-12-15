@@ -4,7 +4,7 @@ from itertools import pairwise
 import pytest
 from PySide6 import QtCore
 
-from wafer.app.viewer.grid.scroll_flow import flow_scroll_value
+from wafer.app.viewer.grid.scroll_flow import flow_scroll_value, line_of
 from wafer.plugin.layout.calc import LayoutData
 from wafer.plugin.layout.handler import layout_registry
 
@@ -64,19 +64,45 @@ def test_the_flow_runs_the_other_way_in_a_reversed_axis():
     assert values[2] - values[3] == 25
 
 
+def anchored_value(rects, anchor, orientation):
+    def value_at(i):
+        start, size = line_of(rects[i], orientation <= 1)
+        if anchor == "center":
+            return int(start + size / 2 - VIEWPORT / 2)
+        return start + size - VIEWPORT if orientation == 3 else start
+
+    return value_at
+
+
+def stands_in_a_row(rects, index, horizontal):
+    line = line_of(rects[index], horizontal)
+    center = line[0] + line[1] / 2
+    others = (line_of(rects[i], horizontal) for i in rects.calculate_visible_indices(center, center))
+    return all(other == line for other in others if other[0] <= center < other[0] + other[1])
+
+
+@pytest.mark.parametrize("orientation", range(4))
+@pytest.mark.parametrize("anchor", ["top", "center"])
 @pytest.mark.parametrize("layout", ["masonry", "bento", "multiSpan", "multiSpanTiling", "spiral"])
-def test_the_shown_image_stays_on_screen(layout):
+def test_the_shown_image_stays_on_screen(layout, anchor, orientation):
     rng = random.Random(7)
     aspects = [rng.choice([0.5, 0.68, 1.0, 1.5, 1.78]) for _ in range(500)]
-    calc = layout_registry.get(layout).create_calculator(aspects, 150, 4, 1000, VIEWPORT, 0)
+    horizontal = orientation <= 1
+    container = (1000, VIEWPORT) if horizontal else (VIEWPORT, 1000)
+    calc = layout_registry.get(layout).create_calculator(aspects, 150, 4, *container, orientation)
     calc.run()
     rects = calc._result
-    value_at = center_value(rects)
+    value_at = anchored_value(rects, anchor, orientation)
 
     for i in range(len(rects)):
-        flowed = flow_scroll_value(rects, i, True, VIEWPORT, value_at)
-        allowed = max(0, (VIEWPORT - rects[i].height()) / 2)
-        assert abs(flowed - value_at(i)) <= allowed + 1, f"{layout} #{i}"
+        start, size = line_of(rects[i], horizontal)
+        flowed = flow_scroll_value(rects, i, horizontal, VIEWPORT, value_at)
+        if size > VIEWPORT:
+            assert flowed == value_at(i), f"#{i}"
+        elif stands_in_a_row(rects, i, horizontal):
+            assert flowed < start + size and start < flowed + VIEWPORT, f"#{i}"
+        else:
+            assert flowed - 1 <= start and start + size <= flowed + VIEWPORT + 1, f"#{i}"
 
 
 def test_a_single_image_and_the_last_image_have_a_position():

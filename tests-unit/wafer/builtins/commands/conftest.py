@@ -87,4 +87,3 @@ def followed_grid(grid_parts):
     bar = grid_parts.gv._primary_bar()
     bar.setValue(700)
     return grid_parts
-

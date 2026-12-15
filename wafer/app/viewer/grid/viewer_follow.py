@@ -17,9 +17,10 @@ class ViewerFollower(QtCore.QObject):
         self.smooth = True
         self.behind = False
         self.pause_depth = 0
+        self.paused_path = None
         model.pathChanged.connect(self.on_path_changed)
         file_viewer.slide_shown.connect(self.on_slide_shown)
-        file_viewer.slideshow_stopped.connect(self.on_slideshow_stopped)
+        file_viewer.slideshow_stopped.connect(view.stop_flow)
         view.layout_ready.connect(self.on_grid_ready)
         view.activated.connect(self.on_grid_ready)
 
@@ -31,14 +32,14 @@ class ViewerFollower(QtCore.QObject):
             self.move_once()
             return
         self.behind = False
-        self.view.stop_scroll_animation()
+        self.view.stop_flow()
 
     def set_smooth(self, smooth: bool) -> None:
         if smooth == self.smooth:
             return
         self.smooth = smooth
         if not smooth:
-            self.on_slideshow_stopped()
+            self.view.stop_flow()
 
     @contextmanager
     def paused(self):
@@ -69,17 +70,17 @@ class ViewerFollower(QtCore.QObject):
         self.behind = False
         self.view.scroll_to_index(index, animated=True)
 
-    def on_slideshow_stopped(self) -> None:
-        if self.enabled:
-            self.view.stop_scroll_animation()
-
     def on_path_changed(self, path) -> None:
+        self.paused_path = path if self.pause_depth else None
         if self.pause_depth or (self.smooth and self.file_viewer.autoplay_active):
             return
         self.move_once()
 
     def on_slide_shown(self, duration_ms: int, count: int) -> None:
         if not self.smooth:
+            return
+        if duration_ms == 0 and self.model.path() == self.paused_path:
+            self.view.stop_flow()
             return
         index = self.target_index()
         if index is None:

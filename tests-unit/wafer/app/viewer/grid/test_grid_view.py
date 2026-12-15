@@ -1247,6 +1247,27 @@ class TestFlow:
         assert not self.running(gv)
         assert bar.value() == value
 
+    def test_a_relayout_during_a_flow_keeps_what_is_on_screen(self, gv):
+        bar = gv._primary_bar()
+        gv.flow_to_index(38, 5000)
+        gv._scroll_anim.setCurrentTime(1000)
+        shown = bar.value()
+
+        gv.invalidate()
+        gv._on_layout_ready(_tiles(40, 4))
+
+        assert 0 < shown < bar.maximum()
+        assert bar.value() == pytest.approx(shown, abs=1)
+
+    def test_a_relayout_during_a_single_move_goes_to_its_end(self, gv):
+        gv.scroll_to_index(20, animated=True)
+        gv._scroll_anim.setCurrentTime(50)
+
+        gv.invalidate()
+        gv._on_layout_ready(_tiles(40, 4))
+
+        assert gv._primary_bar().value() == pytest.approx(gv.index_scroll_value(20), abs=1)
+
     def test_a_repeated_scroll_to_the_same_place_does_not_restart(self, gv):
         gv.scroll_to_index(30, animated=True)
         gv._scroll_anim.setCurrentTime(150)

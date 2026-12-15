@@ -583,7 +583,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         return self.rects.index_at_point(center)
 
     def _effective_scroll_top(self, bar):
-        if self._scroll_anim is not None and self._scroll_anim.state() == QtCore.QAbstractAnimation.Running:
+        if self.is_animating() and not self.is_flowing():
             return self._scroll_target
         return bar.value()
 
@@ -670,7 +670,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         anim = self._scroll_anim
         if anim is None:
             anim = self._scroll_anim = QtCore.QPropertyAnimation(bar, b"value", self)
-        elif anim.state() == QtCore.QAbstractAnimation.Running and anim.endValue() == target and anim.easingCurve().type() == easing:
+        elif self.is_animating() and anim.endValue() == target and anim.easingCurve().type() == easing:
             return
         anim.stop()
         self._scroll_target = target
@@ -684,6 +684,16 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     def stop_scroll_animation(self):
         if self._scroll_anim is not None:
             self._scroll_anim.stop()
+
+    def is_animating(self) -> bool:
+        return self._scroll_anim is not None and self._scroll_anim.state() == QtCore.QAbstractAnimation.Running
+
+    def is_flowing(self) -> bool:
+        return self.is_animating() and self._scroll_anim.easingCurve().type() == QtCore.QEasingCurve.Linear
+
+    def stop_flow(self):
+        if self.is_flowing():
+            self.stop_scroll_animation()
 
     def flow_target(self, index: int) -> int:
         value = flow_scroll_value(self.rects, index, self._hz, self._primary_viewport_size(), self.index_scroll_value)

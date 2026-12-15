@@ -44,13 +44,15 @@ def between_rows(rects, index: int, horizontal: bool, first: int, stop: int, val
 
 
 def around_index(rects, index: int, horizontal: bool, viewport: int, value_at: Callable[[int], int], crossing: int) -> int:
+    own = value_at(index)
+    start, size = line_of(rects[index], horizontal)
+    if size > viewport:
+        return own
     span = 2 * max(1, crossing)
     low = max(0, index - span // 2)
     high = min(len(rects), index - span // 2 + span)
-    own = value_at(index)
     near = [v for v in (value_at(i) for i in range(low, high)) if abs(v - own) <= viewport]
-    slack = max(0, (viewport - line_of(rects[index], horizontal)[1]) / 2)
-    return round(min(max(sum(near) / len(near), own - slack), own + slack))
+    return round(min(max(sum(near) / len(near), start + size - viewport), start))
 
 
 def flow_scroll_value(rects, index: int, horizontal: bool, viewport: int, value_at: Callable[[int], int]) -> int:

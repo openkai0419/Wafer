@@ -190,10 +190,12 @@ def test_stopping_the_slideshow_stops_the_flow(gv, model, viewer, follower):
     assert value != gv.flow_target(24)
 
 
-def test_turning_it_off_stops_the_move(gv, model, follower):
+def test_turning_it_off_stops_the_flow(gv, model, viewer, follower):
+    model.set_current_index(20)
+    viewer.start_autoplay(interval_ms=2000)
     follower.set_enabled(True)
-    model.set_current_index(30)
-    gv._scroll_anim.setCurrentTime(50)
+    settle(gv)
+    viewer.slide_shown.emit(2000, 4)
     assert running(gv)
 
     follower.set_enabled(False)
@@ -214,14 +216,24 @@ def test_turning_smooth_off_stops_the_flow(gv, model, viewer, follower):
     assert not running(gv)
 
 
-def test_a_scroll_the_follower_did_not_start_survives_the_end_of_a_slideshow(gv, viewer, follower):
+@pytest.mark.parametrize(
+    "stop",
+    [
+        lambda viewer, follower: viewer.stop_autoplay(),
+        lambda viewer, follower: follower.set_smooth(False),
+        lambda viewer, follower: follower.set_enabled(False),
+    ],
+    ids=["slideshow", "smooth", "sync"],
+)
+def test_a_single_move_reaches_its_end_when_the_flow_is_stopped(gv, viewer, follower, stop):
+    follower.set_enabled(True)
     viewer.start_autoplay(interval_ms=2000)
     gv.scroll_to_index(30, animated=True)
-    assert running(gv)
+    gv._scroll_anim.setCurrentTime(50)
 
-    viewer.stop_autoplay()
+    stop(viewer, follower)
 
-    assert running(gv)
+    assert settle(gv) == centered(gv, 30)
 
 
 def test_a_file_missing_from_the_grid_is_ignored_silently(gv, model, follower):
@@ -352,6 +364,61 @@ def test_paused_ignores_the_change(gv, model, follower):
 
     model.set_current_index(25)
     assert settle(gv) == centered(gv, 25)
+
+
+def test_a_video_opened_from_the_grid_does_not_move_it(gv, model, viewer, follower):
+    follower.set_enabled(True)
+    viewer.start_autoplay(interval_ms=2000)
+
+    with follower.paused():
+        model.set_current_index(21)
+    viewer.slide_shown.emit(0, 1)
+    assert settle(gv) == 0
+
+    model.set_current_index(25)
+    viewer.slide_shown.emit(0, 1)
+    assert settle(gv) == centered(gv, 25)
+
+
+def test_a_video_opened_from_the_grid_does_not_move_it_after_a_relayout(gv, model, viewer, follower):
+    follower.set_enabled(True)
+    viewer.start_autoplay(interval_ms=2000)
+    with follower.paused():
+        model.set_current_index(21)
+    gv.invalidate()
+    viewer.slide_shown.emit(0, 1)
+
+    gv._on_layout_ready(_tiles(40, 4))
+    QtWidgets.QApplication.processEvents()
+
+    assert settle(gv) == 0
+
+
+def test_a_video_opened_from_the_grid_ends_the_flow_of_the_image_before_it(gv, model, viewer, follower):
+    model.set_current_index(20)
+    viewer.start_autoplay(interval_ms=2000)
+    follower.set_enabled(True)
+    settle(gv)
+    viewer.slide_shown.emit(2000, 4)
+    gv._scroll_anim.setCurrentTime(500)
+    here = gv._primary_bar().value()
+
+    with follower.paused():
+        model.set_current_index(25)
+    viewer.slide_shown.emit(0, 1)
+
+    assert settle(gv) == here
+
+
+def test_an_image_opened_from_the_grid_flows_on(gv, model, viewer, follower):
+    follower.set_enabled(True)
+    viewer.start_autoplay(interval_ms=2000)
+
+    with follower.paused():
+        model.set_current_index(9)
+    viewer.slide_shown.emit(2000, 1)
+
+    assert settle(gv) == gv.flow_target(10) != 0
 
 
 def test_the_selection_is_not_changed(gv, model, follower):

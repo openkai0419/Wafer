@@ -12,7 +12,6 @@ PATHS = [f"/img/{i}.png" for i in range(40)]
 def parts(qtbot):
     from wafer.app.viewer.grid.grid_view import GridView
     from wafer.app.viewer.preview.file_model import FileViewModel
-    from wafer.app.viewer.preview.file_viewer import FileViewerController
 
     with patch("wafer.app.viewer.grid.grid_view.grid_resolver"):
         gv = GridView(MagicMock())
@@ -28,9 +27,7 @@ def parts(qtbot):
         gv._primary_bar().setValue(0)
         model = FileViewModel()
         model.set_items(PATHS, PATHS)
-        viewer = FileViewerController(model, MagicMock(), MagicMock())
-        yield gv, model, viewer
-        viewer.stop_autoplay()
+        yield gv, model
         gv.stop_scroll_animation()
         gv.close()
 
@@ -46,16 +43,10 @@ def model(parts):
 
 
 @pytest.fixture
-def viewer(parts):
-    return parts[2]
-
-
-@pytest.fixture
 def follower(parts):
     from wafer.app.viewer.grid.viewer_follow import ViewerFollower
 
-    gv, model, viewer = parts
-    return ViewerFollower(gv, model, viewer)
+    return ViewerFollower(*parts)
 
 
 def settle(gv):
@@ -70,7 +61,7 @@ def running(gv):
 
 
 def centered(gv, index):
-    return gv.clamp_to_scroll_range(gv.index_scroll_value(index))
+    return min(max(gv.index_scroll_value(index), 0), gv._primary_bar().maximum())
 
 
 def test_off_by_default_the_grid_stays(gv, model, follower):
@@ -96,144 +87,6 @@ def test_turning_it_on_goes_to_the_current_file(gv, model, follower):
     follower.set_enabled(True)
 
     assert settle(gv) == centered(gv, 21)
-
-
-def test_a_smooth_slideshow_flows_toward_the_next_image(gv, model, viewer, follower):
-    model.set_current_index(20)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-
-    viewer.slide_shown.emit(2000, 1)
-
-    anim = gv._scroll_anim
-    assert anim.endValue() == gv.flow_target(21) != centered(gv, 20)
-    assert anim.duration() == 2000
-    assert anim.easingCurve().type() == QtCore.QEasingCurve.Linear
-
-
-def test_a_smooth_slideshow_does_not_jump_on_each_file_change(gv, model, viewer, follower):
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-
-    model.set_current_index(21)
-
-    assert not running(gv)
-    assert gv._primary_bar().value() == 0
-
-
-def test_a_slideshow_without_smooth_moves_once_per_image(gv, model, viewer, follower):
-    follower.set_enabled(True)
-    follower.set_smooth(False)
-    viewer.start_autoplay(interval_ms=2000)
-
-    model.set_current_index(25)
-    assert settle(gv) == centered(gv, 25)
-    viewer.slide_shown.emit(2000, 1)
-
-    assert not running(gv)
-    assert gv._primary_bar().value() == centered(gv, 25)
-
-
-def test_a_video_slide_goes_to_its_file_and_waits(gv, model, viewer, follower):
-    model.set_current_index(25)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-    gv._primary_bar().setValue(0)
-
-    viewer.slide_shown.emit(0, 1)
-
-    assert settle(gv) == centered(gv, 25)
-    assert gv._scroll_anim.easingCurve().type() != QtCore.QEasingCurve.Linear
-    assert not running(gv)
-
-
-def test_a_far_slide_jumps_instead_of_flowing(gv, model, viewer, follower):
-    gv._primary_bar().setValue(gv._primary_bar().maximum())
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-    model.set_current_index(0)
-
-    viewer.slide_shown.emit(2000, 1)
-
-    assert gv._scroll_anim.easingCurve().type() != QtCore.QEasingCurve.Linear
-    assert settle(gv) == centered(gv, 0)
-
-
-def test_the_last_slide_does_not_fail(gv, model, viewer, follower):
-    model.set_current_index(39)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-
-    viewer.slide_shown.emit(2000, 5)
-
-    assert running(gv)
-    assert gv._scroll_anim.duration() == 2000
-    assert gv._scroll_anim.endValue() == gv.flow_target(39)
-
-
-def test_stopping_the_slideshow_stops_the_flow(gv, model, viewer, follower):
-    model.set_current_index(20)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-    viewer.slide_shown.emit(2000, 4)
-    gv._scroll_anim.setCurrentTime(500)
-    assert running(gv)
-
-    viewer.stop_autoplay()
-
-    value = gv._primary_bar().value()
-    assert not running(gv)
-    assert value != gv.flow_target(24)
-
-
-def test_turning_it_off_stops_the_flow(gv, model, viewer, follower):
-    model.set_current_index(20)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-    viewer.slide_shown.emit(2000, 4)
-    assert running(gv)
-
-    follower.set_enabled(False)
-
-    assert not running(gv)
-
-
-def test_turning_smooth_off_stops_the_flow(gv, model, viewer, follower):
-    model.set_current_index(20)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-    viewer.slide_shown.emit(2000, 4)
-    assert running(gv)
-
-    follower.set_smooth(False)
-
-    assert not running(gv)
-
-
-@pytest.mark.parametrize(
-    "stop",
-    [
-        lambda viewer, follower: viewer.stop_autoplay(),
-        lambda viewer, follower: follower.set_smooth(False),
-        lambda viewer, follower: follower.set_enabled(False),
-    ],
-    ids=["slideshow", "smooth", "sync"],
-)
-def test_a_single_move_reaches_its_end_when_the_flow_is_stopped(gv, viewer, follower, stop):
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-    gv.scroll_to_index(30, animated=True)
-    gv._scroll_anim.setCurrentTime(50)
-
-    stop(viewer, follower)
-
-    assert settle(gv) == centered(gv, 30)
 
 
 def test_a_file_missing_from_the_grid_is_ignored_silently(gv, model, follower):
@@ -364,61 +217,6 @@ def test_paused_ignores_the_change(gv, model, follower):
 
     model.set_current_index(25)
     assert settle(gv) == centered(gv, 25)
-
-
-def test_a_video_opened_from_the_grid_does_not_move_it(gv, model, viewer, follower):
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-
-    with follower.paused():
-        model.set_current_index(21)
-    viewer.slide_shown.emit(0, 1)
-    assert settle(gv) == 0
-
-    model.set_current_index(25)
-    viewer.slide_shown.emit(0, 1)
-    assert settle(gv) == centered(gv, 25)
-
-
-def test_a_video_opened_from_the_grid_does_not_move_it_after_a_relayout(gv, model, viewer, follower):
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-    with follower.paused():
-        model.set_current_index(21)
-    gv.invalidate()
-    viewer.slide_shown.emit(0, 1)
-
-    gv._on_layout_ready(_tiles(40, 4))
-    QtWidgets.QApplication.processEvents()
-
-    assert settle(gv) == 0
-
-
-def test_a_video_opened_from_the_grid_ends_the_flow_of_the_image_before_it(gv, model, viewer, follower):
-    model.set_current_index(20)
-    viewer.start_autoplay(interval_ms=2000)
-    follower.set_enabled(True)
-    settle(gv)
-    viewer.slide_shown.emit(2000, 4)
-    gv._scroll_anim.setCurrentTime(500)
-    here = gv._primary_bar().value()
-
-    with follower.paused():
-        model.set_current_index(25)
-    viewer.slide_shown.emit(0, 1)
-
-    assert settle(gv) == here
-
-
-def test_an_image_opened_from_the_grid_flows_on(gv, model, viewer, follower):
-    follower.set_enabled(True)
-    viewer.start_autoplay(interval_ms=2000)
-
-    with follower.paused():
-        model.set_current_index(9)
-    viewer.slide_shown.emit(2000, 1)
-
-    assert settle(gv) == gv.flow_target(10) != 0
 
 
 def test_the_selection_is_not_changed(gv, model, follower):

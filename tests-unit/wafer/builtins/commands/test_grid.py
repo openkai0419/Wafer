@@ -115,30 +115,15 @@ class TestSyncWithFileViewerCommands:
         GridViewCommands.toggle_sync_file_viewer(ctx)
         assert not grid_parts.follower.enabled and not grid_mod.sync_file_viewer_checked()
 
-    def test_the_smooth_command_turns_the_flow_on_and_off(self, grid_parts):
-        from wafer.builtins.commands import grid as grid_mod
-
-        grid_parts.registry.register("ViewerFollower", grid_parts.follower)
-        ctx = grid_parts.context_at(0)
-        assert grid_mod.smooth_slideshow_checked()
-
-        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
-        assert not grid_parts.follower.smooth and not grid_mod.smooth_slideshow_checked()
-
-        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
-        assert grid_parts.follower.smooth and grid_mod.smooth_slideshow_checked()
-
-    def test_without_a_follower_the_toggles_do_nothing(self, grid_parts):
+    def test_without_a_follower_the_command_does_nothing(self, grid_parts):
         from wafer.builtins.commands import grid as grid_mod
 
         ctx = grid_parts.context_at(0)
 
         GridViewCommands.toggle_sync_file_viewer(ctx)
-        GridViewCommands.toggle_smooth_slideshow_scroll(ctx)
 
         assert not grid_mod.sync_file_viewer_checked()
-        assert not grid_mod.smooth_slideshow_checked()
-        assert not grid_parts.follower.enabled and grid_parts.follower.smooth
+        assert not grid_parts.follower.enabled
 
     def test_showing_a_cell_does_not_move_the_grid(self, followed_grid):
         gv = followed_grid.gv

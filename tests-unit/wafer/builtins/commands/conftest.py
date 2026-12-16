@@ -50,7 +50,6 @@ def grid_parts(qtbot, monkeypatch):
     from wafer.app.viewer.grid.grid_view import GridView
     from wafer.app.viewer.grid.viewer_follow import ViewerFollower
     from wafer.app.viewer.preview.file_model import FileViewModel
-    from wafer.app.viewer.preview.file_viewer import FileViewerController
 
     registry = InstanceRegistry()
     monkeypatch.setattr(InstanceRegistry, "_instance", registry)
@@ -67,15 +66,13 @@ def grid_parts(qtbot, monkeypatch):
         QtWidgets.QApplication.processEvents()
         model = FileViewModel()
         model.set_items(PATHS, PATHS)
-        viewer = FileViewerController(model, MagicMock(), MagicMock())
-        follower = ViewerFollower(gv, model, viewer)
+        follower = ViewerFollower(gv, model)
         registry.register("GridView", gv)
         provider = ModelProvider(model)
         registry.register("FileListProvider", provider)
         parts = GridParts(gv, model, follower, registry)
         parts.provider = provider
         yield parts
-        viewer.stop_autoplay()
         gv.stop_scroll_animation()
         gv.close()
 

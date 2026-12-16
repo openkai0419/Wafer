@@ -427,7 +427,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.meta_viewer_widget = MetaViewerWidget()
         self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self, contained_order=lambda: self.search_service.get("contained_order", CONTAINED_SEPARATE))
         self.file_viewer = FileViewerController(self.file_model, self.content_viewer, self.meta_viewer_widget, self.file_list_provider, self)
-        self.viewer_follower = ViewerFollower(self.grid_view, self.file_model, self.file_viewer, self)
+        self.viewer_follower = ViewerFollower(self.grid_view, self.file_model, self)
         self.path_revealer = PathRevealer(self)
         self.meta_viewer_widget.reload_requested.connect(self.file_viewer.reload_meta)
         UI.register_instance("FileViewerController", self.file_viewer)
@@ -545,7 +545,6 @@ class MainWindow(QtWidgets.QMainWindow):
             "scroll_anchor": self.grid_view.scroll_anchor,
             "keep_mode": self.grid_view.keep_mode,
             "follow_viewer": self.viewer_follower.enabled,
-            "smooth_slideshow": self.viewer_follower.smooth,
         }
 
     def _restore_grid(self, state):
@@ -567,8 +566,6 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("center")
         if "keep_mode" in state:
             self.grid_view.set_keep_mode(state["keep_mode"])
-        if "smooth_slideshow" in state:
-            self.viewer_follower.set_smooth(bool(state["smooth_slideshow"]))
         if "follow_viewer" in state:
             self.viewer_follower.set_enabled(bool(state["follow_viewer"]))
 

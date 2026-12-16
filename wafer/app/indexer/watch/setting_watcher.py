@@ -1,8 +1,8 @@
 import os
 from watchdog.events import FileSystemEventHandler
-from watchdog.observers import Observer
 from ....core.logs import AppLogger
 from ....core.common.signal import Signal
+from .observer import Observer
 
 
 class SettingWatcher(FileSystemEventHandler):

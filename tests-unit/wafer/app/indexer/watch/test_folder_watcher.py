@@ -227,6 +227,55 @@ def test_flush_only_deleted():
     writer.delete_source_trees.assert_called_once()
 
 
+def _deleted_trees(scheduler, writer):
+    for call in scheduler.submit.call_args_list:
+        call.args[0].run()
+    return sorted(path for call in writer.delete_source_trees.call_args_list for path in call.args[0])
+
+
+def test_files_of_an_unreachable_watched_folder_are_kept_while_other_deletes_apply(tmp_path):
+    from wafer.core.common.paths import normalize_path
+
+    reachable, lost = tmp_path / "reachable", tmp_path / "lost"
+    reachable.mkdir()
+    wf, scheduler, writer, *_ = _make_watcher()
+    _set_scope(wf, [reachable, lost])
+
+    wf._flush(set(), {str(lost), str(lost / "a.png"), str(reachable / "b.png")}, {})
+
+    assert _deleted_trees(scheduler, writer) == [normalize_path(str(reachable / "b.png"))]
+
+
+def test_a_watched_folder_that_returns_during_the_check_is_kept(tmp_path, monkeypatch):
+    from wafer.app.indexer.watch import folder_watcher
+
+    root = tmp_path / "watched"
+    wf, scheduler, writer, *_ = _make_watcher()
+    _set_scope(wf, [root])
+    answers = iter([False])
+    monkeypatch.setattr(folder_watcher.os.path, "exists", lambda path: next(answers, True))
+
+    wf._flush(set(), {str(root)}, {})
+
+    assert _deleted_trees(scheduler, writer) == []
+
+
+def test_losing_a_watched_folder_is_reported_with_its_path(tmp_path, monkeypatch):
+    from wafer.app.indexer.watch import folder_watcher
+    from wafer.core.common.paths import normalize_path
+
+    root = tmp_path / "watched"
+    wf, *_ = _make_watcher()
+    _set_scope(wf, [root])
+    warnings = []
+    monkeypatch.setattr(folder_watcher.AppLogger, "warning", staticmethod(lambda message, exc=None: warnings.append(message)))
+
+    wf._flush(set(), {str(root), str(root / "a.png")}, {})
+
+    assert len(warnings) == 1
+    assert normalize_path(str(root)) in warnings[0]
+
+
 def test_flush_infers_move_from_delete_create(tmp_path, monkeypatch):
     from wafer.app.indexer.watch import folder_watcher
     from wafer.app.indexer.watch.folder_watcher import _MOVE_INFER_WINDOW
@@ -373,6 +422,7 @@ def test_flush_updates_unmatched_create_while_delete_is_buffered(tmp_path, monke
 
 def test_flush_move_outside_scope_deletes_source(tmp_path):
     root = tmp_path / "watched"
+    root.mkdir()
     outside = tmp_path / "outside"
     wf, scheduler, writer, scanner, _ = _make_watcher()
     _set_scope(wf, [root])
@@ -389,6 +439,7 @@ def test_flush_move_outside_scope_deletes_source(tmp_path):
 
 def test_flush_move_into_ignored_deletes_source(tmp_path):
     root = tmp_path / "watched"
+    root.mkdir()
     ignored = root / "ignored"
     wf, scheduler, writer, scanner, _ = _make_watcher()
     _set_scope(wf, [root], [ignored])
@@ -403,6 +454,7 @@ def test_flush_move_into_ignored_deletes_source(tmp_path):
 
 def test_flush_folder_move_into_ignored_deletes_tree(tmp_path):
     root = tmp_path / "watched"
+    root.mkdir()
     ignored = root / "ignored"
     wf, scheduler, writer, scanner, _ = _make_watcher()
     _set_scope(wf, [root], [ignored])

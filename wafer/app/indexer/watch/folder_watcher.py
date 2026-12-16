@@ -6,13 +6,13 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 from watchdog.events import FileSystemEventHandler
-from watchdog.observers import Observer
 from ....core.logs import AppLogger
 from ....core.common.hashes import FULL_HASH_LENGTH, HASH_FAILED, fast_signature_hash, full_hash
-from ....core.common.paths import is_staging_file, normalize_path
+from ....core.common.paths import child_prefix, is_staging_file, normalize_path
 from ....core.profiling import profiler
 from ....core.db.file_db import FileDB
 from ....core.db.path_scope import compile_ignore_patterns
+from .observer import Observer
 from .path_scope import contains_path_prefix, normalize_prefixes
 from ..runtime.progress_aggregator import ProgressAggregator
 from ..scanner import DirectoryScanner
@@ -441,6 +441,16 @@ class FolderWatcher:
             return True
         return self._ignore_pattern_re.match(normalize_path(path)) is None
 
+    def _without_lost_roots(self, missing: list[str]) -> list[str]:
+        for root in self._folders:
+            inside = child_prefix(root)
+            kept = {path for path in missing if path == root or path.startswith(inside)}
+            if root not in kept and (not kept or os.path.exists(root)):
+                continue
+            AppLogger.warning(f"[Watcher] Lost {root}; its files stay in the database. Reconnect it, or remove the folder from the database")
+            missing = [path for path in missing if path not in kept]
+        return missing
+
     def _cleanup(self):
         if self._writer.delete_orphans():
             AppLogger.info("[Watcher] Cleanup and optimize finished")
@@ -472,7 +482,7 @@ class FolderWatcher:
             AppLogger.debug(f"watcher update: {len(data)} files")
             self._scanner.request_update(data)
         elif cmd == "remove":
-            paths = [normalize_path(p) for p in data if not os.path.exists(p)]
+            paths = self._without_lost_roots([normalize_path(p) for p in data if not os.path.exists(p)])
             if paths:
                 AppLogger.info(f"watcher remove: {len(paths)} files")
                 self._progress.send_files_changed(removed=paths)

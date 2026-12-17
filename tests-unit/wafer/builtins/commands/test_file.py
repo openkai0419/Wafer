@@ -194,7 +194,7 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
     window = QtWidgets.QWidget()
     layout = QtWidgets.QHBoxLayout(window)
     panels = {}
-    for name in ("Grid View", "Meta Viewer"):
+    for name in ("GridViewer", "MetaViewer"):
         panel = QtWidgets.QWidget()
         panel.setProperty("layout_panel_name", name)
         QtWidgets.QVBoxLayout(panel).addWidget(QtWidgets.QLineEdit())
@@ -211,10 +211,10 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
         qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is editor, timeout=3000)
 
     def confirm_while_focus_moves(dialog):
-        focus(panels["Meta Viewer"])
+        focus(panels["MetaViewer"])
         dialog.result_text = "Delete"
 
-    focus(panels["Grid View"])
+    focus(panels["GridViewer"])
     monkeypatch.setattr(file_mod.ThumbnailConfirmDialog, "exec", confirm_while_focus_moves)
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
@@ -224,7 +224,7 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
     file_mod.delete_files(_ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
 
-    assert reported == [("Delete failed: a.txt", panels["Grid View"])]
+    assert reported == [("Delete failed: a.txt", panels["GridViewer"])]
     window.close()
 
 

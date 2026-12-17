@@ -288,7 +288,7 @@ class TestNormalizeSizes:
                 ),
                 SplitNode(
                     Orientation.VERTICAL,
-                    [LeafNode("Search"), LeafNode("Grid View")],
+                    [LeafNode("Search"), LeafNode("GridViewer")],
                     sizes=[40, 540],
                 ),
                 LeafNode("File Viewer"),
@@ -325,7 +325,7 @@ class TestNormalizeSizes:
         tree = self._default_tree()
         tree.children[1].sizes = [0, 0]
         tree.sizes = [200, 0, 400]
-        collapsed = {"Grid View"}
+        collapsed = {"GridViewer"}
         result = normalize_sizes(tree, collapsed)
         assert result is True
         assert tree.children[1].sizes[0] > 0

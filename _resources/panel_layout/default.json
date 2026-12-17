@@ -19,7 +19,7 @@
                     "orientation": "vertical",
                     "children": [
                         {"type": "leaf", "panel": "Search"},
-                        {"type": "leaf", "panel": "Grid View"}
+                        {"type": "leaf", "panel": "GridViewer"}
                     ],
                     "sizes": [40, 540]
                 },
@@ -27,8 +27,8 @@
                     "type": "split",
                     "orientation": "vertical",
                     "children": [
-                        {"type": "leaf", "panel": "Content Viewer"},
-                        {"type": "leaf", "panel": "Meta Viewer"}
+                        {"type": "leaf", "panel": "FileViewer"},
+                        {"type": "leaf", "panel": "MetaViewer"}
                     ],
                     "sizes": [400, 200]
                 }

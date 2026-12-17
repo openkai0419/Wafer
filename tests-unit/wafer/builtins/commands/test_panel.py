@@ -63,8 +63,7 @@ class TestPanelCommandsCategories:
         plugin_sep = separators[4]
 
         core_ids = items[core_start:core_sep]
-        for name in PanelCommands._CORE_PANELS:
-            assert LayoutManager._command_id(name) in core_ids
+        assert set(PanelCommands._CORE_PANEL_COMMANDS) <= set(core_ids)
 
         builtin_ids = items[core_sep + 1 : builtin_sep]
         assert LayoutManager._command_id("Builtin Test") in builtin_ids

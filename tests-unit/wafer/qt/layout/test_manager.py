@@ -1458,6 +1458,21 @@ class TestDynamicToggleCommands:
         reg = CommandRegistry.instance()
         assert reg.has_command("panel.toggle_file_viewer")
 
+    def test_a_given_command_id_toggles_the_panel_and_shows_its_name(self, layout_env):
+        from wafer.qt.commands.command.context import CommandContext
+        from wafer.qt.commands.command.core import CommandRegistry
+
+        mgr, win, panels = layout_env
+        w = _make_panel("Named")
+        mgr.register("Named", lambda: w, command_id="panel.toggle_stable")
+        reg = CommandRegistry.instance()
+        reg.execute("panel.toggle_stable", ctx=CommandContext.build(source="test"))
+        _process()
+
+        assert mgr.is_panel_visible("Named")
+        assert reg.get_command("panel.toggle_stable").meta.display == "Named"
+        assert not reg.has_command("panel.toggle_named")
+
     def test_executing_toggle_command_collapses_panel(self, layout_env):
         from wafer.qt.commands.command.context import CommandContext
         from wafer.qt.commands.command.core import CommandRegistry

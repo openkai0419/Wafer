@@ -115,7 +115,14 @@ def solo_current_panel(ctx, *, w):
 class PanelCommands(ActionKit.MenuBase):
     NAME = ActionKit.MenuPath.PANEL
 
-    _CORE_PANELS = ["Toolbar", "Folder Tree", "Search", "Grid View", "Content Viewer", "Meta Viewer"]
+    _CORE_PANEL_COMMANDS = [
+        "panel.toggle_toolbar",
+        "panel.toggle_folder_tree",
+        "panel.toggle_search",
+        "panel.toggle_grid_view",
+        "panel.toggle_content_viewer",
+        "panel.toggle_meta_viewer",
+    ]
 
     @classmethod
     def commands(cls):
@@ -155,8 +162,7 @@ class PanelCommands(ActionKit.MenuBase):
             "-",
         ]
         items.append(":Core")
-        for name in cls._CORE_PANELS:
-            items.append(LayoutManager._command_id(name))
+        items.extend(cls._CORE_PANEL_COMMANDS)
         items.append("-")
 
         builtins = []

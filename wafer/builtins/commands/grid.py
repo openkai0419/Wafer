@@ -445,7 +445,7 @@ class GridViewCommands(ActionKit.MenuBase):
     @classmethod
     def commands(cls):
         return [
-            ":GridView",
+            ":GridViewer",
             "-",
             ":Selection",
             ActionKit.Command(path="grid.click_select_at_pos", display="Click Select", func=cls.click_select_at_pos),

@@ -375,8 +375,8 @@ class FileCommands(ActionKit.MenuBase):
                 params=[
                     ActionKit.Param(name="path", value="", description="File path", required=True, persist=False),
                     ActionKit.Param(name="select_folder", value=False, description="Select its folder"),
-                    ActionKit.Param(name="scroll_grid", value=False, description="Scroll the grid to it"),
-                    ActionKit.Param(name="show_viewer", value=True, description="Show in the viewer"),
+                    ActionKit.Param(name="scroll_grid", value=False, description="Scroll GridViewer to it"),
+                    ActionKit.Param(name="show_viewer", value=True, description="Show in FileViewer"),
                 ],
                 func=open_path,
             ),
@@ -429,8 +429,8 @@ class FileNavigationCommands(ActionKit.MenuBase):
         return [
             ":Selection",
             ActionKit.Command(path="file.select_path", display="Select FolderTree", func=select_path),
-            ActionKit.Command(path="file.scroll_to_file", display="Scroll to GridView", func=scroll_to_file),
-            ActionKit.Command(path="file.show_file", display="Show at ContentViewer", func=show_file),
+            ActionKit.Command(path="file.scroll_to_file", display="Scroll to GridViewer", func=scroll_to_file),
+            ActionKit.Command(path="file.show_file", display="Show at FileViewer", func=show_file),
             "-",
             "Batch Renamer/:Batch Renamer",
             ActionKit.Command(path="Batch Renamer/file.batch_rename_add", display="Add", func=batch_rename_add),

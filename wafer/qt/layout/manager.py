@@ -86,13 +86,15 @@ class LayoutManager(QtCore.QObject):
         *,
         closable: bool = True,
         shows_notices: bool = True,
+        command_id: str = "",
     ) -> PanelEntry:
+        """`command_id` names the toggle command; by default it is made from the panel name."""
         if name in self._panels:
             AppLogger.warning(f"Panel '{name}' is already registered; the second one is ignored")
             return self._panels[name]
         entry = PanelEntry(name=name, factory=factory, closable=closable, shows_notices=shows_notices)
         self._panels[name] = entry
-        self._register_toggle_command(name)
+        self._register_toggle_command(name, command_id or self._command_id(name))
         return entry
 
     def _ensure_widget(self, entry: PanelEntry) -> QtWidgets.QWidget:
@@ -847,11 +849,10 @@ class LayoutManager(QtCore.QObject):
         slug = panel_name.lower().replace(" ", "_")
         return f"panel.toggle_{slug}"
 
-    def _register_toggle_command(self, name: str):
+    def _register_toggle_command(self, name: str, cmd_id: str):
         from ..commands.bridge import Command as BridgeCommand
         from ..commands.command.core import CommandMeta
 
-        cmd_id = self._command_id(name)
         mgr = self
 
         def _toggle(ctx, _name=name):

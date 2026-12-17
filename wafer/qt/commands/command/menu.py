@@ -22,7 +22,7 @@ class MenuPath:
     ROOTS = (FILE, SELECTION, QUERY, WIDGETS, PANEL, WORKSPACE, PROCESS, SETTING)
 
     FOLDER_TREE = f"{WIDGETS}/FolderTree"
-    GRID_VIEW = f"{WIDGETS}/GridView"
+    GRID_VIEW = f"{WIDGETS}/GridViewer"
     FILE_VIEWER = f"{WIDGETS}/FileViewer"
     WINDOW = f"{WIDGETS}/Window"
     MENUS = f"{WIDGETS}/Menus"

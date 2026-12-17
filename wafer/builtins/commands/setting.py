@@ -30,7 +30,7 @@ def set_viewer_thumbnail_default_size(ctx):
     current_index = items.index(current_text) if current_text in items else 0
     value, ok = QtWidgets.QInputDialog.getItem(
         widget,
-        "Default Size of the Windows thumbnail in file viewer",
+        "Default Size of the Windows thumbnail in FileViewer",
         f"Select thumbnail size (current: {current}px):",
         items,
         current_index,

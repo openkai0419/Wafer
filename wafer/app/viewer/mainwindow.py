@@ -440,9 +440,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False, shows_notices=False)
         self._layout_manager.register("Folder Tree", self._create_folder_panel)
         self._layout_manager.register("Search", lambda: self.search_row_widget, shows_notices=False)
-        self._layout_manager.register("Grid View", lambda: self.grid_view)
-        self._layout_manager.register("Content Viewer", lambda: self.content_viewer)
-        self._layout_manager.register("Meta Viewer", lambda: self.meta_viewer_widget)
+        self._layout_manager.register("GridViewer", lambda: self.grid_view, command_id="panel.toggle_grid_view")
+        self._layout_manager.register("FileViewer", lambda: self.content_viewer, command_id="panel.toggle_content_viewer")
+        self._layout_manager.register("MetaViewer", lambda: self.meta_viewer_widget, command_id="panel.toggle_meta_viewer")
         self._register_panel_plugins()
 
         default_layout = self._load_default_layout()

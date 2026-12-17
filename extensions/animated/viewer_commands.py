@@ -26,7 +26,7 @@ def set_cache_limit(ctx):
     value, ok = QtWidgets.QInputDialog.getInt(
         ctx.get("widget") or None,
         t("Animated Cache Limit"),
-        t("Limit in MiB, applied to the Grid and the Viewer separately in each Viewer window:"),
+        t("Limit in MiB, applied to GridViewer and FileViewer separately in each Viewer window:"),
         app_settings.get(CACHE_LIMIT_KEY, CACHE_LIMIT_DEFAULT_MB, int),
         _MINIMUM_MB,
         _MAXIMUM_MB,

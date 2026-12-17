@@ -19,6 +19,7 @@ from ...core.platform.workspace_lock import WorkspaceLock
 from ...core.store.workspace import WindowSlot, WorkspaceStore
 from ...qt.common.app_icon import get_icon
 from ..webui.instance import restore_webui
+from .panel_rename import rename_saved_panels
 from .widgets.workspace_labels import slot_title
 from .widgets.workspace_picker import PickResult, WorkspacePickerDialog
 
@@ -81,6 +82,7 @@ def activate_workspace_window(slot_id: str) -> bool:
 
 def claim_workspace(slot_id: str | None) -> WorkspaceLock | None:
     store = WorkspaceStore.instance()
+    rename_saved_panels(store)
     if slot_id is None or store.get_slot(slot_id) is None:
         slot_id = store.create_slot_from(None)
     others = store.slot_ids()

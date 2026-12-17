@@ -197,6 +197,46 @@ class TestSmokeViewer:
         finally:
             WorkspaceStore._instance = prev_instance
 
+    def test_mainwindow_opens_a_layout_saved_under_the_old_panel_names(self, qtbot, tmp_path, monkeypatch):
+        from wafer.app.viewer.workspace_launch import claim_workspace
+        from wafer.core.store.workspace import WindowSlot, WorkspaceStore
+
+        def leaf(name):
+            return {"type": "leaf", "panel": name}
+
+        def docked(node):
+            return [node["panel"]] if node["type"] == "leaf" else [name for child in node["children"] for name in docked(child)]
+
+        old_tree = {
+            "root": {
+                "type": "split",
+                "orientation": "horizontal",
+                "children": [leaf("Meta Viewer"), leaf("Grid View"), leaf("Toolbar"), leaf("Content Viewer")],
+                "sizes": [200, 300, 200, 300],
+            },
+            "floating": {},
+        }
+        store = WorkspaceStore(path=str(tmp_path / "workspace.json"))
+        monkeypatch.setattr(WorkspaceStore, "_instance", store)
+        layout = {"mode": "locked", "tree": old_tree, "dormant": {"Folder Tree": None, "Search": None}}
+        store.save_slot(WindowSlot(slot_id=tmp_path.name, ui={"component_states": {"layout": layout}}))
+
+        with patch("wafer.app.viewer.mainwindow.Node", return_value=_StubNode()), patch("wafer.core.logs.AppLogger.set_node"):
+            from wafer.app.viewer.mainwindow import MainWindow
+
+            win = MainWindow(icon=None, workspace_lock=claim_workspace(tmp_path.name))
+            qtbot.addWidget(win)
+            win.show()
+            default = win._load_default_layout()["tree"]["root"]
+            assert docked(win._layout_manager.save_state()["tree"]["root"]) == docked(default)
+
+            _process_events_until(lambda: win._slot_restored)
+            tree = win._layout_manager.save_state()["tree"]
+            assert docked(tree["root"]) == ["MetaViewer", "GridViewer", "Toolbar", "FileViewer"]
+            assert tree["floating"].keys().isdisjoint({"MetaViewer", "GridViewer", "FileViewer"})
+            win.close()
+            QtWidgets.QApplication.instance().processEvents()
+
     def test_mainwindow_handles_empty_db(self, qtbot, tmp_path):
         from wafer.core.db.file_db import FileDB
 

@@ -100,4 +100,4 @@ class PathRevealer(QtCore.QObject):
             scroll_grid_to_path(window.grid_items, window.grid_view, path)
         if show_viewer:
             window.file_list_provider.on_file_set(path)
-            window._layout_manager.ensure_panel_visible("Content Viewer")
+            window._layout_manager.ensure_panel_visible("FileViewer")

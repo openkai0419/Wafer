@@ -893,3 +893,16 @@ def test_failed_rotation_remux_leaves_nothing(tmp_path, monkeypatch, capsys, wor
     dd.generate_videos(tmp_path, new := [])
     assert len(calls) == 2 and "FAIL (h264_rotate90.mp4): remux failed" in capsys.readouterr().out
     assert new == [] and list((tmp_path / "video/generated").iterdir()) == [] and list(work_root.iterdir()) == []
+
+
+def test_status_counts_coco_images_beside_the_manifest(tmp_path, monkeypatch, capsys):
+    val = tmp_path / "coco" / "val2017"
+    val.mkdir(parents=True)
+    for name in ("a.jpg", "b.JPG", "notes.txt"):
+        (val / name).write_bytes(b"x")
+    (tmp_path / "coco" / "val2017.zip").write_bytes(b"zip")
+    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(tmp_path), "status"])
+    dd.main()
+    out = capsys.readouterr().out
+    assert "Total       : 2 files (0 managed + 2 COCO)" in out
+    assert "coco/val2017: 2 files (manual)" in out

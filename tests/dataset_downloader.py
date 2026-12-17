@@ -15,6 +15,8 @@ Sources:
                LibriSpeech dev-clean (CC BY 4.0, large only), and ffmpeg-generated tones
   Archives  -- Generated zip files built from the local samples
   Photos    -- Wikimedia Commons, Category:Images from Unsplash (CC0), listed in sample_photos.json
+  COCO      -- Manual download detection (.sample/coco/), local large-scale testing only: each photo has its
+               own Flickr license, so screenshots and help pages use the Commons photos
 
 Presets:
   minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated, generated videos, audio, archives)
@@ -1231,6 +1233,24 @@ def _generate_animated(dest: Path, count: int, new_files: list):
 
 
 # ---------------------------------------------------------------------------
+# COCO detection (manual download)
+# ---------------------------------------------------------------------------
+
+
+def _detect_coco(dest: Path) -> dict[str, int]:
+    coco_dir = dest / "coco"
+    result: dict[str, int] = {}
+    if not coco_dir.exists():
+        return result
+    for sub in sorted(coco_dir.iterdir()):
+        if sub.is_dir():
+            count = sum(1 for f in sub.iterdir() if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png"))
+            if count:
+                result[sub.name] = count
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
 
@@ -1337,7 +1357,10 @@ def cmd_status(dest: Path):
     print(f"Downloaded  : {manifest.get('downloaded_at', 'N/A')}")
     total_files = len(manifest["files"])
 
-    print(f"Total       : {total_files} files, {total_size / (1024 * 1024):.1f} MB")
+    coco = _detect_coco(dest)
+    coco_total = sum(coco.values())
+
+    print(f"Total       : {total_files + coco_total} files ({total_files} managed + {coco_total} COCO), {total_size / (1024 * 1024):.1f} MB (managed)")
 
     for t, files in sorted(by_type.items()):
         t_size = sum(s for _, s, _ in files)
@@ -1347,7 +1370,10 @@ def cmd_status(dest: Path):
             line += f"  [{missing} missing]"
         print(line)
 
-    if not manifest["files"]:
+    if coco:
+        for name, count in sorted(coco.items()):
+            print(f"  coco/{name}: {count} files (manual)")
+    elif not manifest["files"]:
         print(f"No dataset at {dest}")
         print(f"Run: python {Path(__file__).name} download")
 
@@ -1356,6 +1382,14 @@ def cmd_status(dest: Path):
     for name, cfg in PRESETS.items():
         parts = ", ".join(f"{k}={v}" for k, v in cfg.items())
         print(f"  {name:10s}: {parts}")
+
+    if not coco:
+        print()
+        print("COCO (manual download, local large-scale testing only; never publish its photos):")
+        print("  val2017     (5,000 images, ~1GB):   http://images.cocodataset.org/zips/val2017.zip")
+        print("  train2017   (118k images, ~18GB):    http://images.cocodataset.org/zips/train2017.zip")
+        print("  unlabeled   (123k images, ~19GB):    http://images.cocodataset.org/zips/unlabeled2017.zip")
+        print(f"  Extract to: {dest / 'coco' / '<set_name>'}/")
 
 
 # ---------------------------------------------------------------------------

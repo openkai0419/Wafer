@@ -1,12 +1,22 @@
 import { thumbUrl, THUMB_SIZE_DEFAULT, THUMB_STEPS } from './api.js';
+import { GAP, knownLayout, layoutCells } from './layouts.js';
 import { load } from './store.js';
 
-const GAP = 4;
 const PAGE = 200;
 
 function thumbStepFor(width, height) {
   const needed = Math.ceil(Math.max(width, height) * devicePixelRatio);
   return THUMB_STEPS.find((step) => step >= needed) ?? THUMB_STEPS.at(-1);
+}
+
+function firstIndex(sorted, passes) {
+  let low = 0, high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (passes(sorted[mid])) high = mid;
+    else low = mid + 1;
+  }
+  return low;
 }
 
 export class Grid {
@@ -16,7 +26,8 @@ export class Grid {
     this.onOpen = onOpen;
     this.client = null;
     this.total = 0;
-    this.rows = [];
+    this.cellRects = null;
+    this.tallest = 0;
     this.items = new Map();
     this.pending = new Set();
     this.cells = new Map();
@@ -39,41 +50,29 @@ export class Grid {
     this.relayout();
   }
 
-  rowWidth() {
-    return this.scroll.clientWidth - 2 * GAP;
-  }
-
   relayout() {
     if (!this.aspects) return;
-    const width = this.rowWidth();
+    const width = this.scroll.clientWidth - 2 * GAP;
     if (width <= 0) return;
-    const rowHeight = load('thumbSize', THUMB_SIZE_DEFAULT);
-    this.rows = [];
-    let start = 0, sum = 0, y = GAP;
-    for (let i = 0; i < this.total; i++) {
-      const a = Math.min(Math.max(this.aspects[i] || 1, 0.2), 5);
-      sum += a;
-      const rowWidth = sum * rowHeight + (i - start) * GAP;
-      if (rowWidth >= width || i === this.total - 1) {
-        const scale = rowWidth >= width ? (width - (i - start) * GAP) / (sum * rowHeight) : 1;
-        const h = Math.round(rowHeight * Math.min(scale, 1.5));
-        this.rows.push({ start, end: i, y, h });
-        y += h + GAP;
-        start = i + 1;
-        sum = 0;
-      }
-    }
-    this.canvas.style.height = `${y}px`;
+    this.cellRects = layoutCells(knownLayout(load('layout')), this.aspects, width, load('thumbSize', THUMB_SIZE_DEFAULT));
+    this.tallest = this.cellRects.h.reduce((tallest, h) => Math.max(tallest, h), 0);
+    this.canvas.style.height = `${this.cellRects.height}px`;
     this.cells.clear();
     this.canvas.textContent = '';
     this.render();
   }
 
-  visibleRows() {
+  visibleCells() {
+    const { y, h } = this.cellRects;
     const screen = this.scroll.clientHeight;
     const top = this.scroll.scrollTop - screen;
     const bottom = this.scroll.scrollTop + screen * 2;
-    return this.rows.filter((r) => r.y + r.h >= top && r.y <= bottom);
+    const visible = new Set();
+    const end = firstIndex(y, (cellTop) => cellTop > bottom);
+    for (let i = firstIndex(y, (cellTop) => cellTop + this.tallest >= top); i < end; i++) {
+      if (y[i] + h[i] >= top) visible.add(i);
+    }
+    return visible;
   }
 
   scheduleRender() {
@@ -86,44 +85,30 @@ export class Grid {
   }
 
   render() {
-    if (!this.aspects) return;
-    const visible = this.visibleRows();
-    const wanted = new Set();
-    for (const row of visible) {
-      for (let i = row.start; i <= row.end; i++) wanted.add(i);
-    }
+    if (!this.cellRects) return;
+    const wanted = this.visibleCells();
     for (const [i, el] of this.cells) {
       if (!wanted.has(i)) {
         el.remove();
         this.cells.delete(i);
       }
     }
-    for (const row of visible) this.renderRow(row);
+    for (const i of wanted) this.renderCell(i);
     this.fetchMissing(wanted);
   }
 
-  renderRow(row) {
-    let sum = 0;
-    for (let i = row.start; i <= row.end; i++) sum += Math.min(Math.max(this.aspects[i] || 1, 0.2), 5);
-    const avail = this.rowWidth() - (row.end - row.start) * GAP;
-    const edge = (share) => Math.round((share / sum) * avail);
-    let before = 0;
-    for (let i = row.start; i <= row.end; i++) {
-      const a = Math.min(Math.max(this.aspects[i] || 1, 0.2), 5);
-      const x = GAP + (i - row.start) * GAP + edge(before);
-      const w = edge(before + a) - edge(before);
-      before += a;
-      let cell = this.cells.get(i);
-      if (!cell) {
-        cell = document.createElement('div');
-        cell.className = 'cell';
-        cell.dataset.i = i;
-        this.canvas.appendChild(cell);
-        this.cells.set(i, cell);
-      }
-      cell.style.cssText = `left:${x}px;top:${row.y}px;width:${w}px;height:${row.h}px`;
-      this.fillCell(cell, i, thumbStepFor(w, row.h));
+  renderCell(i) {
+    const { x, y, w, h } = this.cellRects;
+    let cell = this.cells.get(i);
+    if (!cell) {
+      cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.i = i;
+      this.canvas.appendChild(cell);
+      this.cells.set(i, cell);
     }
+    cell.style.cssText = `left:${x[i]}px;top:${y[i]}px;width:${w[i]}px;height:${h[i]}px`;
+    this.fillCell(cell, i, thumbStepFor(w[i], h[i]));
   }
 
   fillCell(cell, i, size) {

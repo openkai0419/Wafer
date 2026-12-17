@@ -2,6 +2,7 @@ import { getJson, THUMB_SIZE_DEFAULT, THUMB_STEPS } from './api.js';
 import { QueryClient } from './query.js';
 import { FolderTree } from './foldertree.js';
 import { Grid } from './grid.js';
+import { knownLayout } from './layouts.js';
 import { KeyPicker } from './keypicker.js';
 import { SearchOptions, KEYWORD_MODE_DEFAULT, KEYWORD_SEPARATOR_DEFAULT } from './searchoptions.js';
 import { MetaPanel } from './meta.js';
@@ -255,6 +256,12 @@ function setupSidebar() {
 }
 
 function setupToolbarMenu() {
+  const layoutSelect = document.getElementById('grid-layout');
+  layoutSelect.value = knownLayout(load('layout'));
+  layoutSelect.addEventListener('change', () => {
+    save('layout', layoutSelect.value);
+    grid.relayout();
+  });
   const thumbSelect = document.getElementById('thumb-size');
   for (const px of THUMB_STEPS) {
     const opt = document.createElement('option');

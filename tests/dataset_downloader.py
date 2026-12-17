@@ -4,7 +4,8 @@ Dataset downloader for visual debugging and stress testing.
 Downloads/generates sample files from permissive-license sources.
 Files are tracked by manifest.json for idempotent downloads and clean removal.
 
-Every real file is pinned by URL, SHA-256 and size; a mismatch is discarded.
+Every real file is pinned by URL, SHA-256 and size; a mismatch is discarded. Photos are resized by
+Commons, so the SHA-1 and license of their original are checked instead.
 
 Sources:
   Images    -- Lorem Picsum (Unsplash License, free for any use)
@@ -13,15 +14,15 @@ Sources:
   Audio     -- LibriVox (PD), Wikimedia Commons (CC0 / CC BY / CC BY-SA), Sintel soundtrack,
                LibriSpeech dev-clean (CC BY 4.0, large only), and ffmpeg-generated tones
   Archives  -- Generated zip files built from the local samples
-  COCO      -- Manual download detection (.sample/coco/)
+  Photos    -- Wikimedia Commons, Category:Images from Unsplash (CC0), listed in sample_photos.json
 
 Presets:
   minimal   -- Quick setup for CI / fast iteration (30 images, 2 videos, 5 animated, generated videos, audio, archives)
-  standard  -- Normal development (200 images, 4 videos, 30 animated, generated videos, audio, archives)
-  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated, generated videos, audio + LibriSpeech, archives)
+  standard  -- Normal development (200 images, 4 videos, 30 animated, photos, generated videos, audio, archives)
+  large     -- Comprehensive visual testing (993 images, 4 videos, 100 animated, photos, generated videos, audio + LibriSpeech, archives)
 
 Usage:
-    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N] [--no-generated-video] [--no-audio] [--no-archive]
+    python tests/dataset_downloader.py download [--preset standard] [--images N] [--videos N] [--animated N] [--no-photos] [--no-generated-video] [--no-audio] [--no-archive]
     python tests/dataset_downloader.py clean   [--dest PATH]
     python tests/dataset_downloader.py status  [--dest PATH]
 """
@@ -46,7 +47,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Callable, NamedTuple
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -64,18 +65,21 @@ ALLOWED_HOSTS = (
     "picsum.photos",
     "download.blender.org",
     "archive.org",
+    "commons.wikimedia.org",
+    "thumb.wikimedia.org",
     "upload.wikimedia.org",
     "www.openslr.org",
 )
-USER_AGENT = "wafer-sample-downloader"
+USER_AGENT = "wafer-sample-downloader/1.0 (https://github.com/openkai0419/Wafer)"
+RATE_LIMIT_CODES = (429, 503)
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_DEFAULT_WAIT = 5
 RATE_LIMIT_MAX_WAIT = 60
 
 PRESETS = {
-    "minimal": {"images": 30, "videos": 2, "animated": 5, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
-    "standard": {"images": 200, "videos": 4, "animated": 30, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
-    "large": {"images": 993, "videos": 4, "animated": 100, "generated_video": True, "audio": True, "archive": True, "librispeech": True},
+    "minimal": {"images": 30, "videos": 2, "animated": 5, "photos": False, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
+    "standard": {"images": 200, "videos": 4, "animated": 30, "photos": True, "generated_video": True, "audio": True, "archive": True, "librispeech": False},
+    "large": {"images": 993, "videos": 4, "animated": 100, "photos": True, "generated_video": True, "audio": True, "archive": True, "librispeech": True},
 }
 
 
@@ -88,6 +92,28 @@ class PinnedFile(NamedTuple):
     credit: str
     type: str
 
+
+class CommonsPhoto(NamedTuple):
+    name: str
+    title: str
+    page_id: int
+    sha1: str
+    credit: str
+
+    @property
+    def category(self) -> str:
+        return PurePosixPath(self.name).parent.name
+
+    @property
+    def page_url(self) -> str:
+        return "https://commons.wikimedia.org/wiki/" + quote(self.title.replace(" ", "_"), safe=":/(),")
+
+
+COMMONS_API = "https://commons.wikimedia.org/w/api.php"
+COMMONS_BATCH = 50
+PHOTO_LIST = Path(__file__).with_name("sample_photos.json")
+PHOTO_WIDTH = 1920
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
 
 _IMAGE_SIZES = [
     (640, 480),
@@ -210,7 +236,7 @@ LIBRISPEECH = PinnedFile(
 )
 LIBRISPEECH_DIR = "audio/real/librispeech"
 LIBRISPEECH_SUFFIXES = (".flac", ".txt")
-OWNED_FOLDERS = ("image", "video", "animated", "archive", "audio/generated", "video/generated", LIBRISPEECH_DIR, "audio/real", "audio")
+OWNED_FOLDERS = ("image", "photos", "video", "animated", "archive", "audio/generated", "video/generated", LIBRISPEECH_DIR, "audio/real", "audio")
 
 ALL_PINNED = VIDEO_FILES + REAL_AUDIO_FILES + (LIBRISPEECH,)
 
@@ -331,6 +357,22 @@ def _retry_after_seconds(error: urllib.error.HTTPError) -> int:
     return min(int(value), RATE_LIMIT_MAX_WAIT) if value.isdigit() else RATE_LIMIT_DEFAULT_WAIT
 
 
+def retry_rate_limited(name: str, request: Callable):
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            return request()
+        except urllib.error.HTTPError as e:
+            if e.code not in RATE_LIMIT_CODES or attempt == RATE_LIMIT_RETRIES:
+                raise
+            wait = _retry_after_seconds(e)
+            print(f"  WAIT {wait}s (rate limited): {name}")
+            time.sleep(wait)
+
+
+def _download_file(url: str, path: Path, *, max_bytes: int, expected_sha256: str | None = None) -> None:
+    safe_download(url, str(path), allowed_hosts=ALLOWED_HOSTS, check_redirects=True, expected_sha256=expected_sha256, max_bytes=max_bytes, user_agent=USER_AGENT)
+
+
 def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path | None:
     path = dest / pinned.name
     if path.exists():
@@ -341,28 +383,11 @@ def fetch_pinned(dest: Path, pinned: PinnedFile, new_files: list[dict]) -> Path 
         print(f"  REPLACE (hash mismatch): {pinned.name}")
         path.unlink()
     path.parent.mkdir(parents=True, exist_ok=True)
-    for attempt in range(RATE_LIMIT_RETRIES + 1):
-        try:
-            safe_download(
-                pinned.url,
-                str(path),
-                allowed_hosts=ALLOWED_HOSTS,
-                check_redirects=True,
-                expected_sha256=pinned.sha256,
-                max_bytes=pinned.size,
-                user_agent=USER_AGENT,
-            )
-            break
-        except urllib.error.HTTPError as e:
-            if e.code != 429 or attempt == RATE_LIMIT_RETRIES:
-                print(f"  FAIL ({pinned.name}): {e}")
-                return None
-            wait = _retry_after_seconds(e)
-            print(f"  WAIT {wait}s (rate limited): {pinned.name}")
-            time.sleep(wait)
-        except Exception as e:
-            print(f"  FAIL ({pinned.name}): {e}")
-            return None
+    try:
+        retry_rate_limited(pinned.name, lambda: _download_file(pinned.url, path, max_bytes=pinned.size, expected_sha256=pinned.sha256))
+    except Exception as e:
+        print(f"  FAIL ({pinned.name}): {e}")
+        return None
     print(f"  {pinned.name}: {pinned.size / (1024 * 1024):.1f} MB")
     new_files.append(_pinned_entry(dest, path, pinned))
     return path
@@ -461,6 +486,100 @@ def _download_images(dest: Path, count: int, new_files: list):
             print(f"  FAIL ({file_path.name}): {e}")
 
     print(f"  Images completed: {downloaded}/{count}")
+
+
+# ---------------------------------------------------------------------------
+# Photos (Wikimedia Commons, CC0)
+# ---------------------------------------------------------------------------
+
+
+def load_photo_list() -> list[CommonsPhoto]:
+    return [CommonsPhoto(**row) for row in json.loads(PHOTO_LIST.read_text(encoding="utf-8"))]
+
+
+def _fetch_photo_info(photos: list[CommonsPhoto]) -> dict[int, dict]:
+    import requests
+
+    params = {
+        "action": "query",
+        "format": "json",
+        "formatversion": 2,
+        "pageids": "|".join(str(photo.page_id) for photo in photos),
+        "prop": "imageinfo",
+        "iiprop": "url|size|sha1|extmetadata",
+        "iiurlwidth": PHOTO_WIDTH,
+        "iiextmetadatafilter": "License",
+    }
+    resp = requests.get(COMMONS_API, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
+    if resp.status_code in RATE_LIMIT_CODES:
+        raise urllib.error.HTTPError(COMMONS_API, resp.status_code, resp.reason, resp.headers, None)
+    resp.raise_for_status()
+    return {page["pageid"]: page["imageinfo"][0] for page in resp.json()["query"]["pages"] if page.get("imageinfo")}
+
+
+def _photo_problem(photo: CommonsPhoto, info: dict | None) -> str | None:
+    if info is None:
+        return "no longer on Commons"
+    if info["sha1"] != photo.sha1:
+        return "replaced by another picture on Commons"
+    if info["extmetadata"].get("License", {}).get("value") != "cc0":
+        return "no longer CC0"
+    return None
+
+
+def _fetch_photo(path: Path, info: dict) -> None:
+    from PIL import Image
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    retry_rate_limited(path.name, lambda: _download_file(info["thumburl"], path, max_bytes=PHOTO_MAX_BYTES))
+    try:
+        with Image.open(path) as image:
+            image.load()
+            if image.width != info["thumbwidth"]:
+                raise ValueError(f"{image.width}px wide instead of {info['thumbwidth']}px")
+    except Exception:
+        path.unlink()
+        raise
+
+
+def _photo_entry(dest: Path, photo: CommonsPhoto) -> dict:
+    path = dest / photo.name
+    fetched_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).date().isoformat()
+    return _entry(dest, path, photo.page_url, "CC0 1.0", "image", credit=photo.credit) | {"category": photo.category, "fetched_at": fetched_at}
+
+
+def download_photos(dest: Path, new_files: list[dict]) -> None:
+    photos = load_photo_list()
+    print(f"\n=== Photos ({len(photos)} files) ===")
+    missing = []
+    for photo in photos:
+        if (dest / photo.name).exists():
+            new_files.append(_photo_entry(dest, photo))
+        else:
+            missing.append(photo)
+    print(f"  EXISTS: {len(photos) - len(missing)} photos")
+    for start in range(0, len(missing), COMMONS_BATCH):
+        batch = missing[start : start + COMMONS_BATCH]
+        try:
+            infos = retry_rate_limited("photo details", lambda: _fetch_photo_info(batch))
+        except Exception as e:
+            print(f"  FAIL (photo details): {e}")
+            continue
+        for photo in batch:
+            info = infos.get(photo.page_id)
+            problem = _photo_problem(photo, info)
+            if problem:
+                print(f"  SKIP ({photo.name}): {problem}")
+                continue
+            try:
+                _fetch_photo(dest / photo.name, info)
+            except Exception as e:
+                print(f"  FAIL ({photo.name}): {e}")
+                continue
+            print(f"  {photo.name}")
+            new_files.append(_photo_entry(dest, photo))
+    done = sum((dest / photo.name).exists() for photo in photos)
+    print(f"  Photos completed: {done}/{len(photos)}")
 
 
 # ---------------------------------------------------------------------------
@@ -1112,24 +1231,6 @@ def _generate_animated(dest: Path, count: int, new_files: list):
 
 
 # ---------------------------------------------------------------------------
-# COCO detection (manual download)
-# ---------------------------------------------------------------------------
-
-
-def _detect_coco(dest: Path) -> dict[str, int]:
-    coco_dir = dest / "coco"
-    result: dict[str, int] = {}
-    if not coco_dir.exists():
-        return result
-    for sub in sorted(coco_dir.iterdir()):
-        if sub.is_dir():
-            count = sum(1 for f in sub.iterdir() if f.is_file() and f.suffix.lower() in (".jpg", ".jpeg", ".png"))
-            if count:
-                result[sub.name] = count
-    return result
-
-
-# ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
 
@@ -1156,6 +1257,8 @@ def cmd_download(dest: Path, counts: dict[str, int]):
             if handler:
                 handler(dest, c, new_files)
 
+        if counts.get("photos"):
+            download_photos(dest, new_files)
         if counts.get("generated_video"):
             generate_videos(dest, new_files)
         if counts.get("audio"):
@@ -1234,10 +1337,7 @@ def cmd_status(dest: Path):
     print(f"Downloaded  : {manifest.get('downloaded_at', 'N/A')}")
     total_files = len(manifest["files"])
 
-    coco = _detect_coco(dest)
-    coco_total = sum(coco.values())
-
-    print(f"Total       : {total_files + coco_total} files ({total_files} managed + {coco_total} COCO), {total_size / (1024 * 1024):.1f} MB (managed)")
+    print(f"Total       : {total_files} files, {total_size / (1024 * 1024):.1f} MB")
 
     for t, files in sorted(by_type.items()):
         t_size = sum(s for _, s, _ in files)
@@ -1247,10 +1347,7 @@ def cmd_status(dest: Path):
             line += f"  [{missing} missing]"
         print(line)
 
-    if coco:
-        for name, count in sorted(coco.items()):
-            print(f"  coco/{name:5s}: {count} files (manual)")
-    elif not manifest["files"]:
+    if not manifest["files"]:
         print(f"No dataset at {dest}")
         print(f"Run: python {Path(__file__).name} download")
 
@@ -1259,14 +1356,6 @@ def cmd_status(dest: Path):
     for name, cfg in PRESETS.items():
         parts = ", ".join(f"{k}={v}" for k, v in cfg.items())
         print(f"  {name:10s}: {parts}")
-
-    if not coco:
-        print()
-        print("COCO (manual download for large-scale testing):")
-        print("  val2017     (5,000 images, ~1GB):   http://images.cocodataset.org/zips/val2017.zip")
-        print("  train2017   (118k images, ~18GB):    http://images.cocodataset.org/zips/train2017.zip")
-        print("  unlabeled   (123k images, ~19GB):    http://images.cocodataset.org/zips/unlabeled2017.zip")
-        print(f"  Extract to: {dest / 'coco' / '<set_name>'}/")
 
 
 # ---------------------------------------------------------------------------
@@ -1285,6 +1374,7 @@ def main():
     dl.add_argument("--images", type=int, default=None, help="Override image count")
     dl.add_argument("--videos", type=int, default=None, help="Override video count")
     dl.add_argument("--animated", type=int, default=None, help="Override animated count")
+    dl.add_argument("--photos", action=argparse.BooleanOptionalAction, default=None, help="CC0 photos from Wikimedia Commons (default: preset)")
     dl.add_argument("--generated-video", action=argparse.BooleanOptionalAction, dest="generated_video", default=None, help="ffmpeg-generated videos (default: preset)")
     dl.add_argument("--audio", action=argparse.BooleanOptionalAction, default=None, help="Real and generated audio (default: preset)")
     dl.add_argument("--archive", action=argparse.BooleanOptionalAction, default=None, help="Generated zip archives (default: preset)")
@@ -1297,7 +1387,7 @@ def main():
 
     if args.command == "download":
         counts = dict(PRESETS[args.preset])
-        for key in ("images", "videos", "animated", "generated_video", "audio", "archive"):
+        for key in ("images", "videos", "animated", "photos", "generated_video", "audio", "archive"):
             if getattr(args, key) is not None:
                 counts[key] = getattr(args, key)
         cmd_download(dest, counts)

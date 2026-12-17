@@ -181,7 +181,7 @@ class WindowRestartCommands(ActionKit.MenuBase):
             ":Process",
             ActionKit.Command(path="ws.open_viewer", display="Open Viewer", func=open_viewer),
             ActionKit.Command(path="webui.open", display="Open WebUI", func=open_webui),
-            ActionKit.Command(path="debug.open", display="Open Debug Wafer", func=open_debug, hidden=not _debug_tooling_available()),
+            ActionKit.Command(path="debug.open", display="Open Debug Wafer", func=open_debug, visibility=ActionKit.Visibility.NORMAL if _debug_tooling_available() else ActionKit.Visibility.PRIVATE),
             "-",
             ":Restart",
             ActionKit.Command(path="win.restart_all", display="Restart All", func=restart_all),

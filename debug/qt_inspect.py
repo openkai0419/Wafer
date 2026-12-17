@@ -93,7 +93,7 @@ def list_commands(filter: str = "") -> list[dict]:
             {
                 "id": command_id,
                 "display": meta.display,
-                "hidden": meta.hidden,
+                "visibility": meta.visibility.value,
                 "params": [{"name": p.name, "required": p.required, "description": p.description} for p in meta.params or []],
             }
         )

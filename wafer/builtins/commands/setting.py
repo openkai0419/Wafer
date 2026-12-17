@@ -84,7 +84,7 @@ class SettingCommands(ActionKit.MenuBase):
                 display="Explorer Menu",
                 func=toggle_explorer_menu,
                 checked=explorer_menu.is_enabled,
-                hidden=sys.platform != "win32",
+                visibility=ActionKit.Visibility.NORMAL if sys.platform == "win32" else ActionKit.Visibility.PRIVATE,
             ),
             "-",
             ":Binding",

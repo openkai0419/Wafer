@@ -451,7 +451,7 @@ class GridViewCommands(ActionKit.MenuBase):
             ActionKit.Command(path="grid.click_select_at_pos", display="Click Select", func=cls.click_select_at_pos),
             ActionKit.Command(path="grid.toggle_at_pos", display="Toggle Select", func=cls.toggle_at_pos),
             ActionKit.Command(path="grid.range_select_at_pos", display="Range Select", func=cls.range_select_at_pos),
-            ActionKit.Command(path="grid.select_at_pos", display="Select", func=cls.select_at_pos, hidden=True),
+            ActionKit.Command(path="grid.select_at_pos", display="Select", func=cls.select_at_pos, visibility=ActionKit.Visibility.PRIVATE),
             ActionKit.Command(path="grid.select_all", display="Select All", func=cls.select_all),
             ActionKit.Command(path="grid.clear_selection", display="Clear Selection", func=cls.clear_selection),
             "-",

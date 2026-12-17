@@ -41,6 +41,7 @@ _EXPORTS = {
     "require_v": ("..qt.commands.command.require", None),
     "CommandMeta": ("..qt.commands.bridge", "ActionKit.Command"),
     "CommandParam": ("..qt.commands.bridge", "ActionKit.Param"),
+    "CommandVisibility": ("..qt.commands.bridge", "ActionKit.Visibility"),
     "MenuGroup": ("..qt.commands.bridge", "ActionKit.MenuBase"),
     "DragMenuGroup": ("..qt.commands.bridge", "ActionKit.DragMenuBase"),
     "MenuPath": ("..qt.commands.bridge", "ActionKit.MenuPath"),

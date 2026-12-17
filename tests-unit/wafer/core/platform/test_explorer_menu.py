@@ -179,6 +179,7 @@ def test_launch_command_in_venv_without_pythonw_uses_python(monkeypatch, tmp_pat
 def test_toggle_command_follows_registry(test_key, monkeypatch):
     from wafer.builtins.commands.setting import SettingCommands
     from wafer.core.platform import explorer_menu
+    from wafer.qt.commands.command.core import CommandVisibility
 
     original = (explorer_menu.is_enabled, explorer_menu.enable, explorer_menu.disable)
     monkeypatch.setattr(explorer_menu, "is_enabled", lambda key=test_key: original[0](key))
@@ -187,7 +188,7 @@ def test_toggle_command_follows_registry(test_key, monkeypatch):
     monkeypatch.setattr(explorer_menu, "launch_command", lambda: "cmd")
     command = next(item for item in SettingCommands.commands() if getattr(item, "path", "") == "setting.explorer_menu")
     assert command.display == "Explorer Menu"
-    assert not command.hidden
+    assert command.visibility is CommandVisibility.NORMAL
     assert command.checked() is False
     command.func(None)
     assert command.checked() is True

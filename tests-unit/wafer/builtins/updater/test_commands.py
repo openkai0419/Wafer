@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 from wafer.builtins.updater import commands as update_commands
+from wafer.qt.commands.command.core import CommandVisibility
 
 
 def _check_command():
@@ -9,12 +10,12 @@ def _check_command():
 
 def test_check_for_updates_is_shown_without_a_profile():
     with patch.object(update_commands, "current_profile", return_value=None):
-        assert _check_command().hidden is False
+        assert _check_command().visibility is CommandVisibility.NORMAL
 
 
-def test_check_for_updates_is_hidden_in_a_profile():
+def test_check_for_updates_is_private_in_a_profile():
     with patch.object(update_commands, "current_profile", return_value="debug-x"):
-        assert _check_command().hidden is True
+        assert _check_command().visibility is CommandVisibility.PRIVATE
 
 
 def test_check_for_updates_does_nothing_in_a_profile():

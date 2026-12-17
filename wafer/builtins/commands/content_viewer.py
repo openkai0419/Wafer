@@ -196,7 +196,7 @@ class FileViewerCommands(ActionKit.MenuBase):
                 path="fv.start_slideshow",
                 display="Start Slideshow",
                 func=start_slideshow,
-                hidden=True,
+                visibility=ActionKit.Visibility.HIDDEN,
                 params=[
                     ActionKit.Param(name="interval", value=3.0, min_value=0.5, max_value=60.0),
                     ActionKit.Param(name="loop", value=True),
@@ -206,7 +206,7 @@ class FileViewerCommands(ActionKit.MenuBase):
                 path="fv.stop_slideshow",
                 display="Stop Slideshow",
                 func=stop_slideshow,
-                hidden=True,
+                visibility=ActionKit.Visibility.HIDDEN,
             ),
             "-",
         ]

@@ -76,7 +76,7 @@ def test_build_writes_every_nav_page_and_index_html(wiki, tmp_path):
 
 def test_build_replaces_the_previous_output(wiki, tmp_path):
     out = tmp_path / "site"
-    out.mkdir()
+    build(wiki, out)
     (out / "old.html").write_text("x", encoding="utf-8")
     build(wiki, out)
     assert not (out / "old.html").exists()
@@ -172,3 +172,29 @@ def test_cli_build_succeeds_with_exit_0(wiki, tmp_path):
     result = run_cli("build", "--root", str(wiki), "--out", str(tmp_path / "site"))
     assert result.returncode == 0
     assert (tmp_path / "site" / "index.html").is_file()
+
+
+def test_footer_shows_the_given_version(wiki, tmp_path):
+    build(wiki, tmp_path / "site", version="1.2.3")
+    assert "<footer>Wafer v1.2.3</footer>" in (tmp_path / "site" / "intro.html").read_text("utf-8")
+
+
+def test_page_file_missing_from_nav_stops_the_build(wiki, tmp_path):
+    (wiki / "pages" / "ja" / "foo.md").write_text(VIEW, encoding="utf-8")
+    with pytest.raises(WikiError, match="pages/ja/foo.md is not listed in nav.toml"):
+        build(wiki, tmp_path / "site")
+
+
+def test_out_containing_the_wiki_is_refused(wiki):
+    with pytest.raises(WikiError, match="contains"):
+        build(wiki, wiki.parent)
+    assert (wiki / "nav.toml").is_file()
+
+
+def test_foreign_non_empty_out_is_refused_and_kept(wiki, tmp_path):
+    out = tmp_path / "site"
+    out.mkdir()
+    (out / "mine.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(WikiError, match="not made by build"):
+        build(wiki, out)
+    assert (out / "mine.txt").is_file()

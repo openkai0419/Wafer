@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "_wiki" / "tools"))
+sys.path.insert(0, str(ROOT))
+sys.path.insert(1, str(ROOT / "_wiki" / "tools"))
 
 from wikitools.parts import WikiError  # noqa: E402
 from wikitools.site import build  # noqa: E402

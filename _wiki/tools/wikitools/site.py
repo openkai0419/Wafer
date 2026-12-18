@@ -12,6 +12,7 @@ from PIL import Image
 from wikitools.parts import Body, Media, WikiError, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
+BUILD_MARKER = ".wiki-build"
 TEMPLATE_FIELD = re.compile(r"\{\{(\w+)\}\}")
 STUB_TEXT = ("このページは準備中です。", "Not written yet.")
 
@@ -188,7 +189,25 @@ def fill(template: str, fields: dict[str, str]) -> str:
     return TEMPLATE_FIELD.sub(lambda m: fields[m[1]], template)
 
 
-def build(root: Path, out: Path) -> Site:
+def app_version() -> str:
+    from wafer import __version__
+
+    return __version__
+
+
+def prepare_out(root: Path, out: Path) -> None:
+    root, out = root.resolve(), out.resolve()
+    if out == root or root.is_relative_to(out):
+        raise WikiError(f"refusing to build into {out}: it contains {root}")
+    if out.exists():
+        if any(out.iterdir()) and not (out / BUILD_MARKER).is_file():
+            raise WikiError(f"refusing to delete {out}: it was not made by build (no {BUILD_MARKER})")
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    (out / BUILD_MARKER).write_text("made by wiki build\n", encoding="utf-8")
+
+
+def build(root: Path, out: Path, version: str | None = None) -> Site:
     groups = load_nav(root)
     entries: list[tuple[Leaf, list]] = []
     for group in groups:
@@ -198,6 +217,11 @@ def build(root: Path, out: Path) -> Site:
         raise WikiError(f"nav.toml: page '{next(i for i in ids if ids.count(i) > 1)}' is listed twice")
     if "intro" not in ids:
         raise WikiError("nav.toml: page 'intro' is missing")
+
+    pages_dir = root / "pages" / "ja"
+    for source in sorted(pages_dir.glob("*.md")) if pages_dir.is_dir() else []:
+        if source.stem not in ids:
+            raise WikiError(f"pages/ja/{source.name} is not listed in nav.toml")
 
     media = scan_media(root / "media")
     template = (root / "theme" / "template.html").read_text("utf-8")
@@ -212,9 +236,8 @@ def build(root: Path, out: Path) -> Site:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)
 
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
+    prepare_out(root, out)
+    version = version or app_version()
     index: list[dict] = []
     for leaf, trail in entries:
         body = bodies[leaf.page]
@@ -228,6 +251,7 @@ def build(root: Path, out: Path) -> Site:
                 "nav": nav_html(groups, leaf.page, body.toc),
                 "crumb": crumb,
                 "main": main,
+                "version": escape(version),
             },
         )
         (out / f"{leaf.page}.html").write_text(html, encoding="utf-8")

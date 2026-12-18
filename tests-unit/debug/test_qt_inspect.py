@@ -752,3 +752,41 @@ def test_panel_and_class_targets_behind_a_modal_are_blocked(qtbot, folder_panel)
     assert dialog.exec() == 0
     assert len(errors) == 2 and all("blocked by modal 'Rename'" in error for error in errors)
     assert folder_panel[1].contextMenuRequested == []
+
+
+def test_list_panels_names_every_panel_of_the_viewer(qtbot, monkeypatch):
+    class MainWindow(QtWidgets.QMainWindow):
+        pass
+
+    monkeypatch.setitem(sys.modules, "wafer.app.viewer.mainwindow", types.SimpleNamespace(MainWindow=MainWindow))
+    main = MainWindow()
+    main._layout_manager = types.SimpleNamespace(panel_names=lambda: ["Alpha Panel", "Beta"])
+    qtbot.addWidget(main)
+    assert qt_inspect.list_panels() == [{"id": "Alpha Panel", "title": "Alpha Panel"}, {"id": "Beta", "title": "Beta"}]
+
+
+def test_list_panels_outside_a_viewer_raises(qtbot):
+    with pytest.raises(LookupError, match="Viewer"):
+        qt_inspect.list_panels()
+
+
+def test_list_plugins_names_kind_and_extension(qtbot, monkeypatch):
+    from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_FILTER, PLUGIN_KIND_PANEL
+    from wafer.plugin.registry import CommandGroupRegistry, PluginBase, PluginRegistry
+
+    builtin = type("BuiltinFilter", (PluginBase,), {"NAME": "plain"})
+    from_extension = type("HelloPanel", (PluginBase,), {"NAME": "hello", "__module__": "_plugins_hello.panel"})
+    group = type("HelloCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
+    twin = type("HelloMoreCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
+    filters, panels, commands = PluginRegistry(PLUGIN_KIND_FILTER), PluginRegistry(PLUGIN_KIND_PANEL), CommandGroupRegistry()
+    filters.register_builtin(builtin)
+    panels.register(from_extension)
+    commands.register(group)
+    commands.register(twin)
+    monkeypatch.setattr(qt_inspect, "plugin_registries", lambda: {PLUGIN_KIND_FILTER: filters, PLUGIN_KIND_PANEL: panels, PLUGIN_KIND_COMMAND: CommandGroupRegistry()})
+    monkeypatch.setattr(qt_inspect, "get_command_registry", lambda: commands)
+    assert qt_inspect.list_plugins() == [
+        {"kind": "filter", "name": "plain", "extension": ""},
+        {"kind": "panel", "name": "hello", "extension": "hello"},
+        {"kind": "command", "name": "Widgets/hello", "extension": "hello"},
+    ]

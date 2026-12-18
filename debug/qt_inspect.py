@@ -9,6 +9,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtTest import QTest
 
 from wafer.core.logs import AppLogger
+from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
+from wafer.plugin.loader import get_command_registry, plugin_registries
 from wafer.qt.commands.bridge import Command
 from wafer.qt.commands.command.core import CommandRegistry
 
@@ -20,6 +22,7 @@ FIELD_TYPES = (QtWidgets.QLineEdit, QtWidgets.QComboBox, QtWidgets.QAbstractSpin
 WHEEL_NOTCH = 120
 PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
+EXTENSION_PACKAGE_PREFIX = "_plugins_"
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
 MOUSE_BUTTONS = {
     "left": QtCore.Qt.LeftButton,
@@ -105,6 +108,29 @@ def list_commands(filter: str = "") -> list[dict]:
             }
         )
     return entries
+
+
+def list_panels() -> list[dict]:
+    window = _main_window()
+    if window is None:
+        raise LookupError("no Viewer window is open, so there are no panels to list")
+    return [{"id": name, "title": name} for name in window._layout_manager.panel_names()]
+
+
+def list_plugins() -> list[dict]:
+    registries = {**plugin_registries(), PLUGIN_KIND_COMMAND: get_command_registry()}
+    entries: list[dict] = []
+    for kind, registry in registries.items():
+        for cls in registry.list_all():
+            entry = {"kind": kind, "name": cls.NAME, "extension": _extension_of(cls)}
+            if entry not in entries:
+                entries.append(entry)
+    return entries
+
+
+def _extension_of(cls: type) -> str:
+    package = cls.__module__.split(".", 1)[0]
+    return package.removeprefix(EXTENSION_PACKAGE_PREFIX) if package.startswith(EXTENSION_PACKAGE_PREFIX) else ""
 
 
 def run_command(id: str, args: dict | None = None) -> dict:

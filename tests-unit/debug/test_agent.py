@@ -196,3 +196,10 @@ def test_agent_answers_a_malformed_payload(qtbot, agent_with_broker, monkeypatch
     box = _request_in_background(client, "ping")
     qtbot.waitUntil(lambda: "reply" in box, timeout=6000)
     assert box["reply"].payload["ok"] is False
+
+
+def test_lists_of_panels_and_plugins_are_agent_ops(agent):
+    panels = agent.call("list_panels", {})
+    plugins = agent.call("list_plugins", {})
+    assert panels["ok"] is False and "Viewer" in panels["error"]
+    assert plugins["ok"] is True and isinstance(plugins["result"], list)

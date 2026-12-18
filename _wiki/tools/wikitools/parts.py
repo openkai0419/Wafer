@@ -1,0 +1,306 @@
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from html import escape
+from html.parser import HTMLParser
+
+import markdown
+
+VOID = {"img", "br", "hr", "input", "meta", "link", "col", "source"}
+BLOCKS = {"p", "ul", "ol", "pre", "table", "blockquote", "div", "figure", "section"}
+PLAY_BUTTON = (
+    '<button class="play" type="button"><span class="stop">動画を停止</span>'
+    '<span class="go">動画を再生</span></button>'
+)
+INLINE_NUMBER = re.compile(r"（(\d+)）")
+PATH_SEPARATOR = " › "
+
+
+@dataclass(frozen=True)
+class Media:
+    name: str
+    width: int
+    height: int
+    video: bool
+    retina: bool
+    themed: bool
+
+
+class WikiError(Exception):
+    pass
+
+
+@dataclass
+class Body:
+    title: str
+    lead: str
+    alias: str
+    html: str
+    toc: list[tuple[str, str]]
+
+
+class Node:
+    def __init__(self, tag, attrs=()):
+        self.tag = tag
+        self.attrs = list(attrs)
+        self.children = []
+
+    def get(self, key):
+        return next((v for k, v in self.attrs if k == key), None)
+
+    def text(self):
+        return "".join(c if isinstance(c, str) else c.text() for c in self.children)
+
+
+class TreeBuilder(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.root = Node("")
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = Node(tag, attrs)
+        self.stack[-1].children.append(node)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag, attrs):
+        self.stack[-1].children.append(Node(tag, attrs))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        self.stack[-1].children.append(data)
+
+    def handle_entityref(self, name):
+        self.stack[-1].children.append(f"&{name};")
+
+    def handle_charref(self, name):
+        self.stack[-1].children.append(f"&#{name};")
+
+    def handle_comment(self, data):
+        self.stack[-1].children.append(f"<!--{data}-->")
+
+
+def parse(html):
+    builder = TreeBuilder()
+    builder.feed(html)
+    builder.close()
+    return builder.root.children
+
+
+def open_tag(node):
+    parts = [node.tag]
+    for key, value in node.attrs:
+        parts.append(key if value is None else f'{key}="{escape(value, quote=True)}"')
+    return "<" + " ".join(parts) + ">"
+
+
+def serialize(item):
+    if isinstance(item, str):
+        return item
+    inner = "".join(serialize(c) for c in item.children)
+    if item.tag in VOID:
+        return open_tag(item)
+    return f"{open_tag(item)}{inner}</{item.tag}>"
+
+
+def serialize_blocks(items):
+    return "\n".join(serialize(i) for i in items if not (isinstance(i, str) and not i.strip()))
+
+
+def element(tag, children, **attrs):
+    node = Node(tag, [(k.rstrip("_").replace("_", "-"), v) for k, v in attrs.items()])
+    node.children = list(children)
+    return node
+
+
+class Converter:
+    def __init__(self, page, source, media, pages):
+        self.page = page
+        self.lines = source.splitlines()
+        self.media = media
+        self.pages = pages
+
+    def fail(self, needle, reason):
+        line = next((n for n, text in enumerate(self.lines, 1) if needle in text), 1)
+        raise WikiError(f"{self.page}:{line}: {reason}")
+
+    def inline(self, children):
+        for i, child in enumerate(children):
+            if isinstance(child, str):
+                children[i] = INLINE_NUMBER.sub(r'（<i class="n">\1</i>）', child)
+                continue
+            if child.tag in ("code", "pre"):
+                continue
+            if child.tag == "strong":
+                self.bold(child)
+            elif child.tag == "a":
+                self.link(child)
+            self.inline(child.children)
+
+    def bold(self, node):
+        node.tag = "b"
+        text = node.text()
+        if PATH_SEPARATOR not in text:
+            return
+        names = [name.strip() for name in text.split(PATH_SEPARATOR)]
+        children = [names[0]]
+        for name in names[1:]:
+            children += [element("i", []), name]
+        node.attrs = [("class", "path")]
+        node.children = children
+
+    def link(self, node):
+        href = node.get("href") or ""
+        match = re.fullmatch(r"([\w-]+)\.md(#[\w-]+)?", href)
+        if not match:
+            return
+        name, fragment = match.group(1), match.group(2) or ""
+        if name not in self.pages:
+            self.fail(href, f"unknown page '{name}'")
+        node.attrs = [("href", f"{name}.html{fragment}") if k == "href" else (k, v) for k, v in node.attrs]
+
+    def figure(self, paragraph):
+        images = [c for c in paragraph.children if not isinstance(c, str)]
+        if not images or any(c.tag != "img" for c in images):
+            return None
+        if any(isinstance(c, str) and c.strip() for c in paragraph.children):
+            return None
+        shots = []
+        clip = False
+        for image in images:
+            src = image.get("src")
+            media = self.media.get(src)
+            if media is None:
+                self.fail(f"]({src})", f"unknown media '{src}'")
+            alt = image.get("alt") or ""
+            base = f"media/{media.name}"
+            if media.video:
+                clip = True
+                attrs = [("data-themed", None)] if media.themed else []
+                attrs += [
+                    ("src", f"{base}.mp4"),
+                    ("poster", f"{base}.webp"),
+                    ("width", str(media.width)),
+                    ("height", str(media.height)),
+                    ("muted", None),
+                    ("loop", None),
+                    ("playsinline", None),
+                    ("aria-label", alt),
+                ]
+                inner = Node("video", attrs)
+            else:
+                attrs = [("data-themed", None)] if media.themed else []
+                attrs.append(("src", f"{base}.webp"))
+                if media.retina:
+                    attrs.append(("srcset", f"{base}@2x.webp 2x"))
+                attrs += [
+                    ("width", str(media.width)),
+                    ("height", str(media.height)),
+                    ("loading", "lazy"),
+                    ("alt", alt),
+                ]
+                inner = Node("img", attrs)
+            shots.append(element("div", [inner], class_="shot"))
+        figure = Node("figure", [("class", "clip")] if clip else [])
+        if clip:
+            figure.children.append(PLAY_BUTTON)
+        figure.children += shots
+        return figure
+
+    def steps(self, ol):
+        ol.attrs = [("class", "steps")]
+        number = int(ol.get("start") or 1)
+        for li in ol.children:
+            if isinstance(li, str):
+                continue
+            main, small, rest = [], [], []
+            for child in li.children:
+                if isinstance(child, str) and not child.strip() and not (main and not small and not rest):
+                    continue
+                is_p = isinstance(child, Node) and child.tag == "p"
+                if is_p and not main:
+                    main = child.children
+                elif is_p:
+                    small.append(child.children)
+                elif isinstance(child, Node) and child.tag in BLOCKS:
+                    rest.append(child)
+                elif small or rest:
+                    rest.append(child)
+                else:
+                    main.append(child)
+            span = element("span", strip(main))
+            span.children += [element("small", strip(p)) for p in small]
+            span.children += rest
+            self.inline(span.children)
+            li.children = [element("i", [str(number)], class_="n"), span]
+            number += 1
+
+    def block(self, node):
+        if isinstance(node, str):
+            return node
+        if node.tag == "p":
+            figure = self.figure(node)
+            if figure:
+                return figure
+            if node.children and isinstance(node.children[0], str) and node.children[0].startswith("※ "):
+                node.attrs = [("class", "sub")]
+        if node.tag == "ol":
+            self.steps(node)
+            return node
+        self.inline(node.children)
+        return node
+
+    def sections(self, nodes):
+        out, current = [], None
+        toc = []
+        for node in nodes:
+            if isinstance(node, Node) and node.tag == "h2":
+                ident = node.get("id")
+                if not ident:
+                    self.fail(node.text(), f"heading '{node.text()}' has no id")
+                attrs = [(k, node.get(k)) for k in ("id", "data-alias", "class") if node.get(k) is not None]
+                node.attrs = []
+                self.inline(node.children)
+                current = element("section", [node])
+                current.attrs = attrs
+                out.append(current)
+                toc.append((ident, node.text()))
+            elif current is not None:
+                current.children.append(self.block(node))
+            else:
+                out.append(self.block(node))
+        return out, toc
+
+
+def strip(children):
+    children = list(children)
+    if children and isinstance(children[0], str):
+        children[0] = children[0].lstrip()
+    if children and isinstance(children[-1], str):
+        children[-1] = children[-1].rstrip()
+    return [c for c in children if c != ""]
+
+
+def section_html(node):
+    heading, *rest = [c for c in node.children if not (isinstance(c, str) and not c.strip())]
+    inner = serialize(heading) + "".join("\n" + serialize(c) for c in rest)
+    return f"{open_tag(node)}{inner}\n</section>"
+
+
+def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str]) -> Body:
+    md = markdown.Markdown(extensions=["meta", "attr_list", "tables", "md_in_html"])
+    html = md.convert(text)
+    meta = {key: " ".join(values) for key, values in md.Meta.items()}
+    converter = Converter(page, text, media, pages)
+    if "title" not in meta:
+        raise WikiError(f"{page}:1: missing title")
+    nodes, toc = converter.sections(parse(html))
+    parts = [section_html(n) if isinstance(n, Node) and n.tag == "section" else serialize(n) for n in nodes]
+    body_html = "\n".join(p for p in parts if p.strip())
+    return Body(meta["title"], meta.get("lead", ""), meta.get("alias", ""), body_html, toc)

@@ -1,0 +1,146 @@
+import pytest
+from wikitools.parts import Media, WikiError, render_body
+
+MEDIA = {
+    "a": Media("a", 324, 174, video=False, retina=True, themed=True),
+    "b": Media("b", 100, 50, video=False, retina=False, themed=False),
+    "next": Media("next", 790, 606, video=True, retina=False, themed=True),
+}
+HEAD = "title: T\nlead: L\nalias: 別名\n\n"
+
+
+def render(text, page="intro", pages=("folders", "intro")):
+    return render_body(page, HEAD + text, MEDIA, set(pages))
+
+
+def test_meta():
+    body = render("## S {#s}\n\nx\n")
+    assert (body.title, body.lead, body.alias) == ("T", "L", "別名")
+
+
+def test_heading_opens_section_with_alias():
+    html = render('## 追加する {#add data-alias="登録"}\n\ntext\n').html
+    assert '<section id="add" data-alias="登録"><h2>追加する</h2>' in html
+    assert html.rstrip().endswith("</section>")
+
+
+def test_heading_class_moves_to_section():
+    html = render("## X {#x .stack}\n\ntext\n").html
+    assert '<section id="x" class="stack"><h2>X</h2>' in html
+
+
+def test_image_paragraph_becomes_figure_with_sizes():
+    html = render("## S {#s}\n\n![説明](a)\n").html
+    assert (
+        '<figure><div class="shot"><img data-themed src="media/a.webp" '
+        'srcset="media/a@2x.webp 2x" width="324" height="174" loading="lazy" '
+        'alt="説明"></div></figure>' in html
+    )
+
+
+def test_plain_image_has_no_srcset_or_themed():
+    html = render("## S {#s}\n\n![x](b)\n").html
+    assert "data-themed" not in html and "srcset" not in html
+
+
+def test_two_images_share_one_figure():
+    html = render("## S {#s}\n\n![x](a)\n![y](b)\n").html
+    assert html.count("<figure") == 1
+    assert html.count('class="shot"') == 2
+
+
+def test_video_gets_play_button_and_poster():
+    html = render("## S {#s}\n\n![動く](next)\n").html
+    assert '<figure class="clip">' in html
+    assert (
+        '<button class="play" type="button"><span class="stop">動画を停止</span>'
+        '<span class="go">動画を再生</span></button>' in html
+    )
+    assert (
+        '<video data-themed src="media/next.mp4" poster="media/next.webp" '
+        'width="790" height="606" muted loop playsinline aria-label="動く"></video>' in html
+    )
+
+
+def test_note_paragraph():
+    html = render("## S {#s}\n\n※ 対応 OS は Windows です。\n").html
+    assert '<p class="sub">※ 対応 OS は Windows です。</p>' in html
+
+
+def test_steps_number_and_small():
+    text = (
+        "## S {#s}\n\n"
+        "1. **Install** をクリックする\n\n    再起動後に…\n\n"
+        "2. 次へ\n"
+    )
+    html = render(text).html
+    assert '<ol class="steps">' in html
+    assert (
+        '<li><i class="n">1</i><span><b>Install</b> をクリックする'
+        "<small>再起動後に…</small></span></li>" in html
+    )
+    assert '<li><i class="n">2</i><span>次へ</span></li>' in html
+
+
+def test_inline_number():
+    html = render("## S {#s}\n\n＋（1）を\n").html
+    assert "＋（<i class=\"n\">1</i>）を" in html
+
+
+def test_menu_path():
+    html = render("## S {#s}\n\n**Widgets › FolderTree › Add Folder**\n").html
+    assert '<b class="path">Widgets<i></i>FolderTree<i></i>Add Folder</b>' in html
+
+
+def test_plain_bold():
+    assert "<b>x</b>" in render("## S {#s}\n\n**x**\n").html
+
+
+def test_page_link_rewritten():
+    html = render("## S {#s}\n\n[追加](folders.md#add) [前](folders.md)\n").html
+    assert 'href="folders.html#add"' in html
+    assert 'href="folders.html"' in html
+
+
+def test_external_link_untouched():
+    html = render("## S {#s}\n\n[x](https://example.com/a.md)\n").html
+    assert 'href="https://example.com/a.md"' in html
+
+
+def test_unknown_page_link_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*nowhere"):
+        render("## S {#s}\n\n[x](nowhere.md)\n")
+
+
+def test_unknown_media_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*missing"):
+        render("## S {#s}\n\n![x](missing)\n")
+
+
+def test_error_line_points_at_source():
+    with pytest.raises(WikiError, match=r"^intro:9: "):
+        render("## S {#s}\n\nok\n\n[x](nowhere.md)\n")
+
+
+def test_section_without_figure_has_no_figure_child():
+    assert "<figure" not in render("## S {#s}\n\ntext\n").html
+
+
+def test_table_with_br():
+    html = render("## S {#s}\n\n| a | b |\n|---|---|\n| x<br>y | z |\n").html
+    assert "<table>" in html and "x<br>y" in html
+
+
+def test_raw_html_kept():
+    html = render('## S {#s}\n\n<div class="feats"><p>raw</p></div>\n').html
+    assert '<div class="feats"><p>raw</p></div>' in html
+
+
+def test_toc_lists_sections_in_order():
+    body = render("## 一 {#one}\n\nx\n\n## 二 {#two}\n\ny\n")
+    assert body.toc == [("one", "一"), ("two", "二")]
+
+
+def test_tight_step_keeps_space_between_inline_parts():
+    html = render("## S {#s}\n\n1. **A** **B** 末尾\n").html
+    assert "<span><b>A</b> <b>B</b> 末尾</span>" in html

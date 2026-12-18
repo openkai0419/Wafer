@@ -29,6 +29,16 @@ def test_app_stops_the_profile_when_the_viewer_never_answers(calls, monkeypatch,
     assert calls[-1] == ("stop", PROFILE)
 
 
+def test_app_stops_the_profile_when_the_session_fails_to_close(calls, monkeypatch, tmp_path):
+    def broken_close(self):
+        raise OSError("pipe broken")
+
+    monkeypatch.setattr(shoot_app.DebugSession, "close", broken_close)
+    with pytest.raises(OSError, match="pipe broken"), App.launch(tmp_path):
+        pass
+    assert calls[-1] == ("stop", PROFILE)
+
+
 def test_op_calls_the_launched_viewer(calls, monkeypatch, tmp_path):
     sent = []
     monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: sent.append((op, args, target)) or [])

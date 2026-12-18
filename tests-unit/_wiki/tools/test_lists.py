@@ -43,7 +43,7 @@ def app_lists(**changes) -> AppLists:
     fields = {
         "commands": [command(f"{GROUP}.open", "Open"), command(f"{GROUP}.hidden", "Hidden", "hidden"), command(f"{GROUP}.secret", "Secret", "private")],
         "panels": [{"id": "Pad View", "title": "Pad View"}],
-        "plugins": [{"kind": KIND, "name": "plain", "extension": ""}],
+        "plugins": [{"kind": KIND, "name": "plain", "extension": "", "enabled": True}],
         "extensions": [EXTENSION],
     }
     return AppLists(**{**fields, **changes})
@@ -111,7 +111,7 @@ def test_missing_names_new_panel_command_and_extension(wiki):
     lists_now = app_lists(
         commands=[command(f"{GROUP}.open"), command("brandnew.go")],
         panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Brand New", "title": "Brand New"}],
-        plugins=[{"kind": KIND, "name": "plain", "extension": ""}, {"kind": "newkind", "name": "odd", "extension": "newext"}],
+        plugins=[{"kind": KIND, "name": "plain", "extension": "", "enabled": True}, {"kind": "newkind", "name": "odd", "extension": "newext", "enabled": False}],
         extensions=[EXTENSION, "newext"],
     )
     save(wiki, lists_now)
@@ -144,7 +144,7 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
             return {
                 "list_commands": [{**command("a.b"), "params": []}, command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "private")],
                 "list_panels": [{"id": "Pad", "title": "Pad"}],
-                "list_plugins": [{"kind": "panel", "name": "pad", "extension": "padext"}],
+                "list_plugins": [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}],
             }[name]
 
     for name, package in (("padext", True), ("loose", False)):
@@ -153,7 +153,7 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
             (tmp_path / "extensions" / name / "__init__.py").write_text("", encoding="utf-8")
     dumped = lists.dump(FakeApp(), tmp_path)
     released = command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "normal")
-    assert dumped == AppLists([command("a.b"), released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext"}], ["padext"])
+    assert dumped == AppLists([command("a.b"), released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"])
 
 
 def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):

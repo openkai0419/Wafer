@@ -33,8 +33,10 @@ class App:
             session._wait_for_viewer(PROFILE, LAUNCH_TIMEOUT)
             yield cls(session)
         finally:
-            session.close()
-            profile_setup.stop_profile(PROFILE)
+            try:
+                session.close()
+            finally:
+                profile_setup.stop_profile(PROFILE)
 
     def op(self, name: str, *, process: str | None = None, timeout: float = CALL_TIMEOUT, **args: Any) -> Any:
         """Runs a debug op (see debug/agent.py) in the Viewer, or in `process` ("viewer:<pid>", "tray:<pid>")."""

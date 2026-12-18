@@ -755,13 +755,24 @@ def test_panel_and_class_targets_behind_a_modal_are_blocked(qtbot, folder_panel)
 
 
 def test_list_panels_names_every_panel_of_the_viewer(qtbot, monkeypatch):
-    class MainWindow(QtWidgets.QMainWindow):
-        pass
+    from wafer.qt.layout.manager import LayoutManager
 
+    class MainWindow(QtWidgets.QMainWindow):
+        def __init__(self):
+            super().__init__()
+            self._layout_manager = LayoutManager(self)
+
+        @property
+        def layout_manager(self):
+            return self._layout_manager
+
+    registry = CommandRegistry.instance()
+    monkeypatch.setattr(registry, "_commands", dict(registry._commands))
     monkeypatch.setitem(sys.modules, "wafer.app.viewer.mainwindow", types.SimpleNamespace(MainWindow=MainWindow))
     main = MainWindow()
-    main._layout_manager = types.SimpleNamespace(panel_names=lambda: ["Alpha Panel", "Beta"])
     qtbot.addWidget(main)
+    for name in ("Alpha Panel", "Beta"):
+        main.layout_manager.register(name, QtWidgets.QWidget)
     assert qt_inspect.list_panels() == [{"id": "Alpha Panel", "title": "Alpha Panel"}, {"id": "Beta", "title": "Beta"}]
 
 
@@ -770,23 +781,36 @@ def test_list_panels_outside_a_viewer_raises(qtbot):
         qt_inspect.list_panels()
 
 
-def test_list_plugins_names_kind_and_extension(qtbot, monkeypatch):
-    from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_FILTER, PLUGIN_KIND_PANEL
+def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_path, request):
+    from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_FILTER, PLUGIN_KIND_SORT
     from wafer.plugin.registry import CommandGroupRegistry, PluginBase, PluginRegistry
 
+    extension = tmp_path / "wikitest_sorts"
+    extension.mkdir()
+    (extension / "__init__.py").write_text("", encoding="utf-8")
+    (extension / "sorts.py").write_text(
+        "from wafer.plugin.query.base import BaseSortPlugin\n\n\n"
+        "class OnSort(BaseSortPlugin):\n    NAME = 'wikitest_on'\n    DEFAULT_ENABLED = True\n\n\n"
+        "class OffSort(BaseSortPlugin):\n    NAME = 'wikitest_off'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(qt_inspect, "get_plugin_dir", lambda: str(tmp_path))
+    request.addfinalizer(lambda: [sys.modules.pop(m) for m in list(sys.modules) if m.startswith("_plugins_wikitest_sorts")])
+    found = dict((cls.NAME, (kind, cls)) for kind, cls in qt_inspect.PluginLoader.discover_extension(str(extension)))
+
     builtin = type("BuiltinFilter", (PluginBase,), {"NAME": "plain"})
-    from_extension = type("HelloPanel", (PluginBase,), {"NAME": "hello", "__module__": "_plugins_hello.panel"})
     group = type("HelloCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
     twin = type("HelloMoreCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
-    filters, panels, commands = PluginRegistry(PLUGIN_KIND_FILTER), PluginRegistry(PLUGIN_KIND_PANEL), CommandGroupRegistry()
+    filters, sorts, commands = PluginRegistry(PLUGIN_KIND_FILTER), PluginRegistry(PLUGIN_KIND_SORT), CommandGroupRegistry()
     filters.register_builtin(builtin)
-    panels.register(from_extension)
+    sorts.register(found["wikitest_on"][1])
     commands.register(group)
     commands.register(twin)
-    monkeypatch.setattr(qt_inspect, "plugin_registries", lambda: {PLUGIN_KIND_FILTER: filters, PLUGIN_KIND_PANEL: panels, PLUGIN_KIND_COMMAND: CommandGroupRegistry()})
+    monkeypatch.setattr(qt_inspect, "plugin_registries", lambda: {PLUGIN_KIND_FILTER: filters, PLUGIN_KIND_SORT: sorts, PLUGIN_KIND_COMMAND: CommandGroupRegistry()})
     monkeypatch.setattr(qt_inspect, "get_command_registry", lambda: commands)
     assert qt_inspect.list_plugins() == [
-        {"kind": "filter", "name": "plain", "extension": ""},
-        {"kind": "panel", "name": "hello", "extension": "hello"},
-        {"kind": "command", "name": "Widgets/hello", "extension": "hello"},
+        {"kind": "filter", "name": "plain", "extension": "", "enabled": True},
+        {"kind": "sort", "name": "wikitest_on", "extension": "wikitest_sorts", "enabled": True},
+        {"kind": "command", "name": "Widgets/hello", "extension": "hello", "enabled": True},
+        {"kind": "sort", "name": "wikitest_off", "extension": "wikitest_sorts", "enabled": False},
     ]

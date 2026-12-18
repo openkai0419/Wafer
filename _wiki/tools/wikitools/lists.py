@@ -77,7 +77,7 @@ NavItem = tuple[str, str, str] | tuple[str, str, list[tuple[str, str, str]]]
 class AppLists:
     commands: list[dict]
     panels: list[dict]
-    plugins: list[dict]
+    plugins: list[dict]  # {kind, name, extension, enabled}: every plugin the app can load, enabled or not
     extensions: list[str]
 
 

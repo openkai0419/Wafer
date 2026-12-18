@@ -1,5 +1,6 @@
 import enum
 import itertools
+import os
 import sys
 from collections.abc import Callable
 from typing import Any
@@ -8,9 +9,10 @@ import shiboken6
 from PySide6 import QtCore, QtGui, QtWidgets
 from PySide6.QtTest import QTest
 
+from wafer.core.common.paths import get_plugin_dir
 from wafer.core.logs import AppLogger
 from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
-from wafer.plugin.loader import get_command_registry, plugin_registries
+from wafer.plugin.loader import PluginLoader, get_command_registry, plugin_registries
 from wafer.qt.commands.bridge import Command
 from wafer.qt.commands.command.core import CommandRegistry
 
@@ -114,18 +116,31 @@ def list_panels() -> list[dict]:
     window = _main_window()
     if window is None:
         raise LookupError("no Viewer window is open, so there are no panels to list")
-    return [{"id": name, "title": name} for name in window._layout_manager.panel_names()]
+    return [{"id": name, "title": name} for name in window.layout_manager.panel_names()]
 
 
 def list_plugins() -> list[dict]:
+    """Every plugin the app has, loaded or not: the registered ones, then those its extensions hold but leave disabled."""
     registries = {**plugin_registries(), PLUGIN_KIND_COMMAND: get_command_registry()}
-    entries: list[dict] = []
-    for kind, registry in registries.items():
-        for cls in registry.list_all():
-            entry = {"kind": kind, "name": cls.NAME, "extension": _extension_of(cls)}
-            if entry not in entries:
-                entries.append(entry)
-    return entries
+    registered = [(kind, cls) for kind, registry in registries.items() for cls in registry.list_all()]
+    loaded = {cls for _, cls in registered}
+    entries: dict[tuple, dict] = {}
+    for kind, cls in registered + _extension_plugins():
+        entry = {"kind": kind, "name": cls.NAME, "extension": _extension_of(cls), "enabled": cls in loaded}
+        entries.setdefault((kind, entry["name"], entry["extension"]), entry)
+    return list(entries.values())
+
+
+def _extension_plugins() -> list[tuple[str, type]]:
+    root = get_plugin_dir()
+    if not os.path.isdir(root):
+        return []
+    found: list[tuple[str, type]] = []
+    for name in sorted(os.listdir(root)):
+        folder = os.path.join(root, name)
+        if os.path.isdir(folder) and not name.startswith(".") and name != "__pycache__":
+            found.extend(PluginLoader.discover_extension(folder))
+    return found
 
 
 def _extension_of(cls: type) -> str:

@@ -143,6 +143,10 @@ class MainWindow(QtWidgets.QMainWindow):
             self.open_path_request(request.path, request.database_name)
         prompt()
 
+    @property
+    def layout_manager(self) -> LayoutManager:
+        return self._layout_manager
+
     def open_path_request(self, path: str, database_name: str) -> None:
         if not self._slot_restored:
             self._open_request = OpenRequest(path, database_name)

@@ -18,6 +18,7 @@ DEFAULT_TREE_DEPTH = 3
 DEFAULT_SCREENSHOT_SIDE = 1600
 FIELD_TYPES = (QtWidgets.QLineEdit, QtWidgets.QComboBox, QtWidgets.QAbstractSpinBox, QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit)
 WHEEL_NOTCH = 120
+PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
 MOUSE_BUTTONS = {"left": QtCore.Qt.LeftButton, "right": QtCore.Qt.RightButton, "middle": QtCore.Qt.MiddleButton}
@@ -216,12 +217,21 @@ def find_widget(target: str, roots: list[QtWidgets.QWidget] | None = None, prefe
         for widget in _visible_widgets(root):
             if widget.objectName() == target:
                 return widget
+    for matches_target in _loose_matchers(target):
+        for root in roots:
+            matches = [w for w in _visible_widgets(root) if matches_target(w)]
+            if matches:
+                return _single_match(target, matches, prefer)
+    raise LookupError(f"no visible widget has the objectName, panel name, class name or text {target!r}")
+
+
+def _loose_matchers(target: str) -> list[Callable[[QtWidgets.QWidget], bool]]:
     wanted = _plain_text(target)
-    for root in roots:
-        matches = [w for w in _visible_widgets(root) if wanted in _texts(w)]
-        if matches:
-            return _single_match(target, matches, prefer)
-    raise LookupError(f"no visible widget has the objectName or text {target!r}")
+    return [
+        lambda w: w.property(PANEL_NAME_PROPERTY) == target,
+        lambda w: type(w).__name__ == target,
+        lambda w: wanted in _texts(w),
+    ]
 
 
 def _single_match(target: str, matches: list[QtWidgets.QWidget], prefer: tuple[type, ...]) -> QtWidgets.QWidget:
@@ -229,7 +239,9 @@ def _single_match(target: str, matches: list[QtWidgets.QWidget], prefer: tuple[t
         matches = [w for w in matches if isinstance(w, prefer)] or matches
     if len(matches) > 1:
         names = ", ".join(f"{type(w).__name__} {w.objectName()!r}" for w in matches)
-        raise AmbiguousTargetError(f"the text {target!r} matches more than one widget ({names}); use an objectName")
+        raise AmbiguousTargetError(
+            f"{target!r} matches more than one widget ({names}); use an objectName, or x and y on a panel or window"
+        )
     return matches[0]
 
 
@@ -260,8 +272,8 @@ def _blocker_name(roots: list[QtWidgets.QWidget]) -> str:
 
 
 def _exists(target: str) -> bool:
-    wanted = _plain_text(target)
-    return any(w.objectName() == target or wanted in _texts(w) for root in _search_roots() for w in _visible_widgets(root))
+    matchers = [lambda w: w.objectName() == target, *_loose_matchers(target)]
+    return any(match(w) for root in _search_roots() for w in _visible_widgets(root) for match in matchers)
 
 
 def _inside(widget: QtWidgets.QWidget, roots: list[QtWidgets.QWidget]) -> bool:

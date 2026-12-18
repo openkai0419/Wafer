@@ -587,3 +587,85 @@ def test_get_state_reads_the_main_window(qtbot, monkeypatch):
         assert qt_inspect.get_state() == {"database": "sample", "paths": ["C:/"], "query": {"bars": [], "sort_by": "none"}, "selected": ["C:/a.png"], "count": 3}
     finally:
         main.close()
+
+
+class FolderList(QtWidgets.QListWidget):
+    pass
+
+
+def add_folder_list(qtbot, parent_layout) -> FolderList:
+    widget = FolderList()
+    widget.setFixedHeight(60)
+    widget.addItems([f"folder {i}" for i in range(200)])
+    widget.contextMenuRequested = []
+    widget.setContextMenuPolicy(QtCore.Qt.CustomContextMenu)
+    widget.customContextMenuRequested.connect(widget.contextMenuRequested.append)
+    parent_layout.addWidget(widget)
+    return widget
+
+
+@pytest.fixture
+def folder_panel(qtbot, window):
+    panel = QtWidgets.QWidget()
+    panel.setProperty(qt_inspect.PANEL_NAME_PROPERTY, "Folder Tree")
+    folders = add_folder_list(qtbot, QtWidgets.QVBoxLayout(panel))
+    window.layout().addWidget(panel)
+    qtbot.waitUntil(folders.isVisible)
+    return panel, folders
+
+
+def test_mouse_on_a_panel_name_reaches_the_child_under_the_point(qtbot, folder_panel):
+    panel, folders = folder_panel
+    inside_list = QtCore.QPoint(20, 10)
+    point = folders.mapTo(panel, inside_list)
+    qt_inspect.mouse("Folder Tree", button="right", x=point.x(), y=point.y())
+    qtbot.waitUntil(lambda: len(folders.contextMenuRequested) == 1)
+    assert folders.contextMenuRequested[0] == folders.viewport().mapFrom(folders, inside_list)
+    assert qt_inspect.screenshot("Folder Tree")[:8] == PNG_SIGNATURE
+
+
+def test_a_panel_name_wins_over_a_button_with_the_same_text(qtbot, window, folder_panel):
+    button = QtWidgets.QPushButton("Folder Tree")
+    window.layout().addWidget(button)
+    qtbot.waitUntil(button.isVisible)
+    assert qt_inspect.find_widget("Folder Tree") is folder_panel[0]
+
+
+def test_mouse_and_wheel_reach_a_widget_by_its_class_name(qtbot, folder_panel):
+    folders = folder_panel[1]
+    qt_inspect.mouse("FolderList", button="right", x=20, y=10)
+    qtbot.waitUntil(lambda: len(folders.contextMenuRequested) == 1)
+    qt_inspect.wheel("FolderList", dy=-3)
+    qtbot.waitUntil(lambda: folders.verticalScrollBar().value() > 0)
+
+
+def test_a_subclass_does_not_match_its_base_class_name(qtbot, folder_panel):
+    with pytest.raises(LookupError, match="no visible widget"):
+        qt_inspect.find_widget("QListWidget")
+
+
+def test_two_widgets_of_one_class_are_ambiguous(qtbot, window, folder_panel):
+    twin = add_folder_list(qtbot, window.layout())
+    qtbot.waitUntil(twin.isVisible)
+    with pytest.raises(qt_inspect.AmbiguousTargetError, match="FolderList.*FolderList"):
+        qt_inspect.mouse("FolderList")
+
+
+def test_panel_and_class_targets_behind_a_modal_are_blocked(qtbot, folder_panel):
+    dialog = make_rename_dialog()
+    errors = []
+
+    def attempt():
+        try:
+            for action in (lambda: qt_inspect.mouse("Folder Tree"), lambda: qt_inspect.wheel("FolderList", dy=1)):
+                try:
+                    action()
+                except LookupError as e:
+                    errors.append(str(e))
+        finally:
+            dialog.reject()
+
+    QtCore.QTimer.singleShot(0, attempt)
+    assert dialog.exec() == 0
+    assert len(errors) == 2 and all("blocked by modal 'Rename'" in error for error in errors)
+    assert folder_panel[1].contextMenuRequested == []

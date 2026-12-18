@@ -398,7 +398,10 @@ def _as_text(result: Any) -> str:
 
 
 TARGET_HELP = 'target is a process from status ("viewer:<pid>", "tray:<pid>", "webui:<pid>"); the Viewer that last had focus when omitted.'
-WIDGET_HELP = "widget is an objectName or the visible text of a widget."
+WIDGET_HELP = (
+    "widget is, tried in this order, an objectName, a panel name (as in the Panel menu, e.g. 'Folder Tree'), "
+    "a Qt class name (as widget_tree shows it) or the visible text of a widget."
+)
 
 SERVER_INSTRUCTIONS = (
     "Drives a debug Wafer that runs on sample data only. Call launch(checkout=<path of the main checkout or a .claude/worktrees/<task>>) first; "

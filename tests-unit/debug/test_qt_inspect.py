@@ -1,5 +1,6 @@
 import sys
 import types
+import warnings
 
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -113,6 +114,81 @@ def test_modal_click_reports_an_unknown_button(qtbot):
 def test_modal_click_without_a_modal_raises(qtbot):
     with pytest.raises(LookupError):
         qt_inspect.modal_click("OK")
+
+
+def activate(window: QtWidgets.QWidget) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        QtWidgets.QApplication.setActiveWindow(window)
+
+
+@pytest.fixture
+def menu_over_dialog(qtbot):
+    dialog = make_rename_dialog()
+    qtbot.addWidget(dialog)
+    dialog.setWindowModality(QtCore.Qt.ApplicationModal)
+    dialog.show()
+    activate(dialog)
+    dialog.findChild(QtWidgets.QLineEdit).setFocus()
+    menu = QtWidgets.QMenu(dialog)
+    menu.triggered_texts = []
+    for text in ("First", "Second"):
+        menu.addAction(text, lambda t=text: menu.triggered_texts.append(t))
+    menu.popup(dialog.mapToGlobal(QtCore.QPoint(10, 10)))
+    qtbot.waitUntil(lambda: QtWidgets.QApplication.activePopupWidget() is menu)
+    yield dialog, menu
+    menu.close()
+    dialog.close()
+
+
+def test_modal_state_describes_a_menu_opened_over_a_dialog(qtbot, menu_over_dialog):
+    _, menu = menu_over_dialog
+    state = qt_inspect.modal_state()
+    assert state["class"] == "QMenu"
+    assert [b["text"] for b in state["buttons"]] == ["First", "Second"]
+
+
+def test_modal_click_picks_an_item_of_a_menu_opened_over_a_dialog(qtbot, menu_over_dialog):
+    dialog, menu = menu_over_dialog
+    qt_inspect.modal_click("Second")
+    qtbot.waitUntil(lambda: menu.triggered_texts == ["Second"])
+    assert dialog.isVisible()
+
+
+def test_screenshot_shows_a_menu_opened_over_a_dialog(qtbot, menu_over_dialog):
+    _, menu = menu_over_dialog
+    image = QtGui.QImage.fromData(qt_inspect.screenshot(None))
+    assert image.size() == menu.grab().size()
+
+
+def test_escape_closes_a_menu_opened_over_a_dialog_and_keeps_the_dialog(qtbot, menu_over_dialog):
+    dialog, menu = menu_over_dialog
+    assert QtWidgets.QApplication.focusWidget() is dialog.findChild(QtWidgets.QLineEdit)
+    qt_inspect.key(None, "Escape")
+    qtbot.waitUntil(lambda: not menu.isVisible())
+    assert dialog.isVisible() and QtWidgets.QApplication.activeModalWidget() is dialog
+
+
+def test_keys_reach_an_open_combo_box_popup_in_a_dialog(qtbot):
+    dialog = make_rename_dialog()
+    qtbot.addWidget(dialog)
+    combo = QtWidgets.QComboBox()
+    combo.addItems(["one", "two", "three"])
+    dialog.layout().insertRow(0, "Pick", combo)
+    dialog.setWindowModality(QtCore.Qt.ApplicationModal)
+    dialog.show()
+    activate(dialog)
+    combo.setFocus()
+    assert QtWidgets.QApplication.focusWidget() is combo
+    combo.showPopup()
+    qtbot.waitUntil(lambda: QtWidgets.QApplication.activePopupWidget() is not None)
+    try:
+        qt_inspect.key(None, "Down")
+        qt_inspect.key(None, "Return")
+        qtbot.waitUntil(lambda: QtWidgets.QApplication.activePopupWidget() is None)
+        assert combo.currentText() == "two" and dialog.isVisible()
+    finally:
+        dialog.close()
 
 
 def test_screenshot_returns_png(qtbot, window):
@@ -334,6 +410,13 @@ def test_mouse_sends_each_kind_with_button_position_and_modifiers(qtbot, pad):
     assert any(e[0] == "move" and e[2] == QtCore.QPoint(30, 20) for e in pad.events)
     assert any(e[0] == "release" and e[1] == QtCore.Qt.RightButton and e[2] == QtCore.QPoint(30, 20) for e in pad.events)
     assert any(e[0] == "double" and e[1] == QtCore.Qt.MiddleButton for e in pad.events)
+
+
+@pytest.mark.parametrize("button, qt_button", [("x1", QtCore.Qt.XButton1), ("x2", QtCore.Qt.XButton2)])
+def test_mouse_sends_the_side_buttons(qtbot, pad, button, qt_button):
+    qt_inspect.mouse("pad", button=button)
+    qtbot.waitUntil(lambda: [e[0] for e in pad.events] == ["press", "release"])
+    assert all(e[1] == qt_button for e in pad.events)
 
 
 def test_mouse_right_click_opens_the_context_menu(qtbot, long_list):

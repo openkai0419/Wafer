@@ -486,7 +486,7 @@ def build_server(session: DebugSession) -> MCPServer:
     def run_command(id: str, args: dict | None = None, target: str | None = None) -> Any:
         return session.run_command(id, args, target)
 
-    @tool(f"Title, labels, fields and buttons of the open modal dialog or popup (null when none). {TARGET_HELP}")
+    @tool(f"Title, labels, fields and buttons of the open popup, such as a menu over a dialog, else of the modal dialog (null when none). {TARGET_HELP}")
     def modal_state(target: str | None = None) -> Any:
         return agent("modal_state", target)
 
@@ -506,12 +506,12 @@ def build_server(session: DebugSession) -> MCPServer:
     def type_text(widget: str, text: str, target: str | None = None) -> Any:
         return agent("type_text", target, target=widget, text=text)
 
-    @tool(f"Send a key sequence such as Ctrl+A to a widget (the focused one when omitted); runs after the reply. {WIDGET_HELP} {TARGET_HELP}")
+    @tool(f"Send a key sequence such as Ctrl+A to a widget (when omitted, the focused one inside the open popup or modal, else the popup or modal itself); runs after the reply. {WIDGET_HELP} {TARGET_HELP}")
     def key(sequence: str, widget: str | None = None, target: str | None = None) -> Any:
         return agent("key", target, target=widget, sequence=sequence)
 
     @tool(
-        "Mouse input on a widget, sent like a user's: kind click/double/press/release/move, button left/right/middle, "
+        "Mouse input on a widget, sent like a user's: kind click/double/press/release/move, button left/right/middle/x1/x2 (x1 back, x2 forward), "
         "x and y inside the widget (its center when omitted), modifiers like 'Ctrl+Shift'. It reaches the child under the point, "
         "so a window title and x, y reach a widget without an objectName. After a press, move and release go to the pressed child "
         "until the release, so a drag works across calls. A right click also opens the context menu; "

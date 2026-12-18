@@ -21,7 +21,13 @@ WHEEL_NOTCH = 120
 PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
-MOUSE_BUTTONS = {"left": QtCore.Qt.LeftButton, "right": QtCore.Qt.RightButton, "middle": QtCore.Qt.MiddleButton}
+MOUSE_BUTTONS = {
+    "left": QtCore.Qt.LeftButton,
+    "right": QtCore.Qt.RightButton,
+    "middle": QtCore.Qt.MiddleButton,
+    "x1": QtCore.Qt.XButton1,
+    "x2": QtCore.Qt.XButton2,
+}
 MODIFIER_NAMES = {
     "ctrl": QtCore.Qt.ControlModifier,
     "control": QtCore.Qt.ControlModifier,
@@ -37,7 +43,7 @@ class AmbiguousTargetError(LookupError):
 
 
 def active_modal() -> QtWidgets.QWidget | None:
-    return QtWidgets.QApplication.activeModalWidget() or QtWidgets.QApplication.activePopupWidget()
+    return QtWidgets.QApplication.activePopupWidget() or QtWidgets.QApplication.activeModalWidget()
 
 
 def screenshot(target: str | None = None, max_side: int | None = DEFAULT_SCREENSHOT_SIDE) -> bytes:
@@ -471,10 +477,10 @@ def _text_receiver(widget: QtWidgets.QWidget) -> QtWidgets.QWidget:
 
 
 def _key_receiver() -> QtWidgets.QWidget:
-    roots = _blocking_roots()
     focus = QtWidgets.QApplication.focusWidget()
-    if roots:
-        return focus if focus is not None and _inside(focus, roots) else roots[0]
+    top = active_modal()
+    if top is not None:
+        return focus if focus is not None and _inside(focus, [top]) else top
     widget = focus or QtWidgets.QApplication.activeWindow()
     if widget is None:
         raise LookupError("no widget has the keyboard focus")

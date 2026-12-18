@@ -1,0 +1,88 @@
+import json
+
+import pytest
+from wikitools import check
+from wikitools.check import Finding, check_lists, check_media, check_private, check_text
+from wikitools.lists import AppLists, save
+from wikitools.parts import Body, Media
+from wikitools.site import Site
+
+PANELS = [{"ja": "表示", "en": "Browse", "panels": [{"page": "grid", "name": "GridViewer", "app": "GridViewer"}]}]
+SENTENCE_END = "ます。"
+
+
+def site_of(html: str, title: str = "画面", lead: str = "") -> Site:
+    return Site({"p": Body(title, lead, "", html, [])}, [])
+
+
+def rules(findings: list[Finding]) -> set[str]:
+    return {finding.rule for finding in findings}
+
+
+def test_word_table_flags_forbidden_word():
+    found = check_text(site_of("<p>デフォルトで開きます。</p>"))
+    assert [(f.page, f.rule) for f in found] == [("p", "words")]
+
+
+def test_stub_and_command_pages_are_not_checked():
+    pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
+    assert check_text(Site(pages, [])) == []
+
+
+@pytest.mark.parametrize(("ascii_count", "kana_count", "flagged"), [(20, 46, True), (20, 45, False)])
+def test_sentence_over_55_counts_ascii_as_half(ascii_count, kana_count, flagged):
+    sentence = "a" * ascii_count + "あ" * (kana_count - len(SENTENCE_END)) + SENTENCE_END
+    found = check_text(site_of(f"<p>{sentence}</p>"))
+    assert ("1 文が 55 字を超える" in rules(found)) is flagged
+
+
+def test_panel_name_needs_panel_suffix():
+    assert "パネル名が「GridViewerパネル」の形でない" in rules(check_text(site_of("<p>GridViewer に表示します。</p>")))
+    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>")))
+
+
+def test_panel_name_must_be_in_the_list():
+    assert "一覧にないパネル名" in rules(check_text(site_of("<p>OtherViewerパネルに表示します。</p>"), PANELS))
+    assert "一覧にないパネル名" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>"), PANELS))
+
+
+def test_menu_phrase():
+    wrong = '<p>メニューの <b class="path">A<i></i>B</b> を押すと、開きます。</p>'
+    right = '<p>メニューの <b class="path">A<i></i>B</b> を選択すると、開きます。</p>'
+    assert "メニューの案内が決まった形でない" in rules(check_text(site_of(wrong)))
+    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right)))
+
+
+def test_english_spans_are_left_out():
+    html = '<p><span lang="ja">開きます。</span><span lang="en">Open the デフォルト file and more than fifty five characters of english words.</span></p>'
+    assert check_text(site_of(html)) == []
+
+
+def test_media_must_be_placed_at_its_own_size():
+    media = {"shot": Media("shot", 324, 174, video=False, retina=False, themed=False)}
+    same = '<img src="media/shot.webp" width="324" height="174" alt="">'
+    scaled = '<img src="media/shot.webp" width="162" height="87" alt="">'
+    assert check_media(site_of(same), media) == []
+    assert rules(check_media(site_of(scaled), media)) == {"画像が等倍でない"}
+
+
+def test_private_path_in_shot_record(tmp_path):
+    (tmp_path / "shots").mkdir()
+    (tmp_path / "shots" / "x.json").write_text(json.dumps({"path": "C:/Users/someone/pictures"}), encoding="utf-8")
+    (tmp_path / "shots" / "clean.json").write_text(json.dumps({"path": "D:/pictures"}), encoding="utf-8")
+    assert [(f.page, f.rule) for f in check_private(tmp_path)] == [("x", "個人の情報が含まれている")]
+
+
+def test_user_name_in_page_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(check.os, "getlogin", lambda: "tester9")
+    pages = tmp_path / "pages" / "ja"
+    pages.mkdir(parents=True)
+    (pages / "a.md").write_text("title: a\n\nsaved by Tester9 here\n", encoding="utf-8")
+    (pages / "b.md").write_text("title: b\n\nnothing\n", encoding="utf-8")
+    assert [f.page for f in check_private(tmp_path)] == ["a"]
+
+
+def test_missing_list_items_are_findings(tmp_path):
+    (tmp_path / "nav.toml").write_text('[[group]]\nja = "使い方"\nen = "Guide"\nitems = [{ page = "intro", ja = "はじめに", en = "Start" }]\n', encoding="utf-8")
+    save(tmp_path, AppLists([], [{"id": "Pad View"}], [], []))
+    assert [f.text for f in check_lists(tmp_path)] == ["panel Pad View"]

@@ -8,7 +8,7 @@ sys.path.insert(1, str(ROOT / "_wiki" / "tools"))
 
 from wafer.core.common.profile import PROFILE_ARG, TOOLS_PROFILE  # noqa: E402
 from wikitools.parts import WikiError  # noqa: E402
-from wikitools.site import build  # noqa: E402
+from wikitools.site import build, scan_media  # noqa: E402
 
 
 def run_build(args: argparse.Namespace) -> int:
@@ -50,6 +50,29 @@ def run_lists(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_check(args: argparse.Namespace) -> int:
+    from wikitools import check
+    from wikitools.lists import load_panels
+
+    root = args.root.resolve()
+    out = ROOT / ".temp" / "wiki-check"
+    try:
+        site = build(root, out)
+        findings = [
+            *check.check_text(site, load_panels(root)),
+            *check.check_media(site, scan_media(root / "media")),
+            *check.check_lists(root),
+            *check.check_private(root),
+            *check.check_browser(out),
+        ]
+    except WikiError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    for finding in findings:
+        sys.stdout.write(f"{finding.page}: {finding.rule}: {finding.text}\n")
+    return 1 if findings else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Wafer wiki tools")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -60,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
     lists_parser = commands.add_parser("lists", help="read the panels, commands, plugins and extensions from the debug app into lists/app.json")
     lists_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     lists_parser.set_defaults(run=run_lists)
+    check_parser = commands.add_parser("check", help="check the pages against the agreed rules")
+    check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    check_parser.set_defaults(run=run_check)
     args = parser.parse_args(argv)
     return args.run(args)
 

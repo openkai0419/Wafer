@@ -1,0 +1,355 @@
+"""The agreed rules a machine can check: wording, media, lists, private data, and how the built pages look."""
+
+# ruff: noqa: RUF001
+# The rules are about full-width characters and the like, so ambiguous characters are the point.
+
+import os
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from html import unescape
+from pathlib import Path
+
+from wikitools import lists
+from wikitools.parts import PATH_SEPARATOR, Body, Media, Node, parse
+from wikitools.site import STUB_TEXT, Site, load_nav
+
+WORDS = {
+    "大きさを変え": "サイズを変更", "並べ方": "レイアウト", "置き方": "レイアウト", "順番を変え": "並べ替え",
+    "選んで": "選択し", "選びます": "選択します", "入れ方": "インストール", "デフォルト": "初期設定", "標準": "初期設定", "最初から": "初期設定",
+    "Web ブラウザ": "ブラウザー", "スマホ": "スマートフォン", "PC": "パソコン", "アニメ画像": "アニメーション画像", ".zip": "ZIP ファイル",
+    "中クリック": "ホイールクリック", "左クリック": "クリック", "ことができ": "〜できます", "することが可能": "〜できます",
+    "詳しくは": "くわしくは", "下さい": "ください", "ユーザー": "（省く）", "右クリックし": "メニューの〜", "右クリックメニュー": "メニュー",
+    "フォルダー": "フォルダ", "サムネール": "サムネイル", "グリッド": "GridViewerパネル", "ビューア": "FileViewerパネル", "フォルダツリー": "FolderTreeパネル", "ツールバー": "Toolbarパネル", "Viwer": "Viewer",
+    "前後の": "次・前の", "パネルの一覧": "パネル名だけで指す", "一覧で前後": "次・前", "除く": "除外する", "除け": "除外でき", "使い分け": "切り替え", "表示中の": "パネル名で指す", "既定": "初期設定", "選べ": "選択でき", "選んだ": "選択した", "ホイールを押": "ホイールクリック", "事ができ": "〜できる形", "一覧で表示": "サムネイルで・パネル名で", "一覧表示": "並べて表示",
+}  # fmt: skip
+JA = "ぁ-んァ-ヶー一-龥"
+BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
+MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|から、)"
+SENTENCE_LIMIT = 55
+CONTRAST_RATIO = 4.5
+COMMAND_TABLE = 'class="cmds"'
+NO_HOVER_PREFIX = "panel-"
+VIEWPORT_WIDTHS = (1440, 1100, 390)
+HOVER_WIDTH = 1440
+THEMES = ("dark", "light")
+
+RULE_WORDS = "words"
+RULE_UNKNOWN_PANEL = "一覧にないパネル名"
+RULE_PANEL_FORM = "パネル名が「GridViewerパネル」の形でない"
+RULE_ASCII_GAP = "英数字と日本語の間に空白がない"
+RULE_FULL_WIDTH = "丸数字・全角の英数字"
+RULE_PLUS_GAP = "＋の前後に空白がない"
+RULE_PERIOD = "見出し・表・手順に句点がある"
+RULE_TITLE_NOUN = "ページ名が名詞でない"
+RULE_STEP_END = "手順が「〜する」で終わらない"
+RULE_SENTENCE_END = "文の終わりが「〜ます。」などでない"
+RULE_SENTENCE_LONG = "1 文が 55 字を超える"
+RULE_SEE_ALSO = "案内が「くわしくは「〜」をご覧ください。」でない"
+RULE_MENU = "メニューの案内が決まった形でない"
+RULE_ONE_TO_ONE = "画像が等倍でない"
+RULE_UNKNOWN_MEDIA = "載せた画像・動画が media にない"
+RULE_MISSING = "一覧にあるのに目次にない"
+RULE_PRIVATE = "個人の情報が含まれている"
+RULE_BROKEN_IMAGE = "壊れた画像"
+RULE_JS_ERROR = "JS エラー"
+RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
+RULE_HOVER_GROUND = "ホバーで背景色が変わる"
+
+
+@dataclass(frozen=True)
+class Finding:
+    page: str
+    rule: str
+    text: str
+
+
+def is_written(body: Body) -> bool:
+    """Stub pages have no html; the command pages are made from the app's lists, not written."""
+    return bool(body.html) and COMMAND_TABLE not in body.html
+
+
+def _walk(nodes: Iterable, above: tuple[Node, ...] = ()) -> Iterable[tuple[Node, tuple[Node, ...]]]:
+    for node in nodes:
+        if isinstance(node, str):
+            continue
+        yield node, above
+        yield from _walk(node.children, (*above, node))
+
+
+def _text(node: Node | str, drop: tuple[str, ...] = (), mark_path: bool = False) -> str:
+    if isinstance(node, str):
+        return unescape(node)
+    if node.get("lang") == "en" or node.tag in drop:
+        return ""
+    if mark_path and "path" in (node.get("class") or "").split():
+        names = [_text(c, drop).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i")]
+        return "§" + PATH_SEPARATOR.join(names) + "§"
+    return "".join(_text(c, drop, mark_path) for c in node.children)
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _has_class(node: Node, name: str) -> bool:
+    return name in (node.get("class") or "").split()
+
+
+def text_rows(body: Body) -> list[tuple[str, str]]:
+    """(kind, text) of every sentence-like part of a written page. English spans are left out."""
+    rows: list[tuple[str, str]] = [("h1", _squash(body.title))]
+    if body.lead:
+        rows.append(("p", _squash(body.lead)))
+    for node, above in _walk(parse(body.html)):
+        parent = above[-1] if above else None
+        in_steps = any(a.tag == "ol" and _has_class(a, "steps") for a in above)
+        in_opts = any(_has_class(a, "opts") for a in above)
+        kind, drop = None, ()
+        if node.tag == "h2":
+            kind, drop = "h2", ("em",)
+        elif node.tag == "span" and parent is not None and parent.tag == "li" and in_steps:
+            kind, drop = "step", ("small",)
+        elif node.tag == "small" and in_steps:
+            kind = "note"
+        elif node.tag == "small" and in_opts:
+            kind = "td"
+        elif node.tag == "b" and in_opts:
+            kind = "b"
+        elif node.tag in ("p", "th", "td", "summary"):
+            kind = node.tag
+        if kind and (text := _squash(_text(node, drop))):
+            rows.append((kind, text))
+        if node.tag == "p" and any(_has_class(n, "path") for n, _ in _walk(node.children)):
+            rows.append(("path", _squash(_text(node, mark_path=True))))
+    return [row for row in rows if row[1]]
+
+
+def panel_names(panels: list[dict]) -> set[str]:
+    return {panel["name"] for folder in panels for panel in folder["panels"]}
+
+
+def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | None = None) -> list[Finding]:
+    found: list[Finding] = []
+    known = panel_names(panels) if panels is not None else None
+    bare = "|".join(sorted({*BARE_PANEL_NAMES, *(known or ())}, key=len, reverse=True))
+    labels = sorted({m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)}, key=len, reverse=True)  # menu items are the app's own labels
+
+    def say(rule: str, text: str) -> None:
+        found.append(Finding(page, rule, text[:60]))
+
+    for kind, t in rows:
+        for word, use in WORDS.items():
+            if word in t:
+                say(RULE_WORDS, f"{word} → {use}: {t}")
+        if known is not None:
+            for name in re.findall(r"([A-Za-z0-9-]+)パネル", t):
+                if name not in known:
+                    say(RULE_UNKNOWN_PANEL, t)
+        bare_text = t
+        for label in labels:
+            bare_text = bare_text.replace(f"§{label}§", "").replace(label, "")
+        if re.search(r"[A-Za-z0-9] パネル", bare_text) or (re.search(rf"[{JA}]", bare_text) and re.search(rf"(?<!MultiSpan )(?<![>›] )\b({bare})\b(?!パネル)", bare_text, re.A)):
+            say(RULE_PANEL_FORM, t)
+        if re.search(rf"[{JA}][A-Za-z0-9]|[A-Za-z0-9](?!パネル)[{JA}]", t):
+            say(RULE_ASCII_GAP, t)
+        if re.search(r"[①-⑳❶-❿Ａ-Ｚａ-ｚ０-９]", t):
+            say(RULE_FULL_WIDTH, t)
+        if re.search(rf"[A-Za-z{JA}]\+|\+[A-Za-z{JA}]", t):
+            say(RULE_PLUS_GAP, t)
+        if kind in ("th", "td", "h1", "h2", "step", "b", "summary") and t.endswith("。"):
+            say(RULE_PERIOD, t)
+        if kind == "h1" and re.search(r"(する|える|です|ます)$", t):
+            say(RULE_TITLE_NOUN, t)
+        if kind == "step" and not re.search(r"(る|く|む|(?<!ま)す)$", t):
+            say(RULE_STEP_END, t)
+        if kind in ("p", "note"):
+            for sentence in filter(None, re.split(r"(?<=。)", t)):
+                if not re.search(r"(ます|ません|です|ください)。$", sentence):
+                    say(RULE_SENTENCE_END, sentence)
+                if sum(0.5 if c.isascii() else 1 for c in sentence) > SENTENCE_LIMIT:  # half width counts half
+                    say(RULE_SENTENCE_LONG, sentence)
+        if "くわしくは" in t and not re.search(r"くわしくは「[^」]+」をご覧ください。", t):
+            say(RULE_SEE_ALSO, t)
+        if kind == "path" and not re.search(MENU, t):
+            say(RULE_MENU, t)
+    return found
+
+
+def check_text(site: Site, panels: list[dict] | None = None) -> list[Finding]:
+    """Wording rules over every written page. `panels` (lists.load_panels) enables the check of panel names."""
+    found: list[Finding] = []
+    for page, body in site.pages.items():
+        if is_written(body):
+            found += check_words(page, text_rows(body), panels)
+    return found
+
+
+def check_media(site: Site, media: Mapping[str, Media]) -> list[Finding]:
+    """Every picture and clip is placed at its own size (1:1)."""
+    found: list[Finding] = []
+    for page, body in site.pages.items():
+        for node, _ in _walk(parse(body.html)):
+            if node.tag not in ("img", "video") or not (match := re.fullmatch(r"media/(.+)\.(webp|mp4)", node.get("src") or "")):
+                continue
+            entry = media.get(match[1])
+            if entry is None:
+                found.append(Finding(page, RULE_UNKNOWN_MEDIA, match[1]))
+            elif (node.get("width"), node.get("height")) != (str(entry.width), str(entry.height)):
+                found.append(Finding(page, RULE_ONE_TO_ONE, f"{match[1]}: {node.get('width')}x{node.get('height')} (file {entry.width}x{entry.height})"))
+    return found
+
+
+def check_lists(root: Path) -> list[Finding]:
+    return [Finding("lists", RULE_MISSING, name) for name in lists.missing(lists.load(root), load_nav(root), lists.load_panels(root))]
+
+
+def user_name() -> str:
+    try:
+        return os.getlogin()
+    except OSError:
+        return Path.home().name
+
+
+def check_private(root: Path) -> list[Finding]:
+    """The user's name and user-folder paths must not be in the shot records or the page text."""
+    name = user_name()
+    patterns = [re.escape("C:/Users"), re.escape("C:\\Users")]
+    if name:
+        patterns.append(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])")
+    found: list[Finding] = []
+    sources = [*sorted((root / "shots").glob("*.json")), *sorted((root / "pages" / "ja").glob("*.md"))]
+    for path in sources:
+        text = path.read_text("utf-8")
+        for pattern in patterns:
+            if match := re.search(pattern, text, re.I):
+                line = text.count("\n", 0, match.start()) + 1
+                found.append(Finding(path.stem, RULE_PRIVATE, f"{path.name}:{line}"))
+    return found
+
+
+LOOK = r"""() => {
+  const out = [];
+  const say = (why, e) => out.push([why, `${e.id || e.className || e.tagName} ${(e.innerText || '').slice(0, 24)}`]);
+  const cs = (e, p) => getComputedStyle(e, p);
+  const seen = (e) => e.offsetParent;
+  const all = (q, f) => document.querySelectorAll(q).forEach((e) => seen(e) && f(e));
+  const probe = (n) => { const i = document.body.appendChild(document.createElement('i')); i.style.color = `var(${n})`; const c = cs(i).color; i.remove(); return c; };
+  const blue = probe('--blue'), green = probe('--green');
+  const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+  const lum = (c) => { const v = c.slice(0, 3).map((x) => ((x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+  const behind = (e) => { for (; e; e = e.parentElement) { const c = rgb(cs(e).backgroundColor); if (c.length < 4 || c[3] > 0) return c; } return [0, 0, 0]; };
+  const TYPE = ['34px/700', '24px/700', '17px/700', '13px/700', '15px/400', '15px/500', '13px/400', '13px/500'];
+  const walk = document.createTreeWalker(document.body, 4);
+  for (let n; n = walk.nextNode();) {
+    const e = n.parentElement;
+    if (!n.data.trim() || !seen(e) || e.matches('script')) continue;
+    const c = cs(e), kind = `${c.fontSize}/${c.fontWeight}`, a = lum(rgb(c.color)), b = lum(behind(e));
+    if (!TYPE.includes(kind)) say(`文字の大きさ・太さが表にない ${kind}`, e);
+    if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < __RATIO__) say('文字が背景に対して読みにくい', e);
+    if (c.fontWeight === '700' && !e.closest('h1,h2,button,summary,.brand,.cards a,.opts')) say('文中の太字', e);
+  }
+  const colors = (e) => [e, ...e.querySelectorAll('*')].flatMap((x) => [null, '::before', '::after'].flatMap((p) => {
+    const c = cs(x, p); if (p && c.content === 'none') return [];
+    return [c.color, c.backgroundColor, c.fill, c.borderTopWidth === '0px' ? '' : c.borderTopColor];
+  }));
+  all('button, summary', (e) => { if (!colors(e).includes(green)) say('操作するボタンに緑の印がない', e); });
+  all('button, summary, .opts, .cards a', (e) => { const c = colors(e); if (c.includes(green) && c.includes(blue)) say('1 つの部品に青と緑が混ざっている', e); });
+  all('.opts', (e) => { if ([...e.querySelectorAll('span')].filter((x) => cs(x).borderTopColor === green).length !== 1) say('1 つ選ぶ一覧の緑が 1 行でない', e); });
+  all('main a[href^="#"]', (e) => say('本文にページ内移動がある', e));
+  all('main :is(img, video)', (e) => {
+    if (!e.closest('.shot')) say('画像にフチがない', e);
+    if (e.closest('.map')) return;
+    if (!e.getAttribute('alt') && !e.getAttribute('aria-label')) say('画像に説明がない', e);
+    const w = e.naturalWidth || e.videoWidth, h = e.naturalHeight || e.videoHeight;
+    if (w && Math.abs(w / h - e.getAttribute('width') / e.getAttribute('height')) > .01) say('画像の縦横比が元と違う', e);
+    if (innerWidth >= 1440 && Math.abs(e.getBoundingClientRect().width - e.getAttribute('width')) > .5) say('画像が等倍でない', e);
+  });
+  all('main .shot :is(button, a)', (e) => say('画像の上に押せるものがある', e));
+  all('main section > h2', (h) => {
+    const r = h.getBoundingClientRect();
+    if ([...h.parentElement.children].some((e) => { if (e === h || !seen(e)) return false; const b = e.getBoundingClientRect(); return b.top < r.bottom && b.bottom > r.top; })) say('見出しの横に何か並んでいる', h);
+  });
+  const DIST = [0, 8, 12, 20, 28, innerWidth <= 900 ? 48 : 64], CORNER = ['0px', '10px', '6px', '16px', '50%'];
+  all('main *', (e) => {
+    if (e.closest('.map') || e.matches('.path *') || e.closest('.opts')) return;
+    const c = cs(e);
+    for (const p of ['marginTop', 'marginBottom']) if (!DIST.includes(parseFloat(c[p]))) say(`余白が決めた値でない ${c[p]}`, e);
+    if (c.borderTopWidth !== '0px' && !c.borderTopLeftRadius.split(' ').every((x) => CORNER.includes(x))) say(`角の丸みが決めた値でない ${c.borderTopLeftRadius}`, e);
+  });
+  if (document.documentElement.scrollWidth > innerWidth) say('横にはみ出している', document.body);
+  return out;
+}""".replace("__RATIO__", str(CONTRAST_RATIO))
+
+HOVER = """(e) => {
+  const probe = document.createElement('i'); document.body.append(probe);
+  const tone = (v) => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
+  const wanted = tone(e.matches('.cards a, .brand, #nav .page > a') && !e.matches('.toc a') ? 'blue' : 'green'); probe.remove();
+  const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+  return [words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor];
+}"""
+PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
+NAV_TEXT = r"""() => [...document.querySelectorAll('#nav a, #nav summary')].map((e) => {
+  const c = e.cloneNode(true); c.querySelectorAll('[lang=en],em').forEach((x) => x.remove());
+  return c.textContent.replace(/\s+/g, ' ').trim();
+}).filter(Boolean)"""
+BROKEN_IMAGES = """async () => {
+  const images = [...document.querySelectorAll('img')];
+  images.forEach((i) => { i.loading = 'eager'; });
+  const failed = [];
+  await Promise.all(images.map((i) => i.decode().catch(() => failed.push(i.getAttribute('src')))));
+  return failed;
+}"""
+
+
+def _hover(page, name: str, found: list[Finding]) -> None:
+    for element in page.query_selector_all(PRESS):
+        if not element.is_visible():
+            continue
+        still = element.evaluate("(e) => getComputedStyle(e).backgroundColor")
+        element.hover()
+        unchanged, ground = element.evaluate(HOVER)
+        found += [Finding(name, RULE_HOVER_COLOR, text.strip()[:60]) for text in unchanged]
+        if ground != still:
+            found.append(Finding(name, RULE_HOVER_GROUND, element.inner_text()[:40]))
+
+
+def built_pages(out: Path) -> dict[str, Path]:
+    """The written pages of a built site: not index.html (a copy of intro), the stubs or the command pages."""
+    pages = {}
+    for path in sorted(out.glob("*.html")):
+        html = path.read_text("utf-8")
+        if path.name != "index.html" and STUB_TEXT[0] not in html and COMMAND_TABLE not in html:
+            pages[path.stem] = path
+    return pages
+
+
+def check_browser(out: Path) -> list[Finding]:
+    """Opens each written page in Chromium: sizes, spacing, colors (contrast 4.5), hover colors, broken images."""
+    from playwright.sync_api import sync_playwright
+
+    found: list[Finding] = []
+    pages = built_pages(out)
+    if not pages:
+        return found
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.on("pageerror", lambda error: found.append(Finding("browser", RULE_JS_ERROR, str(error)[:60])))
+        page.goto(next(iter(pages.values())).as_uri())
+        found += check_words("nav", [("nav", text) for text in page.evaluate(NAV_TEXT)])
+        for width in VIEWPORT_WIDTHS:
+            page.set_viewport_size({"width": width, "height": 900})
+            for theme in THEMES:
+                for name, path in pages.items():
+                    page.goto(path.as_uri())
+                    page.evaluate(f"window.setTheme && setTheme('{theme}'); document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }})")
+                    page.mouse.move(width - 2, 890)
+                    page.wait_for_timeout(80)
+                    where = f"{width} {theme}"
+                    found += [Finding(name, why, f"{where}: {what}") for why, what in page.evaluate(LOOK)]
+                    found += [Finding(name, RULE_BROKEN_IMAGE, f"{where}: {src}") for src in page.evaluate(BROKEN_IMAGES)]
+                    if width == HOVER_WIDTH and not name.startswith(NO_HOVER_PREFIX):
+                        _hover(page, f"{name} {theme}", found)
+        browser.close()
+    return list(dict.fromkeys(found))

@@ -159,3 +159,17 @@ def test_image_in_step_sub_paragraph_raises():
 def test_unresolved_image_in_text_raises():
     with pytest.raises(WikiError, match=r"intro:\d+: .*'typo'"):
         render("## S {#s}\n\ntext ![x](typo)\n")
+
+
+def test_raw_html_image_passes_through_unchanged():
+    raw = (
+        '<ul class="feats"><li><div class="shot"><img data-themed src="media/f_list.webp" '
+        'srcset="media/f_list@2x.webp 2x" width="532" height="352" loading="lazy" alt="x"></div>'
+        '<a href="index.html">サムネイル</a></li></ul>'
+    )
+    assert raw in render(f"## S {{#s}}\n\n{raw}\n").html
+
+
+def test_image_with_title_reports_its_line():
+    with pytest.raises(WikiError, match=r"^intro:7: .*'typo'"):
+        render('## S {#s}\n\n![x](typo "t")\n')

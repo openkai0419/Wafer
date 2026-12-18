@@ -5,6 +5,8 @@ from html import escape
 from html.parser import HTMLParser
 
 import markdown
+from markdown.extensions import Extension
+from markdown.treeprocessors import Treeprocessor
 
 VOID = {"img", "br", "hr", "input", "meta", "link", "col", "source"}
 BLOCKS = {"p", "ul", "ol", "pre", "table", "blockquote", "div", "figure", "section"}
@@ -14,6 +16,20 @@ PLAY_BUTTON = (
 )
 INLINE_NUMBER = re.compile(r"（(\d+)）")
 PATH_SEPARATOR = " › "
+
+
+MARKDOWN_IMAGE = "data-markdown"
+
+
+class ImageMarker(Treeprocessor):
+    def run(self, root):
+        for image in root.iter("img"):
+            image.set(MARKDOWN_IMAGE, "")
+
+
+class ImageMarkerExtension(Extension):
+    def extendMarkdown(self, md):
+        md.treeprocessors.register(ImageMarker(md), "image_marker", 5)
 
 
 @dataclass(frozen=True)
@@ -137,9 +153,9 @@ class Converter:
                 continue
             if child.tag in ("code", "pre"):
                 continue
-            if child.tag == "img":
+            if child.tag == "img" and child.get(MARKDOWN_IMAGE) is not None:
                 src = child.get("src")
-                self.fail(f"]({src})", f"image '{src}' must be a paragraph of its own")
+                self.fail(f"]({src}", f"image '{src}' must be a paragraph of its own")
             if child.tag == "strong":
                 self.bold(child)
             elif child.tag == "a":
@@ -170,7 +186,7 @@ class Converter:
 
     def figure(self, paragraph):
         images = [c for c in paragraph.children if not isinstance(c, str)]
-        if not images or any(c.tag != "img" for c in images):
+        if not images or any(c.tag != "img" or c.get(MARKDOWN_IMAGE) is None for c in images):
             return None
         if any(isinstance(c, str) and c.strip() for c in paragraph.children):
             return None
@@ -180,7 +196,7 @@ class Converter:
             src = image.get("src")
             media = self.media.get(src)
             if media is None:
-                self.fail(f"]({src})", f"unknown media '{src}'")
+                self.fail(f"]({src}", f"unknown media '{src}'")
             alt = image.get("alt") or ""
             base = f"media/{media.name}"
             if media.video:
@@ -297,7 +313,7 @@ def section_html(node):
 
 
 def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str]) -> Body:
-    md = markdown.Markdown(extensions=["meta", "attr_list", "tables", "md_in_html"])
+    md = markdown.Markdown(extensions=["meta", "attr_list", "tables", "md_in_html", ImageMarkerExtension()])
     html = md.convert(text)
     meta = {key: " ".join(values) for key, values in md.Meta.items()}
     converter = Converter(page, text, media, pages)

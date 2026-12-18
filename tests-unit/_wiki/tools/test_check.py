@@ -20,25 +20,25 @@ def rules(findings: list[Finding]) -> set[str]:
 
 
 def test_word_table_flags_forbidden_word():
-    found = check_text(site_of("<p>デフォルトで開きます。</p>"))
+    found = check_text(site_of("<p>デフォルトで開きます。</p>"), [])
     assert [(f.page, f.rule) for f in found] == [("p", "words")]
 
 
 def test_stub_and_command_pages_are_not_checked():
     pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
-    assert check_text(Site(pages, [])) == []
+    assert check_text(Site(pages, []), []) == []
 
 
 @pytest.mark.parametrize(("ascii_count", "kana_count", "flagged"), [(20, 46, True), (20, 45, False)])
 def test_sentence_over_55_counts_ascii_as_half(ascii_count, kana_count, flagged):
     sentence = "a" * ascii_count + "あ" * (kana_count - len(SENTENCE_END)) + SENTENCE_END
-    found = check_text(site_of(f"<p>{sentence}</p>"))
+    found = check_text(site_of(f"<p>{sentence}</p>"), [])
     assert ("1 文が 55 字を超える" in rules(found)) is flagged
 
 
 def test_panel_name_needs_panel_suffix():
-    assert "パネル名が「GridViewerパネル」の形でない" in rules(check_text(site_of("<p>GridViewer に表示します。</p>")))
-    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>")))
+    assert "パネル名が「GridViewerパネル」の形でない" in rules(check_text(site_of("<p>GridViewer に表示します。</p>"), []))
+    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>"), []))
 
 
 def test_panel_name_must_be_in_the_list():
@@ -49,13 +49,13 @@ def test_panel_name_must_be_in_the_list():
 def test_menu_phrase():
     wrong = '<p>メニューの <b class="path">A<i></i>B</b> を押すと、開きます。</p>'
     right = '<p>メニューの <b class="path">A<i></i>B</b> を選択すると、開きます。</p>'
-    assert "メニューの案内が決まった形でない" in rules(check_text(site_of(wrong)))
-    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right)))
+    assert "メニューの案内が決まった形でない" in rules(check_text(site_of(wrong), []))
+    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right), []))
 
 
 def test_english_spans_are_left_out():
     html = '<p><span lang="ja">開きます。</span><span lang="en">Open the デフォルト file and more than fifty five characters of english words.</span></p>'
-    assert check_text(site_of(html)) == []
+    assert check_text(site_of(html), []) == []
 
 
 def test_media_must_be_placed_at_its_own_size():
@@ -86,3 +86,11 @@ def test_missing_list_items_are_findings(tmp_path):
     (tmp_path / "nav.toml").write_text('[[group]]\nja = "使い方"\nen = "Guide"\nitems = [{ page = "intro", ja = "はじめに", en = "Start" }]\n', encoding="utf-8")
     save(tmp_path, AppLists([], [{"id": "Pad View"}], [], []))
     assert [f.text for f in check_lists(tmp_path)] == ["panel Pad View"]
+
+
+def test_link_fragment_must_exist_in_the_target_page():
+    pages = {
+        "a": Body("A", "", "", '<p><a href="b.html#here">良い</a>です。<a href="b.html#gone">悪い</a>です。<a href="b.html">全体</a>です。</p>', []),
+        "b": Body("B", "", "", '<section id="here"><h2>ここ</h2></section>', []),
+    }
+    assert [(f.page, f.rule, f.text) for f in check_text(Site(pages, []), [])] == [("a", "リンク切れ", "b.html#gone")]

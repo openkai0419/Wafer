@@ -55,6 +55,7 @@ RULE_BROKEN_IMAGE = "壊れた画像"
 RULE_JS_ERROR = "JS エラー"
 RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
+RULE_BROKEN_LINK = "リンク切れ"
 
 
 @dataclass(frozen=True)
@@ -176,9 +177,25 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
     return found
 
 
-def check_text(site: Site, panels: list[dict] | None = None) -> list[Finding]:
-    """Wording rules over every written page. `panels` (lists.load_panels) enables the check of panel names."""
+def _ids(body: Body) -> set[str]:
+    return {node.get("id") for node, _ in _walk(parse(body.html)) if node.get("id")}
+
+
+def check_links(site: Site) -> list[Finding]:
+    """A link to `<page>.html#<id>` needs that id (a section or a table row) in the page."""
     found: list[Finding] = []
+    ids = {page: _ids(body) for page, body in site.pages.items()}
+    for page, body in site.pages.items():
+        for node, _ in _walk(parse(body.html)):
+            match = re.fullmatch(r"([\w-]+)\.html#(.+)", node.get("href") or "") if node.tag == "a" else None
+            if match and match[2] not in ids.get(match[1], set()):
+                found.append(Finding(page, RULE_BROKEN_LINK, f"{match[1]}.html#{match[2]}"))
+    return found
+
+
+def check_text(site: Site, panels: list[dict]) -> list[Finding]:
+    """Wording rules over every written page (`panels`: lists.load_panels), and the links to a part of a page."""
+    found = check_links(site)
     for page, body in site.pages.items():
         if is_written(body):
             found += check_words(page, text_rows(body), panels)

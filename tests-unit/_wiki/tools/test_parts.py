@@ -144,3 +144,18 @@ def test_toc_lists_sections_in_order():
 def test_tight_step_keeps_space_between_inline_parts():
     html = render("## S {#s}\n\n1. **A** **B** 末尾\n").html
     assert "<span><b>A</b> <b>B</b> 末尾</span>" in html
+
+
+def test_image_mixed_with_text_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*'a'"):
+        render("## S {#s}\n\n![x](a) text\n")
+
+
+def test_image_in_step_sub_paragraph_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*'a'"):
+        render("## S {#s}\n\n1. one\n\n    ![x](a)\n")
+
+
+def test_unresolved_image_in_text_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*'typo'"):
+        render("## S {#s}\n\ntext ![x](typo)\n")

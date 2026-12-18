@@ -137,6 +137,9 @@ class Converter:
                 continue
             if child.tag in ("code", "pre"):
                 continue
+            if child.tag == "img":
+                src = child.get("src")
+                self.fail(f"]({src})", f"image '{src}' must be a paragraph of its own")
             if child.tag == "strong":
                 self.bold(child)
             elif child.tag == "a":

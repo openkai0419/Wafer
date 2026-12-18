@@ -1,0 +1,270 @@
+import json
+import tomllib
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass, fields
+from html import escape
+from pathlib import Path
+
+from wikitools.parts import WikiError, bilingual
+
+REPO = Path(__file__).resolve().parents[3]
+LISTS_FILE = "lists/app.json"
+PANELS_FILE = "lists/panels.toml"
+COMMAND_FIELDS = ("id", "display", "visibility")
+PRIVATE = "private"
+HIDDEN = "hidden"
+NORMAL = "normal"
+# Commands the app makes private only in debug profiles (lists are read from one); users see them as normal.
+PRIVATE_ONLY_IN_DEBUG = ("update.check",)
+KIND_PAGE = "kind-{}"
+EXTENSION_PAGE = "extension-{}"
+PANEL_PAGE = "panel-{}"
+COMMAND_PAGE = "commands-{}"
+
+KEY_NAMES = {"Control": "Ctrl", "CTRL": "Ctrl", "SHIFT": "Shift", "ALT": "Alt"}
+MOUSE_BUTTONS = {"LEFT": ("", "Left "), "RIGHT": ("右", "Right "), "MIDDLE": ("ホイール", "Middle "), "X1": ("X1 ", "X1 "), "X2": ("X2 ", "X2 ")}
+CLICKS = {
+    "SINGLE": ("クリック", "click"),
+    "DOUBLE": ("ダブルクリック", "double-click"),
+    "DRAG_START": ("ドラッグ", "drag"),
+    "WHEEL_UP": ("ホイール上", "Wheel up"),
+    "WHEEL_DOWN": ("ホイール下", "Wheel down"),
+    "DROP": ("ドロップ", "Drop"),
+}
+BUTTONLESS_CLICKS = frozenset({"WHEEL_UP", "WHEEL_DOWN", "DROP"})
+
+# (command id prefix, ja, en): one command page each, in this order in the contents.
+COMMAND_GROUPS = (
+    ("grid", "GridViewerパネル", "GridViewer panel"),
+    ("fv", "FileViewerパネル", "FileViewer panel"),
+    ("imgv", "画像", "Images"),
+    ("vview", "動画（FileViewerパネル）", "Video (FileViewer panel)"),
+    ("vgrid", "動画（GridViewerパネル）", "Video (GridViewer panel)"),
+    ("aview", "アニメーション画像", "Animated images"),
+    ("zip", "ZIP", "ZIP"),
+    ("ft", "FolderTreeパネル", "FolderTree panel"),
+    ("folder_manager", "FolderManagerパネル", "FolderManager panel"),
+    ("file", "ファイル", "Files"),
+    ("mark", "マーク", "Marks"),
+    ("mapping", "Mappingパネル", "Mapping panel"),
+    ("qry", "検索", "Search"),
+    ("query_preset", "検索のプリセット", "Search presets"),
+    ("path_preset", "フォルダのプリセット", "Folder presets"),
+    ("ui_preset", "画面のプリセット", "Window presets"),
+    ("ws", "Workspace", "Workspace"),
+    ("panel", "パネル", "Panels"),
+    ("win", "ウィンドウ", "Window"),
+    ("db", "データベース", "Databases"),
+    ("setting", "設定", "Settings"),
+    ("webui", "WebUI", "WebUI"),
+    ("update", "更新", "Update"),
+    ("help", "ヘルプ", "Help"),
+    ("show", "メニュー", "Menus"),
+)
+MENU_GROUP = "show"
+MENU_PREFIXES = ("show", "allmenu")
+RECOLLECT_PREFIX = "file.recollect."
+RECOLLECT_TARGETS = {"all_db": "すべてのデータベース", "db": "データベース", "files": "ファイル", "folder": "フォルダ"}
+# Extensions and plugin kinds in the order of the contents.
+EXTENSIONS = ("image", "video", "animated", "zip", "exiftool", "ffmpeg", "text_generation", "wd14", "florence", "color", "duplicate", "mapping", "additional_filters", "additional_layout")
+KINDS = ("viewer", "grid", "grid_overlay", "imageloader", "collector", "parser", "filter", "sort", "layout", "panel", "key_value_panel", "rename_source", "command")
+BINDING_ONLY = f" <small>{bilingual('（割り当て専用）', '(binding only)')}</small>"
+
+NavItem = tuple[str, str, str] | tuple[str, str, list[tuple[str, str, str]]]
+
+
+@dataclass
+class AppLists:
+    commands: list[dict]
+    panels: list[dict]
+    plugins: list[dict]
+    extensions: list[str]
+
+
+def extension_folders(repo: Path) -> list[str]:
+    folder = repo / "extensions"
+    if not folder.is_dir():
+        return []
+    return sorted(path.name for path in folder.iterdir() if (path / "__init__.py").is_file())
+
+
+def _as_released(entry: dict) -> dict:
+    command = {key: entry[key] for key in COMMAND_FIELDS}
+    if command["id"] in PRIVATE_ONLY_IN_DEBUG:
+        command["visibility"] = NORMAL
+    return command
+
+
+def dump(app, repo: Path = REPO) -> AppLists:
+    """Reads the lists from the running debug app (`App`); the extensions from the extensions folder."""
+    commands = [_as_released(entry) for entry in app.op("list_commands")]
+    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo))
+
+
+def _json_items(items: list) -> str:
+    if not items:
+        return "[]"
+    return "[\n" + ",\n".join(f"    {json.dumps(item, ensure_ascii=False)}" for item in items) + "\n  ]"
+
+
+def save(root: Path, lists: AppLists) -> None:
+    path = root / LISTS_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    parts = [f'  "{name}": {_json_items(items)}' for name, items in asdict(lists).items()]
+    path.write_text("{\n" + ",\n".join(parts) + "\n}\n", encoding="utf-8")
+
+
+def load(root: Path) -> AppLists:
+    path = root / LISTS_FILE
+    if not path.is_file():
+        return AppLists([], [], [], [])
+    try:
+        data = json.loads(path.read_text("utf-8"))
+        return AppLists(**{field.name: data[field.name] for field in fields(AppLists)})
+    except (ValueError, KeyError, TypeError) as exc:
+        raise WikiError(f"{LISTS_FILE}: {exc!r}") from exc
+
+
+def load_panels(root: Path) -> list[dict]:
+    """The folders of panels.toml: {ja, en, panels: [{page, name, app, alias}]}."""
+    path = root / PANELS_FILE
+    if not path.is_file():
+        return []
+    try:
+        folders = tomllib.loads(path.read_text("utf-8")).get("folder", [])
+    except tomllib.TOMLDecodeError as exc:
+        raise WikiError(f"{PANELS_FILE}: {exc}") from exc
+    for folder in folders:
+        _require(folder, ("ja", "en", "panels"), "a folder")
+        for panel in folder["panels"]:
+            _require(panel, ("page", "name", "app"), f"a panel of {folder['ja']}")
+    return folders
+
+
+def _require(entry: dict, keys: tuple[str, ...], what: str) -> None:
+    absent = [key for key in keys if key not in entry]
+    if absent:
+        raise WikiError(f"{PANELS_FILE}: {what} has no {', '.join(absent)}")
+
+
+def _key_label(key: dict) -> tuple[str, str]:
+    modifier = key.get("modifier")
+    text = " + ".join(filter(None, [KEY_NAMES.get(modifier, modifier), key["key"]]))
+    return text, text
+
+
+def _mouse_label(key: dict) -> tuple[str, str]:
+    modifiers = [KEY_NAMES.get(m, m) for m in key.get("modifiers", [])]
+    held = [MOUSE_BUTTONS[button] for button in key.get("held", [])]
+    click = CLICKS.get(key["click"], (key["click"],) * 2)
+    button = ("", "") if key["click"] in BUTTONLESS_CLICKS else MOUSE_BUTTONS.get(key["button"], ("", ""))
+    ja = " + ".join(modifiers + [(h[0] or "左") + "ボタン" for h in held] + [button[0] + click[0]])
+    en = " + ".join(modifiers + [h[1] + "button" for h in held] + [button[1] + click[1]])
+    return ja, en
+
+
+def default_inputs(repo: Path) -> dict[str, list[tuple[str, str]]]:
+    """Command id -> its default keys and mouse buttons, (ja, en) each."""
+    inputs: dict[str, list[tuple[str, str]]] = {}
+    for kind, label in (("key", _key_label), ("mouse", _mouse_label)):
+        path = repo / "_resources" / f"{kind}_bindings" / "standard.json"
+        try:
+            for item in json.loads(path.read_text("utf-8"))["items"]:
+                text = label(item["key"])
+                for scope in item["scopes"].values():
+                    known = inputs.setdefault(scope["id"], [])
+                    if text not in known:
+                        known.append(text)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise WikiError(f"{path}: {exc!r}") from exc
+    return inputs
+
+
+def public_commands(lists: AppLists) -> list[dict]:
+    return [entry for entry in lists.commands if entry["visibility"] != PRIVATE]
+
+
+def _group_of(command_id: str) -> str:
+    return MENU_GROUP if command_id.startswith(MENU_PREFIXES) else command_id.split(".", 1)[0]
+
+
+def command_groups(lists: AppLists) -> dict[str, tuple[str, str, list[str]]]:
+    """Command page id -> (ja, en, command ids). Groups without commands are left out."""
+    own: dict[str, list[str]] = {}
+    for entry in public_commands(lists):
+        own.setdefault(_group_of(entry["id"]), []).append(entry["id"])
+    return {COMMAND_PAGE.format(key): (ja, en, own[key]) for key, ja, en in COMMAND_GROUPS if key in own}
+
+
+def command_title(ja: str) -> str:
+    return ja + (" " if ja[-1].isascii() else "") + "のコマンド"
+
+
+def _command_name(entry: dict) -> str:
+    name = escape(entry["display"])
+    if entry["id"].startswith(RECOLLECT_PREFIX):
+        target = entry["id"].split(".")[2]
+        name += f"（{RECOLLECT_TARGETS.get(target, target)}）"
+    return name
+
+
+def _command_row(entry: dict, inputs: list[tuple[str, str]]) -> str:
+    hidden = BINDING_ONLY if entry["visibility"] == HIDDEN else ""
+    keys = " ".join(f"<kbd>{bilingual(escape(ja), escape(en))}</kbd>" for ja, en in inputs)
+    return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th><td>{keys}</td></tr>'
+
+
+def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]]) -> str:
+    """The whole main of a command page: heading, lead and the table of its commands."""
+    ja, en, ids = command_groups(lists)[page]
+    commands = {entry["id"]: entry for entry in lists.commands}
+    rows = "".join(_command_row(commands[command_id], inputs.get(command_id, [])) for command_id in ids)
+    lead = bilingual(f"メニュー、キーボード、マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
+    head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th><th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
+    return f'<h1>{bilingual(command_title(ja), en + " commands")}</h1>\n<p class="lead">{lead}</p>\n<table class="cmds">{head}<tbody>{rows}</tbody></table>'
+
+
+def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:
+    """Contents of a `lists:<name>` folder: pages (page, ja, en) and, for panels, folders (ja, en, pages)."""
+    if name == "kinds":
+        present = {plugin["kind"] for plugin in lists.plugins}
+        return [(KIND_PAGE.format(kind), kind, kind) for kind in KINDS if kind in present]
+    if name == "extensions":
+        return [(EXTENSION_PAGE.format(extension), extension, extension) for extension in EXTENSIONS if extension in lists.extensions]
+    if name == "panels":
+        present = {panel["id"] for panel in lists.panels}
+        folders: list[NavItem] = []
+        for folder in panels:
+            pages = [(PANEL_PAGE.format(p["page"]), f"{p['name']}パネル", f"{p['name']} panel") for p in folder["panels"] if p["app"] in present]
+            if pages:
+                folders.append((folder["ja"], folder["en"], pages))
+        return folders
+    if name == "commands":
+        return [(page, ja, en) for page, (ja, en, _) in command_groups(lists).items()]
+    raise WikiError(f"nav.toml: there is no list {name!r} (use kinds, extensions, panels or commands)")
+
+
+def page_aliases(panels: list[dict]) -> dict[str, str]:
+    """Page id -> the words the search also finds a panel page by."""
+    return {PANEL_PAGE.format(p["page"]): f"{p['app']} {p.get('alias', '')}".strip() for folder in panels for p in folder["panels"]}
+
+
+def _nav_pages(items: Iterable) -> Iterator[str]:
+    for item in items:
+        if hasattr(item, "page"):
+            yield item.page
+        else:
+            yield from _nav_pages(item.items)
+
+
+def missing(lists: AppLists, nav: Iterable, panels: list[dict]) -> list[str]:
+    """Panels, commands, extensions and plugin kinds of the app that no page of the contents (nav groups) lists."""
+    pages = set(_nav_pages(nav))
+    panel_pages = {p["app"]: PANEL_PAGE.format(p["page"]) for folder in panels for p in folder["panels"]}
+    command_pages = {command_id: page for page, (*_, ids) in command_groups(lists).items() for command_id in ids}
+    wanted = [(f"panel {panel['id']}", panel_pages.get(panel["id"])) for panel in lists.panels]
+    wanted += [(f"command {entry['id']}", command_pages.get(entry["id"])) for entry in public_commands(lists)]
+    wanted += [(f"extension {e}", EXTENSION_PAGE.format(e) if e in EXTENSIONS else None) for e in lists.extensions]
+    kinds = dict.fromkeys(plugin["kind"] for plugin in lists.plugins)
+    wanted += [(f"kind {kind}", KIND_PAGE.format(kind) if kind in KINDS else None) for kind in kinds]
+    return [name for name, page in wanted if page not in pages]

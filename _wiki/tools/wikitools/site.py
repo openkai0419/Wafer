@@ -9,16 +9,13 @@ from pathlib import Path
 
 from PIL import Image
 
-from wikitools.parts import Body, Media, WikiError, render_body
+from wikitools import lists
+from wikitools.parts import Body, Media, WikiError, bilingual, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
 BUILD_MARKER = ".wiki-build"
 TEMPLATE_FIELD = re.compile(r"\{\{(\w+)\}\}")
 STUB_TEXT = ("このページは準備中です。", "Not written yet.")
-
-
-def bilingual(ja: str, en: str) -> str:
-    return f'<span lang="ja">{ja}</span><span lang="en">{en}</span>' if ja != en else ja
 
 
 @dataclass(frozen=True)
@@ -70,8 +67,17 @@ def scan_media(folder: Path) -> dict[str, Media]:
 
 
 def list_entries(root: Path, source: str) -> list[Leaf | Folder]:
-    """Entries of a `from = "lists:<name>"` folder. Empty until the app lists are loaded."""
-    return []
+    """Entries of a `from = "lists:<name>"` folder. Empty while lists/app.json does not exist."""
+    kind, _, name = source.partition(":")
+    if kind != "lists":
+        raise WikiError(f"nav.toml: from = {source!r} is not a list (use lists:<name>)")
+    entries: list[Leaf | Folder] = []
+    for item in lists.nav_items(lists.load(root), lists.load_panels(root), name):
+        if isinstance(item[2], list):
+            entries.append(Folder(item[0], item[1], tuple(Leaf(*page) for page in item[2])))
+        else:
+            entries.append(Leaf(*item))
+    return entries
 
 
 def parse_items(root: Path, raw_items: list[dict]) -> tuple[Leaf | Folder, ...]:
@@ -121,9 +127,10 @@ def nav_html(groups: list[Group], current: str, toc: list[tuple[str, str]]) -> s
 class SectionIndexer(HTMLParser):
     """Collects the text of each section, per language."""
 
-    def __init__(self, ja: str, en: str, alias: str):
+    def __init__(self, ja: str, en: str, alias: str, place: tuple[str, str] | None = None):
         super().__init__()
         self.ja, self.en = ja, en
+        self.place = list(place or (ja, en))
         self.stack: list[tuple[str, str | None, bool]] = []
         self.rows: list[dict] = []
         self.current: dict = {}
@@ -169,7 +176,7 @@ class SectionIndexer(HTMLParser):
                 out.append(
                     {
                         "u": f"{page}.html" + (f"#{r['id']}" if r["id"] else ""),
-                        "p": [self.ja, self.en],
+                        "p": self.place,
                         "h": [r["h"]["ja"].strip() or self.ja, r["h"]["en"].strip() or self.en],
                         "t": [r["t"]["ja"].strip(), r["t"]["en"].strip()],
                         "a": r["a"].strip(),
@@ -226,11 +233,22 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     media = scan_media(root / "media")
     template = (root / "theme" / "template.html").read_text("utf-8")
     page_ids = set(ids)
+    app_lists = lists.load(root)
+    command_groups = lists.command_groups(app_lists)
+    inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
+    aliases = lists.page_aliases(lists.load_panels(root))
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
+    generated: set[str] = set()
     for leaf, _ in entries:
         source = root / "pages" / "ja" / f"{leaf.page}.md"
-        if source.is_file():
+        if leaf.page in command_groups:
+            if source.is_file():
+                raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
+            html = lists.command_page(app_lists, leaf.page, inputs)
+            bodies[leaf.page] = Body(lists.command_title(command_groups[leaf.page][0]), "", "", html, [])
+            generated.add(leaf.page)
+        elif source.is_file():
             bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8"), media, page_ids)
         else:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
@@ -242,7 +260,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     for leaf, trail in entries:
         body = bodies[leaf.page]
         stub = leaf.page in stubs
-        main = page_main(body, leaf if stub else None)
+        main = body.html if leaf.page in generated else page_main(body, leaf if stub else None)
         crumb = "".join(f"<span>{bilingual(*names)}</span>" for names in trail)
         html = fill(
             template,
@@ -258,7 +276,9 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
         if leaf.page == "intro":
             (out / "index.html").write_text(html, encoding="utf-8")
         if not stub:
-            indexer = SectionIndexer(leaf.ja, leaf.en, body.alias)
+            place = (f"{trail[-1][0]} / {leaf.ja}", f"{trail[-1][1]} / {leaf.en}") if leaf.page in generated else None
+            alias = " ".join(filter(None, [body.alias, aliases.get(leaf.page, "")]))
+            indexer = SectionIndexer(leaf.ja, leaf.en, alias, place)
             indexer.feed(main)
             index += indexer.entries(leaf.page)
 

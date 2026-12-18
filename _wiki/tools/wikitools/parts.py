@@ -46,6 +46,10 @@ class WikiError(Exception):
     pass
 
 
+def bilingual(ja: str, en: str) -> str:
+    return f'<span lang="ja">{ja}</span><span lang="en">{en}</span>' if ja != en else ja
+
+
 @dataclass
 class Body:
     title: str

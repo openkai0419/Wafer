@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "_wiki" / "tools"))
 
+from wafer.core.common.profile import PROFILE_ARG, TOOLS_PROFILE  # noqa: E402
 from wikitools.parts import WikiError  # noqa: E402
 from wikitools.site import build  # noqa: E402
 
@@ -22,6 +23,33 @@ def run_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def use_tools_profile() -> None:
+    """Runs this process as the debug tools' profile, so its own logs stay out of the normal Wafer's data folder."""
+    sys.argv += [PROFILE_ARG, TOOLS_PROFILE]
+
+
+def run_lists(args: argparse.Namespace) -> int:
+    use_tools_profile()
+    from debug.mcp_server import DebugError
+    from wafer.core.logs import AppLogger
+    from wikitools.lists import LISTS_FILE, dump, save
+    from wikitools.shoot.app import App
+
+    AppLogger.set_role("wiki")
+    root = args.root.resolve()
+    try:
+        with App.launch(ROOT) as app:
+            app.idle()
+            lists = dump(app, ROOT)
+    except DebugError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    save(root, lists)
+    counts = f"{len(lists.commands)} commands, {len(lists.panels)} panels, {len(lists.plugins)} plugins, {len(lists.extensions)} extensions"
+    sys.stdout.write(f"{counts} -> {root / LISTS_FILE}\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Wafer wiki tools")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -29,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     build_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     build_parser.add_argument("--out", type=Path)
     build_parser.set_defaults(run=run_build)
+    lists_parser = commands.add_parser("lists", help="read the panels, commands, plugins and extensions from the debug app into lists/app.json")
+    lists_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    lists_parser.set_defaults(run=run_lists)
     args = parser.parse_args(argv)
     return args.run(args)
 

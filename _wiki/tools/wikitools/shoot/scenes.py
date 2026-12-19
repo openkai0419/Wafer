@@ -188,6 +188,7 @@ def plugin_manager(app: App) -> None:
 
 
 MENU_TRIES = 3
+MENU = "StickyMenu"  # the class of every menu the Viewer and the Tray open
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
 TRAY_MENU_AT = (900, 700)
 
@@ -219,7 +220,7 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
             app.key(key)
             time.sleep(0.5)
         time.sleep(1)
-        rects = app.print_popups(name, before)
+        rects = app.print_popups(name, MENU, before)
         app.close_menus()
         if len(rects) == menus:
             app.record(name, {"popups": rects})
@@ -238,7 +239,7 @@ def tray_menu(app: App) -> None:
     if not wait_menu(app, tray["target"]):
         raise RuntimeError("the menu of the Tray icon did not open")
     time.sleep(1)
-    app.print_popups("tray", before, tray["pid"], tray["target"])
+    app.print_popups("tray", MENU, before, tray["pid"], tray["target"])
     app.close_menus(tray["target"])
 
 
@@ -257,6 +258,6 @@ def tree_menu(app: App, name: str, x: int, y: int) -> None:
     time.sleep(1.2)
     if not app.op("modal_state"):
         raise RuntimeError(f"no menu opened at {x}, {y} of the Folder Tree")
-    pops = app.print_popups(f"{name}_pop", before)
+    pops = app.print_popups(f"{name}_pop", MENU, before)
     app.shot(f"{name}_win", client=app.client_origin(), pop=pops)
     app.close_menus()

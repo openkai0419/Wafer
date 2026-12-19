@@ -24,7 +24,7 @@ def capture(app: App) -> None:
         app.mouse("MainWindow", *scenes.MENU_BUTTON)
         if not scenes.wait_menu(app):
             raise RuntimeError("the menu button opened no menu")
-        app.shot("menu_root", None)
+        app.shot("menu_root", scenes.MENU)
         app.close_menus()
     scenes.main_menu(app, "wmenu", "Widgets", keys=("Right",))
 

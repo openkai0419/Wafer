@@ -151,12 +151,12 @@ def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkey
     rects = {1: (10, 10, 200, 400), 2: (210, 40, 500, 900), 3: (0, 0, 2000, 1300)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], 4)))
-    menus = [node("QMenu", (0, 0, (r[2] - r[0]) // 2, 2)) for r in (rects[1], rects[2])]
+    menus = [node("QMenu", (r[0] // 2, 0, (r[2] - r[0]) // 2, 2)) for r in (rects[1], rects[2])]
     monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: menus)
     with App.launch(tmp_path) as app:
         for order in ([(1, "menu"), (2, "submenu"), (3, "window")], [(2, "submenu"), (1, "menu"), (3, "window")]):
             monkeypatch.setattr(shoot_app, "top_windows", lambda pid, order=order: order)
-            assert app.print_popups("m", before={3}, pid=7) == [rects[2], rects[1]]
+            assert app.print_popups("m", "QMenu", before={3}, pid=7) == [rects[2], rects[1]]
             assert [Image.open(tmp_path / f"m_{k}.png").width for k in (0, 1)] == [290, 190]
 
 
@@ -174,7 +174,7 @@ def test_main_menu_opens_the_menus_again_when_a_submenu_did_not_open(monkeypatch
         op=lambda *a, **k: None,
         key=lambda key: None,
         close_menus=lambda: None,
-        print_popups=lambda name, before: next(opened),
+        print_popups=lambda name, window, before: next(opened),
         record=recorded.__setitem__,
     )
     scenes.main_menu(app, "m", "Widgets")
@@ -210,11 +210,10 @@ def fake_app(monkeypatch, tmp_path, tree, picture_size):
     monkeypatch.setattr(App, "title", lambda self: "Wafer")
 
 
-@pytest.mark.parametrize(("target", "size"), [("FloatingWindow", (200, 100)), (None, (200, 100))])
-def test_shot_of_another_window_records_the_paths_of_that_window(calls, monkeypatch, tmp_path, target, size):
-    fake_app(monkeypatch, tmp_path, floating_tree(), size)
+def test_shot_of_another_window_records_the_paths_of_that_window(calls, monkeypatch, tmp_path):
+    fake_app(monkeypatch, tmp_path, floating_tree(), (200, 100))
     with App.launch(tmp_path) as app:
-        app.shot("pm", target)
+        app.shot("pm", "FloatingWindow")
     data = json.loads((tmp_path / "pm.json").read_text("utf-8"))
     assert data["paths"] == [[10, 20, 80, 10, "D:/Photos/2025 City/a.jpg"]]
     assert data["scale"] == 2
@@ -235,6 +234,53 @@ def test_shot_without_a_window_of_its_size_stops(calls, monkeypatch, tmp_path):
         app.shot("pm", "FloatingWindow")
 
 
+def test_shot_without_the_name_of_its_window_stops(calls, monkeypatch, tmp_path):
+    fake_app(monkeypatch, tmp_path, floating_tree(), (200, 100))
+    with pytest.raises(ValueError, match="name its window"), App.launch(tmp_path) as app:
+        app.shot("pm", None)
+
+
+def test_shot_picks_its_window_by_name_among_windows_of_the_same_shape(calls, monkeypatch, tmp_path):
+    """A picture of 1960x1240 px fits the 980x620 MainWindow and the 490x310 Plugin Manager alike."""
+    plugin_manager = node("FloatingWindow", (300, 300, 490, 310), "Plugin Manager", [node("QLabel", (10, 20, 80, 10), USER_PATH)])
+    fake_app(monkeypatch, tmp_path, [floating_tree()[0], plugin_manager], (1960, 1240))
+    with App.launch(tmp_path) as app:
+        app.shot("pm", "FloatingWindow")
+    data = json.loads((tmp_path / "pm.json").read_text("utf-8"))
+    assert data["paths"] == [[10, 20, 80, 10, "D:/Photos/2025 City/a.jpg"]] and data["scale"] == 4
+
+
+def test_shot_stops_when_two_windows_bear_its_name(calls, monkeypatch, tmp_path):
+    fake_app(monkeypatch, tmp_path, [*floating_tree(), node("FloatingWindow", (600, 300, 100, 50))], (200, 100))
+    with pytest.raises(RuntimeError, match="2 windows FloatingWindow"), App.launch(tmp_path) as app:
+        app.shot("pm", "FloatingWindow")
+
+
+def popups(monkeypatch, tmp_path, rects, tree):
+    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
+    monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))
+    monkeypatch.setattr(shoot_app, "top_windows", lambda pid: [(h, "") for h in rects])
+    monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: tree)
+
+
+def test_print_popups_takes_the_menu_not_another_window_of_its_shape(calls, monkeypatch, tmp_path):
+    """A tooltip of the menu's shape, listed first, must not take the menu's paths."""
+    tip = node("QTipLabel", (5, 5, 100, 200))
+    menu = node("StickyMenu", (5, 5, 100, 200), children=[node("QAction", (3, 3, 90, 20), USER_PATH)])
+    popups(monkeypatch, tmp_path, {1: (10, 10, 210, 410)}, [tip, menu])
+    with App.launch(tmp_path) as app:
+        app.print_popups("m", "StickyMenu", before=set(), pid=7)
+    assert json.loads((tmp_path / "m_0.json").read_text("utf-8"))["paths"] == [[3, 3, 90, 20, "D:/Photos/2025 City/a.jpg"]]
+
+
+def test_print_popups_stops_when_a_new_window_is_not_a_menu(calls, monkeypatch, tmp_path):
+    menu = node("StickyMenu", (5, 5, 100, 200))
+    popups(monkeypatch, tmp_path, {1: (10, 10, 210, 410), 2: (300, 10, 500, 410)}, [menu, node("QTipLabel", (150, 5, 100, 200))])
+    with pytest.raises(RuntimeError, match="2 windows opened but 1 StickyMenu"), App.launch(tmp_path) as app:
+        app.print_popups("m", "StickyMenu", before=set(), pid=7)
+
+
 def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_path):
     monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
     rects = {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}
@@ -246,7 +292,7 @@ def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_pat
     asked = []
     monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: asked.append(target) or [menu, submenu])
     with App.launch(tmp_path) as app:
-        app.print_popups("m", before=set(), pid=7, process="tray:7")
+        app.print_popups("m", "StickyMenu", before=set(), pid=7, process="tray:7")
     first, second = (json.loads((tmp_path / f"m_{k}.json").read_text("utf-8")) for k in (0, 1))
     assert second["paths"] == [[3, 3, 90, 20, "D:/Photos/2025 City/a.jpg"]] and second["scale"] == 2
     assert first["paths"] == [] and first["QAction"][0][4] == "Plugin Manager"

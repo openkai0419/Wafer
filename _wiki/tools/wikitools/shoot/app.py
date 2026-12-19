@@ -150,17 +150,29 @@ def widgets(window: dict) -> dict:
     return out
 
 
-def window_of(nodes: list[dict], size: tuple[int, int], wanted: str | None = None) -> tuple[dict, float]:
-    """The window among `nodes` (class or objectName `wanted`, any when None) that a picture of `size` px shows, told by its
-    shape, and the picture's px per CSS px."""
-    w, h = size
-    found = [n for n in nodes if n["visible"] and n["geometry"][2] > 0 and n["geometry"][3] > 0 and wanted in (None, n["class"], n["object_name"])]
-    if found:
-        window = min(found, key=lambda n: abs(w / n["geometry"][2] - h / n["geometry"][3]))
-        across, down = w / window["geometry"][2], h / window["geometry"][3]
-        if abs(across - down) <= SHAPE_TOLERANCE * across:
-            return window, across
-    raise RuntimeError(f"no window {wanted or ''} of the shape of the {w}x{h} px picture is open; its paths could not be rewritten")
+def windows_named(nodes: list[dict], wanted: str) -> list[dict]:
+    """The visible windows among `nodes` whose class or objectName is `wanted`, the rightmost first."""
+    if not wanted:
+        raise ValueError("a shot must name its window (class or objectName); its paths are rewritten in that window only")
+    found = [n for n in nodes if n["visible"] and wanted in (n["class"], n["object_name"])]
+    return sorted(found, key=lambda n: (n["geometry"][0], n["geometry"][1]), reverse=True)
+
+
+def scale_of(window: dict, size: tuple[int, int]) -> float:
+    """The px per CSS px of a picture of `size` px of `window`; fails when the picture is not of that window's shape."""
+    (w, h), (gw, gh) = size, window["geometry"][2:4]
+    if gw > 0 and gh > 0 and abs(w / gw - h / gh) <= SHAPE_TOLERANCE * w / gw:
+        return w / gw
+    raise RuntimeError(f"the {w}x{h} px picture is not of the {gw}x{gh} window {window['class']}; its paths could not be rewritten")
+
+
+def window_of(nodes: list[dict], size: tuple[int, int], wanted: str) -> tuple[dict, float]:
+    """The one window among `nodes` named `wanted` (class or objectName), which a picture of `size` px shows, and the
+    picture's px per CSS px."""
+    found = windows_named(nodes, wanted)
+    if len(found) != 1:
+        raise RuntimeError(f"{len(found)} windows {wanted} are open instead of 1; the paths of the picture could not be rewritten")
+    return found[0], scale_of(found[0], size)
 
 
 class App:
@@ -252,9 +264,9 @@ class App:
         """widgets() of the main window."""
         return widgets(next(n for n in self.tree() if n["class"] == "MainWindow"))
 
-    def shot(self, name: str, target: str | None = "MainWindow", **extra: Any) -> Image.Image:
-        """shots/<name>.png from the debug screenshot of `target` (the active menu or dialog when None), and shots/<name>.json:
-        the widgets of the window shot (widgets()), the Viewer's title and the px per CSS px, plus `extra`."""
+    def shot(self, name: str, target: str = "MainWindow", **extra: Any) -> Image.Image:
+        """shots/<name>.png from the debug screenshot of the window `target` (class or objectName), and shots/<name>.json:
+        the widgets of that window (widgets()), the Viewer's title and the px per CSS px, plus `extra`."""
         png = self.settled(name, target)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
@@ -282,20 +294,21 @@ class App:
         SHOTS.mkdir(parents=True, exist_ok=True)
         (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 
-    def print_popups(self, name: str, before: set[int], pid: int | None = None, process: str | None = None) -> list[tuple[int, int, int, int]]:
+    def print_popups(self, name: str, window: str, before: set[int], pid: int | None = None, process: str | None = None) -> list[tuple[int, int, int, int]]:
         """shots/<name>_<k>.png of each window of the process (the Viewer by default; `process` is its debug target) that was not
         open in `before`, the rightmost first, as the Z order of popups changes from run to run. This assumes a submenu opens
-        right of its menu, which holds for the window at WINDOW_AT. shots/<name>_<k>.json holds the window's widgets()."""
+        right of its menu, which holds for the window at WINDOW_AT. Every new window must be a `window` (class or objectName),
+        told apart by where it stands; shots/<name>_<k>.json holds its widgets()."""
         pid = pid or self.processes("viewer")[0]["pid"]
         SHOTS.mkdir(parents=True, exist_ok=True)
         rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]
-        nodes = [n for n in self.tree(process) if n["class"] != "MainWindow"]
-        for k, (_, hwnd) in enumerate(rects):
+        nodes = windows_named(self.tree(process), window)
+        if len(nodes) != len(rects):
+            raise RuntimeError(f"{name}: {len(rects)} windows opened but {len(nodes)} {window} are open; their paths could not be rewritten")
+        for k, ((_, hwnd), node) in enumerate(zip(rects, nodes, strict=True)):
             image = print_window(hwnd)
             image.save(SHOTS / f"{name}_{k}.png")
-            window, scale = window_of(nodes, image.size)
-            nodes.remove(window)
-            self.record(f"{name}_{k}", {**widgets(window), "scale": scale})
+            self.record(f"{name}_{k}", {**widgets(node), "scale": scale_of(node, image.size)})
             self.taken.add(f"{name}_{k}")
         return [rect for rect, _ in rects]
 

@@ -2,9 +2,9 @@ import json
 
 import pytest
 from wikitools import check
-from wikitools.check import Finding, check_lists, check_media, check_private, check_text
+from wikitools.check import Finding, check_links, check_lists, check_media, check_private, check_text
 from wikitools.lists import AppLists, save
-from wikitools.parts import Body, Media
+from wikitools.parts import Body, Media, render_body
 from wikitools.site import Site
 
 PANELS = [{"ja": "表示", "en": "Browse", "panels": [{"page": "grid", "name": "GridViewer", "app": "GridViewer"}]}]
@@ -99,3 +99,9 @@ def test_link_fragment_must_exist_in_the_target_page():
         "b": Body("B", "", "", '<section id="here"><h2>ここ</h2></section>', []),
     }
     assert [(f.page, f.rule, f.text) for f in check_text(Site(pages, []), [])] == [("a", "リンク切れ", "b.html#gone")]
+
+
+def test_link_to_a_dotted_row_id_is_checked():
+    written = render_body("a", "title: A\n\n## S {#s}\n\n[良い](b.md#grid.row)です。[悪い](b.md#grid.gone)です。\n", {}, {"a", "b"})
+    pages = {"a": written, "b": Body("B", "", "", '<table><tr id="grid.row"><th>x</th></tr></table>', [])}
+    assert [(f.page, f.text) for f in check_links(Site(pages, []))] == [("a", "b.html#grid.gone")]

@@ -16,6 +16,7 @@ PLAY_BUTTON = (
 )
 INLINE_NUMBER = re.compile(r"（(\d+)）")
 PATH_SEPARATOR = " › "
+PAGE_LINK = re.compile(r"([\w-]+)\.md(#[^\s#?/]+)?")
 
 
 MARKDOWN_IMAGE = "data-markdown"
@@ -180,8 +181,10 @@ class Converter:
 
     def link(self, node):
         href = node.get("href") or ""
-        match = re.fullmatch(r"([\w-]+)\.md(#[\w-]+)?", href)
+        match = PAGE_LINK.fullmatch(href)
         if not match:
+            if "://" not in href and re.search(r"\.md(?:[#?/]|$)", href):
+                self.fail(href, f"link '{href}' must be <page>.md or <page>.md#<id>")
             return
         name, fragment = match.group(1), match.group(2) or ""
         if name not in self.pages:

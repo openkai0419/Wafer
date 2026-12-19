@@ -103,6 +103,22 @@ def test_page_link_rewritten():
     assert 'href="folders.html"' in html
 
 
+def test_page_link_with_a_dotted_fragment_is_rewritten():
+    html = render("## S {#s}\n\n[x](folders.md#grid.layout_justified)\n").html
+    assert 'href="folders.html#grid.layout_justified"' in html
+
+
+def test_unknown_page_link_with_a_dotted_fragment_raises():
+    with pytest.raises(WikiError, match=r"intro:\d+: .*nowhere"):
+        render("## S {#s}\n\n[x](nowhere.md#a.b)\n")
+
+
+@pytest.mark.parametrize("href", ["sub/folders.md", "../folders.md#add", "folders.md#", "folders.md?x"])
+def test_page_link_of_another_shape_raises(href):
+    with pytest.raises(WikiError, match=r"intro:\d+: .*" + re.escape(href)):
+        render(f"## S {{#s}}\n\n[x]({href})\n")
+
+
 def test_external_link_untouched():
     html = render("## S {#s}\n\n[x](https://example.com/a.md)\n").html
     assert 'href="https://example.com/a.md"' in html

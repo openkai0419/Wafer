@@ -3,6 +3,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from wikitools import serve as serve_module
 from wikitools.serve import RELOAD_SCRIPT, VERSION_PATH, State, Watcher, make_server, rebuild
 from wikitools.site import build
 
@@ -85,3 +86,24 @@ def test_failed_rebuild_keeps_previous_pages(tmp_path):
     assert (out / "intro.html").is_file()
     assert state.error.startswith("build failed")
     assert state.version == 2
+
+
+def run_serve(tmp_path, monkeypatch, **options) -> list[str]:
+    opened: list[str] = []
+    monkeypatch.setattr(serve_module.webbrowser, "open", opened.append)
+
+    def stop(_seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(serve_module.time, "sleep", stop)
+    serve_module.serve(make_wiki(tmp_path), tmp_path / "site", port=0, **options)
+    return opened
+
+
+def test_serve_opens_the_page_in_the_browser(tmp_path, monkeypatch):
+    [url] = run_serve(tmp_path, monkeypatch)
+    assert url.startswith("http://127.0.0.1:") and url.endswith("/")
+
+
+def test_serve_without_browser_opens_nothing(tmp_path, monkeypatch):
+    assert run_serve(tmp_path, monkeypatch, browser=False) == []

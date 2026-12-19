@@ -2,6 +2,7 @@ import json
 import sys
 import threading
 import time
+import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -125,13 +126,16 @@ def rebuild(root: Path, out: Path, state: State) -> None:
     sys.stdout.flush()
 
 
-def serve(root: Path, out: Path, port: int = 8765) -> None:
+def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None:
     state = State()
     rebuild(root, out, state)
     server = make_server(out, state, port)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    sys.stdout.write(f"http://127.0.0.1:{server.server_address[1]}/ (Ctrl+C to stop)\n")
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    sys.stdout.write(f"{url} (Ctrl+C to stop)\n")
     sys.stdout.flush()
+    if browser:
+        webbrowser.open(url)
     watcher = Watcher([root / name for name in WATCHED])
     try:
         while True:

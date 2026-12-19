@@ -1,3 +1,6 @@
+# ruff: noqa: RUF001
+# The command pages are Japanese, so full-width parentheses are the point.
+
 import json
 import tomllib
 from collections.abc import Iterable, Iterator

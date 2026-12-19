@@ -1,3 +1,6 @@
+# ruff: noqa: RUF001
+# Pages are Japanese, so full-width parentheses and the path separator are the point.
+
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -10,10 +13,7 @@ from markdown.treeprocessors import Treeprocessor
 
 VOID = {"img", "br", "hr", "input", "meta", "link", "col", "source"}
 BLOCKS = {"p", "ul", "ol", "pre", "table", "blockquote", "div", "figure", "section"}
-PLAY_BUTTON = (
-    '<button class="play" type="button"><span class="stop">動画を停止</span>'
-    '<span class="go">動画を再生</span></button>'
-)
+PLAY_BUTTON = '<button class="play" type="button"><span class="stop">動画を停止</span><span class="go">動画を再生</span></button>'
 INLINE_NUMBER = re.compile(r"（(\d+)）")
 PATH_SEPARATOR = " › "
 PAGE_LINK = re.compile(r"([\w-]+)\.md(#[^\s#?/]+)?")
@@ -254,9 +254,7 @@ class Converter:
                     main = child.children
                 elif is_p:
                     small.append(child.children)
-                elif isinstance(child, Node) and child.tag in BLOCKS:
-                    rest.append(child)
-                elif small or rest:
+                elif (isinstance(child, Node) and child.tag in BLOCKS) or small or rest:
                     rest.append(child)
                 else:
                     main.append(child)

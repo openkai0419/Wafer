@@ -1308,7 +1308,35 @@ class TestBrokerIdentity:
             viewer.stop()
             broker.stop()
 
-    def test_an_unreadable_register_is_warned_once(self, raw_dealer, caplog_applogger):
+    def test_a_node_warns_separately_about_a_wafer_message_it_cannot_decode(self, flush_ipc, monkeypatch):
+        warnings = []
+        monkeypatch.setattr(AppLogger, "warning", lambda text, exc=None: warnings.append((text, exc)))
+        broker = Broker()
+        broker.start()
+        received = []
+        viewer = Node("viewer")
+        viewer.subscribe("ping", lambda m: received.append(m.payload) or True)
+        try:
+            viewer.start(broker.port)
+            assert viewer.wait_registered(3.0)
+            ident = viewer.node_id.encode()
+            wafer_header, _ = Message.build("ping", src="indexer-1", dst="viewer").to_frames()
+            broker._inject_q.put((ident, (msgpack.packb([1, 2]), msgpack.packb(None))))
+            for _ in range(2):
+                broker._inject_q.put((ident, (wafer_header, bytes([0xC1]))))
+            broker.dispatch(Message.build("ping", "after", dst="viewer"))
+            assert _wait_until(lambda: received == ["after"])
+            flush_ipc(viewer)
+            undecodable = [(text, exc) for text, exc in warnings if "indexer-1" in text]
+            assert len(undecodable) == 1 and undecodable[0][1] is not None
+            assert len([text for text, _ in warnings if viewer.node_id in text and "indexer-1" not in text]) == 1
+        finally:
+            viewer.stop()
+            broker.stop()
+
+    def test_an_unreadable_register_is_warned_once_with_its_reason(self, raw_dealer, monkeypatch):
+        warnings = []
+        monkeypatch.setattr(AppLogger, "warning", lambda text, exc=None: warnings.append((text, exc)))
         broker = Broker()
         broker.start()
         try:
@@ -1319,7 +1347,8 @@ class TestBrokerIdentity:
             probe = Message.build("mgmt.get_count", src="probe-1", dst="broker")
             assert _exchange(sock, probe).topic == "mgmt.count_reply"
             assert broker.peer_counts() == {}
-            assert len([text for text in caplog_applogger.warnings if "probe-1" in text]) == 1
+            unreadable = [exc for text, exc in warnings if "probe-1" in text]
+            assert len(unreadable) == 1 and unreadable[0] is not None
         finally:
             broker.stop()
 

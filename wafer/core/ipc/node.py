@@ -96,6 +96,7 @@ class Node:
         self._register_warned = False
         self._foreign_broker_warned = False
         self._unreadable_warned = False
+        self._undecodable_sources: set[str] = set()
         self._outbox: OutboxStore | None = None
         self._outbox_open_lock = threading.Lock()
         self._outbox_event = threading.Event()
@@ -320,9 +321,14 @@ class Node:
                 frames = dealer.recv_multipart(flags=zmq.NOBLOCK)
             except zmq.ZMQError:
                 return
-            msg = Message.from_frames(frames)
+            msg = Message.from_frames(frames, with_payload=False)
             if msg is None:
                 self._note_unreadable()
+                continue
+            try:
+                msg.payload = Message.decode_payload(frames[1])
+            except Exception as e:
+                self._note_undecodable(msg, e)
                 continue
             self._last_recv = time.monotonic()
             self._handle_received(msg)
@@ -332,6 +338,12 @@ class Node:
             return
         self._unreadable_warned = True
         AppLogger.warning(f"IPC: {self.node_id} ignored messages it cannot read; they come from another program or version on port {self._current_port}")
+
+    def _note_undecodable(self, msg: Message, exc: Exception):
+        if msg.source in self._undecodable_sources:
+            return
+        self._undecodable_sources.add(msg.source)
+        AppLogger.warning(f"IPC: {self.node_id} ignored {msg.topic} from {msg.source}; its payload cannot be decoded", exc=exc)
 
     def _ensure_connection(self):
         # A plugin holding the GIL (a model load) stops this thread while messages wait in the socket.

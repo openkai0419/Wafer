@@ -251,17 +251,17 @@ class Broker:
         for target in self._resolve_targets(msg, sender_ident=ident if topic != "dev.log" else None):
             self._deliver(target, frames)
 
-    def _note_unreadable(self, ident: bytes):
+    def _note_unreadable(self, ident: bytes, exc: Exception | None = None):
         if ident in self._unreadable_senders:
             return
         self._unreadable_senders.add(ident)
-        AppLogger.warning(f"broker: ignored messages it cannot read from {ident!r}; the sender is not this Wafer (another program or version on port {self.port})")
+        AppLogger.warning(f"broker: ignored messages it cannot read from {ident!r}; the sender is not this Wafer (another program or version on port {self.port})", exc=exc)
 
     def _register(self, ident: bytes, msg: Message, payload_frame: bytes):
         try:
             payload = Message.decode_payload(payload_frame)
-        except Exception:
-            self._note_unreadable(ident)
+        except Exception as e:
+            self._note_unreadable(ident, e)
             return
         payload = payload if isinstance(payload, dict) else {}
         if not is_own_peer(payload, self.profile):

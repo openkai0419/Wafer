@@ -50,6 +50,19 @@ def run_lists(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_serve(args: argparse.Namespace) -> int:
+    from wikitools.serve import serve
+
+    root = args.root.resolve()
+    serve(root, ROOT / ".temp" / "wiki-serve", args.port)
+    return 0
+
+
+def use_utf8_output() -> None:
+    """Findings contain characters a legacy console code page (cp932) cannot encode."""
+    sys.stdout.reconfigure(encoding="utf-8")
+
+
 def run_check(args: argparse.Namespace) -> int:
     from wikitools import check
     from wikitools.lists import load_panels
@@ -86,6 +99,11 @@ def main(argv: list[str] | None = None) -> int:
     check_parser = commands.add_parser("check", help="check the pages against the agreed rules")
     check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     check_parser.set_defaults(run=run_check)
+    serve_parser = commands.add_parser("serve", help="preview the site and reload the browser when the sources change")
+    serve_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.set_defaults(run=run_serve)
+    use_utf8_output()
     args = parser.parse_args(argv)
     return args.run(args)
 

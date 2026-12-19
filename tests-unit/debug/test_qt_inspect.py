@@ -6,6 +6,7 @@ import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from debug import qt_inspect
+from wafer.qt.commands.binding.mouse.manager import MouseStateManager
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, RegisteredCommand
 
@@ -543,6 +544,17 @@ def test_wheel_sends_notches_position_and_modifiers(qtbot, pad):
     kind, delta, position, modifiers = pad.events[0]
     assert kind == "wheel" and delta == QtCore.QPoint(-120, 240) and position == QtCore.QPoint(7, 8)
     assert modifiers == QtCore.Qt.ControlModifier
+
+
+def test_each_wheel_reaches_the_bindings(qtbot, pad):
+    """The mouse bindings drop an event whose time they have seen; every notch sent must count as a new one."""
+    seen = MouseStateManager.instance()
+    taken = []
+    pad.wheelEvent = lambda event: taken.append(not seen.is_event_processed(event))
+    for _ in range(3):
+        qt_inspect.wheel("pad", dy=1)
+    qtbot.waitUntil(lambda: len(taken) == 3)
+    assert taken == [True, True, True]
 
 
 def test_wheel_needs_a_delta(qtbot, pad):

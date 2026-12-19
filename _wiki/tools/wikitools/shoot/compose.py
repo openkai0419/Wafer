@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from wikitools.shoot import pen
@@ -21,6 +22,8 @@ PAPER = (250, 250, 250)  # the ink over a picture is always white
 NEUTRAL_ROOT = "D:/Photos"
 PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?([^\\/]+)[\\/]([^\\/]+)$")
 PATH_FONT, PATH_SIZE, PATH_SPACING = "segoeui.ttf", 12, 4
+CHANGED_LEVEL = 24  # a pixel counts as changed when one of its channels moves more than this (0-255)
+CHANGED_PIXELS = 100  # a picture counts as changed when more pixels than this changed; a word changing on a button changes hundreds
 VIDEO_COLOR = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 
 
@@ -32,6 +35,11 @@ def neutral(text: str) -> str:
     """A path on this machine as the wiki shows it: D:/Photos/<folder>/<file>."""
     match = PATH.match(text.strip())
     return f"{NEUTRAL_ROOT}/{match[1]}/{match[2]}" if match else text
+
+
+def changed_pixels(a: np.ndarray, b: np.ndarray) -> int:
+    """How many pixels of two pictures of one size (int16 arrays) differ visibly."""
+    return int((np.abs(a - b).max(axis=2) > CHANGED_LEVEL).sum())
 
 
 def wrap(text: str, width: float, face: ImageFont.FreeTypeFont) -> str:

@@ -23,6 +23,7 @@ DEFAULT_TREE_DEPTH = 3
 DEFAULT_SCREENSHOT_SIDE = 1600
 FIELD_TYPES = (QtWidgets.QLineEdit, QtWidgets.QComboBox, QtWidgets.QAbstractSpinBox, QtWidgets.QPlainTextEdit, QtWidgets.QTextEdit)
 WHEEL_NOTCH = 120
+_wheel_times = itertools.count(1)  # each synthetic wheel gets its own time: the mouse bindings drop an event whose time they have seen
 PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 EXTENSION_PACKAGE_PREFIX = "_plugins_"
@@ -485,8 +486,10 @@ MOUSE_KINDS = {"click": _mouse_click, "double": _mouse_double, "press": QTest.mo
 
 def _send_wheel(receiver: QtWidgets.QWidget, local: QtCore.QPoint, delta: QtCore.QPoint, modifiers: QtCore.Qt.KeyboardModifier) -> None:
     widget, point = receiver, local
+    timestamp = next(_wheel_times)
     while True:
         event = QtGui.QWheelEvent(QtCore.QPointF(point), QtCore.QPointF(widget.mapToGlobal(point)), QtCore.QPoint(), delta, QtCore.Qt.NoButton, modifiers, QtCore.Qt.NoScrollPhase, False)
+        event.setTimestamp(timestamp)
         QtWidgets.QApplication.sendEvent(widget, event)
         parent = widget.parentWidget()
         if event.isAccepted() or parent is None or widget.isWindow() or widget.testAttribute(QtCore.Qt.WA_NoMousePropagation):

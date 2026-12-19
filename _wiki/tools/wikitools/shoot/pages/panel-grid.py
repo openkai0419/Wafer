@@ -15,13 +15,15 @@ GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Fol
 LAYOUT_SHOT = (1328, 1160)  # the GridViewer's top left kept from each layout shot, 2x px
 LAYOUT_PAGE = (1300, 1080)
 # the film: one shot per notch of Ctrl+wheel, shown at these times (s) with this direction
-NOTCHES = [(round(1.5 + 0.2 * k, 3), -1) for k in range(9)] + [(round(4.1 + 0.2 * k, 3), 1) for k in range(15)] + [(round(7.98 + 0.2 * k, 3), -1) for k in range(6)]
+# (s, notch): each notch scales the rows by 1.1; 3 out, 5 in and 2 out end near the row height the film starts at
+NOTCHES = [(round(1.5 + 0.2 * k, 3), -1) for k in range(3)] + [(round(4.1 + 0.2 * k, 3), 1) for k in range(5)] + [(round(7.98 + 0.2 * k, 3), -1) for k in range(2)]
 WHEEL_AT = (670, 325)  # CSS px in the window
 FILM = (0.7, 9.6, 30)  # start, end (s) and frames per second
 FILM_CROP = (305, 0, 676, 480)  # the part of the window the film shows, CSS px
 SHOWN_AFTER = 0.03  # a notch shows on the screen this long after it is turned
 KEY_LIT = 0.24  # how long the wheel of the key picture stays lit after a notch
 BG = "#1e1e1e"
+SEARCH_FIELD = "Enter search terms..."
 
 
 def capture(app: App) -> None:
@@ -97,7 +99,7 @@ def sort() -> None:
     """The Search bar with its sort button ringed."""
     g = record("overview")
     x, _, w, _ = g["SearchContainer"][0][:4]
-    bx, by, bw, bh = g["QToolButton"][6][:4]
+    bx, by, bw, bh = sort_button(g)
     bx -= x
 
     def draw(note, box):
@@ -105,6 +107,13 @@ def sort() -> None:
         note(None, bx + bw / 2 + 66, -38, (bx + bw / 2 + 3, by - 11), k=0.85)
 
     annotate(load("overview").crop((x * 2, 0, (x + w) * 2, 172 * 2)), "sort", 40, draw)
+
+
+def sort_button(g: dict) -> list:
+    """The sort button has no name of its own: it is the first button right of the search field, on the field's row."""
+    fx, fy, fw, fh = next(e[:4] for e in g["QLineEdit"] if e[4] == SEARCH_FIELD)
+    row = [e[:4] for e in g["QToolButton"] if e[0] >= fx + fw and e[1] < fy + fh and e[1] + e[3] > fy]
+    return min(row, key=lambda e: e[0])
 
 
 def layout(name: str) -> None:

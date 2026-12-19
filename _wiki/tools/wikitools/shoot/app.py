@@ -3,6 +3,7 @@ It never sends real input: windows are only found, sized and printed through Win
 
 import ctypes
 import ctypes.wintypes as wt
+import io
 import json
 import os
 import time
@@ -12,15 +13,17 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from PIL import Image
 
 from debug import profile_setup
 from debug.mcp_server import DebugSession
 from wafer.core.common.paths import profile_data_root
 from wafer.core.common.profile import PROFILE_ARG
+from wafer.core.logs import AppLogger
 from wafer.core.platform.process import AppProcess
 from wafer.core.store.workspace import QueryPreset, UIPreset, WorkspaceStore
-from wikitools.shoot.compose import SHOTS, neutral
+from wikitools.shoot.compose import CHANGED_PIXELS, SHOTS, changed_pixels, neutral
 
 REPO = Path(__file__).resolve().parents[4]
 PROFILE = "debug-wiki"
@@ -37,11 +40,13 @@ PER_MONITOR_AWARE_V2 = -4
 SWP_NOZORDER_NOACTIVATE = 0x0014
 PRINT_FULL_CONTENT = 2
 WINDOW_AT = (20, 20)
+SETTLE_EVERY, SETTLE_TIMEOUT = 0.5, 20.0  # a shot is taken when two screenshots this far apart show the same; tiles still loading change it
 DORMANT_PANELS = (
     "Toolbar", "Folder Tree", "Search", "GridViewer", "FileViewer", "MetaViewer", "ExifTool Preview", "Florence-2 Settings", "AI Tagger Settings",
     "Metadata Filter", "Update", "Log", "Batch Renamer", "Database Manager", "Folder Manager", "Plugin Manager", "Mapping",
 )  # fmt: skip
 UI_PRESET, QUERY_PRESET, EMPTY_PRESET = "wiki-x", "wiki-q", "wiki-empty"
+ORDER = "size"  # the photos of a list are sorted by file size: a shot repeats exactly, while random order would change every run
 
 
 @cache
@@ -102,6 +107,11 @@ def print_window(hwnd: int) -> Image.Image:
         gdi32.DeleteObject(bmp)
         gdi32.DeleteDC(mdc)
         user32().ReleaseDC(hwnd, hdc)
+
+
+def pixels(png: bytes) -> np.ndarray:
+    with Image.open(io.BytesIO(png)) as image:
+        return np.asarray(image.convert("RGB"), dtype=np.int16)
 
 
 def leaf(panel: str) -> dict:
@@ -224,7 +234,7 @@ class App:
     def shot(self, name: str, target: str | None = "MainWindow", **extra: Any) -> Image.Image:
         """shots/<name>.png from the debug screenshot of `target` (the active menu or dialog when None), and shots/<name>.json:
         the window's widgets, its title and the px per CSS px, plus `extra`."""
-        png = self.op("screenshot", target=target, max_side=None)
+        png = self.settled(name, target)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
         geo = self.geo()
@@ -236,20 +246,35 @@ class App:
         self.taken.add(name)
         return image
 
+    def settled(self, name: str, target: str | None) -> bytes:
+        """The screenshot of `target` once the next one, SETTLE_EVERY s later, shows the same picture."""
+        png = self.op("screenshot", target=target, max_side=None)
+        deadline = time.monotonic() + SETTLE_TIMEOUT
+        while time.monotonic() < deadline:
+            time.sleep(SETTLE_EVERY)
+            later = self.op("screenshot", target=target, max_side=None)
+            a, b = pixels(png), pixels(later)
+            if a.shape == b.shape and changed_pixels(a, b) <= CHANGED_PIXELS:
+                return later
+            AppLogger.debug(f"[wiki] {name} is still changing")
+            png = later
+        AppLogger.warning(f"[wiki] {name} still changed after {SETTLE_TIMEOUT:g}s; the shot may differ from the last run")
+        return png
+
     def record(self, name: str, data: dict) -> None:
         SHOTS.mkdir(parents=True, exist_ok=True)
         (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 
     def print_popups(self, name: str, before: set[int], pid: int | None = None) -> list[tuple[int, int, int, int]]:
-        """shots/<name>_<k>.png of each window of the process (the Viewer by default) that was not open in `before`."""
+        """shots/<name>_<k>.png of each window of the process (the Viewer by default) that was not open in `before`,
+        the rightmost first: a submenu opens right of its menu, while the Z order of popups changes from run to run."""
         pid = pid or self.processes("viewer")[0]["pid"]
         SHOTS.mkdir(parents=True, exist_ok=True)
-        rects = []
-        for k, (hwnd, _) in enumerate((h, t) for h, t in top_windows(pid) if h not in before):
+        rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]
+        for k, (_, hwnd) in enumerate(rects):
             print_window(hwnd).save(SHOTS / f"{name}_{k}.png")
             self.taken.add(f"{name}_{k}")
-            rects.append(window_rect(hwnd))
-        return rects
+        return [rect for rect, _ in rects]
 
     def open_windows(self, pid: int | None = None) -> set[int]:
         return {h for h, _ in top_windows(pid or self.processes("viewer")[0]["pid"])}
@@ -283,7 +308,7 @@ class App:
             time.sleep(3)
             self.idle()
 
-    def query(self, bars: list[dict], sort: str = "random", search: bool = True) -> None:
+    def query(self, bars: list[dict], sort: str = ORDER, search: bool = True) -> None:
         self.store().save_preset(QueryPreset(preset_id=QUERY_PRESET, name=QUERY_PRESET, bars=bars, sort_by=sort))
         self.go("query_preset.apply", preset_id=QUERY_PRESET, mode="replace", restore_sort=True)
         time.sleep(1)
@@ -294,7 +319,7 @@ class App:
 
     def clear_query(self) -> None:
         """An empty search: whatever an earlier run left in the field is gone."""
-        self.store().save_preset(QueryPreset(preset_id=EMPTY_PRESET, name=EMPTY_PRESET, bars=[{"filter": "text", "params": {}}], sort_by="random"))
+        self.store().save_preset(QueryPreset(preset_id=EMPTY_PRESET, name=EMPTY_PRESET, bars=[{"filter": "text", "params": {}}], sort_by=ORDER))
         self.go("query_preset.apply", preset_id=EMPTY_PRESET, mode="replace", restore_sort=True)
         time.sleep(1)
 

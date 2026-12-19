@@ -5,7 +5,9 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from wikitools.shoot.app import App, split
+from wafer.core.logs import AppLogger
+
+from wikitools.shoot.app import ORDER, App, split
 from wikitools.shoot.compose import SHOTS
 from wikitools.shoot.photos import photo
 
@@ -55,14 +57,14 @@ PLUGIN_MANAGER = (1040, 1500)  # its floating window on the screen, frame includ
 
 
 def scope(app: App, tree: dict, n: int, every_folder: bool) -> None:
-    """The folder of photo n (or every folder) in the tree, its photos in random order, photo n in the FileViewer."""
+    """The folder of photo n (or every folder) in the tree, its photos by size, photo n in the FileViewer."""
     app.layout(tree, "justified", 120)
     app.clear_query()
     app.open(photo(n), wait=2.5)
     if every_folder:
         app.go("ft.parent_folder", trigger_search=True, collapse=False)
         time.sleep(2)
-    app.go("qry.sort_random")
+    app.go(f"qry.sort_{ORDER}")
     app.go("qry.search", force=True)
     time.sleep(2.5)
     app.idle()
@@ -84,7 +86,7 @@ def windows(app: App, *names: str) -> None:
 
 
 def web(app: App, *names: str) -> None:
-    """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos in random order."""
+    """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos by size."""
     todo = [n for n in names if n not in app.taken]
     if not todo:
         return
@@ -94,10 +96,11 @@ def web(app: App, *names: str) -> None:
         try:
             for name in todo:
                 width, height, mobile, folder, close_after = WEB[name]
-                page = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2, has_touch=mobile, is_mobile=mobile).new_page()
+                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2, has_touch=mobile, is_mobile=mobile)
+                page = context.new_page()
                 page.goto(url)
                 page.wait_for_timeout(2500)
-                page.locator("select").filter(has=page.locator("option", has_text="random")).first.select_option(label="random")
+                page.locator("select").filter(has=page.locator("option", has_text=ORDER)).first.select_option(label=ORDER)
                 page.wait_for_timeout(1500)
                 sidebar = page.locator(".sidebar-toggle:visible, #sidebar-toggle:visible").first
                 if mobile and not close_after:
@@ -113,6 +116,7 @@ def web(app: App, *names: str) -> None:
                     page.wait_for_timeout(1500)
                 page.screenshot(path=str(SHOTS / f"{name}.png"))
                 (SHOTS / f"{name}.json").write_text(json.dumps({"viewport": width}), "utf-8")
+                context.close()
                 app.taken.add(name)
         finally:
             browser.close()
@@ -154,6 +158,7 @@ def plugin_manager(app: App) -> None:
     time.sleep(1)
 
 
+MENU_TRIES = 3
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
 TRAY_MENU_AT = (900, 700)
 
@@ -172,19 +177,25 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
         return
     app.at_scale(2.0)
     app.size(*OUTER)
-    before = app.open_windows()
-    app.mouse("MainWindow", *MENU_BUTTON)
-    time.sleep(1.2)
-    if item:
-        app.op("modal_click", text=item)
+    menus = 1 + bool(item)
+    for _ in range(MENU_TRIES):
+        before = app.open_windows()
+        app.mouse("MainWindow", *MENU_BUTTON)
         time.sleep(1.2)
-    for key in keys:
-        app.key(key)
-        time.sleep(0.5)
-    time.sleep(1)
-    rects = app.print_popups(name, before)
-    app.record(name, {"popups": rects})
-    app.close_menus()
+        if item:
+            app.op("modal_click", text=item)
+            time.sleep(1.2)
+        for key in keys:
+            app.key(key)
+            time.sleep(0.5)
+        time.sleep(1)
+        rects = app.print_popups(name, before)
+        app.close_menus()
+        if len(rects) == menus:
+            app.record(name, {"popups": rects})
+            return
+        AppLogger.warning(f"[wiki] {name}: {len(rects)} menus opened instead of {menus}; opening them again")
+    raise RuntimeError(f"{name}: the menu button did not open {menus} menus in {MENU_TRIES} tries")
 
 
 def tray_menu(app: App) -> None:

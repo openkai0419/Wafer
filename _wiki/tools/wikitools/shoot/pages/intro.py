@@ -5,7 +5,7 @@ import time
 from PIL import Image
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import App, split
+from wikitools.shoot.app import ORDER, App, split
 from wikitools.shoot.compose import THEMES, crop, load, mat, poster, scene, small, video
 from wikitools.shoot.frame import framed, phone, viewer, web
 from wikitools.shoot.photos import photo
@@ -44,7 +44,7 @@ def features(app: App) -> None:
     app.query([{"filter": "text", "params": {}}])
     app.layout(split(H, (190, 480, 310), split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (24, 596), "Search", "GridViewer"), split(V, (300, 320), "FileViewer", "MetaViewer")), dormant=False)
     app.open(photo(74))
-    app.go("qry.sort_random")
+    app.go(f"qry.sort_{ORDER}")
     app.go("qry.search", force=True)
     time.sleep(3)
     app.go("win.toggle_layout_mode")

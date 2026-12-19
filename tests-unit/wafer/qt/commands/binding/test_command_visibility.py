@@ -139,7 +139,7 @@ def test_a_menu_that_names_a_hidden_command_shows_it(qtbot):
     assert paths(Menu.session(parent).from_folder("Other").build()) == ["v.hidden", "v.c"]
 
 
-def test_the_binding_pickers_offer_hidden_commands_in_their_own_folder_but_not_private_ones(view, ui, capture_keys):
+def test_the_binding_pickers_list_hidden_commands_in_the_folder_they_are_defined_in_but_not_private_ones(view, ui, capture_keys):
     register_group("Mixed", mixed_entries())
     register_group("OnlyHidden", [meta("v.only", HIDDEN)])
     register_group("OnlyPrivate", [meta("v.secret", PRIVATE)])

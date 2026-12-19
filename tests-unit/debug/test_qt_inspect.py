@@ -150,6 +150,17 @@ def test_modal_state_describes_a_menu_opened_over_a_dialog(qtbot, menu_over_dial
     assert [b["text"] for b in state["buttons"]] == ["First", "Second"]
 
 
+def test_widget_tree_lists_the_items_of_a_menu_with_their_boxes(qtbot, menu_over_dialog):
+    _, menu = menu_over_dialog
+    menu.addSeparator()
+    [node] = [n for n in qt_inspect.widget_tree(None, 1) if n["class"] == "QMenu"]
+    items = [child for child in node["children"] if child["class"] == "QAction"]
+    assert [item["text"] for item in items] == ["First", "Second"]
+    first = menu.actionGeometry(menu.actions()[0])
+    assert items[0]["geometry"] == [first.x(), first.y(), first.width(), first.height()]
+    assert all(item["visible"] and item["children"] == [] for item in items)
+
+
 def test_modal_click_picks_an_item_of_a_menu_opened_over_a_dialog(qtbot, menu_over_dialog):
     dialog, menu = menu_over_dialog
     qt_inspect.modal_click("Second")

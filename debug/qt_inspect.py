@@ -618,8 +618,23 @@ def _tree_node(widget: QtWidgets.QWidget, depth: int) -> dict:
         "text": next(iter(_texts(widget)), ""),
         "visible": widget.isVisible(),
         "geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
-        "children": [_tree_node(child, depth - 1) for child in children],
+        "children": [_tree_node(child, depth - 1) for child in children] + (_menu_items(widget) if depth > 0 else []),
     }
+
+
+def _menu_items(widget: QtWidgets.QWidget) -> list[dict]:
+    """The items of a menu, which are actions rather than widgets, with their boxes in the menu."""
+    if not isinstance(widget, QtWidgets.QMenu):
+        return []
+    items = []
+    for action in widget.actions():
+        if action.isSeparator() or not action.isVisible():
+            continue
+        box = widget.actionGeometry(action)
+        items.append(
+            {"class": "QAction", "object_name": action.objectName(), "text": _plain_text(action.text()), "visible": True, "geometry": [box.x(), box.y(), box.width(), box.height()], "children": []}
+        )
+    return items
 
 
 def _texts(widget: QtWidgets.QWidget) -> list[str]:

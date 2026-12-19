@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from wafer.core.logs import AppLogger
 
 from wikitools.shoot.app import ORDER, App, split
-from wikitools.shoot.compose import SHOTS
+from wikitools.shoot.compose import SHOTS, neutral
 from wikitools.shoot.photos import photo
 
 H, V = "horizontal", "vertical"
@@ -85,6 +85,35 @@ def windows(app: App, *names: str) -> None:
         app.shot(name)
 
 
+WEB_SCALE = 2  # the device pixel ratio of the browser
+VISIBLE_TEXT = """() => {
+  const rows = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent.trim();
+    const style = n.parentElement && getComputedStyle(n.parentElement);
+    if (!text || !style || style.visibility === 'hidden' || style.display === 'none') continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const r = range.getBoundingClientRect();
+    if (r.width && r.height && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight) rows.push([r.left, r.top, r.width, r.height, text]);
+  }
+  for (const e of document.querySelectorAll('input, textarea')) {
+    const r = e.getBoundingClientRect();
+    if (e.value && r.width && r.height) rows.push([r.left, r.top, r.width, r.height, e.value]);
+  }
+  return rows;
+}"""
+
+
+def web_record(page, width: int) -> dict:
+    """shots/<name>.json of a WebUI shot: the viewport width, the px per CSS px, the visible texts in their neutral form, and
+    the boxes of the texts that are paths for compose.load. Texts that hold a path among other words stay as they are, for check."""
+    rows = page.evaluate(VISIBLE_TEXT)
+    paths = [[x, y, w, h, neutral(text)] for x, y, w, h, text in rows if neutral(text) != text]
+    return {"viewport": width, "scale": WEB_SCALE, "texts": [neutral(text) for *_, text in rows], "paths": paths}
+
+
 def web(app: App, *names: str) -> None:
     """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos in ORDER."""
     todo = [n for n in names if n not in app.taken]
@@ -96,7 +125,7 @@ def web(app: App, *names: str) -> None:
         try:
             for name in todo:
                 width, height, mobile, folder, close_after = WEB[name]
-                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2, has_touch=mobile, is_mobile=mobile)
+                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=WEB_SCALE, has_touch=mobile, is_mobile=mobile)
                 page = context.new_page()
                 page.goto(url)
                 page.wait_for_timeout(2500)
@@ -115,7 +144,7 @@ def web(app: App, *names: str) -> None:
                     sidebar.click()
                     page.wait_for_timeout(1500)
                 page.screenshot(path=str(SHOTS / f"{name}.png"))
-                (SHOTS / f"{name}.json").write_text(json.dumps({"viewport": width}), "utf-8")
+                (SHOTS / f"{name}.json").write_text(json.dumps(web_record(page, width), ensure_ascii=False), "utf-8")
                 context.close()
                 app.taken.add(name)
         finally:
@@ -209,7 +238,7 @@ def tray_menu(app: App) -> None:
     if not wait_menu(app, tray["target"]):
         raise RuntimeError("the menu of the Tray icon did not open")
     time.sleep(1)
-    app.print_popups("tray", before, tray["pid"])
+    app.print_popups("tray", before, tray["pid"], tray["target"])
     app.close_menus(tray["target"])
 
 

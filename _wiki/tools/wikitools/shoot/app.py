@@ -36,6 +36,7 @@ CALL_TIMEOUT = 30.0
 IDLE_TIMEOUT = 120.0
 WEBUI_TIMEOUT = 60.0
 TREE_DEPTH = 12
+SHAPE_TOLERANCE = 0.02  # a picture shows a window when its sides are that window's times one scale, give or take rounding
 PER_MONITOR_AWARE_V2 = -4
 SWP_NOZORDER_NOACTIVATE = 0x0014
 PRINT_FULL_CONTENT = 2
@@ -127,6 +128,41 @@ def panels_of(tree: dict) -> set[str]:
     return {tree["panel"]} if tree["type"] == "leaf" else set().union(*(panels_of(c) for c in tree["children"]))
 
 
+def widgets(window: dict) -> dict:
+    """Each visible widget of `window` (a node of the widget_tree op) by objectName (or class): [x, y, w, h, text] in CSS px
+    from the window. Texts that are paths are recorded in their neutral form; "paths" holds their visible boxes for compose.load."""
+    out: dict[str, list] = {"paths": []}
+
+    def walk(node, x, y, clip, top=False):
+        gx, gy, gw, gh = node["geometry"]
+        ox, oy = (0, 0) if top else (x + gx, y + gy)
+        if not node["visible"]:
+            return
+        text = neutral(node["text"])
+        out.setdefault(node["object_name"] or node["class"], []).append([ox, oy, gw, gh, text])
+        box = (max(clip[0], ox), max(clip[1], oy), min(clip[2], ox + gw), min(clip[3], oy + gh))
+        if text != node["text"] and box[2] > box[0] and box[3] > box[1]:
+            out["paths"].append([box[0], box[1], box[2] - box[0], box[3] - box[1], text])
+        for child in node["children"]:
+            walk(child, ox, oy, box)
+
+    walk(window, 0, 0, (0, 0, window["geometry"][2], window["geometry"][3]), top=True)
+    return out
+
+
+def window_of(nodes: list[dict], size: tuple[int, int], wanted: str | None = None) -> tuple[dict, float]:
+    """The window among `nodes` (class or objectName `wanted`, any when None) that a picture of `size` px shows, told by its
+    shape, and the picture's px per CSS px."""
+    w, h = size
+    found = [n for n in nodes if n["visible"] and n["geometry"][2] > 0 and n["geometry"][3] > 0 and wanted in (None, n["class"], n["object_name"])]
+    if found:
+        window = min(found, key=lambda n: abs(w / n["geometry"][2] - h / n["geometry"][3]))
+        across, down = w / window["geometry"][2], h / window["geometry"][3]
+        if abs(across - down) <= SHAPE_TOLERANCE * across:
+            return window, across
+    raise RuntimeError(f"no window {wanted or ''} of the shape of the {w}x{h} px picture is open; its paths could not be rewritten")
+
+
 class App:
     def __init__(self, session: DebugSession, checkout: Path):
         self.session = session
@@ -208,41 +244,22 @@ class App:
         user32().ClientToScreen(self.window(), ctypes.byref(point))
         return point.x, point.y
 
+    def tree(self, process: str | None = None) -> list[dict]:
+        """The visible windows of the Viewer (or of `process`) as widget trees."""
+        return self.op("widget_tree", process=process, root=None, depth=TREE_DEPTH)
+
     def geo(self) -> dict:
-        """Each visible widget of the main window by objectName (or class): [x, y, w, h, text] in CSS px from the window.
-        Texts that are paths are recorded in their neutral form; "paths" holds their visible boxes for compose.load."""
-        out: dict[str, list] = {"paths": []}
-
-        def walk(node, x, y, clip, top=False):
-            gx, gy, gw, gh = node["geometry"]
-            ox, oy = (0, 0) if top else (x + gx, y + gy)
-            if not node["visible"]:
-                return
-            text = neutral(node["text"])
-            out.setdefault(node["object_name"] or node["class"], []).append([ox, oy, gw, gh, text])
-            box = (max(clip[0], ox), max(clip[1], oy), min(clip[2], ox + gw), min(clip[3], oy + gh))
-            if text != node["text"] and box[2] > box[0] and box[3] > box[1]:
-                out["paths"].append([box[0], box[1], box[2] - box[0], box[3] - box[1], text])
-            for child in node["children"]:
-                walk(child, ox, oy, box)
-
-        for node in self.op("widget_tree", root=None, depth=TREE_DEPTH):
-            if node["class"] == "MainWindow":
-                walk(node, 0, 0, (0, 0, node["geometry"][2], node["geometry"][3]), top=True)
-        return out
+        """widgets() of the main window."""
+        return widgets(next(n for n in self.tree() if n["class"] == "MainWindow"))
 
     def shot(self, name: str, target: str | None = "MainWindow", **extra: Any) -> Image.Image:
         """shots/<name>.png from the debug screenshot of `target` (the active menu or dialog when None), and shots/<name>.json:
-        the window's widgets, its title and the px per CSS px, plus `extra`."""
+        the widgets of the window shot (widgets()), the Viewer's title and the px per CSS px, plus `extra`."""
         png = self.settled(name, target)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
-        geo = self.geo()
-        width = geo["MainWindow"][0][2]
-        scale = image.width / width if target == "MainWindow" else self.scale
-        if target != "MainWindow":
-            geo["paths"] = []
-        self.record(name, {**geo, "title": self.title(), "scale": scale, **extra})
+        window, scale = window_of(self.tree(), image.size, target)
+        self.record(name, {**widgets(window), "title": self.title(), "scale": scale, **extra})
         self.taken.add(name)
         return image
 
@@ -265,15 +282,20 @@ class App:
         SHOTS.mkdir(parents=True, exist_ok=True)
         (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 
-    def print_popups(self, name: str, before: set[int], pid: int | None = None) -> list[tuple[int, int, int, int]]:
-        """shots/<name>_<k>.png of each window of the process (the Viewer by default) that was not open in `before`,
-        the rightmost first, as the Z order of popups changes from run to run. This assumes a submenu opens right of its menu,
-        which holds for the window at WINDOW_AT."""
+    def print_popups(self, name: str, before: set[int], pid: int | None = None, process: str | None = None) -> list[tuple[int, int, int, int]]:
+        """shots/<name>_<k>.png of each window of the process (the Viewer by default; `process` is its debug target) that was not
+        open in `before`, the rightmost first, as the Z order of popups changes from run to run. This assumes a submenu opens
+        right of its menu, which holds for the window at WINDOW_AT. shots/<name>_<k>.json holds the window's widgets()."""
         pid = pid or self.processes("viewer")[0]["pid"]
         SHOTS.mkdir(parents=True, exist_ok=True)
         rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]
+        nodes = [n for n in self.tree(process) if n["class"] != "MainWindow"]
         for k, (_, hwnd) in enumerate(rects):
-            print_window(hwnd).save(SHOTS / f"{name}_{k}.png")
+            image = print_window(hwnd)
+            image.save(SHOTS / f"{name}_{k}.png")
+            window, scale = window_of(nodes, image.size)
+            nodes.remove(window)
+            self.record(f"{name}_{k}", {**widgets(window), "scale": scale})
             self.taken.add(f"{name}_{k}")
         return [rect for rect, _ in rects]
 

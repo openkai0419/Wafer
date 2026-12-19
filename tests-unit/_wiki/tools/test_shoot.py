@@ -151,6 +151,8 @@ def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkey
     rects = {1: (10, 10, 200, 400), 2: (210, 40, 500, 900), 3: (0, 0, 2000, 1300)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], 4)))
+    menus = [node("QMenu", (0, 0, (r[2] - r[0]) // 2, 2)) for r in (rects[1], rects[2])]
+    monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: menus)
     with App.launch(tmp_path) as app:
         for order in ([(1, "menu"), (2, "submenu"), (3, "window")], [(2, "submenu"), (1, "menu"), (3, "window")]):
             monkeypatch.setattr(shoot_app, "top_windows", lambda pid, order=order: order)
@@ -177,3 +179,93 @@ def test_main_menu_opens_the_menus_again_when_a_submenu_did_not_open(monkeypatch
     )
     scenes.main_menu(app, "m", "Widgets")
     assert recorded == {"m": {"popups": [(20, 0, 30, 10), (0, 0, 10, 10)]}}
+
+
+USER_PATH = "C:/Users/x/Pictures/2025 City/a.jpg"
+
+
+def node(cls, geometry, text="", children=(), visible=True):
+    return {"class": cls, "object_name": "", "text": text, "visible": visible, "geometry": list(geometry), "children": list(children)}
+
+
+def floating_tree():
+    label = node("QLabel", (10, 20, 80, 10), USER_PATH)
+    return [node("MainWindow", (14, 26, 980, 620), children=[node("QLabel", (0, 0, 50, 10), "C:/Users/x/b/c.jpg")]), node("FloatingWindow", (300, 300, 100, 50), "Plugin Manager", [label])]
+
+
+def test_widgets_records_the_paths_of_a_window_in_their_neutral_form():
+    geo = shoot_app.widgets(floating_tree()[1])
+    assert geo["paths"] == [[10, 20, 80, 10, "D:/Photos/2025 City/a.jpg"]]
+    assert geo["QLabel"] == [[10, 20, 80, 10, "D:/Photos/2025 City/a.jpg"]]
+    assert "Users" not in json.dumps(geo)
+
+
+def fake_app(monkeypatch, tmp_path, tree, picture_size):
+    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(shoot_app, "SETTLE_EVERY", 0)
+    out = io.BytesIO()
+    Image.new("RGB", picture_size, "gray").save(out, "PNG")
+    answers = {"screenshot": out.getvalue(), "widget_tree": tree}
+    monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: answers[op])
+    monkeypatch.setattr(App, "title", lambda self: "Wafer")
+
+
+@pytest.mark.parametrize(("target", "size"), [("FloatingWindow", (200, 100)), (None, (200, 100))])
+def test_shot_of_another_window_records_the_paths_of_that_window(calls, monkeypatch, tmp_path, target, size):
+    fake_app(monkeypatch, tmp_path, floating_tree(), size)
+    with App.launch(tmp_path) as app:
+        app.shot("pm", target)
+    data = json.loads((tmp_path / "pm.json").read_text("utf-8"))
+    assert data["paths"] == [[10, 20, 80, 10, "D:/Photos/2025 City/a.jpg"]]
+    assert data["scale"] == 2
+
+
+def test_shot_of_the_main_window_records_its_own_paths(calls, monkeypatch, tmp_path):
+    fake_app(monkeypatch, tmp_path, floating_tree(), (1960, 1240))
+    with App.launch(tmp_path) as app:
+        app.shot("main")
+    data = json.loads((tmp_path / "main.json").read_text("utf-8"))
+    assert data["paths"] == [[0, 0, 50, 10, "D:/Photos/b/c.jpg"]]
+    assert data["MainWindow"][0][2:4] == [980, 620] and data["scale"] == 2
+
+
+def test_shot_without_a_window_of_its_size_stops(calls, monkeypatch, tmp_path):
+    fake_app(monkeypatch, tmp_path, floating_tree(), (500, 100))
+    with pytest.raises(RuntimeError, match="FloatingWindow"), App.launch(tmp_path) as app:
+        app.shot("pm", "FloatingWindow")
+
+
+def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_path):
+    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    rects = {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}
+    monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
+    monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))
+    monkeypatch.setattr(shoot_app, "top_windows", lambda pid: [(1, "menu"), (2, "submenu")])
+    menu = node("StickyMenu", (5, 5, 100, 200), children=[node("QAction", (3, 3, 90, 20), USER_PATH)])
+    submenu = node("StickyMenu", (105, 20, 150, 430), children=[node("QAction", (3, 3, 140, 20), "Plugin Manager")])
+    asked = []
+    monkeypatch.setattr(shoot_app.DebugSession, "call", lambda self, op, args, target, timeout: asked.append(target) or [menu, submenu])
+    with App.launch(tmp_path) as app:
+        app.print_popups("m", before=set(), pid=7, process="tray:7")
+    first, second = (json.loads((tmp_path / f"m_{k}.json").read_text("utf-8")) for k in (0, 1))
+    assert second["paths"] == [[3, 3, 90, 20, "D:/Photos/2025 City/a.jpg"]] and second["scale"] == 2
+    assert first["paths"] == [] and first["QAction"][0][4] == "Plugin Manager"
+    assert asked == ["tray:7"]
+
+
+def test_web_record_keeps_the_visible_text_and_where_paths_stand():
+    rows = [[10, 20, 300, 16, USER_PATH], [10, 40, 80, 16, "Photos"], [10, 60, 200, 16, "saved in C:/Users/x"]]
+    page = SimpleNamespace(evaluate=lambda script: rows)
+    data = scenes.web_record(page, 900)
+    assert data["viewport"] == 900 and data["scale"] == 2
+    assert data["paths"] == [[10, 20, 300, 16, "D:/Photos/2025 City/a.jpg"]]
+    assert data["texts"] == ["D:/Photos/2025 City/a.jpg", "Photos", "saved in C:/Users/x"]
+
+
+def test_check_private_sees_a_user_path_the_web_record_kept(tmp_path):
+    from wikitools.check import check_private
+
+    (tmp_path / "shots").mkdir()
+    page = SimpleNamespace(evaluate=lambda script: [[0, 0, 10, 10, "saved in C:/Users/x"]])
+    (tmp_path / "shots" / "web.json").write_text(json.dumps(scenes.web_record(page, 300)), "utf-8")
+    assert [f.page for f in check_private(tmp_path)] == ["web"]

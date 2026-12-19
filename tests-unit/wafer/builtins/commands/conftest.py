@@ -80,7 +80,7 @@ def grid_parts(qtbot, monkeypatch):
 @pytest.fixture
 def followed_grid(grid_parts):
     grid_parts.registry.register("ViewerFollower", grid_parts.follower)
+    grid_parts.gv._primary_bar().setValue(700)
     grid_parts.follower.set_enabled(True)
-    bar = grid_parts.gv._primary_bar()
-    bar.setValue(700)
+    assert grid_parts.position() == 700
     return grid_parts

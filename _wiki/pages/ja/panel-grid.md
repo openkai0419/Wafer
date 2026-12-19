@@ -1,5 +1,5 @@
 title: GridViewerパネル
-lead: FolderTreeパネルで選択したフォルダのファイルをサムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
+lead: FolderTreeパネルで選択したフォルダの収集したファイルを、サムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
 
 <figure class="full">
 <div class="shot"><img data-themed src="media/overview.webp" srcset="media/overview@2x.webp 2x" width="992" height="690" alt="Wafer のメイン画面。1 GridViewerパネル、2 FolderTreeパネル、3 Searchパネル、4 FileViewerパネル、5 MetaViewerパネル"></div>

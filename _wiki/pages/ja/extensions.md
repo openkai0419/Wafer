@@ -31,4 +31,22 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 <li><a href="extension-animated.md"><span class="star">★ 推奨</span><b>アニメーション画像の再生</b><span>animated</span><span>GIF・WebP・APNG</span></a></li>
 </ul>
 
-※ ほかの拡張機能は目次の「拡張機能」で説明しています。
+## その他の拡張機能 {#more data-alias="目的 追加 拡張 一覧"}
+
+用途に合わせてインストールしてください。
+
+※ Install ボタンの無い拡張機能はインストール不要です。
+
+| 拡張機能 | 追加される機能 |
+|---|---|
+| [exiftool](extension-exiftool.md) | 写真の撮影日時、カメラ設定などの収集 |
+| [ffmpeg](extension-ffmpeg.md) | 動画・音声の長さ、解像度などの収集 |
+| [zip](extension-zip.md) | ZIP ファイル内の画像・動画などの表示 |
+| [color](extension-color.md) | 色による絞り込み |
+| [additional_filters](extension-additional_filters.md) | 日付や正規表現による絞り込み |
+| [duplicate](extension-duplicate.md) | 重複ファイルの検出 |
+| [wd14](extension-wd14.md) | AI による画像のタグ付け |
+| [florence](extension-florence.md) | AI による画像の説明文の作成 |
+| [text_generation](extension-text_generation.md) | AI 生成画像のプロンプト、生成設定の収集 |
+| [mapping](extension-mapping.md) | 似ているファイルをまとめたマップ表示 |
+| [additional_layout](extension-additional_layout.md) | GridViewerパネルのレイアウトの追加 |

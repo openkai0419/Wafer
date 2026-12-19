@@ -27,13 +27,14 @@ export class Grid {
     this.client = null;
     this.total = 0;
     this.cellRects = null;
+    this.laidOutWidth = 0;
     this.tallest = 0;
     this.items = new Map();
     this.pending = new Set();
     this.cells = new Map();
     this._renderScheduled = false;
     this.scroll.addEventListener('scroll', () => this.scheduleRender());
-    new ResizeObserver(() => this.relayout()).observe(this.scroll);
+    new ResizeObserver(() => (this.scroll.clientWidth === this.laidOutWidth ? this.render() : this.relayout())).observe(this.scroll);
     this.canvas.addEventListener('click', (e) => {
       const cell = e.target.closest('.cell');
       if (cell) this.onOpen(Number(cell.dataset.i));
@@ -54,6 +55,7 @@ export class Grid {
     if (!this.aspects) return;
     const width = this.scroll.clientWidth - 2 * GAP;
     if (width <= 0) return;
+    this.laidOutWidth = this.scroll.clientWidth;
     this.cellRects = layoutCells(knownLayout(load('layout')), this.aspects, width, load('thumbSize', THUMB_SIZE_DEFAULT));
     this.tallest = this.cellRects.h.reduce((tallest, h) => Math.max(tallest, h), 0);
     this.canvas.style.height = `${this.cellRects.height}px`;

@@ -49,7 +49,8 @@ function masonry(cells, aspects, width, size) {
   const left = (lane) => GAP + Math.round((lane * (width + GAP)) / lanes);
   const bottoms = new Array(lanes).fill(GAP);
   for (let i = 0; i < aspects.length; i++) {
-    const lane = bottoms.indexOf(Math.min(...bottoms));
+    let lane = 0;
+    for (let k = 1; k < lanes; k++) if (bottoms[k] < bottoms[lane]) lane = k;
     cells.x[i] = left(lane);
     cells.y[i] = bottoms[lane];
     cells.w[i] = left(lane + 1) - left(lane) - GAP;

@@ -84,6 +84,37 @@ def test_an_unknown_saved_layout_falls_back_to_justified(ready_page):
 
 
 @pytest.mark.parametrize("name", LAYOUTS)
+def test_only_a_width_change_rearranges_the_grid(ready_page, name):
+    result = ready_page.evaluate(
+        """async ([name, aspects]) => {
+          const { Grid } = await import('/js/grid.js');
+          const { save } = await import('/js/store.js');
+          save('layout', name);
+          const scroll = document.createElement('div');
+          scroll.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:100px;overflow-y:scroll';
+          const canvas = document.createElement('div');
+          canvas.style.position = 'relative';
+          scroll.append(canvas);
+          document.body.append(scroll);
+          const grid = new Grid(scroll, canvas, () => {});
+          grid.setQuery({ id: 't', items: async () => ({ items: [] }) }, aspects);
+          const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          await settle();
+          const rects = grid.cellRects, first = grid.cells.get(0), shown = grid.cells.size;
+          scroll.style.height = '400px';
+          await settle();
+          const taller = { kept: grid.cellRects === rects && grid.cells.get(0) === first, more: grid.cells.size > shown };
+          scroll.style.width = '400px';
+          await settle();
+          return { taller, narrowerKept: grid.cellRects === rects };
+        }""",
+        [name, ASPECTS],
+    )
+    assert result["taller"] == {"kept": True, "more": True}
+    assert result["narrowerKept"] is False
+
+
+@pytest.mark.parametrize("name", LAYOUTS)
 def test_scrolling_renders_exactly_the_cells_near_the_screen(ready_page, name):
     page = ready_page
     result = page.evaluate(

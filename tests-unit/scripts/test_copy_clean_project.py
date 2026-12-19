@@ -10,6 +10,8 @@ def test_clean_copy_has_wiki_sources_but_not_shots_site_or_shoot(tmp_path, monke
         "_wiki/site/a.html",
         "_wiki/tools/wikitools/shoot/app.py",
         "_wiki/tools/wikitools/site.py",
+        "tests-unit/_wiki/tools/test_shoot.py",
+        "tests-unit/_wiki/tools/test_site.py",
     ]
     for name in files:
         (src / name).parent.mkdir(parents=True, exist_ok=True)
@@ -20,3 +22,5 @@ def test_clean_copy_has_wiki_sources_but_not_shots_site_or_shoot(tmp_path, monke
 
     copied = {p.relative_to(dst / "_wiki").as_posix() for p in (dst / "_wiki").rglob("*") if p.is_file()}
     assert copied == {"pages/ja/a.md", "media/a.webp", "tools/wikitools/site.py"}
+    tests = {p.relative_to(dst / "tests-unit").as_posix() for p in (dst / "tests-unit").rglob("*") if p.is_file()}
+    assert tests == {"_wiki/tools/test_site.py"}

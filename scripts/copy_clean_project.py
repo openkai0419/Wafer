@@ -28,7 +28,7 @@ COPY_DIRS: dict[str, set[str]] = {
     "wafer": set(),
     "extensions": {"lib"},
     "tests": set(),
-    "tests-unit": set(),
+    "tests-unit": {"test_shoot.py"},
     "_resources": set(),
     "_wiki": {"shots", "site", "shoot"},
     "scripts": set(),

@@ -1,7 +1,11 @@
 import json
+import os
+import socket
+import subprocess
 import sys
 import threading
 import time
+import uuid
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +18,8 @@ from wikitools.site import build
 VERSION_PATH = "/__version"
 POLL_SECONDS = 0.5
 WATCHED = ("pages", "theme", "media", "lists", "nav.toml")
+TOOLS = Path(__file__).resolve().parent
+RESTART = 3
 RELOAD_SCRIPT = """<script>
 (() => {
   let seen = null;
@@ -23,8 +29,9 @@ RELOAD_SCRIPT = """<script>
   setInterval(async () => {
     try {
       const state = await (await fetch("/__version", { cache: "no-store" })).json();
-      if (seen !== null && state.version !== seen) return location.reload();
-      seen = state.version;
+      const mark = `${state.boot}:${state.version}`;
+      if (seen !== null && mark !== seen) return location.reload();
+      seen = mark;
       box.textContent = state.error;
       box.style.display = state.error ? "block" : "none";
     } catch (e) {}
@@ -36,14 +43,15 @@ RELOAD_SCRIPT = """<script>
 class Watcher:
     """Polls the modification times of the files under `paths` (files or folders)."""
 
-    def __init__(self, paths: list[Path]):
+    def __init__(self, paths: list[Path], pattern: str = "**/*"):
         self.paths = paths
+        self.pattern = pattern
         self.seen = self.snapshot()
 
     def snapshot(self) -> dict[Path, int]:
         files: dict[Path, int] = {}
         for path in self.paths:
-            for file in [path] if path.is_file() else sorted(path.rglob("*")) if path.is_dir() else []:
+            for file in [path] if path.is_file() else sorted(path.glob(self.pattern)) if path.is_dir() else []:
                 try:
                     if file.is_file():
                         files[file] = file.stat().st_mtime_ns
@@ -59,12 +67,17 @@ class Watcher:
 
 
 class State:
+    """What the served pages poll. `boot` changes with every start, so a restarted server reloads the pages too."""
+
     def __init__(self) -> None:
+        self.boot = uuid.uuid4().hex
         self.version = 0
         self.error = ""
+        self.tools_error = ""
 
     def payload(self) -> bytes:
-        return json.dumps({"version": self.version, "error": self.error}).encode()
+        error = "\n".join(text for text in (self.tools_error, self.error) if text)
+        return json.dumps({"boot": self.boot, "version": self.version, "error": error}).encode()
 
 
 def inject(html: str) -> str:
@@ -126,7 +139,26 @@ def rebuild(root: Path, out: Path, state: State) -> None:
     sys.stdout.flush()
 
 
-def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None:
+def tools_env() -> dict[str, str]:
+    paths = [str(TOOLS.parent), *(path for path in sys.path if path)]
+    return {**os.environ, "PYTHONPATH": os.pathsep.join(paths)}
+
+
+def load_tools() -> str:
+    """Imports the saved tools in a fresh process. Returns the error, or "" when they load."""
+    result = subprocess.run(
+        [sys.executable, "-c", "import wikitools.serve"],
+        env=tools_env(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return "" if result.returncode == 0 else f"tools failed to load, still serving the previous tools:\n{result.stderr.strip()}"
+
+
+def run(root: Path, out: Path, port: int, browser: bool) -> int:
+    """Serves until Ctrl+C (returns 0) or until the tools change and load (returns RESTART)."""
     state = State()
     rebuild(root, out, state)
     server = make_server(out, state, port)
@@ -136,13 +168,73 @@ def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None
     sys.stdout.flush()
     if browser:
         webbrowser.open(url)
-    watcher = Watcher([root / name for name in WATCHED])
+    sources = Watcher([root / name for name in WATCHED])
+    tools = Watcher([TOOLS], "*.py")
     try:
         while True:
             time.sleep(POLL_SECONDS)
-            if watcher.changed():
+            if tools.changed():
+                state.tools_error = load_tools()
+                if not state.tools_error:
+                    sys.stdout.write("tools changed, restarting\n")
+                    sys.stdout.flush()
+                    return RESTART
+                sys.stdout.write(f"{state.tools_error}\n")
+                sys.stdout.flush()
+                state.version += 1
+            if sources.changed():
                 rebuild(root, out, state)
     except KeyboardInterrupt:
-        pass
+        return 0
     finally:
         server.shutdown()
+        server.server_close()
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None:
+    """Runs the server in a child process and starts a new one on the same port when the tools change."""
+    port = port or free_port()
+    tools = Watcher([TOOLS], "*.py")
+    while True:
+        tools.changed()
+        command = [sys.executable, "-m", "wikitools.serve", str(root), str(out), str(port), "1" if browser else "0"]
+        child = subprocess.Popen(command, env=tools_env())
+        try:
+            code = child.wait()
+        except KeyboardInterrupt:
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+            return
+        browser = False
+        if code == 0:
+            return
+        if code != RESTART:
+            sys.stdout.write(f"serve stopped (exit {code}); waiting for a tool change\n")
+            sys.stdout.flush()
+            try:
+                while not tools.changed():
+                    time.sleep(POLL_SECONDS)
+            except KeyboardInterrupt:
+                return
+
+
+def main(argv: list[str]) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    root, out, port, browser = argv
+    try:
+        return run(Path(root), Path(out), int(port), browser == "1")
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

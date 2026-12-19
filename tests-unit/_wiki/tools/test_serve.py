@@ -1,10 +1,17 @@
+import json
 import os
+import shutil
+import subprocess
+import sys
 import threading
+import time
 import urllib.request
 from pathlib import Path
 
+import pytest
+
 from wikitools import serve as serve_module
-from wikitools.serve import RELOAD_SCRIPT, VERSION_PATH, State, Watcher, make_server, rebuild
+from wikitools.serve import RELOAD_SCRIPT, VERSION_PATH, State, Watcher, free_port, make_server, rebuild
 from wikitools.site import build
 
 REPO = Path(__file__).resolve().parents[3]
@@ -12,7 +19,10 @@ NAV = """
 [[group]]
 ja = "使い方"
 en = "Guide"
-items = [{ page = "intro", ja = "はじめに", en = "Getting started" }]
+items = [
+  { page = "intro", ja = "はじめに", en = "Getting started" },
+  { page = "later", ja = "あとで", en = "Later" },
+]
 """
 
 
@@ -96,14 +106,103 @@ def run_serve(tmp_path, monkeypatch, **options) -> list[str]:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(serve_module.time, "sleep", stop)
-    serve_module.serve(make_wiki(tmp_path), tmp_path / "site", port=0, **options)
+    assert serve_module.run(make_wiki(tmp_path), tmp_path / "site", 0, **options) == 0
     return opened
 
 
 def test_serve_opens_the_page_in_the_browser(tmp_path, monkeypatch):
-    [url] = run_serve(tmp_path, monkeypatch)
+    [url] = run_serve(tmp_path, monkeypatch, browser=True)
     assert url.startswith("http://127.0.0.1:") and url.endswith("/")
 
 
 def test_serve_without_browser_opens_nothing(tmp_path, monkeypatch):
     assert run_serve(tmp_path, monkeypatch, browser=False) == []
+
+
+def test_watcher_pattern_skips_other_files(tmp_path):
+    (tmp_path / "site.py").write_text("x", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+    watcher = Watcher([tmp_path], "*.py")
+    (tmp_path / "notes.txt").write_text("y", encoding="utf-8")
+    (tmp_path / "sub" / "deep.py").write_text("z", encoding="utf-8")
+    assert not watcher.changed()
+    (tmp_path / "new.py").write_text("w", encoding="utf-8")
+    assert watcher.changed()
+
+
+def test_restart_mark_changes_with_every_start():
+    first, second = json.loads(State().payload()), json.loads(State().payload())
+    assert first["version"] == second["version"]
+    assert first["boot"] != second["boot"]
+    assert "${state.boot}:${state.version}" in RELOAD_SCRIPT
+
+
+def fetch(url: str) -> str | None:
+    try:
+        return urllib.request.urlopen(url, timeout=2).read().decode("utf-8")
+    except OSError:
+        return None
+
+
+def wait_for(condition, what: str, seconds: float = 60):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = condition()
+        if value:
+            return value
+        time.sleep(0.1)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def browser_recorder(tmp_path: Path) -> tuple[str, Path]:
+    """A BROWSER command for the webbrowser module that only writes down each address it is asked to open."""
+    log = tmp_path / "opened.txt"
+    script = tmp_path / "record_open.py"
+    script.write_text(f"import sys\nwith open({str(log)!r}, 'a', encoding='utf-8') as f:\n    f.write(sys.argv[1] + '\\n')\n", encoding="utf-8")
+    return f"{Path(sys.executable).as_posix()} {script.as_posix()} %s", log
+
+
+@pytest.mark.timeout(120)
+def test_serve_restarts_on_the_same_port_when_the_tools_change(tmp_path):
+    tools = tmp_path / "tools"
+    shutil.copytree(Path(serve_module.__file__).parent, tools / "wikitools", ignore=shutil.ignore_patterns("shoot", "__pycache__"))
+    site_py = tools / "wikitools" / "site.py"
+    root = make_wiki(tmp_path)
+    port = free_port()
+    browser, opened = browser_recorder(tmp_path)
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tools), *sys.path]), "BROWSER": browser}
+    script = "import sys; from pathlib import Path; from wikitools.serve import serve; serve(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]))"
+    log = (tmp_path / "serve.log").open("wb")
+    process = subprocess.Popen([sys.executable, "-c", script, str(root), str(tmp_path / "site"), str(port)], env=env, stdout=log, stderr=subprocess.STDOUT)
+    base = f"http://127.0.0.1:{port}"
+
+    def state() -> dict | None:
+        text = fetch(base + VERSION_PATH)
+        return json.loads(text) if text else None
+
+    def touch(text: str) -> None:
+        site_py.write_text(text, encoding="utf-8")
+        stat = site_py.stat()
+        os.utime(site_py, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+    try:
+        first = wait_for(state, "the first start")
+        assert "Not written yet." in fetch(f"{base}/later.html")
+        source = site_py.read_text("utf-8")
+
+        touch(source + "\ndef broken(:\n")
+        failed = wait_for(lambda: (s := state()) and "tools failed to load" in s["error"] and s, "the load error")
+        assert failed["boot"] == first["boot"]
+        assert "SyntaxError" in failed["error"]
+        assert "Not written yet." in fetch(f"{base}/later.html")
+
+        touch(source.replace("Not written yet.", "Coming soon."))
+        restarted = wait_for(lambda: (s := state()) and s["boot"] != first["boot"] and s, "the restart")
+        assert restarted["error"] == ""
+        assert "Coming soon." in fetch(f"{base}/later.html")
+        assert process.poll() is None
+        assert len(opened.read_text("utf-8").splitlines()) == 1
+    finally:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        process.wait(timeout=10)
+        log.close()

@@ -232,15 +232,12 @@ def test_a_new_search_drops_the_replaced_session_on_the_search_after(ready_page,
 
 def test_contained_order_setting_is_saved_and_requeries(ready_page):
     page = ready_page
-    bodies = []
-    page.on("request", lambda r: bodies.append(r.post_data_json) if r.method == "POST" and "/api/query" in r.url else None)
-
     page.click("#toolbar-menu")
     page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
-    page.select_option("#contained-order", "grouped")
-    page.wait_for_function("document.querySelector('#status').textContent.includes('files')")
-    page.wait_for_timeout(0)
-    assert bodies and bodies[-1]["contained_order"] == "grouped"
+    with page.expect_response(lambda r: r.request.method == "POST" and "/api/query" in r.url) as response:
+        page.select_option("#contained-order", "grouped")
+    assert response.value.ok
+    assert response.value.request.post_data_json["contained_order"] == "grouped"
 
     page.reload()
     page.wait_for_selector("#grid-canvas .cell")

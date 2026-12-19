@@ -39,7 +39,7 @@ def run_lists(args: argparse.Namespace) -> int:
     root = args.root.resolve()
     try:
         with App.launch(ROOT) as app:
-            app.idle()
+            app.idle(database=None)
             lists = dump(app, ROOT)
     except DebugError as exc:
         sys.stderr.write(f"{exc}\n")

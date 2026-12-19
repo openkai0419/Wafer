@@ -175,9 +175,9 @@ class App:
         """Runs a debug op (see debug/agent.py) in the Viewer, or in `process` ("viewer:<pid>", "tray:<pid>")."""
         return self.session.call(name, args, process, timeout)
 
-    def idle(self, timeout: float = IDLE_TIMEOUT) -> dict:
-        """Waits until the Viewer answers at once and every photo is collected."""
-        return self.session.wait_idle(timeout, None, DATABASE)
+    def idle(self, timeout: float = IDLE_TIMEOUT, database: str | None = DATABASE) -> dict:
+        """Waits until the Viewer answers at once and every photo of `database` is collected (None: only the Viewer)."""
+        return self.session.wait_idle(timeout, None, database)
 
     def go(self, command: str, **args: Any) -> Any:
         return self.op("run_command", id=command, args=args)

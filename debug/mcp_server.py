@@ -131,13 +131,13 @@ def _modal_identity(state: dict | None) -> tuple[Any, Any] | None:
     return (state.get("id"), state.get("title")) if state else None
 
 
-def _busy_reasons(fast_answers: int, main_thread_ms: float | None, index: profile_setup.IndexState, expected: int) -> list[str]:
+def _busy_reasons(fast_answers: int, main_thread_ms: float | None, index: profile_setup.IndexState | None, expected: int) -> list[str]:
     reasons = []
     if main_thread_ms is None:
         reasons.append(f"main thread did not answer within {CALL_TIMEOUT:g}s")
     elif fast_answers < IDLE_FAST_ANSWERS:
         reasons.append(f"main thread answered in {main_thread_ms:.0f} ms (needs < {IDLE_MAIN_THREAD_MS:.0f} ms twice in a row)")
-    if not index.is_complete(expected):
+    if index is not None and not index.is_complete(expected):
         reasons.append(_index_reason(index, expected))
     return reasons
 
@@ -235,13 +235,13 @@ class DebugSession:
                 return {**started, "modal": None}
             time.sleep(POLL_SECONDS)
 
-    def wait_idle(self, timeout: float, target: str | None, database: str = profile_setup.SAMPLE_DB_NAME) -> dict:
-        """Waits until the main thread answers at once and every file of `database` is indexed and collected."""
+    def wait_idle(self, timeout: float, target: str | None, database: str | None = profile_setup.SAMPLE_DB_NAME) -> dict:
+        """Waits until the main thread answers at once and every file of `database` is indexed and collected (None: no database)."""
         profile, _ = self._running()
         self._require_running(profile)
         started = time.monotonic()
         deadline = started + timeout
-        expected = self._sample_scope_count(profile, database)
+        expected = 0 if database is None else self._sample_scope_count(profile, database)
         fast_answers = 0
         while True:
             remaining = max(deadline - time.monotonic(), POLL_SECONDS)
@@ -251,8 +251,8 @@ class DebugSession:
                 idle = None
             main_thread_ms = None if idle is None else float(idle["main_thread_ms"])
             fast_answers = fast_answers + 1 if main_thread_ms is not None and main_thread_ms < IDLE_MAIN_THREAD_MS else 0
-            index = profile_setup.sample_index_state(profile, database)
-            if fast_answers >= IDLE_FAST_ANSWERS and index.is_complete(expected):
+            index = None if database is None else profile_setup.sample_index_state(profile, database)
+            if fast_answers >= IDLE_FAST_ANSWERS and (index is None or index.is_complete(expected)):
                 return {"idle": True, "modal": idle["modal"], "waited": round(time.monotonic() - started, 1)}
             if time.monotonic() >= deadline:
                 raise DebugError(f"Still busy after {timeout:g}s: {'; '.join(_busy_reasons(fast_answers, main_thread_ms, index, expected))}")

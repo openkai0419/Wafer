@@ -490,6 +490,15 @@ def test_wait_idle_reports_a_missing_sample_instead_of_idle(tmp_path, app_data, 
     assert "worktree.py repair" in text
 
 
+def test_wait_idle_without_a_database_waits_only_for_the_main_thread(app_data, processes, node, monkeypatch):
+    session = running_session(processes)
+    monkeypatch.setattr(profile_setup, "sample_scope_count", lambda *a: pytest.fail("counted a database"))
+    monkeypatch.setattr(profile_setup, "sample_index_state", lambda *a: pytest.fail("read an index"))
+    node.handler = staticmethod(lambda op, args, dst: ok({"modal": False, "main_thread_ms": 5.0}))
+
+    assert session.wait_idle(5.0, None, None)["idle"] is True
+
+
 def test_wait_idle_needs_a_running_profile_before_reading_any_index(app_data, processes, node, monkeypatch):
     session = DebugSession()
     monkeypatch.setattr(profile_setup, "sample_scope_count", lambda profile: pytest.fail("read the index without a running profile"))

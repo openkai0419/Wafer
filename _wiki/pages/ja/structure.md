@@ -26,18 +26,9 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 [メニュー](menu.md)の **Process › Open Viewer** を選択すると、ウィンドウを追加できます。
 
+※ Viewer の画面について、くわしくは「[画像・動画の表示](view.md#panels)」をご覧ください。
+
 ![Viewer を 2 つ表示したところ](windows)
-
-## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
-
-Viewer の画面はいくつかのパネルでできています。パネルごとに表示する内容や操作が違います。
-
-初期設定では次の 6 つのパネルが表示されます。
-
-※ パネルの配置は変更できます。くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
-
-<figure><div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" loading="lazy" alt="Viewer の画面。1 Toolbarパネル、2 FolderTreeパネル、3 Searchパネル、4 GridViewerパネル、5 FileViewerパネル、6 MetaViewerパネル"></div>
-<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbarパネル</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">FolderTreeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><a href="panel-grid.md">GridViewerパネル</a></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption></figure>
 
 ## WebUI {#webui data-alias="ウェブ ブラウザ スマホ スマートフォン 携帯 タブレット Open WebUI"}
 

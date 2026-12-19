@@ -3,9 +3,9 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## メニューを表示する {#open data-alias="メニューを開く 出す 右クリック 右クリックメニュー ハンバーガー 三本線 All Menu menu"}
 
-Toolbarパネルのメニューボタンをクリックすると、メニューが表示されます。GridViewerパネルと FileViewerパネルでは右クリックでも同じメニューを表示できます。
+[Toolbarパネル](panel-toolbar.md)のメニューボタンをクリックすると、メニューが表示されます。[GridViewerパネル](panel-grid.md)と [FileViewerパネル](panel-content-viewer.md)では右クリックでも同じメニューを表示できます。
 
-※ FolderTreeパネルでは右クリックでフォルダ用のメニューが表示されます。
+※ [FolderTreeパネル](panel-folder-tree.md)では右クリックでフォルダ用のメニューが表示されます。
 
 ※ メニューの呼び出しはほかのボタンやキーにも割り当てられます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 

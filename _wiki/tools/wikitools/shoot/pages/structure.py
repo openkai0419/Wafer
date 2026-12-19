@@ -1,4 +1,4 @@
-"""How Wafer is built: the diagram and its drawings, the Viewer, the WebUI, the Tray, quitting, the panels of a window."""
+"""How Wafer is built: the diagram and its drawings, the Viewer, the WebUI, the Tray, quitting."""
 
 import math
 
@@ -6,15 +6,15 @@ from PIL import Image
 
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import G, THEMES, annotate, drawing, ink_over, lay, menu, menus_with_ring, record, save, scene
+from wikitools.shoot.compose import G, THEMES, drawing, ink_over, lay, menu, menus_with_ring, save, scene
 from wikitools.shoot.frame import framed, phone, taskbar, viewer, web
 
-SHOTS = ["map_tall", "map_wide", "s_database", "s_folder", "s_indexer", "flow_tray", "flow_viewer", "flow_webui", "tray", "windows", "webui", "quit", "panels"]
+SHOTS = ["map_tall", "map_wide", "s_database", "s_folder", "s_indexer", "flow_tray", "flow_viewer", "flow_webui", "tray", "windows", "webui", "quit"]
 TASKBAR_WIDTH = 360
 
 
 def capture(app: App) -> None:
-    scenes.windows(app, "big_standard", "look_gallery", "look_split", "tiny_standard")
+    scenes.windows(app, "look_gallery", "look_split", "tiny_standard")
     scenes.main_menu(app, "menu", "Process")
     scenes.tray_menu(app)
     scenes.web(app, "web_pc", "web_sp", "web_tiny")
@@ -28,7 +28,6 @@ def compose() -> None:
     scene("windows", 790, 520, [(viewer("look_gallery", 480), 56, 56), (viewer("look_split", 480), 254, 145)])
     scene("webui", 790, 520, [(framed(pc[0], "browser", pc[1], 530), 56, 56), (phone(*sp, 170, 380), 554, 84, 44)])
     quit_all()
-    panels()
     tray()
 
 
@@ -105,36 +104,6 @@ def quit_all() -> None:
         pen.note(p, None, bx + b.width / 2 + 30, by - 38, (bx + b.width / 2 - 1, by + 13), 220, k=0.5)
 
     menus_with_ring("quit", [(a, (G * 2, G * 2)), (b, (G * 2 + a.width + 12, G * 2))], (w, h), ring, 210)
-
-
-def panels() -> None:
-    """The whole window with every panel named."""
-    g = record("big_standard")
-    k = 880 / g["MainWindow"][0][2]
-    im = viewer("big_standard", 880, 578)
-    dy = round(31 * k)
-    w, h = im.width / 2, im.height / 2
-
-    def at(name):
-        return [v * k + (dy if i == 1 else 0) for i, v in enumerate(g[name][0][:4])]
-
-    def draw(note, box, brace, under, hooked):
-        _, y, _, _ = at("WorkspaceToolbarWidget")
-        _, y2, _, h2 = at("IconButtonBar")
-        brace(1, "left", 0, y + 2, y2 + h2 - 1)
-        _, y, _, bh = at("LazyFolderTreeView")
-        brace(2, "left", 0, y + 3, y + bh - 3)
-        x, y, bw, bh = at("SearchContainer")
-        under(x + 4, x + bw - 4, y + bh + 9)
-        hooked(3, x + bw - 14, -30, (x + bw + 3, y + bh + 9))
-        x, _, bw, _ = at("GridView")
-        brace(4, "bottom", h, x + 3, x + bw - 3)
-        _, y, _, bh = at("ContentViewerWidget")
-        brace(5, "right", w, y + 3, y + bh - 3)
-        _, y, _, bh = at("MetaViewerWidget")
-        brace(6, "right", w, y + 3, y + bh - 3)
-
-    annotate(im, "panels", 3, draw)
 
 
 def tray() -> None:

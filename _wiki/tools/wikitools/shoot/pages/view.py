@@ -1,4 +1,4 @@
-"""Viewing pictures and videos: the three panels working together, and the film of showing the next file."""
+"""Viewing pictures and videos: the panels of a window, the three panels working together, and the film of showing the next file."""
 
 import time
 
@@ -7,9 +7,10 @@ from PIL import Image, ImageDraw
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
 from wikitools.shoot.compose import G, THEMES, annotate, cursor, load, mat, poster, record, video
+from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
-SHOTS = ["view_flow", "next"]
+SHOTS = ["panels", "view_flow", "next"]
 STEPS = [None, "next", "next", "next", "next", "prev", "prev"]
 PANELS_X = 207  # the CSS x where the GridViewer starts in view_main
 PAGE_W = 790
@@ -18,6 +19,7 @@ FPS = 30
 
 
 def capture(app: App) -> None:
+    scenes.windows(app, "big_standard")
     scenes.view_main(app)
     if "look_fv0" in app.taken:
         return
@@ -49,8 +51,39 @@ def capture(app: App) -> None:
 
 
 def compose() -> None:
+    named_panels()
     view_flow()
     next_film()
+
+
+def named_panels() -> None:
+    """The whole window with every panel named."""
+    g = record("big_standard")
+    k = 880 / g["MainWindow"][0][2]
+    im = viewer("big_standard", 880, 578)
+    dy = round(31 * k)
+    w, h = im.width / 2, im.height / 2
+
+    def at(name):
+        return [v * k + (dy if i == 1 else 0) for i, v in enumerate(g[name][0][:4])]
+
+    def draw(note, box, brace, under, hooked):
+        _, y, _, _ = at("WorkspaceToolbarWidget")
+        _, y2, _, h2 = at("IconButtonBar")
+        brace(1, "left", 0, y + 2, y2 + h2 - 1)
+        _, y, _, bh = at("LazyFolderTreeView")
+        brace(2, "left", 0, y + 3, y + bh - 3)
+        x, y, bw, bh = at("SearchContainer")
+        under(x + 4, x + bw - 4, y + bh + 9)
+        hooked(3, x + bw - 14, -30, (x + bw + 3, y + bh + 9))
+        x, _, bw, _ = at("GridView")
+        brace(4, "bottom", h, x + 3, x + bw - 3)
+        _, y, _, bh = at("ContentViewerWidget")
+        brace(5, "right", w, y + 3, y + bh - 3)
+        _, y, _, bh = at("MetaViewerWidget")
+        brace(6, "right", w, y + 3, y + bh - 3)
+
+    annotate(im, "panels", 3, draw)
 
 
 def view_flow() -> None:

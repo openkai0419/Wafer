@@ -49,4 +49,4 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 | [florence](extension-florence.md) | AI による画像の説明文の作成 |
 | [text_generation](extension-text_generation.md) | AI 生成画像のプロンプト、生成設定の収集 |
 | [mapping](extension-mapping.md) | 似ているファイルをまとめたマップ表示 |
-| [additional_layout](extension-additional_layout.md) | GridViewerパネルのレイアウトの追加 |
+| [additional_layout](extension-additional_layout.md) | [GridViewerパネル](panel-grid.md)のレイアウトの追加 |

@@ -44,3 +44,5 @@ __pycache__/
 *.ini
 *.-workspace
 .worktrees/
+_wiki/shots/
+_wiki/site/

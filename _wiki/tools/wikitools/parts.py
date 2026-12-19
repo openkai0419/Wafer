@@ -264,6 +264,21 @@ class Converter:
             li.children = [element("i", [str(number)], class_="n"), span]
             number += 1
 
+    def table(self, table):
+        for section in table.children:
+            if isinstance(section, str) or section.tag not in ("thead", "tbody"):
+                continue
+            for row in section.children:
+                if isinstance(row, str):
+                    continue
+                cells = [c for c in row.children if not isinstance(c, str)]
+                if section.tag == "thead":
+                    for cell in cells:
+                        cell.attrs = [("scope", "col")]
+                elif cells and cells[0].tag == "td":
+                    cells[0].tag = "th"
+                    cells[0].attrs = [("scope", "row")]
+
     def block(self, node):
         if isinstance(node, str):
             return node
@@ -275,6 +290,11 @@ class Converter:
                 node.attrs = [("class", "sub")]
         if node.tag == "ol":
             self.steps(node)
+            return node
+        if node.tag == "table":
+            self.table(node)
+        if node.tag == "details":
+            node.children = [self.block(c) for c in node.children]
             return node
         self.inline(node.children)
         return node

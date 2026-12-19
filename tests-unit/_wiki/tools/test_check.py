@@ -53,6 +53,11 @@ def test_menu_phrase():
     assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right), []))
 
 
+def test_menu_item_naming_a_panel_is_not_a_bare_panel_name():
+    html = '<p>メニューの <b class="path">Widgets<i></i>GridViewer<i></i>Sync with FileViewer</b> を選択すると、開きます。</p>'
+    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of(html), []))
+
+
 def test_english_spans_are_left_out():
     html = '<p><span lang="ja">開きます。</span><span lang="en">Open the デフォルト file and more than fifty five characters of english words.</span></p>'
     assert check_text(site_of(html), []) == []

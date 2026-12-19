@@ -63,7 +63,15 @@ def scan_media(folder: Path) -> dict[str, Media]:
                 entry["size"] = image.size
         if match["light"]:
             entry["themed"] = True
-    return {name: Media(name, *entry["size"], video=entry["video"], retina=entry["retina"], themed=entry["themed"]) for name, entry in found.items() if entry["size"]}
+    return {name: media_of(name, entry) for name, entry in found.items() if entry["size"]}
+
+
+def media_of(name: str, entry: dict) -> Media:
+    """A clip is recorded at twice its page size, so its poster (the first frame) is too."""
+    width, height = entry["size"]
+    if entry["video"]:
+        width, height = width // 2, height // 2
+    return Media(name, width, height, video=entry["video"], retina=entry["retina"], themed=entry["themed"])
 
 
 def list_entries(root: Path, source: str) -> list[Leaf | Folder]:

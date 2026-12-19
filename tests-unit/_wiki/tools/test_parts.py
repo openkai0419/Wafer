@@ -1,3 +1,4 @@
+import re
 import pytest
 from wikitools.parts import Media, WikiError, render_body
 
@@ -129,6 +130,23 @@ def test_section_without_figure_has_no_figure_child():
 def test_table_with_br():
     html = render("## S {#s}\n\n| a | b |\n|---|---|\n| x<br>y | z |\n").html
     assert "<table>" in html and "x<br>y" in html
+
+
+def squash(html):
+    return re.sub(r">\s+<", "><", html)
+
+
+def test_table_headers_and_row_headers():
+    html = squash(render("## S {#s}\n\n| 操作 | 動作 |\n|---|---|\n| **A › B** | z |\n").html)
+    assert '<th scope="col">操作</th><th scope="col">動作</th>' in html
+    assert '<th scope="row"><b class="path">A<i></i>B</b></th><td>z</td>' in html
+
+
+def test_table_inside_details():
+    html = render('## S {#s}\n\n<details markdown="1">\n<summary>開く</summary>\n\n| a | b |\n|---|---|\n| x | y |\n\n</details>\n').html
+    html = squash(html)
+    assert '<details><summary>開く</summary>' in html
+    assert '<th scope="row">x</th><td>y</td>' in html
 
 
 def test_raw_html_kept():

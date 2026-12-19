@@ -1,0 +1,35 @@
+title: メニューの使い方
+lead: Wafer のほとんどの操作は、メニューから呼び出せます。
+
+## メニューを表示する {#open data-alias="メニューを開く 出す 右クリック 右クリックメニュー ハンバーガー 三本線 All Menu menu"}
+
+Toolbarパネルのメニューボタンをクリックすると、メニューが表示されます。GridViewerパネルと FileViewerパネルでは、右クリックでも同じメニューを表示できます。
+
+※ FolderTreeパネルでは、右クリックでフォルダ用のメニューが表示されます。
+
+※ メニューの呼び出しは、ほかのボタンやキーにも割り当てられます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
+
+![メニューボタンをクリックして、メニューを表示したところ](menu)
+
+## 項目を選択する {#choose data-alias="サブメニュー 選択 たどる 矢印 表記 見方"}
+
+項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では、選択する順に「›」で区切って表記します。
+
+たとえば、メニューの **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
+
+![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
+
+## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
+
+| 項目 | 内容 |
+|---|---|
+| File | ファイルの表示、コピー、名前の変更など |
+| Selection | 選択したファイルの表示、名前の一括変更、ファイル情報の再収集 |
+| Query | 検索、絞り込み、並べ替え |
+| Widgets | パネルごとの機能、PluginManagerパネルなど管理用のパネルの表示 |
+| Panel | パネルの表示／非表示、画面レイアウトの変更 |
+| Workspace | データベースと画面レイアウトの切り替え |
+| Process | Viewer・WebUI の起動、Wafer の再起動と終了 |
+| Setting | 操作の割り当て、表示言語などの設定 |
+
+※ メニューにある操作は、目次の「コマンド」で、まとまりごとに説明しています。

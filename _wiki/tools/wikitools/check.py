@@ -149,7 +149,7 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
                     say(RULE_UNKNOWN_PANEL, t)
         bare_text = t
         for label in labels:
-            bare_text = bare_text.replace(f"§{label}§", "").replace(label, "")
+            bare_text = bare_text.replace(f"§{label}§", "").replace(label, "").replace(label.replace(PATH_SEPARATOR, ""), "")
         if re.search(r"[A-Za-z0-9] パネル", bare_text) or (re.search(rf"[{JA}]", bare_text) and re.search(rf"(?<!MultiSpan )(?<![>›] )\b({bare})\b(?!パネル)", bare_text, re.A)):
             say(RULE_PANEL_FORM, t)
         if re.search(rf"[{JA}][A-Za-z0-9]|[A-Za-z0-9](?!パネル)[{JA}]", t):

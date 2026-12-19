@@ -128,6 +128,7 @@ def test_scan_media_reads_variants_from_file_names(tmp_path):
     assert (found["a"].width, found["a"].height) == (324, 174)
     assert (found["a"].retina, found["a"].themed, found["a"].video) == (True, True, False)
     assert (found["clip"].video, found["clip"].retina, found["clip"].themed) == (True, False, False)
+    assert (found["clip"].width, found["clip"].height) == (395, 303)
 
 
 def test_search_index_has_one_row_per_section(wiki, tmp_path):

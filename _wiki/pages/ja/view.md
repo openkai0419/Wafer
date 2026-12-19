@@ -25,20 +25,6 @@ FileViewerパネルの右半分をクリックすると次のファイル、左�
 
 ![FileViewerパネルの右半分と左半分をクリックして GridViewerパネルに並んでいる順にファイルを切り替えたところ](next)
 
-## 次・前に表示するファイルのリストを変える {#order data-alias="範囲 順番 リスト List Mode Sync Fixed Directory フォルダ"}
-
-次・前に表示するファイルのリストを変更できます。
-
-メニューの **Widgets › FileViewer › List Mode** から、次の 3 つを選択できます。
-
-| List Mode | 次・前に表示するファイルのリスト |
-|---|---|
-| Sync（初期設定） | GridViewerパネルに並んでいるファイル<br>検索・絞り込みの条件を変えるとリストも変わる |
-| Fixed | GridViewerパネルでダブルクリックしたときに並んでいたファイル |
-| Directory | FileViewerパネルのファイルと同じフォルダのファイル<br>検索・絞り込みの条件は関係しない<br>中のフォルダのファイルは含まない |
-
-※ たとえば Fixed にすると、[Searchパネル](panel-search.md)で検索・絞り込みの条件を変えても、リストは変わりません。
-
 ## FileViewerパネルで操作する {#controls data-alias="拡大 縮小 ズーム 移動 動画 再生 停止 音量 スライドショー 大きく Space"}
 
 FileViewerパネルにカーソルを合わせて次の操作ができます。

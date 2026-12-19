@@ -50,6 +50,26 @@ def run_lists(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_shoot(args: argparse.Namespace) -> int:
+    use_tools_profile()
+    from debug.mcp_server import DebugError
+    from wafer.core.logs import AppLogger
+    from wikitools import shoot
+
+    AppLogger.set_role("wiki")
+    unknown = [page for page in args.pages if page not in shoot.PAGES]
+    if unknown:
+        sys.stderr.write(f"unknown pages {', '.join(unknown)}; use {', '.join(shoot.PAGES)}\n")
+        return 1
+    try:
+        changed = shoot.run(args.pages or None, capture=not args.compose_only)
+    except (DebugError, OSError, RuntimeError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    sys.stdout.write("".join(f"changed: {name}\n" for name in changed) or "no picture changed\n")
+    return 0
+
+
 def run_serve(args: argparse.Namespace) -> int:
     from wikitools.serve import serve
 
@@ -100,6 +120,10 @@ def main(argv: list[str] | None = None) -> int:
     check_parser = commands.add_parser("check", help="check the pages against the agreed rules")
     check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     check_parser.set_defaults(run=run_check)
+    shoot_parser = commands.add_parser("shoot", help="shoot the debug app and compose the pictures of the pages (all when none is given)")
+    shoot_parser.add_argument("pages", nargs="*")
+    shoot_parser.add_argument("--compose-only", action="store_true", help="compose from the shots already taken")
+    shoot_parser.set_defaults(run=run_shoot)
     serve_parser = commands.add_parser("serve", help="preview the site and reload the browser when the sources change")
     serve_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     serve_parser.add_argument("--port", type=int, default=8765)

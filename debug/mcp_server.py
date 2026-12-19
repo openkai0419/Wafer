@@ -168,13 +168,19 @@ class DebugSession:
                 self.profile = self.launched_at = None
             profile_setup.stop_profile(profile)
             profile_setup.ensure_profile(path, fresh=fresh, on_progress=report)
-            launched_at = time.time()
-            pid = profile_setup.launch_process(path, profile)
-            with self._lock:
-                self.profile, self.checkout, self.launched_at = profile, path, launched_at
-            viewer = self._wait_for_viewer(profile, LAUNCH_TIMEOUT)
+            started = self.start(path, profile)
+        return {**started, "progress": progress}
+
+    def start(self, checkout: Path, profile: str) -> dict:
+        """Starts an already prepared profile from `checkout` and waits until its Viewer answers."""
+        launched_at = time.time()
+        pid = profile_setup.launch_process(checkout, profile)
+        with self._lock:
+            self._close_node()
+            self.profile, self.checkout, self.launched_at = profile, Path(checkout), launched_at
+        viewer = self._wait_for_viewer(profile, LAUNCH_TIMEOUT)
         AppLogger.info(f"[debug-mcp] {profile} is up ({viewer})")
-        return {"profile": profile, "checkout": str(path), "pid": pid, "viewer": viewer, "processes": self._processes(profile), "progress": progress}
+        return {"profile": profile, "checkout": str(checkout), "pid": pid, "viewer": viewer, "processes": self._processes(profile)}
 
     def stop(self) -> dict:
         with self._lock:
@@ -229,12 +235,13 @@ class DebugSession:
                 return {**started, "modal": None}
             time.sleep(POLL_SECONDS)
 
-    def wait_idle(self, timeout: float, target: str | None) -> dict:
+    def wait_idle(self, timeout: float, target: str | None, database: str = profile_setup.SAMPLE_DB_NAME) -> dict:
+        """Waits until the main thread answers at once and every file of `database` is indexed and collected."""
         profile, _ = self._running()
         self._require_running(profile)
         started = time.monotonic()
         deadline = started + timeout
-        expected = self._sample_scope_count(profile)
+        expected = self._sample_scope_count(profile, database)
         fast_answers = 0
         while True:
             remaining = max(deadline - time.monotonic(), POLL_SECONDS)
@@ -244,7 +251,7 @@ class DebugSession:
                 idle = None
             main_thread_ms = None if idle is None else float(idle["main_thread_ms"])
             fast_answers = fast_answers + 1 if main_thread_ms is not None and main_thread_ms < IDLE_MAIN_THREAD_MS else 0
-            index = profile_setup.sample_index_state(profile)
+            index = profile_setup.sample_index_state(profile, database)
             if fast_answers >= IDLE_FAST_ANSWERS and index.is_complete(expected):
                 return {"idle": True, "modal": idle["modal"], "waited": round(time.monotonic() - started, 1)}
             if time.monotonic() >= deadline:
@@ -296,9 +303,9 @@ class DebugSession:
             raise DebugError(f"{op} failed: {payload.get('error') or 'the agent sent no result'}")
         return payload.get("result")
 
-    def _sample_scope_count(self, profile: str) -> int:
+    def _sample_scope_count(self, profile: str, database: str) -> int:
         try:
-            return profile_setup.sample_scope_count(profile)
+            return profile_setup.sample_scope_count(profile, database)
         except (FileNotFoundError, profile_setup.SampleUnavailable) as e:
             raise DebugError(f"Cannot tell whether {profile} finished indexing: {e}") from e
 

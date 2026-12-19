@@ -13,6 +13,7 @@ from wafer.core.common.paths import get_plugin_dir
 from wafer.core.logs import AppLogger
 from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
 from wafer.plugin.loader import PluginLoader, get_command_registry, plugin_registries
+from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import Command
 from wafer.qt.commands.command.core import CommandRegistry
 
@@ -25,6 +26,7 @@ WHEEL_NOTCH = 120
 PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 EXTENSION_PACKAGE_PREFIX = "_plugins_"
+TRAY_INSTANCE = "Tray"
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
 MOUSE_BUTTONS = {
     "left": QtCore.Qt.LeftButton,
@@ -205,6 +207,16 @@ def modal_click(text: str) -> dict:
     _require_enabled(button.isEnabled(), text)
     _later(button, button.click, f"modal_click {text!r}")
     return {**_describe(button), "deferred": True}
+
+
+def tray_menu(x: int, y: int) -> dict:
+    """Opens the menu of this process's tray icon at (x, y) on the screen, as a right click on the icon does."""
+    icons = [icon for icon in InstanceRegistry.instance().get_all(TRAY_INSTANCE) if isinstance(icon, QtWidgets.QSystemTrayIcon)]
+    menu = icons[0].contextMenu() if icons else None
+    if menu is None:
+        raise LookupError("this process has no tray icon with a menu")
+    _later(menu, lambda: menu.popup(QtCore.QPoint(x, y)), "tray_menu")
+    return {"items": [_action_state(action) for action in menu.actions() if not action.isSeparator() and action.isVisible()], "deferred": True}
 
 
 def click(target: str) -> dict:

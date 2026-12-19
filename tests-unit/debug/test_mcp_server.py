@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -352,8 +353,8 @@ def test_run_command_reports_a_new_modal_with_the_title_of_the_open_one(app_data
     assert session.run_command("file.rename", None, None) == {"started": True, "modal": "Rename"}
 
 
-def make_sample_db(profile: str, statuses: list[str], sources: int) -> Path:
-    db_path = profile_data_root(profile) / "data" / "sample.db"
+def make_sample_db(profile: str, statuses: list[str], sources: int, database: str = "sample") -> Path:
+    db_path = profile_data_root(profile) / "data" / f"{database}.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db = FileDB(db_path)
     db.start()
@@ -423,6 +424,19 @@ def test_wait_idle_returns_when_main_thread_is_fast_and_index_settled(app_data, 
     assert result["idle"] is True
     assert result["modal"] is True
     assert [r[1]["op"] for r in node.instances[0].requests] == ["idle"] * 5
+
+
+def test_wait_idle_waits_for_the_database_it_is_given(app_data, processes, node, sample_scope):
+    sample_scope(2)
+    root = profile_data_root(PROFILE)
+    shutil.copyfile(profile_setup.settings_db_path(root), profile_setup.settings_db_path(root, "Photos"))
+    session = running_session(processes)
+    make_sample_db(PROFILE, ["done", "done"], 2, database="Photos")
+    node.handler = staticmethod(lambda op, args, dst: ok({"modal": False, "main_thread_ms": 5.0}))
+
+    assert session.wait_idle(5.0, None, "Photos")["idle"] is True
+    with pytest.raises(DebugError, match="no collected sources"):
+        session.wait_idle(0.5, None)
 
 
 def test_wait_idle_timeout_says_what_is_busy(app_data, processes, node, sample_scope):

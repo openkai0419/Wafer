@@ -6,6 +6,7 @@ import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from debug import qt_inspect
+from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, RegisteredCommand
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -814,3 +815,25 @@ def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_
         {"kind": "command", "name": "Widgets/hello", "extension": "hello", "enabled": True},
         {"kind": "sort", "name": "wikitest_off", "extension": "wikitest_sorts", "enabled": False},
     ]
+
+
+def test_tray_menu_opens_the_menu_of_the_tray_icon(qtbot):
+    icon = QtWidgets.QSystemTrayIcon()
+    menu = QtWidgets.QMenu()
+    for text in ("Show", "Quit"):
+        menu.addAction(text)
+    icon.setContextMenu(menu)
+    InstanceRegistry.instance().register(qt_inspect.TRAY_INSTANCE, icon)
+
+    result = qt_inspect.tray_menu(40, 40)
+    qtbot.waitUntil(lambda: QtWidgets.QApplication.activePopupWidget() is menu)
+
+    assert [item["text"] for item in result["items"]] == ["Show", "Quit"]
+    assert [b["text"] for b in qt_inspect.modal_state()["buttons"]] == ["Show", "Quit"]
+    menu.close()
+    del icon
+
+
+def test_tray_menu_without_a_tray_icon_raises(qtbot):
+    with pytest.raises(LookupError, match="no tray icon"):
+        qt_inspect.tray_menu(40, 40)

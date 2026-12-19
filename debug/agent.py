@@ -45,6 +45,7 @@ class DebugAgent(QtCore.QObject):
             "key": qt_inspect.key,
             "mouse": qt_inspect.mouse,
             "wheel": qt_inspect.wheel,
+            "tray_menu": qt_inspect.tray_menu,
         }
         app = QtWidgets.QApplication.instance()
         self._focused_at: float | None = time.monotonic() if app.focusWindow() is not None else None

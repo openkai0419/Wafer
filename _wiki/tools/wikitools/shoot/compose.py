@@ -1,0 +1,225 @@
+"""Turns shots into media: the page-colored mat, the frame round a window, the hand-drawn notes, 1x and 2x files.
+Every size is in CSS px of the page; shots are taken at 2x, so a picture is written as <name>@2x.webp and <name>.webp."""
+
+import json
+import re
+import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from wikitools.shoot import pen
+
+WIKI = Path(__file__).resolve().parents[3]
+SHOTS = WIKI / "shots"
+MEDIA = WIKI / "media"
+G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
+THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
+PAPER = (250, 250, 250)  # the ink over a picture is always white
+NEUTRAL_ROOT = "D:/Photos"
+PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?([^\\/]+)[\\/]([^\\/]+)$")
+PATH_FONT, PATH_SIZE, PATH_SPACING = "segoeui.ttf", 12, 4
+VIDEO_COLOR = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+
+
+def font(name: str, size: float) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(name, round(size))
+
+
+def neutral(text: str) -> str:
+    """A path on this machine as the wiki shows it: D:/Photos/<folder>/<file>."""
+    match = PATH.match(text.strip())
+    return f"{NEUTRAL_ROOT}/{match[1]}/{match[2]}" if match else text
+
+
+def wrap(text: str, width: float, face: ImageFont.FreeTypeFont) -> str:
+    """D:/Photos/, the folder and the file on as few lines as fit in width, broken only after a slash."""
+    lines: list[str] = []
+    for part in re.findall(r"[^/]*/|[^/]+$", text):
+        if lines and face.getlength(lines[-1] + part) <= width:
+            lines[-1] += part
+        else:
+            lines.append(part)
+    return "\n".join(lines)
+
+
+def load(name: str) -> Image.Image:
+    """A shot with every path it recorded painted over by its neutral form."""
+    image = Image.open(SHOTS / f"{name}.png").convert("RGB")
+    record = SHOTS / f"{name}.json"
+    if not record.is_file():
+        return image
+    data = json.loads(record.read_text("utf-8"))
+    s = data.get("scale", 1)
+    draw = ImageDraw.Draw(image)
+    face = font(PATH_FONT, PATH_SIZE * s)
+    for x, y, w, h, text in data.get("paths", []):
+        fill = image.getpixel((max(0, round(x * s) - 5), min(image.height - 1, round(y * s) + 4)))
+        draw.rectangle((x * s, y * s, (x + w) * s - 1, (y + h) * s - 1), fill=fill)
+        draw.multiline_text((x * s, y * s - 1), wrap(neutral(text), w * s, face), font=face, fill="#fff", spacing=PATH_SPACING * s)
+    return image
+
+
+def record(name: str) -> dict:
+    return json.loads((SHOTS / f"{name}.json").read_text("utf-8"))
+
+
+def mask(w: int, h: int, r: float) -> Image.Image:
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), r * 4, fill=255)
+    return m.resize((w, h), Image.LANCZOS)
+
+
+def lay(canvas: Image.Image, im: Image.Image, x: int, y: int, r: float, edge: str, shadow: int, blur: int = 20, drop: int = 10) -> None:
+    """A picture with a rounded edge and a soft shadow below it, at 2x px."""
+    sh = Image.new("L", canvas.size, 0)
+    ImageDraw.Draw(sh).rounded_rectangle((x, y + drop, x + im.width, y + im.height + drop), r, fill=shadow)
+    canvas.paste(Image.new("RGB", canvas.size, "#000000"), (0, 0), sh.filter(ImageFilter.GaussianBlur(blur)))
+    canvas.paste(Image.new("RGB", (im.width + 2, im.height + 2), edge), (x - 1, y - 1), mask(im.width + 2, im.height + 2, r + 1))
+    canvas.paste(im, (x, y), mask(im.width, im.height, r))
+
+
+def mat(im: Image.Image, theme: str, r: int = 6) -> Image.Image:
+    """The shot (2x) on the page color, with the least gap on every side."""
+    bg, edge, _, dark = THEMES[theme]
+    c = Image.new("RGB", (im.width + G * 4, im.height + G * 4), bg)
+    lay(c, im, G * 2, G * 2, r * 2, edge, dark)
+    return c
+
+
+def save(c: Image.Image, name: str) -> None:
+    c.save(MEDIA / f"{name}@2x.webp", quality=90, method=6)
+    c.resize((c.width // 2, c.height // 2), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=94, method=6)
+
+
+def ink_over(c: Image.Image, ink: Image.Image, color: tuple, paper: tuple[int, int, int, int] | None = None) -> None:
+    """Lays the ink in the page's color, white where it crosses the picture at `paper` (2x box)."""
+    layer = Image.new("RGB", c.size, color)
+    if paper:
+        layer.paste(PAPER, paper)
+    c.paste(layer, (0, 0), ink.resize(c.size, Image.LANCZOS))
+
+
+def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
+    """draw(note, box, brace, under, hooked) works in the shot's own CSS px; the same ink is laid over both themes."""
+    w, h = im.width / 2 + 2 * G, im.height / 2 + 2 * G
+    p = pen.Pen(w, h)
+    st = [seed]
+
+    def note(n, x, y, to, **k):
+        st[0] += 10
+        target = [(t[0] + G, t[1] + G) for t in to] if isinstance(to[0], (tuple, list)) else (to[0] + G, to[1] + G)
+        pen.note(p, n, x + G, y + G, target, st[0], **k)
+
+    def box(x, y, bw, bh):
+        st[0] += 10
+        pen.loop(p, x + G, y + G, bw, bh, st[0])
+
+    def brace(n, side, edge, a, b, curly=False):
+        st[0] += 10
+        pen.bracket(p, n, side, edge + G, a + G, b + G, st[0], curly)
+
+    def under(x0, x1, y):
+        st[0] += 10
+        pen.underline(p, x0 + G, x1 + G, y + G, st[0])
+
+    def hooked(n, x, y, to):
+        st[0] += 10
+        pen.hook(p, n, x + G, y + G, (to[0] + G, to[1] + G), st[0])
+
+    draw(*(note, box, brace, under, hooked)[: draw.__code__.co_argcount])
+    ink = p.ink(seed)
+    for theme, (_, _, color, _) in THEMES.items():
+        c = mat(im, theme)
+        ink_over(c, ink, color, (G * 2, G * 2, G * 2 + im.width, G * 2 + im.height))
+        save(c, name + theme)
+
+
+def scene(name: str, w: int, h: int, parts: list[tuple]) -> None:
+    """Several pictures on one mat: (picture, x, y[, radius]) in CSS px, the last one in front."""
+    for theme, (bg, edge, _, dark) in THEMES.items():
+        c = Image.new("RGB", (w * 2, h * 2), bg)
+        for im, x, y, *r in parts:
+            lay(c, im, x * 2, y * 2, r[0] if r else 12, edge, dark)
+        save(c, name + theme)
+
+
+def crop(im: Image.Image, name: str, x: int, y: int, w: int, h: int) -> None:
+    scene(name, w + 2 * G, h + 2 * G, [(im.crop((x * 2, y * 2, (x + w) * 2, (y + h) * 2)), G, G)])
+
+
+def small(im: Image.Image, w: int) -> Image.Image:
+    return im.resize((w * 2, round(im.height * w * 2 / im.width)), Image.LANCZOS)
+
+
+def menu(name: str) -> Image.Image:
+    """A popup menu without the rim and shadow Windows draws round it."""
+    m = load(name)
+    return m.crop((4, 4, m.width - 6, m.height - 6))
+
+
+def popup_over(window: Image.Image, popup: Image.Image, x: int, y: int) -> Image.Image:
+    """A menu laid over its window, as it stood on the screen (2x px)."""
+    lay(window, popup, x, y, 24, "#3a3d42", 170, blur=14, drop=8)
+    return window
+
+
+def menus_with_ring(name: str, parts: list[tuple[Image.Image, tuple[int, int]]], size: tuple[int, int], ring: Callable[[pen.Pen], None], seed: int) -> None:
+    """Menus side by side on the mat, the last one with ink drawn by ring() over it."""
+    w, h = size
+    for theme, (bg, edge, color, dark) in THEMES.items():
+        c = Image.new("RGB", (w * 2, h * 2), bg)
+        sh = Image.new("L", c.size, 0)
+        draw = ImageDraw.Draw(sh)
+        for im, (x, y) in parts:
+            draw.rounded_rectangle((x, y + 10, x + im.width, y + im.height + 10), 24, fill=dark)
+        c.paste(Image.new("RGB", c.size, "#000000"), (0, 0), sh.filter(ImageFilter.GaussianBlur(20)))
+        for im, (x, y) in parts:
+            c.paste(Image.new("RGB", (im.width + 2, im.height + 2), edge), (x - 1, y - 1), mask(im.width + 2, im.height + 2, 25))
+            c.paste(im, (x, y), mask(im.width, im.height, 24))
+        p = pen.Pen(w, h)
+        ring(p)
+        last, (lx, ly) = parts[-1]
+        ink_over(c, p.ink(seed), color, (lx, ly, lx + last.width, ly + last.height))
+        save(c, name + theme)
+
+
+def drawing(name: str, w: int, h: int, seed: int, draw: Callable[[pen.Pen], None], width: float = 2.2) -> None:
+    """Line drawings: white ink with alpha, colored by the page through a mask (PNG)."""
+    p = pen.Pen(w, h, width)
+    draw(p)
+    m = p.ink(seed).resize((w * 2, h * 2), Image.LANCZOS)
+    for theme, (_, _, color, _) in THEMES.items():
+        o = Image.new("RGBA", m.size, color)
+        o.putalpha(m)
+        o.save(MEDIA / f"{name}{theme}.png")
+
+
+@contextmanager
+def video(name: str, size: tuple[int, int], crf: int = 20, fps: int = 30) -> Iterator[Callable[[Image.Image], None]]:
+    """Writes the frames given to the yielded function as media/<name>.mp4 (H.264, 2x)."""
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-", *VIDEO_COLOR]
+    cmd += ["-c:v", "libx264", "-crf", str(crf), "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(MEDIA / f"{name}.mp4")]
+    out = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    try:
+        yield lambda frame: out.stdin.write(frame.tobytes())
+    finally:
+        out.stdin.close()
+        if out.wait():
+            raise RuntimeError(f"ffmpeg could not write {name}.mp4 (exit {out.returncode})")
+
+
+def poster(frame: Image.Image, name: str) -> None:
+    frame.save(MEDIA / f"{name}.webp", quality=88)
+
+
+def cursor() -> Image.Image:
+    """The arrow of the mouse, as large as the real one at 2x."""
+    a = Image.new("RGBA", (176, 240))
+    d = ImageDraw.Draw(a)
+    pts = [(16, 16), (16, 184), (56, 148), (84, 212), (116, 196), (88, 136), (144, 136)]
+    d.polygon(pts, fill="white")
+    d.line(pts + pts[:2], fill=(20, 20, 20), width=9, joint="curve")
+    return a.resize((26, 36), Image.LANCZOS)

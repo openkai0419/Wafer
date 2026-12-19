@@ -1,42 +1,165 @@
+"""The debug Wafer of the wiki (profile debug-wiki, which only knows the Photos database), driven through the debug ops.
+It never sends real input: windows are only found, sized and printed through Win32, and the app is moved by the debug agent."""
+
+import ctypes
+import ctypes.wintypes as wt
+import json
+import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from debug import profile_setup
 from debug.mcp_server import DebugSession
+from wafer.core.common.paths import profile_data_root
+from wafer.core.common.profile import PROFILE_ARG
+from wafer.core.platform.process import AppProcess
+from wafer.core.store.workspace import QueryPreset, UIPreset, WorkspaceStore
+from wikitools.shoot.compose import SHOTS, neutral
 
 REPO = Path(__file__).resolve().parents[4]
 PROFILE = "debug-wiki"
 DATABASE = "Photos"
+SCALE_ENV = "QT_SCALE_FACTOR"
+DEFAULT_SCALE = 2.0
+WINDOW_PREFIX = f"[{PROFILE}] "
 LAUNCH_TIMEOUT = 120.0
 CALL_TIMEOUT = 30.0
 IDLE_TIMEOUT = 120.0
+WEBUI_TIMEOUT = 60.0
+TREE_DEPTH = 12
+PER_MONITOR_AWARE_V2 = -4
+SWP_NOZORDER_NOACTIVATE = 0x0014
+PRINT_FULL_CONTENT = 2
+WINDOW_AT = (20, 20)
+DORMANT_PANELS = (
+    "Toolbar", "Folder Tree", "Search", "GridViewer", "FileViewer", "MetaViewer", "ExifTool Preview", "Florence-2 Settings", "AI Tagger Settings",
+    "Metadata Filter", "Update", "Log", "Batch Renamer", "Database Manager", "Folder Manager", "Plugin Manager", "Mapping",
+)  # fmt: skip
+UI_PRESET, QUERY_PRESET, EMPTY_PRESET = "wiki-x", "wiki-q", "wiki-empty"
+
+
+@cache
+def user32() -> ctypes.WinDLL:
+    dll = ctypes.WinDLL("user32", use_last_error=True)
+    dll.SetProcessDpiAwarenessContext(ctypes.c_void_p(PER_MONITOR_AWARE_V2))
+    return dll
+
+
+def top_windows(pid: int | None = None) -> list[tuple[int, str]]:
+    """The visible top-level windows (of one process), in Z order."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    def visit(hwnd, _):
+        owner = wt.DWORD()
+        user32().GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if user32().IsWindowVisible(hwnd) and (pid is None or owner.value == pid):
+            n = user32().GetWindowTextLengthW(hwnd)
+            title = ctypes.create_unicode_buffer(n + 1)
+            user32().GetWindowTextW(hwnd, title, n + 1)
+            found.append((hwnd, title.value))
+        return True
+
+    user32().EnumWindows(visit, 0)
+    return found
+
+
+def window_rect(hwnd: int) -> tuple[int, int, int, int]:
+    r = wt.RECT()
+    user32().GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right, r.bottom
+
+
+def print_window(hwnd: int) -> Image.Image:
+    """The window as it draws itself (PrintWindow), whatever covers it on the screen."""
+    gdi32 = ctypes.WinDLL("gdi32")
+    left, top, right, bottom = window_rect(hwnd)
+    w, h = right - left, bottom - top
+    hdc = user32().GetWindowDC(hwnd)
+    mdc = gdi32.CreateCompatibleDC(hdc)
+    bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
+    gdi32.SelectObject(mdc, bmp)
+    try:
+        if not user32().PrintWindow(hwnd, mdc, PRINT_FULL_CONTENT):
+            raise OSError(f"PrintWindow failed for window {hwnd}")
+
+        class BitmapInfoHeader(ctypes.Structure):
+            _fields_ = [("biSize", wt.DWORD), ("biWidth", wt.LONG), ("biHeight", wt.LONG), ("biPlanes", wt.WORD), ("biBitCount", wt.WORD), ("biCompression", wt.DWORD),
+                        ("biSizeImage", wt.DWORD), ("biXPelsPerMeter", wt.LONG), ("biYPelsPerMeter", wt.LONG), ("biClrUsed", wt.DWORD), ("biClrImportant", wt.DWORD)]  # fmt: skip
+
+        info = BitmapInfoHeader()
+        info.biSize, info.biWidth, info.biHeight, info.biPlanes, info.biBitCount = ctypes.sizeof(info), w, -h, 1, 32
+        buf = ctypes.create_string_buffer(w * h * 4)
+        gdi32.GetDIBits(mdc, bmp, 0, h, buf, ctypes.byref(info), 0)
+        return Image.frombuffer("RGBA", (w, h), buf, "raw", "BGRA", 0, 1).convert("RGB")
+    finally:
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mdc)
+        user32().ReleaseDC(hwnd, hdc)
+
+
+def leaf(panel: str) -> dict:
+    return {"type": "leaf", "panel": panel}
+
+
+def split(orientation: str, sizes: tuple, *children) -> dict:
+    """A split of the layout tree: "horizontal" or "vertical", the sizes in CSS px, panels by name or as splits."""
+    return {"type": "split", "orientation": orientation, "sizes": list(sizes), "children": [leaf(c) if isinstance(c, str) else c for c in children]}
+
+
+def panels_of(tree: dict) -> set[str]:
+    return {tree["panel"]} if tree["type"] == "leaf" else set().union(*(panels_of(c) for c in tree["children"]))
 
 
 class App:
-    """The debug Wafer of the wiki: profile debug-wiki, which only knows the Photos database."""
-
-    def __init__(self, session: DebugSession):
+    def __init__(self, session: DebugSession, checkout: Path):
         self.session = session
+        self.checkout = checkout
+        self.scale: float | None = None
+        self.taken: set[str] = set()
 
     @classmethod
     @contextmanager
-    def launch(cls, checkout: Path = REPO) -> Iterator["App"]:
+    def launch(cls, checkout: Path = REPO, scale: float = DEFAULT_SCALE) -> Iterator["App"]:
         """Starts debug-wiki from `checkout` (stopping one left running first) and always stops it on the way out."""
-        session = DebugSession()
-        profile_setup.stop_profile(PROFILE)
+        app = cls(DebugSession(), checkout)
         try:
-            session.profile, session.checkout, session.launched_at = PROFILE, checkout, time.time()
-            profile_setup.launch_process(checkout, PROFILE)
-            session._wait_for_viewer(PROFILE, LAUNCH_TIMEOUT)
-            yield cls(session)
+            app.start(scale)
+            yield app
         finally:
-            try:
-                session.close()
-            finally:
-                profile_setup.stop_profile(PROFILE)
+            app.stop()
+
+    def start(self, scale: float) -> None:
+        profile_setup.stop_profile(PROFILE)
+        before = os.environ.get(SCALE_ENV)
+        os.environ[SCALE_ENV] = f"{scale:g}"
+        try:
+            self.session.start(self.checkout, PROFILE)
+        finally:
+            if before is None:
+                os.environ.pop(SCALE_ENV)
+            else:
+                os.environ[SCALE_ENV] = before
+        self.scale = scale
+
+    def stop(self) -> None:
+        try:
+            self.session.close()
+        finally:
+            profile_setup.stop_profile(PROFILE)
+
+    def at_scale(self, scale: float) -> None:
+        """Restarts the app when its windows are drawn at another scale (Qt reads it once, at start)."""
+        if scale != self.scale:
+            self.stop()
+            self.start(scale)
+            self.idle()
 
     def op(self, name: str, *, process: str | None = None, timeout: float = CALL_TIMEOUT, **args: Any) -> Any:
         """Runs a debug op (see debug/agent.py) in the Viewer, or in `process` ("viewer:<pid>", "tray:<pid>")."""
@@ -44,9 +167,156 @@ class App:
 
     def idle(self, timeout: float = IDLE_TIMEOUT) -> dict:
         """Waits until the Viewer answers at once and every photo is collected."""
-        sample = profile_setup.SAMPLE_DB_NAME
-        profile_setup.SAMPLE_DB_NAME = DATABASE
-        try:
-            return self.session.wait_idle(timeout, None)
-        finally:
-            profile_setup.SAMPLE_DB_NAME = sample
+        return self.session.wait_idle(timeout, None, DATABASE)
+
+    def go(self, command: str, **args: Any) -> Any:
+        return self.op("run_command", id=command, args=args)
+
+    def processes(self, role: str) -> list[dict]:
+        return [p for p in self.session.status()["processes"] if p["role"] == role]
+
+    def window(self) -> int:
+        viewer = self.processes("viewer")[0]["pid"]
+        return next(h for h, title in top_windows(viewer) if title.startswith(WINDOW_PREFIX) and not title.endswith("WebUI"))
+
+    def title(self) -> str:
+        return dict(top_windows())[self.window()].removeprefix(WINDOW_PREFIX)
+
+    def size(self, w: int, h: int, hwnd: int | None = None) -> None:
+        """The outer size of the Viewer window (or of hwnd) in screen px."""
+        user32().SetWindowPos(hwnd or self.window(), 0, *WINDOW_AT, w, h, SWP_NOZORDER_NOACTIVATE)
+        time.sleep(1.5)
+
+    def size_window(self, title: str, w: int, h: int) -> None:
+        """The outer size of the Viewer's window with this title (a floating panel)."""
+        viewer = self.processes("viewer")[0]["pid"]
+        self.size(w, h, next(hwnd for hwnd, text in top_windows(viewer) if text.removeprefix(WINDOW_PREFIX) == title))
+
+    def client_origin(self) -> tuple[int, int]:
+        """Where the inside of the Viewer window starts on the screen."""
+        point = wt.POINT(0, 0)
+        user32().ClientToScreen(self.window(), ctypes.byref(point))
+        return point.x, point.y
+
+    def geo(self) -> dict:
+        """Each visible widget of the main window by objectName (or class): [x, y, w, h, text] in CSS px from the window.
+        Texts that are paths are recorded in their neutral form; "paths" holds their visible boxes for compose.load."""
+        out: dict[str, list] = {"paths": []}
+
+        def walk(node, x, y, clip, top=False):
+            gx, gy, gw, gh = node["geometry"]
+            ox, oy = (0, 0) if top else (x + gx, y + gy)
+            if not node["visible"]:
+                return
+            text = neutral(node["text"])
+            out.setdefault(node["object_name"] or node["class"], []).append([ox, oy, gw, gh, text])
+            box = (max(clip[0], ox), max(clip[1], oy), min(clip[2], ox + gw), min(clip[3], oy + gh))
+            if text != node["text"] and box[2] > box[0] and box[3] > box[1]:
+                out["paths"].append([box[0], box[1], box[2] - box[0], box[3] - box[1], text])
+            for child in node["children"]:
+                walk(child, ox, oy, box)
+
+        for node in self.op("widget_tree", root=None, depth=TREE_DEPTH):
+            if node["class"] == "MainWindow":
+                walk(node, 0, 0, (0, 0, node["geometry"][2], node["geometry"][3]), top=True)
+        return out
+
+    def shot(self, name: str, target: str | None = "MainWindow", **extra: Any) -> Image.Image:
+        """shots/<name>.png from the debug screenshot of `target` (the active menu or dialog when None), and shots/<name>.json:
+        the window's widgets, its title and the px per CSS px, plus `extra`."""
+        png = self.op("screenshot", target=target, max_side=None)
+        (SHOTS / f"{name}.png").write_bytes(png)
+        image = Image.open(SHOTS / f"{name}.png")
+        geo = self.geo()
+        width = geo["MainWindow"][0][2]
+        scale = image.width / width if target == "MainWindow" else self.scale
+        if target != "MainWindow":
+            geo["paths"] = []
+        self.record(name, {**geo, "title": self.title(), "scale": scale, **extra})
+        self.taken.add(name)
+        return image
+
+    def record(self, name: str, data: dict) -> None:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+
+    def print_popups(self, name: str, before: set[int], pid: int | None = None) -> list[tuple[int, int, int, int]]:
+        """shots/<name>_<k>.png of each window of the process (the Viewer by default) that was not open in `before`."""
+        pid = pid or self.processes("viewer")[0]["pid"]
+        SHOTS.mkdir(parents=True, exist_ok=True)
+        rects = []
+        for k, (hwnd, _) in enumerate((h, t) for h, t in top_windows(pid) if h not in before):
+            print_window(hwnd).save(SHOTS / f"{name}_{k}.png")
+            self.taken.add(f"{name}_{k}")
+            rects.append(window_rect(hwnd))
+        return rects
+
+    def open_windows(self, pid: int | None = None) -> set[int]:
+        return {h for h, _ in top_windows(pid or self.processes("viewer")[0]["pid"])}
+
+    def mouse(self, target: str, x: int, y: int, button: str = "left", kind: str = "click", modifiers: str = "") -> Any:
+        return self.op("mouse", target=target, kind=kind, button=button, x=x, y=y, modifiers=modifiers)
+
+    def key(self, sequence: str, target: str | None = None, process: str | None = None) -> Any:
+        return self.op("key", target=target, sequence=sequence, process=process)
+
+    def close_menus(self, process: str | None = None) -> None:
+        for _ in range(4):
+            if not self.op("modal_state", process=process):
+                return
+            self.key("Escape", process=process)
+            time.sleep(0.5)
+
+    def store(self) -> WorkspaceStore:
+        return WorkspaceStore(str(profile_data_root(PROFILE) / "workspace.json"))
+
+    def layout(self, tree: dict, grid: str | None = None, height: int | None = None, dormant: bool = True) -> None:
+        """Arranges the window as `tree`; dormant puts every other panel to sleep. grid and height set the GridViewer."""
+        sleeping = {p: None for p in DORMANT_PANELS if p not in panels_of(tree)} if dormant else {}
+        layout = {"mode": "locked", "tree": {"root": tree, "floating": {}, "collapsed": []}, "dormant": sleeping}
+        self.store().save_preset(UIPreset(preset_id=UI_PRESET, name=UI_PRESET, component_states={"layout": layout}))
+        self.go("ui_preset.apply", preset_id=UI_PRESET, restore_window_state=False)
+        time.sleep(1.5 if grid else 2)
+        if grid:
+            self.go(f"grid.layout_{grid}")
+            self.go("grid.set_scale", height=height)
+            time.sleep(3)
+            self.idle()
+
+    def query(self, bars: list[dict], sort: str = "random", search: bool = True) -> None:
+        self.store().save_preset(QueryPreset(preset_id=QUERY_PRESET, name=QUERY_PRESET, bars=bars, sort_by=sort))
+        self.go("query_preset.apply", preset_id=QUERY_PRESET, mode="replace", restore_sort=True)
+        time.sleep(1)
+        if search:
+            self.go("qry.search", force=True)
+            time.sleep(4)
+            self.idle()
+
+    def clear_query(self) -> None:
+        """An empty search: whatever an earlier run left in the field is gone."""
+        self.store().save_preset(QueryPreset(preset_id=EMPTY_PRESET, name=EMPTY_PRESET, bars=[{"filter": "text", "params": {}}], sort_by="random"))
+        self.go("query_preset.apply", preset_id=EMPTY_PRESET, mode="replace", restore_sort=True)
+        time.sleep(1)
+
+    def open(self, photo: Path, select_folder: bool = True, scroll_grid: bool = False, show_viewer: bool = True, wait: float = 3) -> None:
+        self.go("file.open_path", path=str(photo), select_folder=select_folder, scroll_grid=scroll_grid, show_viewer=show_viewer)
+        time.sleep(wait)
+
+    def top(self) -> None:
+        """The GridViewer scrolled to its first row."""
+        for _ in range(4):
+            self.go("grid.scroll_up", multiplier=60)
+            time.sleep(0.5)
+        time.sleep(1.5)
+        self.idle()
+
+    def webui(self) -> str:
+        """Starts the WebUI of the profile (if it is not running) and returns its URL."""
+        if not self.processes("webui"):
+            AppProcess.spawn([AppProcess.base_command()[0], str(self.checkout / "main.py"), PROFILE_ARG, PROFILE, "--webui", "--no-browser"], cwd=str(self.checkout))
+        deadline = time.monotonic() + WEBUI_TIMEOUT
+        while not (url := self.session.status()["webui_url"]):
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"the WebUI of {PROFILE} did not start within {WEBUI_TIMEOUT:g}s")
+            time.sleep(1)
+        return url

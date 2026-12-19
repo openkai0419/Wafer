@@ -1,0 +1,221 @@
+"""Shots that several pages use. Each is taken once per run (App.taken), at the scale it needs."""
+
+import json
+import time
+
+from playwright.sync_api import sync_playwright
+
+from wikitools.shoot.app import App, split
+from wikitools.shoot.compose import SHOTS
+from wikitools.shoot.photos import photo
+
+H, V = "horizontal", "vertical"
+OUTER = (1976, 1278)  # the Viewer window on the screen, frame included
+TINY_OUTER = (1456, 998)
+
+
+def trees(height, side_w, grid_w, meta_w, view_h, review, split_w):
+    """The five arrangements of the window at one scale, `height` being the inner height in CSS px."""
+    side = split(V, (54, height - 54), "Toolbar", "Folder Tree")
+    grid = split(V, (24, height - 24), "Search", "GridViewer")
+    width = side_w + grid_w + meta_w
+    return {
+        "standard": split(H, (side_w, grid_w, meta_w), side, grid, split(V, (view_h, height - view_h), "FileViewer", "MetaViewer")),
+        "gallery": split(H, (side_w, width - side_w), side, grid),
+        "review": split(V, (height - review[0], review[0]), split(H, (width - review[1], review[1]), "FileViewer", "MetaViewer"), "GridViewer"),
+        "split": split(H, (split_w, width - split_w), split(V, (24, height - 24), "Search", "GridViewer"), "FileViewer"),
+        "wall": {"type": "leaf", "panel": "GridViewer"},
+    }
+
+
+TINY = split(H, (186, 330, 204), split(V, (54, 426), "Toolbar", "Folder Tree"), split(V, (24, 456), "Search", "GridViewer"), split(V, (190, 290), "FileViewer", "MetaViewer"))
+SCALES = {1.0: trees(1240, 230, 1230, 500, 500, (280, 460), 720), 1.6: trees(775, 195, 690, 340, 330, (165, 325), 430), 2.0: trees(620, 190, 480, 310, 300, (150, 300), 330)}
+# shot: (scale, arrangement, GridViewer layout, row height, folder (None: all), photo in the FileViewer)
+WINDOWS = {
+    "wide_standard": (1.0, "standard", "justified", 170, "2024 Coast", 31),
+    "wide_gallery": (1.0, "gallery", "masonry", 240, "2025 Mountains", 26),
+    "wide_review": (1.0, "review", "justified", 130, "2025 City", 7),
+    "wide_split": (1.0, "split", "justified", 150, "2025 Mountains", 17),
+    "wide_wall": (1.0, "wall", "bento", 230, None, 18),
+    "big_standard": (1.6, "standard", "justified", 120, None, 72),
+    "look_gallery": (2.0, "gallery", "masonry", 170, "2025 City", 74),
+    "look_split": (2.0, "split", "justified", 90, "2024 Coast", 36),
+    "tiny_standard": (2.0, "standard", "justified", 92, None, 56),
+}
+# shot: (viewport width, height, phone, folder to open, sidebar closed after the folder)
+WEB = {
+    "web_pc": (900, 600, False, "2025 Mountains", False),
+    "web_sp": (330, 680, True, None, False),
+    "web_tiny": (720, 440, False, "2024 Coast", False),
+    "web_feat": (620, 420, False, "2023 Animals", True),
+    "web_feat_sp": (330, 680, True, "2025 Flowers", True),
+}
+STANDARD = split(H, (201, 454, 303), split(V, (54, 556), "Toolbar", "Folder Tree"), split(V, (24, 580), "Search", "GridViewer"), split(V, (303, 301), "FileViewer", "MetaViewer"))
+PLUGIN_MANAGER = (1040, 1500)  # its floating window on the screen, frame included
+
+
+def scope(app: App, tree: dict, n: int, every_folder: bool) -> None:
+    """The folder of photo n (or every folder) in the tree, its photos in random order, photo n in the FileViewer."""
+    app.layout(tree, "justified", 120)
+    app.clear_query()
+    app.open(photo(n), wait=2.5)
+    if every_folder:
+        app.go("ft.parent_folder", trigger_search=True, collapse=False)
+        time.sleep(2)
+    app.go("qry.sort_random")
+    app.go("qry.search", force=True)
+    time.sleep(2.5)
+    app.idle()
+
+
+def windows(app: App, *names: str) -> None:
+    """Whole windows, each with its own folder, order and photo; those at the app's present scale first."""
+    todo = sorted((n for n in names if n not in app.taken), key=lambda n: WINDOWS[n][0] != app.scale)
+    for name in todo:
+        scale, arrangement, grid, height, folder, n = WINDOWS[name]
+        app.at_scale(scale)
+        app.size(*OUTER)
+        scope(app, SCALES[scale]["standard"], n, folder is None)
+        if name == "tiny_standard":
+            app.size(*TINY_OUTER)
+        app.layout(TINY if name == "tiny_standard" else SCALES[scale][arrangement], grid, height)
+        app.top()
+        app.shot(name)
+
+
+def web(app: App, *names: str) -> None:
+    """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos in random order."""
+    todo = [n for n in names if n not in app.taken]
+    if not todo:
+        return
+    url = app.webui()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            for name in todo:
+                width, height, mobile, folder, close_after = WEB[name]
+                page = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=2, has_touch=mobile, is_mobile=mobile).new_page()
+                page.goto(url)
+                page.wait_for_timeout(2500)
+                page.locator("select").filter(has=page.locator("option", has_text="random")).first.select_option(label="random")
+                page.wait_for_timeout(1500)
+                sidebar = page.locator(".sidebar-toggle:visible, #sidebar-toggle:visible").first
+                if mobile and not close_after:
+                    sidebar.click()
+                    page.wait_for_timeout(1500)
+                if folder:
+                    page.locator("#folder-tree").get_by_text("Photos", exact=True).locator("xpath=preceding-sibling::*[1]").first.click()
+                    page.wait_for_timeout(1200)
+                    page.locator("#folder-tree").get_by_text(folder, exact=True).first.click()
+                    page.wait_for_timeout(2500)
+                if close_after:
+                    sidebar.click()
+                    page.wait_for_timeout(1500)
+                page.screenshot(path=str(SHOTS / f"{name}.png"))
+                (SHOTS / f"{name}.json").write_text(json.dumps({"viewport": width}), "utf-8")
+                app.taken.add(name)
+        finally:
+            browser.close()
+
+
+def view_main(app: App) -> None:
+    """The three panels side by side, photo 18 in the FileViewer and its tile in the GridViewer, sorted by name."""
+    if "view_main" in app.taken:
+        return
+    app.at_scale(2.0)
+    app.size(*OUTER)
+    app.layout(STANDARD, dormant=False)
+    app.clear_query()
+    app.open(photo(18))
+    app.go("grid.layout_justified")
+    app.go("grid.set_scale", height=110)
+    time.sleep(2)
+    app.idle()
+    app.go("qry.sort_name")
+    time.sleep(2.5)
+    app.idle()
+    app.open(photo(18), select_folder=False, scroll_grid=True)
+    app.idle()
+    time.sleep(1)
+    app.shot("view_main")
+
+
+def plugin_manager(app: App) -> None:
+    """The Plugin Manager in its own window."""
+    if "plugin_manager" in app.taken:
+        return
+    app.at_scale(2.0)
+    app.go("setting.plugin_manager")
+    time.sleep(3)
+    app.idle()
+    app.size_window("Plugin Manager", *PLUGIN_MANAGER)
+    app.shot("plugin_manager", "FloatingWindow")
+    app.go("setting.plugin_manager")
+    time.sleep(1)
+
+
+MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
+TRAY_MENU_AT = (900, 700)
+
+
+def wait_menu(app: App, process: str | None = None) -> dict | None:
+    for _ in range(8):
+        time.sleep(0.3)
+        if state := app.op("modal_state", process=process):
+            return state
+    return None
+
+
+def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...] = ()) -> None:
+    """The menu of the menu button, `item` opened, as the windows it shows: shots/<name>_<k>.png, the newest first."""
+    if f"{name}_0" in app.taken:
+        return
+    app.at_scale(2.0)
+    app.size(*OUTER)
+    before = app.open_windows()
+    app.mouse("MainWindow", *MENU_BUTTON)
+    time.sleep(1.2)
+    if item:
+        app.op("modal_click", text=item)
+        time.sleep(1.2)
+    for key in keys:
+        app.key(key)
+        time.sleep(0.5)
+    time.sleep(1)
+    rects = app.print_popups(name, before)
+    app.record(name, {"popups": rects})
+    app.close_menus()
+
+
+def tray_menu(app: App) -> None:
+    """The menu of the Tray icon, opened by the Tray's own debug agent: shots/tray_0.png."""
+    if "tray_0" in app.taken:
+        return
+    tray = app.processes("tray")[0]
+    before = app.open_windows(tray["pid"])
+    app.op("tray_menu", process=tray["target"], x=TRAY_MENU_AT[0], y=TRAY_MENU_AT[1])
+    if not wait_menu(app, tray["target"]):
+        raise RuntimeError("the menu of the Tray icon did not open")
+    time.sleep(1)
+    app.print_popups("tray", before, tray["pid"])
+    app.close_menus(tray["target"])
+
+
+def tree_menu(app: App, name: str, x: int, y: int) -> None:
+    """The window with the Folder Tree's menu opened at (x, y) of the tree: shots/<name>_win.png and shots/<name>_pop_0.png."""
+    if f"{name}_win" in app.taken:
+        return
+    app.at_scale(2.0)
+    app.size(*OUTER)
+    app.layout(STANDARD, dormant=False)
+    app.clear_query()
+    app.open(photo(18))
+    app.idle()
+    before = app.open_windows()
+    app.mouse("Folder Tree", x, y, button="right")
+    time.sleep(1.2)
+    if not app.op("modal_state"):
+        raise RuntimeError(f"no menu opened at {x}, {y} of the Folder Tree")
+    pops = app.print_popups(f"{name}_pop", before)
+    app.shot(f"{name}_win", client=app.client_origin(), pop=pops)
+    app.close_menus()

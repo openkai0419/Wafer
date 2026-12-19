@@ -22,9 +22,21 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ※ 表示される情報について、くわしくは「[MetaViewerパネル](panel-meta-viewer.md)」をご覧ください。
 
-※ 表示できるファイルの種類はインストールした拡張機能で決まります。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
-
 ![GridViewerパネルでダブルクリックしたファイルが FileViewerパネルに表示され、その情報が MetaViewerパネルに表示されたところ](view_flow)
+
+## ファイルの種類ごとの表示 {#types data-alias="種類 形式 拡張子 対応 画像 動画 アニメーション GIF APNG 再生 音量 シークバー 拡大 縮小 ズーム image video animated"}
+
+FileViewerパネルはファイルの種類に合わせた拡張機能で表示します。種類ごとにできる操作が違います。
+
+| 種類 | 表示する拡張機能 | できる操作 |
+|---|---|---|
+| 画像<br>（JPEG・PNG・BMP・WebP・静止画の GIF） | [image](extension-image.md) | ホイールで拡大・縮小<br>ドラッグで表示位置を移動 |
+| 動画<br>（MP4・MKV・WebM・AVI・MOV など） | [video](extension-video.md) | 開くと自動で再生<br>ホイールで音量を調整<br>ホイールクリックで再生／一時停止<br>マウスを動かすと再生ボタン・シークバー・音量ボタンを表示 |
+| アニメーション画像<br>（動く GIF・WebP、拡張子が .apng の APNG） | [animated](extension-animated.md) | 開くと自動で繰り返し再生<br>拡大・移動・一時停止はできない |
+
+※ 拡張機能をインストールしていないと、画像は小さい画像で表示されます。動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
+
+![FileViewerパネルで動画を再生しているところ。マウスを動かすと再生ボタン・シークバー・音量ボタンが表示される](video_play)
 
 ## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
 
@@ -36,20 +48,15 @@ FileViewerパネルの右半分をクリックすると次のファイル、左�
 
 ![FileViewerパネルの右半分と左半分をクリックして GridViewerパネルに並んでいる順にファイルを切り替えたところ](next)
 
-## FileViewerパネルで操作する {#controls data-alias="拡大 縮小 ズーム 移動 動画 再生 停止 音量 スライドショー 大きく Space"}
+## FileViewerパネルで操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
 
 FileViewerパネルにカーソルを合わせて次の操作ができます。
 
 | 操作 | 動作 |
 |---|---|
-| ホイールを回す | 画像を拡大・縮小<br>動画では音量を調整 |
-| ドラッグ | 拡大した画像の表示位置を移動 |
-| ホイールクリック | 動画を再生／一時停止 |
 | Space キー | FileViewerパネルだけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
 | メニューの **Widgets › FileViewer › Slideshow** を選択 | スライドショーを開始<br>もう一度選択すると止まる |
 
 ※ キーの操作はカーソルのあるパネルに効きます。
-
-※ アニメーション画像（GIF・WebP・APNG）では拡大・移動・一時停止はできません。
 
 ※ くわしくは「[FileViewerパネル](panel-content-viewer.md)」をご覧ください。

@@ -14,7 +14,8 @@ Sources:
   Audio     -- LibriVox (PD), Wikimedia Commons (CC0 / CC BY / CC BY-SA), Sintel soundtrack,
                LibriSpeech dev-clean (CC BY 4.0, large only), and ffmpeg-generated tones
   Archives  -- Generated zip files built from the local samples
-  Photos    -- Wikimedia Commons, Category:Images from Unsplash (CC0), listed in sample_photos.json
+  Photos    -- Wikimedia Commons, Category:Images from Unsplash (CC0), listed in sample_photos.json, and CC0 videos
+               listed there too, fetched as Commons' 1080p version and cut by ffmpeg to a few seconds for the wiki
   COCO      -- Manual download detection (.sample/coco/), local large-scale testing only: each photo has its
                own Flickr license, so screenshots and help pages use the Commons photos
 
@@ -116,6 +117,11 @@ COMMONS_BATCH = 50
 PHOTO_LIST = Path(__file__).with_name("sample_photos.json")
 PHOTO_WIDTH = 1920
 PHOTO_MAX_BYTES = 8 * 1024 * 1024
+VIDEO_SUFFIX = ".mp4"
+VIDEO_TRANSCODE = "1080p.vp9.webm"
+VIDEO_MAX_BYTES = 200 * 1024 * 1024
+CLIP_START_SECONDS = 20
+CLIP_SECONDS = 6
 
 _IMAGE_SIZES = [
     (640, 480),
@@ -544,10 +550,36 @@ def _fetch_photo(path: Path, info: dict) -> None:
         raise
 
 
+def transcode_url(original: str) -> str:
+    """Commons' 1080p version of a video: the 4K originals are gigabytes, and the wiki needs a few seconds."""
+    head, _, tail = original.split("?", 1)[0].partition("/wikipedia/commons/")
+    return f"{head}/wikipedia/commons/transcoded/{tail}/{PurePosixPath(tail).name}.{VIDEO_TRANSCODE}"
+
+
+def clip_args(ffmpeg: str, source: Path, out: Path) -> list[str]:
+    return [
+        ffmpeg, "-v", "error", "-y", "-ss", str(CLIP_START_SECONDS), "-i", str(source), "-t", str(CLIP_SECONDS), "-an",
+        "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-movflags", "+faststart", str(out),
+    ]  # fmt: skip
+
+
+def _fetch_video(path: Path, info: dict) -> None:
+    ffmpeg = find_ffmpeg()
+    if ffmpeg is None:
+        raise RuntimeError("ffmpeg not found (install the ffmpeg extension)")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="wafer-sample-") as work:
+        source, clip = Path(work) / "source.webm", Path(work) / path.name
+        retry_rate_limited(path.name, lambda: _download_file(transcode_url(info["url"]), source, max_bytes=VIDEO_MAX_BYTES))
+        run_external(clip_args(ffmpeg, source, clip), timeout=600, capture_output=True, check=True)
+        shutil.move(clip, path)
+
+
 def _photo_entry(dest: Path, photo: CommonsPhoto) -> dict:
     path = dest / photo.name
     fetched_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).date().isoformat()
-    return _entry(dest, path, photo.page_url, "CC0 1.0", "image", credit=photo.credit) | {"category": photo.category, "fetched_at": fetched_at}
+    kind = "video" if photo.name.endswith(VIDEO_SUFFIX) else "image"
+    return _entry(dest, path, photo.page_url, "CC0 1.0", kind, credit=photo.credit) | {"category": photo.category, "fetched_at": fetched_at}
 
 
 def download_photos(dest: Path, new_files: list[dict]) -> None:
@@ -573,8 +605,9 @@ def download_photos(dest: Path, new_files: list[dict]) -> None:
             if problem:
                 print(f"  SKIP ({photo.name}): {problem}")
                 continue
+            fetch = _fetch_video if photo.name.endswith(VIDEO_SUFFIX) else _fetch_photo
             try:
-                _fetch_photo(dest / photo.name, info)
+                fetch(dest / photo.name, info)
             except Exception as e:
                 print(f"  FAIL ({photo.name}): {e}")
                 continue

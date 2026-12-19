@@ -197,12 +197,45 @@ def test_photo_details_wait_when_rate_limited(tmp_path, commons, monkeypatch):
     assert waits == [7] and len(new) == 2
 
 
+WATERFALL = dd.CommonsPhoto("photos/mountains/Fall.mp4", "File:Fall 2020.webm", 33, "d" * 40, "Leo")
+WATERFALL_URL = "https://upload.wikimedia.org/wikipedia/commons/d/da/Fall_2020.webm?utm_source=x"
+
+
+def test_video_is_cut_from_the_1080p_version_of_its_original(tmp_path, commons, monkeypatch):
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL)}
+    transcode = "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Fall_2020.webm/Fall_2020.webm.1080p.vp9.webm"
+    commons.bodies = commons.bodies | {transcode: b"webm"}
+    cuts = []
+
+    def cut(args, **kwargs):
+        cuts.append(args)
+        Path(args[-1]).write_bytes(Path(args[args.index("-i") + 1]).read_bytes() + b" cut")
+
+    monkeypatch.setattr(dd, "load_photo_list", lambda: PHOTOS + [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(dd, "run_external", cut)
+    dd.download_photos(tmp_path, new := [])
+    assert transcode in commons.downloads
+    assert (tmp_path / WATERFALL.name).read_bytes() == b"webm cut"
+    assert {e["path"]: e["type"] for e in new}[WATERFALL.name] == "video"
+    assert cuts[0][cuts[0].index("-t") + 1] == str(dd.CLIP_SECONDS)
+
+
+def test_video_is_not_fetched_without_ffmpeg(tmp_path, commons, monkeypatch, capsys):
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL)}
+    monkeypatch.setattr(dd, "load_photo_list", lambda: [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: None)
+    dd.download_photos(tmp_path, new := [])
+    assert new == [] and commons.downloads == []
+    assert "ffmpeg not found" in capsys.readouterr().out
+
+
 def test_photo_list_names_are_usable_and_unique():
     photos = dd.load_photo_list()
     assert photos
     assert len({p.name.casefold() for p in photos}) == len({p.page_id for p in photos}) == len(photos)
     for photo in photos:
-        assert re.fullmatch(r"photos/[a-z]+/[^/\\\\:*?\"<>|]+\.jpg", photo.name)
+        assert re.fullmatch(r"photos/[a-z]+/[^/\\\\:*?\"<>|]+\.(jpg|mp4)", photo.name)
         assert re.fullmatch(r"[0-9a-f]{40}", photo.sha1) and photo.credit
 
 

@@ -1,5 +1,6 @@
-"""The photo folder of the shooting profile: the Wikimedia Commons photos of .sample/photos/<subject>, sorted into
-Photos/<year subject>/photo_<n>.jpg. The folder is the only one the profile knows, so no other picture can appear in a shot."""
+"""The photo folder of the shooting profile: the Wikimedia Commons photos and videos of .sample/photos/<subject>, sorted into
+Photos/<year subject>/photo_<n>.jpg and video_<n>.mp4. The folder is the only one the profile knows, so no other picture can
+appear in a shot."""
 
 import json
 import random
@@ -31,6 +32,7 @@ FOLDERS = {
     "interiors": "2025 Home",
 }
 TYPES = {".jpg", ".jpeg", ".png", ".webp"}
+VIDEO_TYPES = {".mp4"}
 FIRST, SIDE, SHUFFLE = 1001, 1600, 9
 # The scenes name their photos by these numbers: each stands for one photo of its folder, always the same one.
 PICKS = {"2024 Coast": "3 34 22 23 36 20 73 16 31 42 56 39", "2025 Mountains": "4 40 17 50 26 72 18 38 66 69 67 63 28 35 47 60", "2025 City": "7 74", "2025 Home": "1 27 46 24 64 62 71 8 80 53"}
@@ -38,6 +40,7 @@ PICKS = {"2024 Coast": "3 34 22 23 36 20 73 16 31 42 56 39", "2025 Mountains": "
 
 def prepare() -> None:
     place()
+    place_videos()
     register()
 
 
@@ -86,6 +89,17 @@ def place(source: Path = SOURCE) -> None:
     AppLogger.info(f"[wiki] photos {counts}, unreadable {unreadable}")
 
 
+def place_videos(source: Path = SOURCE) -> None:
+    """Copies each video as it is to its folder as video_<n>.mp4, numbered apart from the photos so that no photo changes number."""
+    wanted = sorted(p.relative_to(source) for d in source.iterdir() if d.is_dir() for p in d.rglob("*") if p.suffix.lower() in VIDEO_TYPES)
+    for n, k in enumerate(wanted, 1):
+        target = PHOTOS / FOLDERS.get(k.parts[0].lower(), k.parts[0]) / f"video_{n}{k.suffix.lower()}"
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / k, target)
+    AppLogger.info(f"[wiki] videos {len(wanted)}")
+
+
 def move(path: Path, to: Path) -> None:
     if to.exists():
         raise FileExistsError(f"{to} exists already")
@@ -108,6 +122,10 @@ def register() -> None:
             settings.remove_parent_folder(root)
     if normalize_path(PHOTOS) not in map(normalize_path, roots) and not settings.add_parent_folder(str(PHOTOS)):
         raise RuntimeError(f"could not register {PHOTOS} in {path}")
+
+
+def video(n: int) -> Path:
+    return next(PHOTOS.rglob(f"video_{n}.mp4"))
 
 
 def photo(n: int) -> Path:

@@ -64,8 +64,18 @@ def test_video_gets_play_button_and_poster():
 
 
 def test_note_paragraph():
-    html = render("## S {#s}\n\n※ 対応 OS は Windows です。\n").html
-    assert '<p class="sub">※ 対応 OS は Windows です。</p>' in html
+    html = squash(render("## S {#s}\n\n※ 対応 OS は Windows です。\n").html)
+    assert '<div class="notes"><p>※ 対応 OS は Windows です。</p></div>' in html
+
+
+def test_notes_in_a_row_become_one_block():
+    html = squash(render("## S {#s}\n\ntext\n\n※ a です。\n\n※ b です。\n").html)
+    assert '<p>text</p><div class="notes"><p>※ a です。</p><p>※ b です。</p></div>' in html
+
+
+def test_text_between_notes_splits_the_block():
+    html = squash(render("## S {#s}\n\n※ a です。\n\ntext\n\n※ b です。\n").html)
+    assert '<div class="notes"><p>※ a です。</p></div><p>text</p><div class="notes"><p>※ b です。</p></div>' in html
 
 
 def test_steps_number_and_small():

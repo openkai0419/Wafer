@@ -293,15 +293,13 @@ class Converter:
             figure = self.figure(node)
             if figure:
                 return figure
-            if node.children and isinstance(node.children[0], str) and node.children[0].startswith("※ "):
-                node.attrs = [("class", "sub")]
         if node.tag == "ol":
             self.steps(node)
             return node
         if node.tag == "table":
             self.table(node)
         if node.tag == "details":
-            node.children = [self.block(c) for c in node.children]
+            node.children = group_notes([self.block(c) for c in node.children])
             return node
         self.inline(node.children)
         return node
@@ -325,7 +323,31 @@ class Converter:
                 current.children.append(self.block(node))
             else:
                 out.append(self.block(node))
-        return out, toc
+        for node in out:
+            if isinstance(node, Node) and node.tag == "section":
+                node.children = group_notes(node.children)
+        return group_notes(out), toc
+
+
+def is_note(node) -> bool:
+    return isinstance(node, Node) and node.tag == "p" and bool(node.children) and isinstance(node.children[0], str) and node.children[0].startswith("※ ")
+
+
+def group_notes(children: list) -> list:
+    """Notes (paragraphs starting with ※) that follow each other become one block."""
+    out, group = [], None
+    for child in children:
+        if is_note(child):
+            if group is None:
+                group = element("div", [], class_="notes")
+                out.append(group)
+            group.children.append(child)
+        elif group is not None and isinstance(child, str) and not child.strip():
+            continue
+        else:
+            group = None
+            out.append(child)
+    return out
 
 
 def strip(children):

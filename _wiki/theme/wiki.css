@@ -15,22 +15,22 @@
      heading  24 bold       a section, with a rule below it: a short white mark at its start, no accent color
      button   17 bold       large button;  13 bold  small button
      text     15 regular    reading;  15 medium, white or blue = words seen in the app, keys, links
-     note     13 regular    gray */
+     note     13 regular    a step dimmer than text, in a block with a line on its left */
 :root {
   --page: #121315; --mat: #1b1c1f; --press: #3a3e45; --edge: #6b707a; --line: #2b2d31;
-  --muted: #b0b3bb; --fg: #c9ccd2; --strong: #ffffff; --blue: #86b6ff; --green: #74d6a0; --shadow: #000a;
+  --muted: #b0b3bb; --dim: #8e929b; --fg: #c9ccd2; --strong: #ffffff; --blue: #86b6ff; --green: #74d6a0; --shadow: #000a;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
   --page: #fbfbfc; --mat: #f1f2f4; --press: #d8dce3; --edge: #a5a9b1; --line: #dfe1e5;
-  --muted: #50545c; --fg: #3c3f45; --strong: #0f1012; --blue: #1257b8; --green: #14713f; --shadow: #0003;
+  --muted: #50545c; --dim: #666a73; --fg: #3c3f45; --strong: #0f1012; --blue: #1257b8; --green: #14713f; --shadow: #0003;
   color-scheme: light;
 }
 *, ::before, ::after { box-sizing: border-box; }
 html { scroll-padding-top: 76px; }
-/* Distances: 12 belongs together, 20 heading to its text and text to its picture, 28 columns, 56 round a picture, 64 between sections.
+/* Distances: 8 notes in one block, 12 belongs together, 20 heading to its text and text to its picture, 28 columns, 56 round a picture, 64 between sections.
    Corners: 10 a box, 6 a row inside one, half the height a pill. */
-:root { --near: 12px; --below: 20px; --col: 28px; --round: 56px; --apart: 64px; --title: 34px; --head: 24px; --button: 17px; --text: 15px; --note: 13px;
+:root { --tight: 8px; --near: 12px; --below: 20px; --col: 28px; --round: 56px; --apart: 64px; --title: 34px; --head: 24px; --button: 17px; --text: 15px; --note: 13px;
   --go: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E");
   --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.8 12.6V3.4h4.4l1.6 1.9h6.4v7.3Z'/%3E%3C/svg%3E"); --sheet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 1.8h5.6l3.2 3.2v9.2H3.6ZM9 2v3.2h3.2'/%3E%3C/svg%3E");
   --open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); }
@@ -51,7 +51,7 @@ section > h2::after { content: ""; position: absolute; left: 0; bottom: -1px; wi
 b, tbody th, tr[id] th, kbd, main a, .n { color: var(--strong); font: inherit; font-weight: 500; }
 .brand, main summary, .cards a b, .opts b { color: var(--strong); font-size: var(--button); font-weight: 700; line-height: 1.5; }
 button { font: inherit; font-size: var(--note); font-weight: 700; }
-small, em, thead th, .crumb, .sub, .star, footer, #nav h2, .cards a > span { color: var(--muted); font-size: var(--note); font-weight: 400; line-height: 1.6; }
+small, em, thead th, .crumb, .star, footer, #nav h2, .cards a > span { color: var(--muted); font-size: var(--note); font-weight: 400; line-height: 1.6; }
 
 /* Links */
 a { color: inherit; text-decoration: none; } a:focus-visible { outline-color: var(--blue); }
@@ -129,14 +129,14 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
-section > h2 { grid-column: 1 / -1; } section > p + p { margin-top: var(--near); }
+section > h2 { grid-column: 1 / -1; } section > :is(p, .notes) + :is(p, .notes) { margin-top: var(--near); }
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
 section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; }
-section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol))), section.stack { display: block; } section.stack > figure { margin-top: var(--col); } section > details { margin-top: var(--near); } figure { margin: 0; }
+section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol, .notes))), section.stack { display: block; } section.stack > figure { margin-top: var(--col); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
-.sub { margin-top: var(--near); }
+.notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }
 ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li { display: flex; gap: 10px; padding: 6px 0; } ol.steps .n { flex: none; width: 14px; } ol.steps small { display: block; } .cards > p { margin-bottom: var(--near); }
 .play { margin: 0 0 var(--near) auto; } .play::before { content: ""; width: 10px; height: 10px; margin-right: 9px; border: 1.5px solid var(--green); border-radius: 50%; background: var(--green); } .play.paused::before { background: none; }
 .picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--col); margin-top: var(--below); }

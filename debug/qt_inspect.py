@@ -259,8 +259,19 @@ def mouse(target: str, kind: str = "click", button: str = "left", x: int | None 
     qt_modifiers = _modifiers(modifiers)
     widget, point, receiver, local = _pointer_target(target, x, y)
     receiver, local = _follow_press(kind, widget, point, receiver, local)
-    _later(receiver, lambda: send(receiver, qt_button, qt_modifiers, local), f"mouse {kind} {target!r}")
+    _later(receiver, lambda: _with_cursor_at(receiver.mapToGlobal(local), lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
     return {**_describe(widget), "position": [point.x(), point.y()], "deferred": True}
+
+
+def _with_cursor_at(spot: QtCore.QPoint, action: Callable[[], Any]) -> None:
+    """QCursor.pos() answers `spot` while the synthetic input is handled (and the menus it opens stay open), as it would under a
+    real mouse, so a menu opened at the cursor opens where the input went; the real cursor never moves."""
+    real = vars(QtGui.QCursor)["pos"]
+    QtGui.QCursor.pos = staticmethod(lambda *screen: real(*screen) if screen else QtCore.QPoint(spot))
+    try:
+        action()
+    finally:
+        QtGui.QCursor.pos = real
 
 
 def wheel(target: str, dy: int = 0, dx: int = 0, x: int | None = None, y: int | None = None, modifiers: str = "") -> dict:

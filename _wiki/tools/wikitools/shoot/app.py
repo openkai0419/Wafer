@@ -255,6 +255,10 @@ class App:
         viewer = self.processes("viewer")[0]["pid"]
         self.size(w, h, next(hwnd for hwnd, text in top_windows(viewer) if text.removeprefix(WINDOW_PREFIX) == title))
 
+    def window_bounds(self) -> tuple[int, int, int, int]:
+        """The Viewer window on the screen, frame included: left, top, right, bottom."""
+        return window_rect(self.window())
+
     def client_origin(self) -> tuple[int, int]:
         """Where the inside of the Viewer window starts on the screen."""
         point = wt.POINT(0, 0)

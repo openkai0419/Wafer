@@ -190,6 +190,7 @@ def plugin_manager(app: App) -> None:
 MENU_TRIES = 3
 MENU = "StickyMenu"  # the class of every menu the Viewer and the Tray open
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
+MENU_SLACK = 24  # how far, in screen px, the menu of the button may stand from the click
 TRAY_MENU_AT = (900, 700)
 
 
@@ -226,13 +227,28 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
             wrong = f"the menu on top is {top!r}, not {item!r}"
         else:
             rects = app.print_popups(name, MENU, before)
-            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else ""
+            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else misplaced(rects, button_on_screen(app), app.window_bounds())
         app.close_menus()
         if not wrong:
             app.record(name, {"popups": rects})
             return
         AppLogger.warning(f"[wiki] {name}: {wrong}; opening them again")
     raise RuntimeError(f"{name}: the menu button did not open {item or 'its menu'} right in {MENU_TRIES} tries")
+
+
+def button_on_screen(app: App) -> tuple[int, int]:
+    x, y = app.client_origin()
+    return round(x + MENU_BUTTON[0] * app.scale), round(y + MENU_BUTTON[1] * app.scale)
+
+
+def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], window: tuple[int, int, int, int]) -> str:
+    """Why the menus, the rightmost first, do not stand as the pictures take them ("" when they do): the leftmost, the menu of
+    the button, at the click, so that each submenu opened right of its menu, and all inside the window."""
+    left, top = rects[-1][:2]
+    if abs(left - click[0]) > MENU_SLACK or abs(top - click[1]) > MENU_SLACK:
+        return f"the leftmost menu stands at ({left}, {top}), not at the menu button ({click[0]}, {click[1]})"
+    outside = [r for r in rects if r[0] < window[0] or r[1] < window[1] or r[2] > window[2] or r[3] > window[3]]
+    return f"the menu at ({outside[0][0]}, {outside[0][1]}) runs out of the window {window}" if outside else ""
 
 
 def tray_menu(app: App) -> None:

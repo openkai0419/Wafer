@@ -436,6 +436,34 @@ def test_mouse_sends_each_kind_with_button_position_and_modifiers(qtbot, pad):
     assert any(e[0] == "double" and e[1] == QtCore.Qt.MiddleButton for e in pad.events)
 
 
+def test_mouse_click_opens_a_menu_at_the_cursor_where_it_clicked(qtbot, window):
+    real = vars(QtGui.QCursor)["pos"]
+    button = QtWidgets.QPushButton("Menu")
+    button.setObjectName("menu_button")
+    menu = QtWidgets.QMenu(button)
+    menu.addAction("Quit")
+    seen = {}
+
+    def while_open():
+        seen["cursor"] = QtGui.QCursor.pos()
+        menu.close()
+
+    def open_menu():
+        seen["opened_at"] = QtGui.QCursor.pos()
+        QtCore.QTimer.singleShot(0, while_open)
+        menu.exec(seen["opened_at"])
+        seen["closed"] = True
+
+    button.clicked.connect(open_menu)
+    window.layout().addWidget(button)
+    qtbot.waitUntil(button.isVisible)
+    qt_inspect.mouse("menu_button", x=3, y=4)
+    qtbot.waitUntil(lambda: "closed" in seen)
+    spot = button.mapToGlobal(QtCore.QPoint(3, 4))
+    assert seen["opened_at"] == spot and seen["cursor"] == spot
+    assert vars(QtGui.QCursor)["pos"] is real
+
+
 @pytest.mark.parametrize("button, qt_button", [("x1", QtCore.Qt.XButton1), ("x2", QtCore.Qt.XButton2)])
 def test_mouse_sends_the_side_buttons(qtbot, pad, button, qt_button):
     qt_inspect.mouse("pad", button=button)

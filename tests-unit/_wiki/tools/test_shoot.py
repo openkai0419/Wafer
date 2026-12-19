@@ -175,14 +175,16 @@ ROOT = (0, 0, 10, 10)
 POPUPS = {"": [ROOT], "File": [(-10, 0, 0, 10), ROOT], "Process": [(20, 0, 30, 10), ROOT], "Widgets": [(20, 5, 30, 15), ROOT]}
 
 
-def menu_app(monkeypatch, shown):
-    """An app whose menu button opens, try by try, the root menu and the submenu titled shown[try] ("": none) on top of it."""
+def menu_app(monkeypatch, shown, popups=POPUPS, origin=(-scenes.MENU_BUTTON[0], -scenes.MENU_BUTTON[1]), scale=1, window=(-20, -20, 100, 100)):
+    """An app whose menu button opens, try by try, the root menu and the submenu titled shown[try] ("": none) on top of it.
+    By default the button is clicked at (0, 0) of the screen, where ROOT stands, inside the window."""
     monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
     tries = iter(shown)
     app = SimpleNamespace(taken=set(), recorded={}, at_scale=lambda scale: None, size=lambda w, h: None, open_windows=lambda: set(), key=lambda key: None, close_menus=lambda: None)
+    app.scale, app.client_origin, app.window_bounds = scale, lambda: origin, lambda: window
     app.mouse = lambda *a: setattr(app, "top", next(tries))
     app.op = lambda op, **k: {"title": app.top} if op == "modal_state" else None
-    app.print_popups = lambda name, window, before: POPUPS[app.top]
+    app.print_popups = lambda name, window, before: popups[app.top]
     app.record = app.recorded.__setitem__
     return app
 
@@ -206,6 +208,30 @@ def test_main_menu_stops_when_the_submenu_never_opens_right(monkeypatch):
     with pytest.raises(RuntimeError, match="Process"):
         scenes.main_menu(app, "m", "Process")
     assert app.recorded == {}
+
+
+def test_main_menu_stops_when_the_menu_opens_away_from_its_button(monkeypatch):
+    """The menu opened at the real cursor, low right on the screen: pushed up by the screen's edge, its submenu opened left."""
+    menu, submenu = (2144, 864, 2406, 1260), (1836, 628, 2150, 1440)
+    app = menu_app(monkeypatch, ["Widgets"] * scenes.MENU_TRIES, {"Widgets": [menu, submenu]}, origin=(28, 51), scale=2, window=(20, 20, 1996, 1298))
+    with pytest.raises(RuntimeError, match="Widgets"):
+        scenes.main_menu(app, "m", "Widgets")
+    assert app.recorded == {}
+
+
+@pytest.mark.parametrize(
+    "popups, why",
+    [
+        ([(20, 0, 30, 10), ROOT], ""),
+        ([ROOT, (-90, 0, -30, 10)], "not at the menu button"),
+        ([(20, 0, 30, 10), (40, 0, 50, 10)], "not at the menu button"),
+        ([(20, 5, 30, 150), ROOT], "runs out of the window"),
+    ],
+    ids=["right of the menu", "submenu on the left", "away from the button", "out of the window"],
+)
+def test_misplaced_says_why_the_menus_do_not_stand_as_the_pictures_take_them(popups, why):
+    reason = scenes.misplaced(popups, (0, 0), (-20, -20, 100, 100))
+    assert (why in reason) if why else reason == ""
 
 
 USER_PATH = "C:/Users/x/Pictures/2025 City/a.jpg"

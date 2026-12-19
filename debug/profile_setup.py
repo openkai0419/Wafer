@@ -424,8 +424,9 @@ def _prepare_scratch(profile: str, staging: Path) -> None:
         AppLogger.warning(f"{profile}: {sample} has no images in scope to copy, so {scratch} starts empty")
 
 
-def ensure_profile(checkout: Path, *, fresh: bool, on_progress: Progress) -> str:
-    profile = profile_name_for(checkout)
+def ensure_profile(checkout: Path, *, fresh: bool, on_progress: Progress, profile: str | None = None) -> str:
+    """Makes the profile of `checkout` (or `profile`) from the sample template when it is not there yet, or always with `fresh`."""
+    profile = profile or profile_name_for(checkout)
     require_sample()
     template = template_dir(schema_hash(checkout))
     if not template.is_dir():

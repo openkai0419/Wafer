@@ -179,6 +179,7 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
                 "list_commands": [{**command("a.b"), "params": []}, command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "private")],
                 "list_panels": [{"id": "Pad", "title": "Pad"}],
                 "list_plugins": [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}],
+                "list_menus": [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}],
             }[name]
 
     for name, package in (("padext", True), ("loose", False)):
@@ -187,7 +188,8 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
             (tmp_path / "extensions" / name / "__init__.py").write_text("", encoding="utf-8")
     dumped = lists.dump(FakeApp(), tmp_path)
     released = command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "normal")
-    assert dumped == AppLists([command("a.b"), released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"])
+    menus = [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}]
+    assert dumped == AppLists([command("a.b"), released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus)
 
 
 def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):
@@ -261,8 +263,14 @@ def test_a_panel_without_commands_gets_no_card(wiki, tmp_path):
     assert 'class="cards"' not in (out / "panel-pad.html").read_text("utf-8")
 
 
+def write_notes(wiki: Path, text: str, group: str = GROUP) -> None:
+    folder = wiki / "lists" / "commands"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{group}.toml").write_text(text, encoding="utf-8")
+
+
 def test_a_described_command_gets_a_column_of_descriptions(wiki, tmp_path):
-    (wiki / "lists" / "commands.toml").write_text(f'"{GROUP}.open" = {{ ja = "開きます" }}\n', encoding="utf-8")
+    write_notes(wiki, f'"{GROUP}.open" = {{ ja = "開きます" }}\n')
     build(wiki, tmp_path / "site", version="1.0")
     html = (tmp_path / "site" / f"commands-{GROUP}.html").read_text("utf-8")
     assert "説明" in html
@@ -277,7 +285,13 @@ def test_a_page_without_descriptions_has_no_column():
     assert "説明" not in page and page.count("<td>") == 2
 
 
-def test_a_description_of_an_unknown_command_stops_the_build(wiki, tmp_path):
-    (wiki / "lists" / "commands.toml").write_text(f'"{GROUP}.gone" = {{ ja = "消えた" }}\n', encoding="utf-8")
-    with pytest.raises(WikiError, match=f"{GROUP}.gone"):
+def test_notes_of_a_group_without_a_page_stop_the_build(wiki, tmp_path):
+    write_notes(wiki, '"zz.open" = { ja = "開きます" }\n', group="zz")
+    with pytest.raises(WikiError, match="zz.toml"):
+        build(wiki, tmp_path / "site", version="1.0")
+
+
+def test_a_note_without_ja_stops_the_build(wiki, tmp_path):
+    write_notes(wiki, f'"{GROUP}.open" = {{ en = "Opens" }}\n')
+    with pytest.raises(WikiError, match=f"{GROUP}.open has no ja"):
         build(wiki, tmp_path / "site", version="1.0")

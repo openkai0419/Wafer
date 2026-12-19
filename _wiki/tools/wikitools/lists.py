@@ -4,7 +4,7 @@
 import json
 import tomllib
 from collections.abc import Iterable, Iterator
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from html import escape
 from pathlib import Path
 
@@ -13,7 +13,8 @@ from wikitools.parts import WikiError, bilingual
 REPO = Path(__file__).resolve().parents[3]
 LISTS_FILE = "lists/app.json"
 PANELS_FILE = "lists/panels.toml"
-DESCRIPTIONS_FILE = "lists/commands.toml"
+NOTES_DIR = "lists/commands"
+MENU_KEY = "menu"
 COMMAND_FIELDS = ("id", "display", "visibility")
 PRIVATE = "private"
 HIDDEN = "hidden"
@@ -99,12 +100,22 @@ class Binding:
     outside: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class PageNotes:
+    """The descriptions of one command page (lists/commands/<group>.toml). With `menu`, the "/"-path of a menu of the app,
+    the page shows that menu row by row with a description each; without it, the table of the group's commands."""
+
+    menu: str
+    notes: dict[str, tuple[str, str]]
+
+
 @dataclass
 class AppLists:
     commands: list[dict]
     panels: list[dict]
     plugins: list[dict]  # {kind, name, extension, enabled}: every plugin the app can load, enabled or not
     extensions: list[str]
+    menus: list[dict] = field(default_factory=list)  # every row of the menus in order, as a new user finds them (debug op list_menus)
 
 
 def extension_folders(repo: Path) -> list[str]:
@@ -124,7 +135,7 @@ def _as_released(entry: dict) -> dict:
 def dump(app, repo: Path = REPO) -> AppLists:
     """Reads the lists from the running debug app (`App`); the extensions from the extensions folder."""
     commands = [_as_released(entry) for entry in app.op("list_commands")]
-    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo))
+    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo), app.op("list_menus"))
 
 
 def _json_items(items: list) -> str:
@@ -167,22 +178,29 @@ def load_panels(root: Path) -> list[dict]:
     return folders
 
 
-def load_descriptions(root: Path, lists: AppLists) -> dict[str, tuple[str, str]]:
-    """Command id -> its description (ja, en) from commands.toml; en is ja until it is translated."""
-    path = root / DESCRIPTIONS_FILE
-    if not path.is_file():
-        return {}
-    try:
-        entries = tomllib.loads(path.read_text("utf-8"))
-    except tomllib.TOMLDecodeError as exc:
-        raise WikiError(f"{DESCRIPTIONS_FILE}: {exc}") from exc
-    shown = {entry["id"] for entry in public_commands(lists)}
-    for command_id, entry in entries.items():
-        if command_id not in shown:
-            raise WikiError(f"{DESCRIPTIONS_FILE}: {command_id} is not a command of a command page")
-        if not isinstance(entry, dict) or "ja" not in entry:
-            raise WikiError(f"{DESCRIPTIONS_FILE}: {command_id} has no ja")
-    return {command_id: (entry["ja"], entry.get("en", entry["ja"])) for command_id, entry in entries.items()}
+def load_notes(root: Path, lists: AppLists) -> dict[str, PageNotes]:
+    """Command page id -> its notes, from lists/commands/<group>.toml: `menu` and, by command id ("<submenu>/" for a
+    submenu), {ja, en}; en is ja until it is translated."""
+    folder = root / NOTES_DIR
+    pages = command_groups(lists)
+    found: dict[str, PageNotes] = {}
+    for path in sorted(folder.glob("*.toml")) if folder.is_dir() else []:
+        where = f"{NOTES_DIR}/{path.name}"
+        page = COMMAND_PAGE.format(path.stem)
+        if page not in pages:
+            raise WikiError(f"{where}: there is no command page {page} (the file name is the group of its commands)")
+        try:
+            entries = tomllib.loads(path.read_text("utf-8"))
+        except tomllib.TOMLDecodeError as exc:
+            raise WikiError(f"{where}: {exc}") from exc
+        menu = entries.pop(MENU_KEY, "")
+        if not isinstance(menu, str):
+            raise WikiError(f"{where}: {MENU_KEY} must be the path of a menu, such as \"Widgets/GridViewer\"")
+        for key, entry in entries.items():
+            if not isinstance(entry, dict) or not isinstance(entry.get("ja"), str):
+                raise WikiError(f"{where}: {key} has no ja")
+        found[page] = PageNotes(menu, {key: (entry["ja"].strip(), entry.get("en", entry["ja"]).strip()) for key, entry in entries.items()})
+    return found
 
 
 def _require(entry: dict, keys: tuple[str, ...], what: str) -> None:
@@ -269,7 +287,7 @@ def command_title(ja: str, en: str) -> tuple[str, str]:
     return ja + (" " if ja[-1].isascii() else "") + "のコマンド", en + " commands"
 
 
-def _command_name(entry: dict) -> str:
+def command_name(entry: dict) -> str:
     name = escape(entry["display"])
     if entry["id"].startswith(RECOLLECT_PREFIX):
         target = entry["id"].split(".")[2]
@@ -288,7 +306,7 @@ def _where(binding: Binding, title: str) -> tuple[str, str]:
     return "", ""
 
 
-def _binding_html(binding: Binding, title: str) -> str:
+def binding_html(binding: Binding, title: str) -> str:
     where = _where(binding, title)
     note = f"<small>{bilingual(*map(escape, where))}</small>" if where[0] else ""
     return f"<kbd>{bilingual(escape(binding.ja), escape(binding.en))}{note}</kbd>"
@@ -296,23 +314,29 @@ def _binding_html(binding: Binding, title: str) -> str:
 
 def _command_row(entry: dict, inputs: list[Binding], description: tuple[str, str] | None, title: str) -> str:
     hidden = BINDING_ONLY if entry["visibility"] == HIDDEN else ""
-    keys = " ".join(_binding_html(binding, title) for binding in inputs)
+    keys = " ".join(binding_html(binding, title) for binding in inputs)
     about = "" if description is None else f"<td>{bilingual(*map(escape, description))}</td>"
-    return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th>{about}<td>{keys}</td></tr>'
+    return f'<tr id="{escape(entry["id"])}"><th scope="row">{command_name(entry)}{hidden}</th>{about}<td>{keys}</td></tr>'
+
+
+def command_head(page: str, lists: AppLists, card: str) -> str:
+    """The top of a command page: heading, lead (with the number of its commands) and the card to its panel's page."""
+    ja, en, ids = command_groups(lists)[page]
+    lead = bilingual(f"メニュー・キーボード・マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
+    return f'<h1>{bilingual(*command_title(ja, en))}</h1>\n<p class="lead">{lead}</p>\n{card}'
 
 
 def command_page(lists: AppLists, page: str, inputs: dict[str, list[Binding]], card: str = "", descriptions: dict[str, tuple[str, str]] | None = None) -> str:
-    """The whole main of a command page: heading, lead, the card to its panel's page and the table of its commands, with a
-    column of descriptions when any of them has one."""
-    ja, en, ids = command_groups(lists)[page]
+    """The whole main of a command page in the table form: its head and the table of its commands, with a column of
+    descriptions when any of them has one."""
+    ja, _, ids = command_groups(lists)[page]
     commands = {entry["id"]: entry for entry in lists.commands}
     descriptions = descriptions or {}
     described = any(command_id in descriptions for command_id in ids)
     rows = "".join(_command_row(commands[i], inputs.get(i, []), descriptions.get(i, ("", "")) if described else None, ja) for i in ids)
-    lead = bilingual(f"メニュー・キーボード・マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
     about = f'<th scope="col">{bilingual("説明", "Description")}</th>' if described else ""
     head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th>{about}<th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
-    return f'<h1>{bilingual(*command_title(ja, en))}</h1>\n<p class="lead">{lead}</p>\n{card}<table class="cmds">{head}<tbody>{rows}</tbody></table>'
+    return f'{command_head(page, lists, card)}<table class="cmds">{head}<tbody>{rows}</tbody></table>'
 
 
 def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:

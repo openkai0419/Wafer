@@ -28,6 +28,7 @@ from wikitools.shoot.turn import turn
 
 REPO = Path(__file__).resolve().parents[4]
 PROFILE = "debug-wiki"
+LISTS_PROFILE = "debug-wiki-lists"  # made fresh from the sample template for each read of the lists, so its menus show the defaults
 DATABASE = "Photos"
 TURN_LOCK = debug_profiles_dir() / f"{PROFILE}.shoot.lock"  # beside the profiles, so every worktree waits on the same file
 SCALE_ENV = "QT_SCALE_FACTOR"
@@ -198,6 +199,19 @@ class App:
                 yield app
             finally:
                 app.stop()
+
+    @classmethod
+    @contextmanager
+    def fresh(cls, checkout: Path = REPO, profile: str = LISTS_PROFILE) -> Iterator["App"]:
+        """Starts `profile` made anew from the sample template, as a new user would find the app, and deletes it on the way out."""
+        app = cls(DebugSession(), checkout)
+        try:
+            profile_setup.ensure_profile(checkout, fresh=True, on_progress=AppLogger.info, profile=profile)
+            app.session.start(checkout, profile)
+            yield app
+        finally:
+            app.session.close()
+            profile_setup.forget_profile(profile)
 
     def start(self, scale: float) -> None:
         before = os.environ.get(SCALE_ENV)

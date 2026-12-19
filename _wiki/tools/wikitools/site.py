@@ -11,7 +11,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from wikitools import lists
+from wikitools import lists, menus
 from wikitools.parts import Body, Media, WikiError, bilingual, card, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
@@ -146,7 +146,7 @@ class SectionIndexer(HTMLParser):
         super().__init__()
         self.ja, self.en = ja, en
         self.place = list(place or (ja, en))
-        self.stack: list[tuple[str, str | None, bool]] = []
+        self.stack: list[tuple[str, str | None, bool, bool]] = []  # tag, lang, left out of the index, the name of a row
         self.rows: list[dict] = []
         self.current: dict = {}
         self.start("", alias)
@@ -161,16 +161,16 @@ class SectionIndexer(HTMLParser):
             return
         if tag == "section" and "data-noindex" not in a:
             self.start(a.get("id", ""), a.get("data-alias", ""))
-        if tag == "tr" and "." in a.get("id", ""):
+        if tag in ("tr", "div") and "." in a.get("id", ""):
             self.start(a["id"])
-        self.stack.append((tag, a.get("lang"), "data-noindex" in a))
+        self.stack.append((tag, a.get("lang"), "data-noindex" in a, tag == "th" or "nm" in (a.get("class") or "").split()))
 
     def handle_endtag(self, tag):
         while self.stack and self.stack.pop()[0] != tag:
             pass
 
     def handle_data(self, data):
-        if not data.strip() or any(skip for *_, skip in self.stack):
+        if not data.strip() or any(skip for _, _, skip, _ in self.stack):
             return
         tags = [t for t, *_ in self.stack]
         if {"em", "script", "thead", "button"} & set(tags):
@@ -178,8 +178,8 @@ class SectionIndexer(HTMLParser):
         if "small" in tags:
             self.current["a"] += " " + data
             return
-        lang = next((lang for _, lang, _ in reversed(self.stack) if lang), None)
-        heading = "h2" in tags or "h1" in tags or ("th" in tags and "." in self.current["id"])
+        lang = next((lang for _, lang, _, _ in reversed(self.stack) if lang), None)
+        heading = "h2" in tags or "h1" in tags or (any(name for *_, name in self.stack) and "." in self.current["id"])
         where = "h" if heading else "t"
         for code in (lang,) if lang else ("ja", "en"):
             self.current[where][code] += data.strip() + " "
@@ -315,8 +315,9 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     app_lists = lists.load(root)
     command_groups = lists.command_groups(app_lists)
     inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
-    cards = panel_command_cards(app_lists, lists.load_panels(root), {leaf.page: leaf for leaf, _ in entries})
-    descriptions = lists.load_descriptions(root, app_lists)
+    panels = lists.load_panels(root)
+    cards = panel_command_cards(app_lists, panels, {leaf.page: leaf for leaf, _ in entries})
+    notes = lists.load_notes(root, app_lists)
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
     generated: set[str] = set()
@@ -325,7 +326,12 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
         if leaf.page in command_groups:
             if source.is_file():
                 raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
-            html = lists.command_page(app_lists, leaf.page, inputs, cards.get(leaf.page, ""), descriptions)
+            page_notes = notes.get(leaf.page, lists.PageNotes("", {}))
+            to_panel = cards.get(leaf.page, "")
+            if page_notes.menu:
+                html = menus.menu_page(app_lists, leaf.page, page_notes, inputs, to_panel, media, page_ids, panels)
+            else:
+                html = lists.command_page(app_lists, leaf.page, inputs, to_panel, {key: note for key, note in page_notes.notes.items() if note[0]})
             bodies[leaf.page] = Body(lists.command_title(*command_groups[leaf.page][:2])[0], "", "", html, [])
             generated.add(leaf.page)
         elif source.is_file():

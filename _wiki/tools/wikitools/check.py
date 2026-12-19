@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
 
-from wikitools import lists
+from wikitools import lists, menus
 from wikitools.parts import PATH_SEPARATOR, Body, Media, Node, parse
 from wikitools.site import STUB_TEXT, Site, load_nav
 
@@ -54,6 +54,9 @@ RULE_JS_ERROR = "JS エラー"
 RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
 RULE_BROKEN_LINK = "リンク切れ"
+RULE_NOTE_MISSING = "コマンドの説明が無い・空"
+RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
+NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA}
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,8 @@ def text_rows(body: Body) -> list[tuple[str, str]]:
             kind = "b"
         elif node.tag in ("p", "th", "td", "summary"):
             kind = node.tag
+        elif node.tag == "b" and any(_has_class(a, "tx") for a in above):
+            kind = "label"  # words of the app in a command's description, like the items of a menu path
         if kind and (text := _squash(_text(node, drop))):
             rows.append((kind, text))
         if node.tag == "p" and any(_has_class(n, "path") for n, _ in _walk(node.children)):
@@ -133,12 +138,15 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
     found: list[Finding] = []
     known = panel_names(panels) if panels is not None else None
     bare = "|".join(sorted({*BARE_PANEL_NAMES, *(known or ())}, key=len, reverse=True))
-    labels = sorted({m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)}, key=len, reverse=True)  # menu items are the app's own labels
+    labels = {m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)} | {t for kind, t in rows if kind == "label"}
+    labels = sorted(labels, key=len, reverse=True)  # menu items are the app's own labels
 
     def say(rule: str, text: str) -> None:
         found.append(Finding(page, rule, text[:60]))
 
     for kind, t in rows:
+        if kind == "label":
+            continue
         for word, use in WORDS.items():
             if word in t:
                 say(RULE_WORDS, f"{word} → {use}: {t}")
@@ -218,6 +226,13 @@ def check_lists(root: Path) -> list[Finding]:
     return [Finding("lists", RULE_MISSING, name) for name in lists.missing(lists.load(root), load_nav(root), lists.load_panels(root))]
 
 
+def check_notes(root: Path) -> list[Finding]:
+    """The descriptions of the command pages (lists/commands/): every command and submenu of a menu page has one, and none
+    is of a command the page does not show."""
+    app = lists.load(root)
+    return [Finding(page, NOTE_RULES[problem], key) for page, problem, key in menus.note_problems(app, lists.load_notes(root, app))]
+
+
 def user_name() -> str:
     try:
         return os.getlogin()
@@ -253,7 +268,7 @@ LOOK = r"""() => {
   const rgb = (s) => s.match(/[\d.]+/g).map(Number);
   const lum = (c) => { const v = c.slice(0, 3).map((x) => ((x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
   const behind = (e) => { for (; e; e = e.parentElement) { const c = rgb(cs(e).backgroundColor); if (c.length < 4 || c[3] > 0) return c; } return [0, 0, 0]; };
-  const TYPE = ['34px/700', '24px/700', '17px/700', '13px/700', '15px/400', '15px/500', '13px/400', '13px/500'];
+  const TYPE = ['34px/700', '24px/700', '17px/700', '15px/700', '13px/700', '15px/400', '15px/500', '13px/400', '13px/500'];
   const walk = document.createTreeWalker(document.body, 4);
   for (let n; n = walk.nextNode();) {
     const e = n.parentElement;
@@ -261,7 +276,7 @@ LOOK = r"""() => {
     const c = cs(e), kind = `${c.fontSize}/${c.fontWeight}`, a = lum(rgb(c.color)), b = lum(behind(e));
     if (!TYPE.includes(kind)) say(`文字の大きさ・太さが表にない ${kind}`, e);
     if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < __RATIO__) say('文字が背景に対して読みにくい', e);
-    if (c.fontWeight === '700' && !e.closest('h1,h2,button,summary,.brand,.cards a,.opts')) say('文中の太字', e);
+    if (c.fontWeight === '700' && !e.closest('h1,h2,button,summary,.brand,.cards a,.opts,.menu,.where')) say('文中の太字', e);
   }
   const colors = (e) => [e, ...e.querySelectorAll('*')].flatMap((x) => [null, '::before', '::after'].flatMap((p) => {
     const c = cs(x, p); if (p && c.content === 'none') return [];
@@ -277,7 +292,7 @@ LOOK = r"""() => {
     if (!e.getAttribute('alt') && !e.getAttribute('aria-label')) say('画像に説明がない', e);
     const w = e.naturalWidth || e.videoWidth, h = e.naturalHeight || e.videoHeight;
     if (w && Math.abs(w / h - e.getAttribute('width') / e.getAttribute('height')) > .01) say('画像の縦横比が元と違う', e);
-    if (innerWidth >= 1440 && Math.abs(e.getBoundingClientRect().width - e.getAttribute('width')) > .5) say('画像が等倍でない', e);
+    if (innerWidth >= 1440 && !e.closest('.menu') && Math.abs(e.getBoundingClientRect().width - e.getAttribute('width')) > .5) say('画像が等倍でない', e);
   });
   all('main .shot :is(button, a)', (e) => say('画像の上に押せるものがある', e));
   all('main section > h2', (h) => {
@@ -286,7 +301,7 @@ LOOK = r"""() => {
   });
   const DIST = [0, 8, 12, 20, 28, innerWidth <= 900 ? 48 : 64], CORNER = ['0px', '10px', '6px', '16px', '50%'];
   all('main *', (e) => {
-    if (e.closest('.map') || e.matches('.path *') || e.closest('.opts')) return;
+    if (e.closest('.map') || e.matches('.path *') || e.closest('.opts') || e.closest('.menu')) return;
     const c = cs(e);
     for (const p of ['marginTop', 'marginBottom']) if (!DIST.includes(parseFloat(c[p]))) say(`余白が決めた値でない ${c[p]}`, e);
     if (c.borderTopWidth !== '0px' && !c.borderTopLeftRadius.split(' ').every((x) => CORNER.includes(x))) say(`角の丸みが決めた値でない ${c.borderTopLeftRadius}`, e);
@@ -302,6 +317,7 @@ HOVER = """(e) => {
   const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
   return [words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor];
 }"""
+OPEN_MENUS = "document.querySelectorAll('.mi > button.nm').forEach((b) => b.click()); document.querySelectorAll('.mi.can > .ds').forEach((d) => d.click());"
 PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
 NAV_TEXT = r"""() => [...document.querySelectorAll('#nav a, #nav summary')].map((e) => {
   const c = e.cloneNode(true); c.querySelectorAll('[lang=en],em').forEach((x) => x.remove());
@@ -357,7 +373,7 @@ def check_browser(out: Path) -> list[Finding]:
             for theme in THEMES:
                 for name, path in pages.items():
                     page.goto(path.as_uri())
-                    page.evaluate(f"window.setTheme && setTheme('{theme}'); document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }})")
+                    page.evaluate(f"window.setTheme && setTheme('{theme}'); document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }}); {OPEN_MENUS}")
                     page.mouse.move(width - 2, 890)
                     page.wait_for_timeout(80)
                     where = f"{width} {theme}"

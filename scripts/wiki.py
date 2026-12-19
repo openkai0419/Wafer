@@ -38,14 +38,14 @@ def run_lists(args: argparse.Namespace) -> int:
     AppLogger.set_role("wiki")
     root = args.root.resolve()
     try:
-        with App.launch(ROOT) as app:
+        with App.fresh(ROOT) as app:
             app.idle(database=None)
             lists = dump(app, ROOT)
     except DebugError as exc:
         sys.stderr.write(f"{exc}\n")
         return 1
     save(root, lists)
-    counts = f"{len(lists.commands)} commands, {len(lists.panels)} panels, {len(lists.plugins)} plugins, {len(lists.extensions)} extensions"
+    counts = f"{len(lists.commands)} commands, {len(lists.menus)} menu rows, {len(lists.panels)} panels, {len(lists.plugins)} plugins, {len(lists.extensions)} extensions"
     sys.stdout.write(f"{counts} -> {root / LISTS_FILE}\n")
     return 0
 
@@ -96,6 +96,7 @@ def run_check(args: argparse.Namespace) -> int:
             *check.check_text(site, load_panels(root)),
             *check.check_media(site, scan_media(root / "media")),
             *check.check_lists(root),
+            *check.check_notes(root),
             *check.check_private(root),
             *check.check_browser(out),
         ]

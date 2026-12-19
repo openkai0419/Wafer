@@ -33,7 +33,8 @@ html { scroll-padding-top: 76px; }
 :root { --tight: 8px; --near: 12px; --below: 20px; --col: 28px; --round: 56px; --apart: 64px; --title: 34px; --head: 24px; --button: 17px; --text: 15px; --note: 13px;
   --go: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h10M9 4l4 4-4 4'/%3E%3C/svg%3E");
   --folder: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.8 12.6V3.4h4.4l1.6 1.9h6.4v7.3Z'/%3E%3C/svg%3E"); --sheet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 1.8h5.6l3.2 3.2v9.2H3.6ZM9 2v3.2h3.2'/%3E%3C/svg%3E");
-  --open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); }
+  --open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E");
+  --open-bold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E"); }
 body {
   margin: 0; background: var(--page); color: var(--fg);
   font: 400 var(--text)/1.8 "Noto Sans JP", "Yu Gothic UI", "Hiragino Sans", system-ui, sans-serif;
@@ -144,6 +145,37 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
 details table { margin-top: var(--near); }
 .cmds tr { scroll-margin-top: 80px; } .cmds :is(th, td) { padding-block: 6px; } .cmds.cmds :first-child { width: 340px; } .cmds kbd { margin-right: 16px; } .cmds kbd small { white-space: nowrap; } tr:target th { box-shadow: inset 3px 0 var(--blue); }
+/* Menu: a command page shows the app's menu as it is, so it has a popup's look, apart from tables, cards and buttons.
+   A row: mark (✓ on, ● chosen, by default) | name | description | default keys; lines between the last three break at a label and a separator.
+   A submenu opens below its row as a smaller popup in the page color; only its name and its bold green v open it.
+   A description shows two lines; a longer one, or one with a picture, gets a thin green v below and opens on a click (^ below it then). */
+.where { display: flex; align-items: baseline; gap: 14px; color: var(--muted); font-size: var(--note); font-weight: 700; } .where .path { color: var(--strong); font-size: var(--button); font-weight: 700; }
+.menu { --mark: 22px; --name: 200px; --keys: 200px; container-type: inline-size; margin-top: var(--near); padding: 6px 0; background: var(--mat); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 14px 36px var(--shadow); line-height: 1.7; }
+.nested { --name: 184px; --keys: 184px; margin: 4px 16px 10px 52px; padding: 6px 0; background: var(--page); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 20px var(--shadow); }
+.mi { display: grid; grid-template-columns: var(--mark) var(--name) minmax(0, 1fr) var(--mark) var(--keys); padding: 0 16px; scroll-margin-top: 80px; } .mi > * { padding-block: 5px; }
+.mi > .mk { grid-column: 1; color: var(--strong); text-align: center; }
+.mi > .nm { grid-column: 2; padding-right: 14px; color: var(--strong); font-weight: 700; }
+.mi > .ds { grid-column: 3; padding-inline: 14px 8px; border-left: 1px solid var(--line); color: var(--fg); }
+.mi > .kb { grid-column: 5; padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: var(--note); } .kb kbd { display: block; }
+.ml { padding: 8px 16px 2px calc(16px + var(--mark)); color: var(--muted); font-size: var(--note); font-weight: 700; }
+.ms { height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
+.mi:target { box-shadow: inset 3px 0 var(--blue); }
+/* submenu: the name and its v are one button */
+.mi > button.nm { grid-column: 1 / 3; align-self: start; position: relative; display: block; width: auto; height: auto; padding: 5px 14px 5px var(--mark); border: 0; border-radius: 0; font: inherit; font-weight: 700; text-align: left; white-space: normal; }
+.mi > button.nm::before { content: ""; position: absolute; left: 3px; top: calc(5px + (1lh - 16px) / 2); width: 16px; height: 16px; background: var(--green); -webkit-mask: var(--open-bold) center / contain no-repeat; mask: var(--open-bold) center / contain no-repeat; }
+.mi > button.nm[aria-expanded="true"]::before { transform: scaleY(-1); } .mi > button.nm:hover { color: var(--green); }
+/* description: two lines while closed, cut by the browser's ellipsis */
+.tx > * + * { margin-top: 4px; } .tx figure { margin-top: 8px; } .tx .shot { width: fit-content; }
+.mi:not(.open) .tx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .mi:not(.open) .tx figure { display: none; }
+.mi:is(.can, .open) > .ds { cursor: pointer; } .mi:is(.can, .open) > .ds:hover, .mi:is(.can, .open) > .ds:hover b { color: var(--green); }
+.mi:is(.can, .open) > .ds::after { content: ""; display: block; width: 16px; height: 1lh; background: var(--green); -webkit-mask: var(--open) left center / 16px no-repeat; mask: var(--open) left center / 16px no-repeat; }
+.mi.open > .ds::after { transform: scaleY(-1); }
+/* a narrow menu: the description goes below the name, the keys stay on the name's line */
+@container (max-width: 620px) {
+  .mi { grid-template-columns: var(--mark) auto minmax(0, 1fr); } .mi > .kb { grid-column: 3; grid-row: 1; padding-left: 12px; border: 0; text-align: right; }
+  .mi > .ds { grid-column: 2 / -1; grid-row: 2; padding: 0 0 5px; border: 0; } .mi > :is(.mk, .nm, .kb), .mi > button.nm { padding-bottom: 0; }
+  .nested { margin-left: calc(16px + var(--mark)); } .ml { padding-left: calc(16px + var(--mark)); }
+}
 footer { margin-top: var(--apart); text-align: right; }
 
 @media (max-width: 1439px) { section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); } }

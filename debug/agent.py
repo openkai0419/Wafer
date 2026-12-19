@@ -35,6 +35,7 @@ class DebugAgent(QtCore.QObject):
             "get_property": qt_inspect.get_property,
             "list_commands": qt_inspect.list_commands,
             "list_panels": qt_inspect.list_panels,
+            "list_menus": qt_inspect.list_menus,
             "list_plugins": qt_inspect.list_plugins,
             "run_command": qt_inspect.run_command,
             "modal_state": qt_inspect.modal_state,

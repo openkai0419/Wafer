@@ -115,6 +115,43 @@ def list_commands(filter: str = "") -> list[dict]:
     return entries
 
 
+def list_menus() -> list[dict]:
+    """Every row of the menus as the app builds them, in order: {menu, kind, ...} with `menu` the "/"-path of the menu it is in.
+    kind is "command" (id, checked: None when it has no check mark, radio: one of a group), "action" (a plain action: text,
+    checked, radio), "label", "separator" or "submenu" (name; its rows follow under menu + "/" + name)."""
+    from wafer.qt.commands.command.maker import MenuMaker
+    from wafer.qt.commands.command.menu import section_parts
+    from wafer.qt.commands.command.menu_builder import MenuTree
+
+    entries = MenuTree.layout(MenuMaker().all_roots().items)
+    registry = CommandRegistry.instance()
+    rows: list[dict] = []
+
+    def checks(source) -> dict:
+        if not source.checkable:
+            return {"checked": None, "radio": False}
+        return {"checked": bool(source.checked()) if source.checked is not None else False, "radio": bool(getattr(source, "action_group", ""))}
+
+    def visit(path: tuple[str, ...]) -> None:
+        menu = "/".join(path)
+        for entry in entries[path]:
+            if isinstance(entry, tuple):
+                rows.append({"menu": menu, "kind": "submenu", "name": entry[-1]})
+                visit(entry)
+            elif entry.kind == "sep":
+                rows.append({"menu": menu, "kind": "separator"})
+            elif entry.kind == "section":
+                text = section_parts(entry.token)[-1] if entry.action is None else entry.action.display
+                rows.append({"menu": menu, "kind": "label", "text": text})
+            elif entry.kind == "action":
+                rows.append({"menu": menu, "kind": "action", "text": entry.action.display or entry.action.path, **checks(entry.action)})
+            elif entry.kind == "cmd" and (command := registry.get_command(entry.command_id)) is not None:
+                rows.append({"menu": menu, "kind": "command", "id": entry.command_id, **checks(command.meta)})
+
+    visit(())
+    return rows
+
+
 def list_panels() -> list[dict]:
     window = _main_window()
     if window is None:

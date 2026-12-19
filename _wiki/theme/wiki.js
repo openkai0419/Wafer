@@ -52,6 +52,44 @@ $$('.clip').forEach((clip) => {
   sync();
 });
 
+/* Menu of a command page: a submenu opens below its row; a description longer than its two lines, or with a picture, opens on a click. */
+function fitNotes() {
+  $$('.mi:not(.open) > .ds').forEach((ds) => {
+    const tx = ds.firstElementChild;
+    const can = ds.offsetParent !== null && (!!tx.querySelector('figure') || tx.scrollHeight > tx.clientHeight + 1);
+    ds.parentElement.classList.toggle('can', can);
+    if (can) { ds.tabIndex = 0; ds.setAttribute('role', 'button'); ds.setAttribute('aria-expanded', 'false'); }
+    else { ds.removeAttribute('tabindex'); ds.removeAttribute('role'); ds.removeAttribute('aria-expanded'); }
+  });
+}
+function toggleNote(ds) {
+  const row = ds.parentElement;
+  if (!row.matches('.can, .open')) return;
+  ds.setAttribute('aria-expanded', String(row.classList.toggle('open')));
+  fitNotes();
+}
+$$('.mi > button.nm').forEach((b) => b.addEventListener('click', () => {
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', String(open));
+  b.parentElement.nextElementSibling.hidden = !open;
+  fitNotes();
+}));
+document.addEventListener('click', (e) => { const ds = e.target.closest('.mi > .ds'); if (ds && !e.target.closest('a')) toggleNote(ds); });
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.mi > .ds[role=button]')) { e.preventDefault(); toggleNote(e.target); } });
+function revealRow() {
+  const row = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  for (let box = row && row.closest('.nested'); box; box = box.parentElement.closest('.nested')) {
+    if (box.hidden) box.previousElementSibling.querySelector('button.nm').click();
+  }
+  if (row && row.closest('.nested')) row.scrollIntoView();
+}
+addEventListener('hashchange', revealRow);
+revealRow();
+let fitting = 0;
+addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fitNotes); });
+fitNotes();
+document.fonts.ready.then(fitNotes);
+
 const links = $$('#nav .toc a');
 const spy = () => {
   const y = innerHeight * .35;

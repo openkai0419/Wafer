@@ -40,11 +40,15 @@ def test_lists_does_not_wait_for_the_photos_database(monkeypatch, tmp_path):
             return []
 
     @contextmanager
-    def launch(*args, **kwargs):
+    def fresh(*args, **kwargs):
         yield FakeApp()
+
+    def launch(*args, **kwargs):
+        raise AssertionError("lists must read a fresh profile, not start the shoot's debug app")
 
     monkeypatch.setattr(sys, "argv", ["wiki.py"])
     monkeypatch.setattr(AppLogger, "set_role", lambda *a, **k: None)
+    monkeypatch.setattr(shoot_app.App, "fresh", fresh)
     monkeypatch.setattr(shoot_app.App, "launch", launch)
     use_cp932_console(monkeypatch)
     assert wiki.main(["lists", "--root", str(tmp_path)]) == 0

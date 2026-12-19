@@ -55,6 +55,11 @@ def test_menu_phrase():
     assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right), []))
 
 
+def test_menu_phrase_may_turn_an_item_off():
+    off = '<p>メニューの <b class="path">A<i></i>B</b> をオフにすると、隠れます。</p>'
+    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(off), []))
+
+
 def test_menu_items_are_read_apart_by_the_gap_rule():
     path = '<p>メニューの <b class="path">圧縮先<i></i>ZIP ファイル</b> を選択すると、まとまります。</p>'
     joined = "<p>圧縮先ZIP ファイルにまとまります。</p>"

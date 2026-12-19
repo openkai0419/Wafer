@@ -141,7 +141,7 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 
 ## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
 
-ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** を選択すると、バッジの表示／非表示が切り替わります。初期設定では表示されます。
+ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
 メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックして、4〜40 の数字を入力してください。初期設定は 8 です。
 

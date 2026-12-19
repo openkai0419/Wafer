@@ -143,7 +143,7 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 .stage { padding: var(--round); } .stage img { grid-area: 1 / 1; opacity: 0; transition: opacity .2s; } .stage img.on { opacity: 1; }
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
 details table { margin-top: var(--near); }
-.cmds tr { scroll-margin-top: 80px; } .cmds :is(th, td) { padding-block: 6px; } .cmds.cmds :first-child { width: 340px; } .cmds kbd { margin-right: 16px; } tr:target th { box-shadow: inset 3px 0 var(--blue); }
+.cmds tr { scroll-margin-top: 80px; } .cmds :is(th, td) { padding-block: 6px; } .cmds.cmds :first-child { width: 340px; } .cmds kbd { margin-right: 16px; } .cmds kbd small { white-space: nowrap; } tr:target th { box-shadow: inset 3px 0 var(--blue); }
 footer { margin-top: var(--apart); text-align: right; }
 
 @media (max-width: 1439px) { section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); } }

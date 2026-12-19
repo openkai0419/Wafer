@@ -25,7 +25,7 @@ WORDS = {
 }  # fmt: skip
 JA = "ぁ-んァ-ヶー一-龥"
 BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
-MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|から、)"
+MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|をオフにすると|から、)"
 CONTRAST_RATIO = 4.5
 COMMAND_TABLE = 'class="cmds"'
 NO_HOVER_PREFIX = "panel-"

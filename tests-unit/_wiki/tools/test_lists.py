@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from wikitools import lists
-from wikitools.lists import AppLists, command_groups, command_page, default_inputs, load, load_panels, missing, save
+from wikitools.lists import AppLists, Binding, command_groups, command_page, default_inputs, load, load_panels, missing, save
 from wikitools.parts import WikiError
 from wikitools.site import build, load_nav
 
@@ -73,15 +73,48 @@ def wiki(tmp_path):
 def test_mouse_binding_reads_like_the_wiki(tmp_path):
     wheel = {"button": "LEFT", "click": "WHEEL_UP", "modifiers": ["Control"]}
     held = {"button": "MIDDLE", "click": "SINGLE", "held": ["RIGHT"], "modifiers": []}
-    write_bindings(tmp_path, [], [{"key": wheel, "scopes": {"*": {"id": "a.zoom", "args": {}}}}, {"key": held, "scopes": {"A": {"id": "a.cycle", "args": {}}, "B": {"id": "a.cycle", "args": {}}}}])
+    write_bindings(tmp_path, [], [{"key": wheel, "scopes": {"*": {"id": "a.zoom", "args": {}}}}, {"key": held, "scopes": {"GridView": {"id": "a.cycle", "args": {}}, "ImageView": {"id": "a.cycle", "args": {}}}}])
     inputs = default_inputs(tmp_path)
-    assert inputs["a.zoom"] == [("Ctrl + ホイール上", "Ctrl + Wheel up")]
-    assert inputs["a.cycle"] == [("右ボタン + ホイールクリック", "Right button + Middle click")]
+    assert inputs["a.zoom"] == [Binding("Ctrl + ホイール上", "Ctrl + Wheel up")]
+    assert [(b.ja, b.en) for b in inputs["a.cycle"]] == [("右ボタン + ホイールクリック", "Right button + Middle click")]
 
 
 def test_key_binding_reads_like_the_wiki(tmp_path):
-    write_bindings(tmp_path, [{"key": {"modifier": "Control", "key": "A"}, "scopes": {"*": {"id": "a.all", "args": {}}}}, {"key": {"key": "Del"}, "scopes": {"*": {"id": "a.all", "args": {}}}}], [])
-    assert default_inputs(tmp_path)["a.all"] == [("Ctrl + A", "Ctrl + A"), ("Del", "Del")]
+    keys = [{"modifier": "Control", "key": "A"}, {"key": "Del"}, {"key": "Down"}, {"modifier": "SHIFT", "key": "Up"}]
+    write_bindings(tmp_path, [{"key": key, "scopes": {"*": {"id": "a.all", "args": {}}}} for key in keys], [])
+    labels = [(b.ja, b.en) for b in default_inputs(tmp_path)["a.all"]]
+    assert labels == [("Ctrl + A キー", "Ctrl + A"), ("Del キー", "Del"), ("↓ キー", "Down"), ("Shift + ↑ キー", "Shift + Up")]
+
+
+def test_a_binding_names_the_panels_it_works_in_and_the_panels_that_override_it(tmp_path):
+    click = {"button": "LEFT", "click": "SINGLE", "held": [], "modifiers": ["SHIFT"]}
+    scopes = {"GridView": {"id": "a.range", "args": {}}, "*": {"id": "a.open", "args": {}}}
+    wheel = {"button": "NONE", "click": "WHEEL_UP", "held": [], "modifiers": []}
+    viewers = {"ImageView": {"id": "a.next", "args": {}}, "VideoView": {"id": "a.next", "args": {}}, "MappingView": {"id": "a.zoom", "args": {}}}
+    write_bindings(tmp_path, [], [{"key": click, "scopes": scopes}, {"key": wheel, "scopes": viewers}])
+    inputs = default_inputs(tmp_path)
+    assert inputs["a.open"] == [Binding("Shift + クリック", "Shift + Left click", outside=("GridViewer",))]
+    assert inputs["a.range"] == [Binding("Shift + クリック", "Shift + Left click", only=("GridViewer",))]
+    assert inputs["a.next"] == [Binding("ホイール上", "Wheel up", only=("FileViewer",))]
+
+
+def test_a_binding_scope_without_a_panel_stops_the_lists(tmp_path):
+    write_bindings(tmp_path, [{"key": {"key": "F"}, "scopes": {"NewView": {"id": "a.f", "args": {}}}}], [])
+    with pytest.raises(WikiError, match="NewView"):
+        default_inputs(tmp_path)
+
+
+def test_the_panels_of_a_binding_follow_it_unless_the_page_is_that_panels():
+    inputs = {f"{GROUP}.open": [Binding("Shift + クリック", "Shift + click", outside=("Mapping",)), Binding("F キー", "F", only=("FileViewer",))]}
+    row = command_page(app_lists(), f"commands-{GROUP}", inputs).split(f'<tr id="{GROUP}.open">')[1]
+    assert '<span lang="ja">Shift + クリック</span><span lang="en">Shift + click</span><small><span lang="ja">（Mappingパネル以外）</span>' in row
+    assert '<span lang="ja">F キー</span><span lang="en">F</span><small><span lang="ja">（FileViewerパネル）</span>' in row
+    own = {f"{GROUP}.open": [Binding("クリック", "click", only=(GROUP_JA.removesuffix("パネル"),))]}
+    assert '<kbd><span lang="ja">クリック</span><span lang="en">click</span></kbd>' in command_page(app_lists(), f"commands-{GROUP}", own)
+
+
+def test_the_lead_lists_the_ways_to_run_with_a_dot():
+    assert "メニュー・キーボード・マウスで実行できる操作" in command_page(app_lists(), f"commands-{GROUP}", {})
 
 
 def test_private_commands_are_left_out():
@@ -91,12 +124,12 @@ def test_private_commands_are_left_out():
 
 
 def test_hidden_command_is_marked_binding_only():
-    page = command_page(app_lists(), f"commands-{GROUP}", {f"{GROUP}.open": [("Ctrl + O", "Ctrl + O")]})
+    page = command_page(app_lists(), f"commands-{GROUP}", {f"{GROUP}.open": [Binding("Ctrl + O キー", "Ctrl + O")]})
     rows = page.split("<tr ")
     hidden = next(row for row in rows if row.startswith(f'id="{GROUP}.hidden"'))
     shown = next(row for row in rows if row.startswith(f'id="{GROUP}.open"'))
     assert "（割り当て専用）" in hidden and "（割り当て専用）" not in shown
-    assert "<kbd>Ctrl + O</kbd>" in shown
+    assert '<kbd><span lang="ja">Ctrl + O キー</span><span lang="en">Ctrl + O</span></kbd>' in shown
     assert GROUP_JA in page and "（2 件）" in page
 
 

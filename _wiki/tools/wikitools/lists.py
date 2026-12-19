@@ -26,6 +26,18 @@ PANEL_PAGE = "panel-{}"
 COMMAND_PAGE = "commands-{}"
 
 KEY_NAMES = {"Control": "Ctrl", "CTRL": "Ctrl", "SHIFT": "Shift", "ALT": "Alt"}
+ARROWS = {"Up": "↑", "Down": "↓", "Left": "←", "Right": "→"}
+EVERYWHERE = "*"
+# Binding scope -> the panel (its wiki name) whose widget has it.
+SCOPE_PANELS = {
+    "GridView": "GridViewer",
+    "ImageView": "FileViewer",
+    "VideoView": "FileViewer",
+    "AnimatedView": "FileViewer",
+    "MappingView": "Mapping",
+    "FolderTree": "FolderTree",
+    "FolderManagerTree": "FolderManager",
+}
 MOUSE_BUTTONS = {"LEFT": ("", "Left "), "RIGHT": ("右", "Right "), "MIDDLE": ("ホイール", "Middle "), "X1": ("X1 ", "X1 "), "X2": ("X2 ", "X2 ")}
 CLICKS = {
     "SINGLE": ("クリック", "click"),
@@ -75,6 +87,16 @@ KINDS = ("viewer", "grid", "grid_overlay", "imageloader", "collector", "parser",
 BINDING_ONLY = f" <small>{bilingual('（割り当て専用）', '(binding only)')}</small>"
 
 NavItem = tuple[str, str, str] | tuple[str, str, list[tuple[str, str, str]]]
+
+
+@dataclass(frozen=True)
+class Binding:
+    """A default key or mouse button of a command: works only in the `only` panels, or everywhere but the `outside` ones."""
+
+    ja: str
+    en: str
+    only: tuple[str, ...] = ()
+    outside: tuple[str, ...] = ()
 
 
 @dataclass
@@ -170,9 +192,10 @@ def _require(entry: dict, keys: tuple[str, ...], what: str) -> None:
 
 
 def _key_label(key: dict) -> tuple[str, str]:
-    modifier = key.get("modifier")
-    text = " + ".join(filter(None, [KEY_NAMES.get(modifier, modifier), key["key"]]))
-    return text, text
+    modifier = KEY_NAMES.get(key.get("modifier"), key.get("modifier"))
+    ja = " + ".join(filter(None, [modifier, ARROWS.get(key["key"], key["key"])]))
+    en = " + ".join(filter(None, [modifier, key["key"]]))
+    return f"{ja} キー", en
 
 
 def _mouse_label(key: dict) -> tuple[str, str]:
@@ -185,18 +208,36 @@ def _mouse_label(key: dict) -> tuple[str, str]:
     return ja, en
 
 
-def default_inputs(repo: Path) -> dict[str, list[tuple[str, str]]]:
-    """Command id -> its default keys and mouse buttons, (ja, en) each."""
-    inputs: dict[str, list[tuple[str, str]]] = {}
+def _panels(scopes: Iterable[str], path: Path) -> tuple[str, ...]:
+    unknown = [scope for scope in scopes if scope not in SCOPE_PANELS]
+    if unknown:
+        raise WikiError(f"{path}: the binding scope {unknown[0]} has no panel (add it to lists.SCOPE_PANELS)")
+    return tuple(dict.fromkeys(SCOPE_PANELS[scope] for scope in scopes))
+
+
+def _bindings(item: dict, label: tuple[str, str], path: Path) -> Iterator[tuple[str, Binding]]:
+    """(command id, binding) for each command one key or button runs; a scope of its own wins over everywhere."""
+    scopes: dict[str, list[str]] = {}
+    for scope, target in item["scopes"].items():
+        scopes.setdefault(target["id"], []).append(scope)
+    for command_id, own in scopes.items():
+        if EVERYWHERE in own:
+            others = [scope for scope in item["scopes"] if scope not in own]
+            yield command_id, Binding(*label, outside=_panels(others, path))
+        else:
+            yield command_id, Binding(*label, only=_panels(own, path))
+
+
+def default_inputs(repo: Path) -> dict[str, list[Binding]]:
+    """Command id -> its default keys and mouse buttons."""
+    inputs: dict[str, list[Binding]] = {}
     for kind, label in (("key", _key_label), ("mouse", _mouse_label)):
         path = repo / "_resources" / f"{kind}_bindings" / "standard.json"
         try:
-            for item in json.loads(path.read_text("utf-8"))["items"]:
-                text = label(item["key"])
-                for scope in item["scopes"].values():
-                    known = inputs.setdefault(scope["id"], [])
-                    if text not in known:
-                        known.append(text)
+            items = json.loads(path.read_text("utf-8"))["items"]
+            for item in items:
+                for command_id, binding in _bindings(item, label(item["key"]), path):
+                    inputs.setdefault(command_id, []).append(binding)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise WikiError(f"{path}: {exc!r}") from exc
     return inputs
@@ -236,22 +277,39 @@ def _command_name(entry: dict) -> str:
     return name
 
 
-def _command_row(entry: dict, inputs: list[tuple[str, str]], description: tuple[str, str] | None) -> str:
+def _where(binding: Binding, title: str) -> tuple[str, str]:
+    """Where a binding works, (ja, en); nothing when it works everywhere or only in the panel the page is about."""
+    if binding.outside:
+        names = binding.outside
+        return "（" + "・".join(f"{name}パネル" for name in names) + "以外）", " (not in the " + ", ".join(names) + " panel)"
+    if binding.only and not all(f"{name}パネル" in title for name in binding.only):
+        names = binding.only
+        return "（" + "・".join(f"{name}パネル" for name in names) + "）", " (" + ", ".join(names) + " panel)"
+    return "", ""
+
+
+def _binding_html(binding: Binding, title: str) -> str:
+    where = _where(binding, title)
+    note = f"<small>{bilingual(*map(escape, where))}</small>" if where[0] else ""
+    return f"<kbd>{bilingual(escape(binding.ja), escape(binding.en))}{note}</kbd>"
+
+
+def _command_row(entry: dict, inputs: list[Binding], description: tuple[str, str] | None, title: str) -> str:
     hidden = BINDING_ONLY if entry["visibility"] == HIDDEN else ""
-    keys = " ".join(f"<kbd>{bilingual(escape(ja), escape(en))}</kbd>" for ja, en in inputs)
+    keys = " ".join(_binding_html(binding, title) for binding in inputs)
     about = "" if description is None else f"<td>{bilingual(*map(escape, description))}</td>"
     return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th>{about}<td>{keys}</td></tr>'
 
 
-def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]], card: str = "", descriptions: dict[str, tuple[str, str]] | None = None) -> str:
+def command_page(lists: AppLists, page: str, inputs: dict[str, list[Binding]], card: str = "", descriptions: dict[str, tuple[str, str]] | None = None) -> str:
     """The whole main of a command page: heading, lead, the card to its panel's page and the table of its commands, with a
     column of descriptions when any of them has one."""
     ja, en, ids = command_groups(lists)[page]
     commands = {entry["id"]: entry for entry in lists.commands}
     descriptions = descriptions or {}
     described = any(command_id in descriptions for command_id in ids)
-    rows = "".join(_command_row(commands[i], inputs.get(i, []), descriptions.get(i, ("", "")) if described else None) for i in ids)
-    lead = bilingual(f"メニュー、キーボード、マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
+    rows = "".join(_command_row(commands[i], inputs.get(i, []), descriptions.get(i, ("", "")) if described else None, ja) for i in ids)
+    lead = bilingual(f"メニュー・キーボード・マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
     about = f'<th scope="col">{bilingual("説明", "Description")}</th>' if described else ""
     head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th>{about}<th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
     return f'<h1>{bilingual(*command_title(ja, en))}</h1>\n<p class="lead">{lead}</p>\n{card}<table class="cmds">{head}<tbody>{rows}</tbody></table>'

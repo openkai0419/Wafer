@@ -160,25 +160,41 @@ def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkey
             assert [Image.open(tmp_path / f"m_{k}.png").width for k in (0, 1)] == [290, 190]
 
 
+ROOT = (0, 0, 10, 10)
+POPUPS = {"": [ROOT], "File": [(-10, 0, 0, 10), ROOT], "Process": [(20, 0, 30, 10), ROOT], "Widgets": [(20, 5, 30, 15), ROOT]}
+
+
+def menu_app(monkeypatch, shown):
+    """An app whose menu button opens, try by try, the root menu and the submenu titled shown[try] ("": none) on top of it."""
+    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
+    tries = iter(shown)
+    app = SimpleNamespace(taken=set(), recorded={}, at_scale=lambda scale: None, size=lambda w, h: None, open_windows=lambda: set(), key=lambda key: None, close_menus=lambda: None)
+    app.mouse = lambda *a: setattr(app, "top", next(tries))
+    app.op = lambda op, **k: {"title": app.top} if op == "modal_state" else None
+    app.print_popups = lambda name, window, before: POPUPS[app.top]
+    app.record = app.recorded.__setitem__
+    return app
+
+
 def test_main_menu_opens_the_menus_again_when_a_submenu_did_not_open(monkeypatch):
     """The submenu sometimes stays shut: the shot is taken again instead of composing a picture without it."""
-    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
-    opened = iter([[(0, 0, 10, 10)], [(20, 0, 30, 10), (0, 0, 10, 10)]])
-    recorded = {}
-    app = SimpleNamespace(
-        taken=set(),
-        at_scale=lambda scale: None,
-        size=lambda w, h: None,
-        open_windows=lambda: set(),
-        mouse=lambda *a: None,
-        op=lambda *a, **k: None,
-        key=lambda key: None,
-        close_menus=lambda: None,
-        print_popups=lambda name, window, before: next(opened),
-        record=recorded.__setitem__,
-    )
+    app = menu_app(monkeypatch, ["", "Widgets"])
     scenes.main_menu(app, "m", "Widgets")
-    assert recorded == {"m": {"popups": [(20, 0, 30, 10), (0, 0, 10, 10)]}}
+    assert app.recorded == {"m": {"popups": POPUPS["Widgets"]}}
+
+
+def test_main_menu_opens_the_menus_again_when_another_submenu_opened(monkeypatch):
+    """File's submenu has opened for Process: as many menus as asked, yet the picture would show the wrong one."""
+    app = menu_app(monkeypatch, ["File", "Process"])
+    scenes.main_menu(app, "m", "Process")
+    assert app.recorded == {"m": {"popups": POPUPS["Process"]}}
+
+
+def test_main_menu_stops_when_the_submenu_never_opens_right(monkeypatch):
+    app = menu_app(monkeypatch, ["File"] * scenes.MENU_TRIES)
+    with pytest.raises(RuntimeError, match="Process"):
+        scenes.main_menu(app, "m", "Process")
+    assert app.recorded == {}
 
 
 USER_PATH = "C:/Users/x/Pictures/2025 City/a.jpg"

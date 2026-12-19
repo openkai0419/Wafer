@@ -493,7 +493,7 @@ def build_server(session: DebugSession) -> MCPServer:
     def run_command(id: str, args: dict | None = None, target: str | None = None) -> Any:
         return session.run_command(id, args, target)
 
-    @tool(f"Title, labels, fields and buttons of the open popup, such as a menu over a dialog, else of the modal dialog (null when none). {TARGET_HELP}")
+    @tool(f"Title (a menu's: the item that opens it), labels, fields and buttons of the open popup, such as a menu over a dialog, else of the modal dialog (null when none). {TARGET_HELP}")
     def modal_state(target: str | None = None) -> Any:
         return agent("modal_state", target)
 

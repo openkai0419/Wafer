@@ -150,6 +150,17 @@ def test_modal_state_describes_a_menu_opened_over_a_dialog(qtbot, menu_over_dial
     assert [b["text"] for b in state["buttons"]] == ["First", "Second"]
 
 
+def test_modal_state_names_an_open_menu_by_its_title(qtbot):
+    """A menu has no window title; a submenu is told apart by the title of the item that opens it."""
+    menu = QtWidgets.QMenu("&Process")
+    qtbot.addWidget(menu)
+    menu.addAction("Quit")
+    menu.popup(QtCore.QPoint(10, 10))
+    qtbot.waitUntil(lambda: QtWidgets.QApplication.activePopupWidget() is menu)
+    assert qt_inspect.modal_state()["title"] == "Process"
+    menu.close()
+
+
 def test_widget_tree_lists_the_items_of_a_menu_with_their_boxes(qtbot, menu_over_dialog):
     _, menu = menu_over_dialog
     menu.addSeparator()

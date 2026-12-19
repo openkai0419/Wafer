@@ -203,7 +203,8 @@ def wait_menu(app: App, process: str | None = None) -> dict | None:
 
 def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...] = ()) -> None:
     """The menu of the menu button, `item` opened, as the windows it shows: shots/<name>_<k>.png, the submenu first.
-    Known flake of unknown cause: now and then the submenu of `item` stays shut, so the menus are opened again (MENU_TRIES)."""
+    Known flakes of unknown cause: now and then the submenu of `item` stays shut, or another one (File's) opens in its place.
+    The menus are then opened again, and the shot stops when they are still wrong after MENU_TRIES tries."""
     if f"{name}_0" in app.taken:
         return
     app.at_scale(2.0)
@@ -220,13 +221,18 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
             app.key(key)
             time.sleep(0.5)
         time.sleep(1)
-        rects = app.print_popups(name, MENU, before)
+        top = (app.op("modal_state") or {}).get("title")
+        if item and top != item:
+            wrong = f"the menu on top is {top!r}, not {item!r}"
+        else:
+            rects = app.print_popups(name, MENU, before)
+            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else ""
         app.close_menus()
-        if len(rects) == menus:
+        if not wrong:
             app.record(name, {"popups": rects})
             return
-        AppLogger.warning(f"[wiki] {name}: {len(rects)} menus opened instead of {menus}; opening them again")
-    raise RuntimeError(f"{name}: the menu button did not open {menus} menus in {MENU_TRIES} tries")
+        AppLogger.warning(f"[wiki] {name}: {wrong}; opening them again")
+    raise RuntimeError(f"{name}: the menu button did not open {item or 'its menu'} right in {MENU_TRIES} tries")
 
 
 def tray_menu(app: App) -> None:

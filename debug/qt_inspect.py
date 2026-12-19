@@ -165,12 +165,14 @@ def modal_state() -> dict | None:
         return None
     widgets = _visible_widgets(modal)
     if isinstance(modal, QtWidgets.QMenu):
+        title = _plain_text(modal.title())
         buttons = [_action_state(action) for action in modal.actions() if not action.isSeparator() and action.isVisible()]
     else:
+        title = modal.windowTitle()
         buttons = [_button_state(w) for w in widgets if isinstance(w, QtWidgets.QAbstractButton)]
     return {
         "id": shiboken6.getCppPointer(modal)[0],
-        "title": modal.windowTitle(),
+        "title": title,
         "class": type(modal).__name__,
         "object_name": modal.objectName(),
         "labels": [w.text() for w in widgets if isinstance(w, QtWidgets.QLabel) and w.text()],

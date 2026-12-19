@@ -33,4 +33,5 @@ en = "For developers"
 items = [
   { page = "dev-plugin", ja = "プラグインの作成", en = "Write a plugin" },
   { page = "dev-debug", ja = "開発環境とデバッグ", en = "Development setup" },
+  { page = "feedback", ja = "フィードバック・不具合の報告", en = "Feedback and bug reports" },
 ]

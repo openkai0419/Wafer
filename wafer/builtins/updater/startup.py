@@ -105,4 +105,4 @@ def log_startup_update_check() -> None:
     state.record_latest_result(info.latest_version)
     if not should_notify_update(info, state.skipped_version()):
         return
-    AppLogger.warning(f"Update available: {info.latest_version} (current {__version__}). Open the WebUI window or Viewer to apply.")
+    AppLogger.warning("Update available. Open the WebUI window or Viewer to apply it.")

@@ -202,18 +202,30 @@ def test_startup_check_presents_for_webui(monkeypatch):
     assert widget.record_state is False
 
 
-def test_log_startup_update_check_reports_available(monkeypatch):
-    logs = []
-    monkeypatch.setattr(startup.AppLogger, "warning", staticmethod(lambda msg, **kwargs: logs.append(msg)))
+def test_a_newer_version_found_at_startup_is_logged_once(tmp_path, monkeypatch, app_logs):
+    from wafer.builtins.updater import service
+
+    class _Response:
+        text = ""
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"tag_name": "v0.6.19", "html_url": "https://github.com/openkai0419/Wafer/releases/tag/v0.6.19", "body": "notes"}
+
+    monkeypatch.setattr(service, "resolve_cache_path", lambda rel: str(tmp_path / rel))
+    monkeypatch.setattr("requests.get", lambda *args, **kwargs: _Response())
     monkeypatch.setattr(startup.state, "is_auto_check_enabled", lambda: True)
     monkeypatch.setattr(startup.state, "skipped_version", lambda: "")
     monkeypatch.setattr(startup.state, "record_latest_result", lambda version: None)
     monkeypatch.setattr(startup, "process_apply_results", lambda: None)
-    monkeypatch.setattr(startup, "check_for_updates", lambda: _new_result())
+    monkeypatch.setattr(startup, "check_for_updates", lambda: service.check_for_updates(current_version="0.6.18"))
 
     startup.log_startup_update_check()
 
-    assert any("Update available" in m for m in logs)
+    assert [text for _, text in app_logs if "0.6.19" in text] == ["[Updater] Update check: latest v0.6.19 (current v0.6.18)"]
+    assert any(level == "warning" and "Open the WebUI window or Viewer" in text for level, text in app_logs)
 
 
 def test_log_startup_update_check_silent_when_up_to_date(monkeypatch):

@@ -3,6 +3,7 @@ from PySide6 import QtGui, QtWidgets
 
 from wafer.qt.palette import DARK, LIGHT
 from wafer.qt.theme import ThemeManager
+from wafer.qt.widgets import toast as toast_module
 from wafer.qt.widgets.toast import MAX_TOASTS, Toast, show_toast, toast_colors
 
 
@@ -62,13 +63,58 @@ def test_toasts_stack_downward_on_the_same_target(qtbot):
 
     first = show_toast(target, "first", "info")
     second = show_toast(target, "second", "warning")
-    third = show_toast(target, "third", "error")
+    third = show_toast(target, "third", "info")
 
     assert first.parent() is window
     assert first.x() == second.x() == third.x()
     assert first.y() + first.height() <= second.y()
     assert second.y() + second.height() <= third.y()
     assert target.mapToGlobal(target.rect().topLeft()).y() <= first.y()
+    window.close()
+
+
+def target_center(target):
+    return target.mapToGlobal(target.rect().center())
+
+
+def test_error_shows_at_the_center_of_the_target_apart_from_other_toasts(qtbot):
+    window, target = make_target(qtbot)
+
+    info = show_toast(target, "info", "info")
+    error = show_toast(target, "disk full", "error")
+    later = show_toast(target, "later", "info")
+
+    center = target_center(target)
+    assert abs(error.geometry().center().x() - center.x()) <= 1
+    assert abs(error.geometry().center().y() - center.y()) <= 1
+    assert later.y() == info.y() + info.height() + info.spacing
+    window.close()
+
+
+def test_errors_stack_around_the_center(qtbot):
+    window, target = make_target(qtbot)
+    errors = [show_toast(target, f"error {i}", "error") for i in range(3)]
+
+    qtbot.waitUntil(lambda: all(error.pos() == error.anchor_position() for error in errors), timeout=2000)
+    for upper, lower in zip(errors, errors[1:]):
+        assert upper.y() + upper.height() <= lower.y()
+    middle = (errors[0].geometry().top() + errors[-1].geometry().bottom()) // 2
+    assert abs(middle - target_center(target).y()) <= 1
+    window.close()
+
+
+def test_error_stays_longer_than_other_toasts(qtbot, monkeypatch):
+    monkeypatch.setattr(toast_module, "DURATION_MS", 50)
+    monkeypatch.setattr(toast_module, "ERROR_DURATION_MS", 60_000)
+    window, target = make_target(qtbot)
+    info = show_toast(target, "info", "info")
+    error = show_toast(target, "error", "error")
+    destroyed = []
+    info.destroyed.connect(lambda: destroyed.append(True))
+
+    qtbot.waitUntil(lambda: bool(destroyed), timeout=3000)
+
+    assert error.isVisible()
     window.close()
 
 

@@ -1,13 +1,14 @@
 """Viewing pictures and videos: the panels of a window, the three panels working together, the film of showing the next file,
 and the film of the FileViewer showing a photo, a video and an animated picture."""
 
+import re
 import subprocess
 import time
 
 from PIL import Image, ImageDraw, ImageSequence
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import App, split
+from wikitools.shoot.app import CALL_TIMEOUT, App, split
 from extensions.ffmpeg._downloader import get_ffmpeg_path
 from wikitools.shoot.compose import KEY_INK, G, THEMES, annotate, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
@@ -24,6 +25,7 @@ FPS = 30
 TYPES_PRESS, TYPES_END = (1.6, 5.2), 8.8
 SHOWN_AFTER = 0.1  # the next file shows this long after ↓
 KEY_LIT = 0.24  # how long the key picture stays lit
+BAR_SECONDS = 4  # the control bar is shot at 0, 1, 2 and 3 s of the video: the film plays its first 3.6 s
 
 
 def capture(app: App) -> None:
@@ -82,10 +84,35 @@ def types_steps(app: App) -> None:
         time.sleep(1.5)
         app.idle()
         app.shot(f"look_types_{i}", settle=i < 2)
+        if i == 1:
+            video_bar_steps(app)
     app.go("fv.prev_file")
     app.go("fv.prev_file")
     time.sleep(1)
     app.idle()
+
+
+def video_bar_steps(app: App) -> None:
+    """The control bar of the video, kept shown: once playing (for its pause button) and paused at each whole second of the
+    part the film plays, so that its time and seek bar follow the frames compose pastes. A second forward is a second of
+    frame steps: a seek lands on a key frame, and the clip has one only every few seconds."""
+    show_video_bar_as_on_hover(app)
+    app.shot("look_types_bar", settle=False)
+    app.go("vview.toggle_pause")
+    app.go("vview.seek_backward", seconds=10)
+    for second in range(BAR_SECONDS):
+        for _ in range(clip_fps() if second else 0):
+            app.go("vview.frame_step")
+        time.sleep(1)
+        app.shot(f"look_types_bar{second}")
+
+
+def show_video_bar_as_on_hover(app: App) -> None:
+    """What the mouse over the bar does (show it, stop the timer that hides it): the bar shows on mouse moves over mpv's
+    native window, which a sent mouse move does not reach. get_property calls a method it is given."""
+    for method in ("_show_controls", "_on_control_enter"):
+        app.session.call("get_property", {"name": "VideoViewerWidget", "prop": method}, None, CALL_TIMEOUT)
+    time.sleep(0.5)
 
 
 def compose() -> None:
@@ -191,14 +218,15 @@ def next_film() -> None:
 
 
 def types_film() -> None:
-    """The FileViewer showing a photo, a video and an animated picture in turn, the ↓ key below lit while it is pressed."""
+    """The FileViewer showing a photo, a video (its control bar shown) and an animated picture in turn, the ↓ key below lit
+    while it is pressed."""
     data = [record(f"look_types_{i}") for i in range(3)]
     s = data[0]["scale"]
     cx, cy, cw, ch = data[0]["ContentViewerWidget"][0][:4]
     k = (PAGE_W - 2 * G) * 2 / (cw * s)
 
-    def panel(i):
-        p = load(f"look_types_{i}").crop((round(cx * s), round(cy * s), round((cx + cw) * s), round((cy + ch) * s)))
+    def panel(name):
+        p = load(name).crop((round(cx * s), round(cy * s), round((cx + cw) * s), round((cy + ch) * s)))
         return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS)
 
     def place(widget, size):  # where a picture of `size` is drawn contained and centered in `widget` of shot 1 or 2, panel px
@@ -213,7 +241,17 @@ def types_film() -> None:
     cell_at, cell_size = place(data[2]["AnimatedViewerWidget"][0], cells[0].size)
     cells = [c.resize(cell_size, Image.LANCZOS) for c in cells]
     clip_at, clip_size = place(data[1]["VideoViewerWidget"][0], (1920, 1080))
-    stills = [panel(i) for i in range(3)]
+    stills = [panel(f"look_types_{i}") for i in range(3)]
+    bx, by, bw, bh = ((v - o) * s * k for v, o in zip(record("look_types_bar")["VideoControlBar"][0][:4], (cx, cy, 0, 0)))
+    bar_box = (round(bx), round(by), round(bx + bw), round(by + bh))
+    px, py, pw, ph = ((v - o) * s * k for v, o in zip(min(record("look_types_bar")["_MediaButton"])[:4], (cx, cy, 0, 0)))
+    pause_box = (round(px), round(py), round(px + pw), round(py + ph))
+    pause = panel("look_types_bar").crop(pause_box)
+    bars = []
+    for second in range(BAR_SECONDS):
+        bar = panel(f"look_types_bar{second}")
+        bar.paste(pause, pause_box[:2])
+        bars.append(bar.crop(bar_box))
     for theme in THEMES:
         on, idle, key = KEY_INK[theme]
         chips = {lit: down_key(lit, on, idle, key) for lit in (False, True)}
@@ -226,6 +264,7 @@ def types_film() -> None:
                 picture = stills[i].copy()
                 if i == 1:
                     picture.paste(next(clip), clip_at)
+                    picture.paste(bars[min(int(t - shown[0]), BAR_SECONDS - 1)], bar_box[:2])
                 elif i == 2:
                     ms = (t - shown[1]) * 1000
                     picture.paste(cells[int(ms // ANIMATION_MS) % len(cells)], cell_at)
@@ -235,6 +274,12 @@ def types_film() -> None:
                 if n == 0:
                     poster(frame, f"types{theme}")
                 write(frame)
+
+
+def clip_fps() -> int:
+    """The frame rate of the video, rounded: what ffmpeg says of its stream."""
+    info = subprocess.run([get_ffmpeg_path(), "-hide_banner", "-i", str(video_file(1))], capture_output=True, text=True, encoding="utf-8").stderr
+    return round(float(re.search(r"([\d.]+) fps", info).group(1)))
 
 
 def clip_frames(size: tuple[int, int], count: int):

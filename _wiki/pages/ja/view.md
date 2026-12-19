@@ -3,9 +3,7 @@ lead: バックグラウンドで収集したファイルは、Viewer でサム�
 
 ## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
 
-Viewer の画面はいくつかのパネルでできています。パネルごとに表示する内容や操作が違います。
-
-初期設定では次の 6 つのパネルが表示されます。
+Viewer の画面はいくつかのパネルでできています。パネルごとに表示する内容や操作が違います。初期設定では次の 6 つのパネルが表示されます。
 
 ※ パネルの配置は変更できます。くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
 
@@ -14,15 +12,19 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ## ファイルを表示する {#show data-alias="開く 表示 ダブルクリック 情報 プレビュー GridViewer FileViewer MetaViewer"}
 
-[GridViewerパネル](panel-grid.md)のファイル（1）をダブルクリックすると、FileViewerパネル（2）に表示されます。
-
-そのファイルの情報は MetaViewerパネル（3）に表示されます。
+[GridViewerパネル](panel-grid.md)のファイル（1）をダブルクリックすると、FileViewerパネル（2）に表示されます。そのファイルの情報は MetaViewerパネル（3）に表示されます。
 
 ※ 1 回クリックするとファイルが選択されます。FileViewerパネルには表示されません。
 
 ※ 表示される情報について、くわしくは「[MetaViewerパネル](panel-meta-viewer.md)」をご覧ください。
 
 ![GridViewerパネルでダブルクリックしたファイルが FileViewerパネルに表示され、その情報が MetaViewerパネルに表示されたところ](view_flow)
+
+## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
+
+初期設定では GridViewerパネルに並んでいる順に FileViewerパネルで次・前のファイルを表示できます。FileViewerパネルにカーソルを合わせて ↓ キーを押すと次のファイル、↑ キーを押すと前のファイルを表示します。FileViewerパネルの右半分をクリックすると次のファイル、左半分をクリックすると前のファイルを表示します。
+
+![FileViewerパネルの右半分と左半分をクリックして GridViewerパネルに並んでいる順にファイルを切り替えたところ](next)
 
 ## ファイルの種類ごとの表示 {#types data-alias="種類 形式 拡張子 対応 画像 動画 アニメーション GIF APNG 再生 音量 シークバー 拡大 縮小 ズーム image video animated"}
 
@@ -37,16 +39,6 @@ FileViewerパネルはファイルの種類に合わせた拡張機能で表示�
 ※ 拡張機能をインストールしていないと、画像は小さい画像で表示されます。動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
 ![FileViewerパネルで ↓ キーを押して、写真・動画・アニメーション画像を順に表示したところ](types)
-
-## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
-
-初期設定では GridViewerパネルに並んでいる順に FileViewerパネルで次・前のファイルを表示できます。
-
-FileViewerパネルにカーソルを合わせて ↓ キーを押すと次のファイル、↑ キーを押すと前のファイルを表示します。
-
-FileViewerパネルの右半分をクリックすると次のファイル、左半分をクリックすると前のファイルを表示します。
-
-![FileViewerパネルの右半分と左半分をクリックして GridViewerパネルに並んでいる順にファイルを切り替えたところ](next)
 
 ## FileViewerパネルで操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
 

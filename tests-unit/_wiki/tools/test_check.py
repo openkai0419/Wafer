@@ -28,6 +28,11 @@ def test_word_table_flags_long_vowel_browser_but_not_browser():
     assert check_text(site_of("<p>ブラウザで開きます。</p>"), []) == []
 
 
+def test_sentence_may_end_with_douzo_but_not_plain_form():
+    assert check_text(site_of("<p>こちらへどうぞ。</p>"), []) == []
+    assert rules(check_text(site_of("<p>こちらへ送る。</p>"), [])) == {"文の終わりが「〜ます。」などでない"}
+
+
 def test_stub_and_command_pages_are_not_checked():
     pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
     assert check_text(Site(pages, []), []) == []

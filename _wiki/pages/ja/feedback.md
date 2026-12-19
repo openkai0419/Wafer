@@ -31,9 +31,9 @@ Wafer を起動し直すとログファイルはほとんど消えるので、�
 
 ## 連絡先 {#contact data-alias="問い合わせ 連絡 送り先 GitHub Issues X Twitter DM 意見 要望 感想 質問 バグ 不具合"}
 
-[GitHub の Issues](https://github.com/openkai0419/Wafer/issues) の本文の欄に、コピーしたバージョンを貼り付けてください。ZIP ファイルは本文の欄にドラッグ & ドロップすると添付されます。[X](https://x.com/ookobara) の DM で送ることもできます。
+[GitHub の Issues](https://github.com/openkai0419/Wafer/issues) の本文の欄に、コピーしたバージョンを貼り付けてください。ZIP ファイルは本文の欄にドラッグ & ドロップすると添付されます。
 
-感想や質問、要望などは [X](https://x.com/ookobara) で受け付けています。
+[X](https://x.com/ookobara) の DM でも受け付けています。感想や質問、要望などもこちらへどうぞ。
 
 ※ GitHub の Issues に書くには GitHub のアカウントが必要です。書いた内容は誰でも見られます。
 

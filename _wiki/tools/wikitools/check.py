@@ -165,7 +165,7 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
             say(RULE_STEP_END, t)
         if kind in ("p", "note"):
             for sentence in filter(None, re.split(r"(?<=。)", t)):
-                if not re.search(r"(ます|ません|です|ください)。$", sentence):
+                if not re.search(r"(ます|ません|です|ください|どうぞ)。$", sentence):
                     say(RULE_SENTENCE_END, sentence)
         if "くわしくは" in t and not re.search(r"くわしくは「[^」]+」をご覧ください。", t):
             say(RULE_SEE_ALSO, t)

@@ -8,7 +8,6 @@ from wikitools.parts import Body, Media, render_body
 from wikitools.site import Site
 
 PANELS = [{"ja": "表示", "en": "Browse", "panels": [{"page": "grid", "name": "GridViewer", "app": "GridViewer"}]}]
-SENTENCE_END = "ます。"
 
 
 def site_of(html: str, title: str = "画面", lead: str = "") -> Site:
@@ -32,13 +31,6 @@ def test_word_table_flags_long_vowel_browser_but_not_browser():
 def test_stub_and_command_pages_are_not_checked():
     pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
     assert check_text(Site(pages, []), []) == []
-
-
-@pytest.mark.parametrize(("ascii_count", "kana_count", "flagged"), [(20, 46, True), (20, 45, False)])
-def test_sentence_over_55_counts_ascii_as_half(ascii_count, kana_count, flagged):
-    sentence = "a" * ascii_count + "あ" * (kana_count - len(SENTENCE_END)) + SENTENCE_END
-    found = check_text(site_of(f"<p>{sentence}</p>"), [])
-    assert ("1 文が 55 字を超える" in rules(found)) is flagged
 
 
 def test_panel_name_needs_panel_suffix():

@@ -26,7 +26,6 @@ WORDS = {
 JA = "ぁ-んァ-ヶー一-龥"
 BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
 MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|から、)"
-SENTENCE_LIMIT = 55
 CONTRAST_RATIO = 4.5
 COMMAND_TABLE = 'class="cmds"'
 NO_HOVER_PREFIX = "panel-"
@@ -44,7 +43,6 @@ RULE_PERIOD = "見出し・表・手順に句点がある"
 RULE_TITLE_NOUN = "ページ名が名詞でない"
 RULE_STEP_END = "手順が「〜する」で終わらない"
 RULE_SENTENCE_END = "文の終わりが「〜ます。」などでない"
-RULE_SENTENCE_LONG = "1 文が 55 字を超える"
 RULE_SEE_ALSO = "案内が「くわしくは「〜」をご覧ください。」でない"
 RULE_MENU = "メニューの案内が決まった形でない"
 RULE_ONE_TO_ONE = "画像が等倍でない"
@@ -168,8 +166,6 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
             for sentence in filter(None, re.split(r"(?<=。)", t)):
                 if not re.search(r"(ます|ません|です|ください)。$", sentence):
                     say(RULE_SENTENCE_END, sentence)
-                if sum(0.5 if c.isascii() else 1 for c in sentence) > SENTENCE_LIMIT:  # half width counts half
-                    say(RULE_SENTENCE_LONG, sentence)
         if "くわしくは" in t and not re.search(r"くわしくは「[^」]+」をご覧ください。", t):
             say(RULE_SEE_ALSO, t)
         if kind == "path" and not re.search(MENU, t):

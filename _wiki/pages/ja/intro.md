@@ -1,5 +1,5 @@
 title: はじめに
-lead: Wafer はパソコン内の画像や動画をサムネイルで表示・検索できるアプリです。画面レイアウトや操作は自由に変更できます。
+lead: Wafer はパソコン内の画像や動画をサムネイルで表示・検索できるアプリです。拡張性を重視しており、拡張機能を追加したり、画面レイアウトや操作の割り当てを自由に変更できます。
 
 <figure class="full clip">
 <button class="play" type="button"><span class="stop">動画を停止</span><span class="go">動画を再生</span></button>

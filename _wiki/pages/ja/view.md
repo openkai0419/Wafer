@@ -1,5 +1,5 @@
 title: 画像・動画の表示
-lead: GridViewerパネルに並んでいるファイルを FileViewerパネルで表示します。
+lead: バックグラウンドで収集したファイルは、Viewer でサムネイル・内容・ファイルの情報を表示できます。
 
 ## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
 

@@ -386,3 +386,36 @@ def test_auto_scroll_looping_back_is_not_an_operation(gv, qtbot):
         anim.setCurrentTime(anim.duration())
         assert gv.is_scrolling()
     gv.stop_auto_scroll()
+
+
+def test_a_row_move_replacing_the_follow_is_an_operation(gv, model, qtbot, follower):
+    follower.set_enabled(True)
+    model.set_current_index(21)
+    assert running(gv)
+
+    with qtbot.waitSignal(gv.operated, timeout=1000):
+        gv.scroll_to_next_row(animated=True)
+        settle(gv)
+
+
+def test_the_grid_does_not_follow_during_a_rect_select_drag(gv, model, follower, clock):
+    from wafer.builtins.commands.grid import GridViewDragCommands
+
+    follower.set_enabled(True)
+    GridViewDragCommands._rect_select_start(gv, "replace", QtCore.QPoint(10, 10))
+    clock[0] += 10.0
+
+    model.set_current_index(21)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 0
+
+
+def test_resizing_a_grid_that_fit_is_not_an_operation(gv, qtbot):
+    gv.set_paths(PATHS[:4], PATHS[:4], [1.0] * 4)
+    gv._on_layout_ready(_tiles(4, 4))
+    QtWidgets.QApplication.processEvents()
+
+    with qtbot.assertNotEmitted(gv.operated, wait=50):
+        gv.resize(800, 120)
+        QtWidgets.QApplication.processEvents()

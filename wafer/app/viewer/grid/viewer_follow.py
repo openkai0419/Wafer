@@ -44,7 +44,7 @@ class ViewerFollower(QtCore.QObject):
 
     def move_to_current(self) -> None:
         path = self.model.path()
-        if not self.enabled or path is None or self.recently_operated():
+        if not self.enabled or path is None or self.recently_operated() or self.view.is_selecting():
             return
         self.behind = not self.view.can_scroll_to_items()
         if self.behind or self.view.is_scrolling():

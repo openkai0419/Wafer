@@ -379,6 +379,9 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._autoscroll_query_on_loop = False
         self._auto_scroll_anim.stop()
 
+    def is_selecting(self):
+        return self._rect_select_dragging
+
     def is_scrolling(self):
         return self._auto_scroll_anim.state() == QtCore.QAbstractAnimation.Running
 
@@ -565,7 +568,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
 
     def resizeEvent(self, event):
         self.invalidate()
-        super().resizeEvent(event)
+        with self.internal_change():
+            super().resizeEvent(event)
         width = self._secondary_viewport_size()
         if width > 0:
             if self.zoom_ratio is None:

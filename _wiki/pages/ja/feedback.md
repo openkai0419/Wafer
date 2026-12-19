@@ -3,9 +3,7 @@ lead: バージョンの確認、ログファイルのまとめ、連絡先へ�
 
 ## バージョンを確認する {#version data-alias="バージョン 版 Version Info About Copy コピー"}
 
-メニューの **Setting › Version Info** を選択すると、Wafer のバージョンが表示されます。
-
-**Copy** をクリックすると、表示された内容がコピーされます。
+メニューの **Setting › Version Info** を選択すると、Wafer のバージョンが表示されます。**Copy** をクリックすると、表示された内容がコピーされます。
 
 ※ メニューの開き方について、くわしくは「[メニューの使い方](menu.md#open)」をご覧ください。
 

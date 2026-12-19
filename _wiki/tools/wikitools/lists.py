@@ -199,8 +199,14 @@ def command_groups(lists: AppLists) -> dict[str, tuple[str, str, list[str]]]:
     return {COMMAND_PAGE.format(key): (ja, en, own[key]) for key, ja, en in COMMAND_GROUPS if key in own}
 
 
-def command_title(ja: str) -> str:
-    return ja + (" " if ja[-1].isascii() else "") + "のコマンド"
+def panel_command_pages(lists: AppLists, panels: list[dict]) -> dict[str, str]:
+    """Panel page id -> its command page id, for the panels whose name is a command group's ("<name>パネル")."""
+    by_title = {ja: page for page, (ja, *_) in command_groups(lists).items()}
+    return {PANEL_PAGE.format(p["page"]): by_title[f"{p['name']}パネル"] for folder in panels for p in folder["panels"] if f"{p['name']}パネル" in by_title}
+
+
+def command_title(ja: str, en: str) -> tuple[str, str]:
+    return ja + (" " if ja[-1].isascii() else "") + "のコマンド", en + " commands"
 
 
 def _command_name(entry: dict) -> str:
@@ -217,14 +223,14 @@ def _command_row(entry: dict, inputs: list[tuple[str, str]]) -> str:
     return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th><td>{keys}</td></tr>'
 
 
-def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]]) -> str:
-    """The whole main of a command page: heading, lead and the table of its commands."""
+def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]], card: str = "") -> str:
+    """The whole main of a command page: heading, lead, the card to its panel's page and the table of its commands."""
     ja, en, ids = command_groups(lists)[page]
     commands = {entry["id"]: entry for entry in lists.commands}
     rows = "".join(_command_row(commands[command_id], inputs.get(command_id, [])) for command_id in ids)
     lead = bilingual(f"メニュー、キーボード、マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
     head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th><th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
-    return f'<h1>{bilingual(command_title(ja), en + " commands")}</h1>\n<p class="lead">{lead}</p>\n<table class="cmds">{head}<tbody>{rows}</tbody></table>'
+    return f'<h1>{bilingual(*command_title(ja, en))}</h1>\n<p class="lead">{lead}</p>\n{card}<table class="cmds">{head}<tbody>{rows}</tbody></table>'
 
 
 def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:

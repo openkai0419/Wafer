@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -183,3 +184,45 @@ def test_a_written_command_page_stops_the_build(wiki, tmp_path):
     (wiki / "pages" / "ja" / f"commands-{GROUP}.md").write_text("title: x\n", encoding="utf-8")
     with pytest.raises(WikiError, match=f"commands-{GROUP}"):
         build(wiki, tmp_path / "site", version="1.0")
+
+
+PANEL_GROUP, PANEL_GROUP_JA, PANEL_GROUP_EN = next(g for g in lists.COMMAND_GROUPS if g[1].endswith("パネル"))
+PANEL_NAME = PANEL_GROUP_JA.removesuffix("パネル")
+LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards"[^>]*><ul><li><a href="([\w-]+)\.html">')
+
+
+def with_command_panel(wiki: Path) -> None:
+    folder = f'\n[[folder]]\nja = "操作"\nen = "Act"\npanels = [{{ page = "own", name = "{PANEL_NAME}", app = "Own" }}]\n'
+    (wiki / "lists" / "panels.toml").write_text(PANELS + folder, encoding="utf-8")
+    lists_ = app_lists(commands=[command(f"{PANEL_GROUP}.open", "Open")], panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Own", "title": "Own"}])
+    save(wiki, lists_)
+
+
+def card_target(html: str) -> str | None:
+    match = LEAD_THEN_CARD.search(html)
+    return match and match.group(1)
+
+
+def test_a_panel_page_and_its_command_page_link_to_each_other_right_after_the_lead(wiki, tmp_path):
+    with_command_panel(wiki)
+    (wiki / "pages" / "ja").mkdir(parents=True)
+    (wiki / "pages" / "ja" / "panel-own.md").write_text(f"title: {PANEL_GROUP_JA}\nlead: 並べます。\n\n## 開く {{#open}}\n\n開きます。\n", encoding="utf-8")
+    out = tmp_path / "site"
+    build(wiki, out, version="1.0")
+    assert card_target((out / "panel-own.html").read_text("utf-8")) == f"commands-{PANEL_GROUP}"
+    assert card_target((out / f"commands-{PANEL_GROUP}.html").read_text("utf-8")) == "panel-own"
+
+
+def test_a_command_page_links_to_its_panel_page_while_that_is_not_written(wiki, tmp_path):
+    with_command_panel(wiki)
+    out = tmp_path / "site"
+    build(wiki, out, version="1.0")
+    assert card_target((out / f"commands-{PANEL_GROUP}.html").read_text("utf-8")) == "panel-own"
+    assert (out / "panel-own.html").is_file()
+
+
+def test_a_panel_without_commands_gets_no_card(wiki, tmp_path):
+    with_command_panel(wiki)
+    out = tmp_path / "site"
+    build(wiki, out, version="1.0")
+    assert 'class="cards"' not in (out / "panel-pad.html").read_text("utf-8")

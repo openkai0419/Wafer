@@ -51,6 +51,12 @@ def bilingual(ja: str, en: str) -> str:
     return f'<span lang="ja">{ja}</span><span lang="en">{en}</span>' if ja != en else ja
 
 
+def card(page: str, title: str, note: str = "") -> str:
+    """One card to another page, kept out of the search (it only leads on)."""
+    note = f"<span>{note}</span>" if note else ""
+    return f'<div class="cards" data-noindex><ul><li><a href="{page}.html"><b>{title}</b>{note}</a></li></ul></div>\n'
+
+
 @dataclass
 class Body:
     title: str

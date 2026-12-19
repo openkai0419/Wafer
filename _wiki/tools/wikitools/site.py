@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from wikitools import lists
-from wikitools.parts import Body, Media, WikiError, bilingual, render_body
+from wikitools.parts import Body, Media, WikiError, bilingual, card, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
 BUILD_MARKER = ".wiki-build"
@@ -200,11 +200,24 @@ class SectionIndexer(HTMLParser):
         return out
 
 
-def page_main(body: Body, stub: Leaf | None) -> str:
+def page_main(body: Body, stub: Leaf | None, card: str = "") -> str:
     if stub:
-        return f'<h1>{bilingual(stub.ja, stub.en)}</h1><p class="lead" data-noindex>{bilingual(*STUB_TEXT)}</p>'
+        return f'<h1>{bilingual(stub.ja, stub.en)}</h1><p class="lead" data-noindex>{bilingual(*STUB_TEXT)}</p>\n{card}'
     lead = f'\n<p class="lead">{escape(body.lead)}</p>' if body.lead else ""
-    return f"<h1>{escape(body.title)}</h1>{lead}\n{body.html}"
+    return f"<h1>{escape(body.title)}</h1>{lead}\n{card}{body.html}"
+
+
+def panel_command_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, Leaf]) -> dict[str, str]:
+    """Page id -> the card to its counterpart: a panel page leads to its command page, and back."""
+    groups = lists.command_groups(app_lists)
+    cards: dict[str, str] = {}
+    for panel, commands in lists.panel_command_pages(app_lists, panels).items():
+        if panel not in nav or commands not in nav:
+            continue
+        ja, en, ids = groups[commands]
+        cards[panel] = card(commands, bilingual(*lists.command_title(ja, en)), bilingual(f"{len(ids)} 件", f"{len(ids)} commands"))
+        cards[commands] = card(panel, bilingual(nav[panel].ja, nav[panel].en))
+    return cards
 
 
 def fill(template: str, fields: dict[str, str]) -> str:
@@ -302,6 +315,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     app_lists = lists.load(root)
     command_groups = lists.command_groups(app_lists)
     inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
+    cards = panel_command_cards(app_lists, lists.load_panels(root), {leaf.page: leaf for leaf, _ in entries})
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
     generated: set[str] = set()
@@ -310,8 +324,8 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
         if leaf.page in command_groups:
             if source.is_file():
                 raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
-            html = lists.command_page(app_lists, leaf.page, inputs)
-            bodies[leaf.page] = Body(lists.command_title(command_groups[leaf.page][0]), "", "", html, [])
+            html = lists.command_page(app_lists, leaf.page, inputs, cards.get(leaf.page, ""))
+            bodies[leaf.page] = Body(lists.command_title(*command_groups[leaf.page][:2])[0], "", "", html, [])
             generated.add(leaf.page)
         elif source.is_file():
             bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8"), media, page_ids)
@@ -322,7 +336,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     root, out = root.resolve(), out.resolve()
     new = stage(root, out)
     try:
-        index = write_site(root, new, groups, entries, bodies, stubs, generated, version or app_version())
+        index = write_site(root, new, groups, entries, bodies, stubs, generated, cards, version or app_version())
     except BaseException:
         tidy(new)
         raise
@@ -330,14 +344,14 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     return Site(bodies, index)
 
 
-def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, version: str) -> list[dict]:
+def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, cards: dict[str, str], version: str) -> list[dict]:
     template = (root / "theme" / "template.html").read_text("utf-8")
     aliases = lists.page_aliases(lists.load_panels(root))
     index: list[dict] = []
     for leaf, trail in entries:
         body = bodies[leaf.page]
         stub = leaf.page in stubs
-        main = body.html if leaf.page in generated else page_main(body, leaf if stub else None)
+        main = body.html if leaf.page in generated else page_main(body, leaf if stub else None, cards.get(leaf.page, ""))
         crumb = "".join(f"<span>{bilingual(*names)}</span>" for names in trail)
         html = fill(
             template,

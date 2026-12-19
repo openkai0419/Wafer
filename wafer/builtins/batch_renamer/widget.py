@@ -71,6 +71,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         self._sequence: list[Path] = []
         self._row_paths: list[Path] = []
         self._row_keys: list[str] = []
+        self._row_renames: dict[str, str] = {}
         self._results: list[RenameResult] = []
         self._regex_errors: list[str] = []
         self._db_path: Any = None
@@ -903,6 +904,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
 
     def _on_settings_changed(self):
         self._remember_source_settings()
+        self._refresh_slot.cancel()
         self._rename_btn.setEnabled(False)
         self._refresh_soon()
 
@@ -929,7 +931,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
                 return
             except Exception as e:
                 AppLogger.warning(f"Rename preview failed: {e}", exc=e)
-                self._dispatcher.invoke(lambda: cancel.is_cancelled() or self._rename_btn.setEnabled(True))
+                self._dispatcher.invoke(lambda: cancel.is_cancelled() or self._show_preview_failed())
                 return
             self._dispatcher.invoke(lambda: cancel.is_cancelled() or self._on_refresh_done(results, paths, regex_errors, auto_size))
 
@@ -947,6 +949,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         anchor = self._row_keys[self._selected_row] if 0 <= self._selected_row < len(self._row_keys) else None
         self._applying = True
         try:
+            self._row_renames = {}
             self._row_paths = list(paths)
             self._row_keys = keys
             self._results = results
@@ -985,6 +988,15 @@ class BatchRenameWidget(QtWidgets.QWidget):
                     max_w = max(max_w, fm.horizontalAdvance(text))
             self._seg_table.setColumnWidth(col, max(max_w + dpix(14), dpix(28)))
 
+    def _set_status(self, text, color, cursor=Qt.ArrowCursor):
+        self._status.setText(text)
+        self._status.setStyleSheet(f"color: {color}; font-size: {dpix(11)}px;")
+        self._status.setCursor(cursor)
+
+    def _show_preview_failed(self):
+        self._set_status(f"⚠ {t('Preview failed')}", self._p.warning)
+        self._rename_btn.setEnabled(False)
+
     def _apply_status(self):
         p = self._p
         counts = [
@@ -995,21 +1007,22 @@ class BatchRenameWidget(QtWidgets.QWidget):
         ]
         parts = [text.format(n=n) for n, text in counts if n]
         if parts:
-            self._status.setText(f"⚠ {' / '.join(parts)}")
-            self._status.setStyleSheet(f"color: {p.warning}; font-size: {dpix(11)}px;")
-            self._status.setCursor(Qt.PointingHandCursor)
+            self._set_status(f"⚠ {' / '.join(parts)}", p.warning, Qt.PointingHandCursor)
         else:
-            self._status.setText(f"✓ {len(self._results)} files ready")
-            self._status.setStyleSheet(f"color: {p.success}; font-size: {dpix(11)}px;")
-            self._status.setCursor(Qt.ArrowCursor)
+            self._set_status(f"✓ {len(self._results)} files ready", p.success)
         self._rename_btn.setEnabled(not parts and bool(self._results))
 
     def _show_reordered(self, order: list[int], select_rows: list[int] | None = None):
-        shown = set(self._row_keys)
-        self._files = [self._row_paths[i] for i in order] + [p for p in self._files if file_key(p) not in shown]
-        self._pending_select_rows = select_rows
+        files = {file_key(p): p for p in self._files}
+        current = [self._row_renames.get(key, key) for key in self._row_keys]
+        kept = [i for i in order if current[i] in files]
+        placed = {current[i] for i in kept}
+        rows = [files[current[i]] for i in kept]
+        self._files = rows + [p for p in self._files if file_key(p) not in placed]
+        position = {row: n for n, row in enumerate(kept)}
+        self._pending_select_rows = None if select_rows is None else [position[order[r]] for r in select_rows if order[r] in position]
         self._reset_thumb_requests()
-        self._apply_refresh_done([self._results[i] for i in order], [self._row_paths[i] for i in order], self._regex_errors, auto_size=False)
+        self._apply_refresh_done([self._results[i] for i in kept], rows, self._regex_errors, auto_size=False)
         self._refresh(auto_size=False)
 
     def _reorder_rows(self, source_rows, target):
@@ -1274,6 +1287,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         self._files = [moved(p) for p in self._files]
         self._sequence = [moved(p) for p in self._sequence]
         new_keys = {old: file_key(new) for old, new in renamed.items()}
+        self._row_renames = new_keys
         self._metadata = {new_keys.get(key, key): meta for key, meta in self._metadata.items()}
         self._thumbs.clear()
         self._thumb_visible.clear()

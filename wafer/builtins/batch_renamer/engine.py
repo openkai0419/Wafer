@@ -33,6 +33,18 @@ def compile_pattern(pattern: str) -> re.Pattern | re.error:
         return exc
 
 
+@lru_cache(maxsize=64)
+def regex_error(pattern: str, replace: str) -> str | None:
+    compiled = compile_pattern(pattern)
+    if isinstance(compiled, re.error):
+        return str(compiled)
+    try:
+        compiled.sub(replace, "")
+    except (re.error, IndexError) as exc:
+        return str(exc)
+    return None
+
+
 @dataclass
 class PostProcess:
     trim_start: int | None = None
@@ -45,10 +57,7 @@ class PostProcess:
     suffix: str = ""
 
     def regex_error(self) -> str | None:
-        if not (self.find_regex and self.find):
-            return None
-        pattern = compile_pattern(self.find)
-        return str(pattern) if isinstance(pattern, re.error) else None
+        return regex_error(self.find, self.replace) if self.find_regex and self.find else None
 
     def apply(self, text: str) -> str:
         if self.trim_start is not None or self.trim_end is not None:
@@ -66,13 +75,9 @@ class PostProcess:
     def _replace(self, text: str) -> str:
         if not self.find_regex:
             return text.replace(self.find, self.replace)
-        pattern = compile_pattern(self.find)
-        if isinstance(pattern, re.error):
+        if self.regex_error():
             return text
-        try:
-            return pattern.sub(self.replace, text)
-        except re.error:
-            return text
+        return compile_pattern(self.find).sub(self.replace, text)
 
 
 class ExtSource(BaseRenameSourcePlugin):

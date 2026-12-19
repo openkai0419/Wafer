@@ -1,4 +1,5 @@
 import os
+import threading
 from pathlib import Path
 from unittest.mock import patch
 
@@ -1908,4 +1909,132 @@ class TestDropFiles:
         event = _make_drop_event(mime)
         dlg.dropEvent(event)
         assert dlg._files == []
+        dlg.close()
+
+
+@pytest.fixture
+def held_preview(monkeypatch):
+    real_check = RenameEngine.check_files
+    gate = threading.Event()
+    gate.set()
+    entered = threading.Event()
+
+    def check_files(paths, results, cancelled=lambda: False):
+        entered.set()
+        gate.wait(5)
+        return real_check(paths, results, cancelled)
+
+    monkeypatch.setattr(RenameEngine, "check_files", staticmethod(check_files))
+
+    class Held:
+        @staticmethod
+        def hold():
+            gate.clear()
+            entered.clear()
+
+        @staticmethod
+        def wait_entered():
+            assert entered.wait(5)
+
+        @staticmethod
+        def release():
+            gate.set()
+
+    yield Held
+    gate.set()
+
+
+def _drag_last_to_top(dlg):
+    dlg._reorder_rows([2], 0)
+
+
+def _sort_by_original_descending(dlg):
+    dlg._apply_sort(lambda r: r.original, False)
+
+
+def _names(paths):
+    return [p.name for p in paths]
+
+
+class TestReorderBeforePreviewLands:
+    @pytest.mark.parametrize("reorder", [_drag_last_to_top, _sort_by_original_descending])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_reorder_right_after_remove_leaves_the_file_out(self, mock_init, qtbot, tmp_files, held_preview, reorder):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
+        held_preview.hold()
+        dlg.remove_files([tmp_files[1]])
+        held_preview.wait_entered()
+        reorder(dlg)
+        assert "b.jpg" not in _names(dlg._row_paths)
+        held_preview.release()
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
+        assert _names(dlg._files) == ["c.jpg", "a.jpg"]
+        assert _names(dlg._row_paths) == ["c.jpg", "a.jpg"]
+        dlg.close()
+
+    @pytest.mark.parametrize(("reorder", "expected"), [(_drag_last_to_top, ["xc.jpg", "xa.jpg", "xb.jpg"]), (_sort_by_original_descending, ["xc.jpg", "xb.jpg", "xa.jpg"])])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_reorder_right_after_rename_keeps_the_new_names(self, mock_init, qtbot, tmp_files, held_preview, reorder, expected):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
+        renames = [(f, f.parent / f"x{f.name}") for f in tmp_files]
+        for _, dst in renames:
+            dst.write_bytes(b"x")
+        held_preview.hold()
+        with patch(RENAME, return_value=[_ok_result(src, dst) for src, dst in renames]), patch(NOTIFIER):
+            dlg._do_rename(renames)
+        held_preview.wait_entered()
+        reorder(dlg)
+        held_preview.release()
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
+        assert _names(dlg._files) == expected
+        assert _names(dlg._row_paths) == expected
+        dlg.close()
+
+
+class BrokenSource(NameSource):
+    NAME = "broken"
+
+    def evaluate(self, segment):
+        raise RuntimeError("broken column")
+
+
+class TestPreviewFailure:
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_failed_preview_keeps_rename_disabled_and_says_so(self, mock_init, qtbot, tmp_files):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        dlg._columns[0].post.prefix = "old_"
+        dlg._on_settings_changed()
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled() and dlg._results[0].new_name == "old_a.jpg", timeout=5000)
+        dlg._columns.append(RenameColumn(BrokenSource()))
+        dlg._rebuild()
+        qtbot.waitUntil(lambda: "Preview failed" in dlg._status.text(), timeout=5000)
+        assert not dlg._rename_btn.isEnabled()
+        dlg.close()
+
+
+class TestSettingsChange:
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_a_preview_running_before_the_change_cannot_enable_rename(self, mock_init, qtbot, tmp_files, held_preview):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        dlg._columns[0].post.prefix = "A_"
+        dlg._on_settings_changed()
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled() and dlg._results[0].new_name == "A_a.jpg", timeout=5000)
+        held_preview.hold()
+        dlg._refresh(auto_size=False)
+        held_preview.wait_entered()
+        dlg._columns[0].post.prefix = "B_"
+        dlg._on_settings_changed()
+        held_preview.release()
+        qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
+        assert [dst.name for _, dst in dlg.planned_renames()] == ["B_a.jpg", "B_b.jpg", "B_c.jpg"]
         dlg.close()

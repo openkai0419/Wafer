@@ -240,6 +240,13 @@ class TestRenameEngine:
         assert not results[0].errors
         assert not results[1].errors
 
+    @pytest.mark.parametrize("replace", [r"\2", r"\g<missing>"])
+    def test_bad_regex_replacement_is_a_regex_error(self, replace):
+        col = RenameColumn(NameSource(), PostProcess(find="(a)", replace=replace, find_regex=True))
+        results, global_errors = RenameEngine.preview([Path("a.jpg")], [col], RenameColumn(ExtSource()))
+        assert len(global_errors) == 1 and global_errors[0].startswith("regex")
+        assert results[0].new_name == "a.jpg"
+
     def test_valid_regex_no_global_error(self):
         paths = [Path("a.jpg")]
         col = RenameColumn(NameSource(), PostProcess(find=r"\w+", replace="x", find_regex=True))

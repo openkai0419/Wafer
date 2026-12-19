@@ -1,0 +1,8 @@
+# What a command does, where its name alone does not tell. The command page of its group shows it in a column of its own.
+# "<command id>" = { ja = "…", en = "…" }; until en is written the English page shows ja.
+
+"grid.keep_center_index" = { ja = "サムネイルサイズの変更や並べ替えのあと、中央にあった順番の位置を中央に残す（初期設定）" }
+"grid.keep_center_path" = { ja = "サムネイルサイズの変更や並べ替えのあと、中央にあったファイルを中央に残す" }
+"grid.keep_selection" = { ja = "サムネイルサイズの変更や並べ替えのあと、選択しているファイルを画面に残す" }
+"grid.scroll_anchor_top" = { ja = "ファイルの位置までスクロールするとき、ファイルを上端に合わせる" }
+"grid.scroll_anchor_center" = { ja = "ファイルの位置までスクロールするとき、ファイルを中央に合わせる（初期設定）" }

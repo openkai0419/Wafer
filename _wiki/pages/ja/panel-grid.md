@@ -1,26 +1,59 @@
 title: GridViewerパネル
-lead: FolderTreeパネルで選択したフォルダのファイルをサムネイルで並べて表示します。
+lead: FolderTreeパネルで選択したフォルダのファイルをサムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
 
 <figure class="full">
 <div class="shot"><img data-themed src="media/overview.webp" srcset="media/overview@2x.webp 2x" width="992" height="690" alt="Wafer のメイン画面。1 GridViewerパネル、2 FolderTreeパネル、3 Searchパネル、4 FileViewerパネル、5 MetaViewerパネル"></div>
 <figcaption><span><i class="n">1</i><b>GridViewerパネル</b></span><span><i class="n">2</i><a href="panel-folder-tree.md">FolderTreeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">5</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption>
 </figure>
 
-## サムネイルサイズを変更する {#size data-alias="サイズ おおきさ 大きさを変える 拡大 縮小 ズーム zoom scale"}
+## ファイルを選択する {#select data-alias="選択 えらぶ 複数選択 範囲選択 全選択 囲む 矩形 Select All"}
 
-<kbd>Ctrl</kbd> キーを押しながらマウスホイールを回すと、サムネイルのサイズを変更できます。上に回すと拡大、下に回すと縮小します。
+ファイルをクリックすると選択できます。選択したファイルは、コピーや削除などメニューの操作の対象になります。
+
+| 操作 | 選択のしかた |
+|---|---|
+| クリック | そのファイルだけを選択 |
+| Ctrl + クリック | 選択に追加／選択を解除 |
+| Shift + クリック | 最後に選択したファイルからの範囲を選択に追加 |
+| Shift + ドラッグ | 囲んだファイルを選択 |
+| Alt + ドラッグ | 囲んだファイルを選択に追加 |
+| Ctrl + ドラッグ | 囲んだファイルの選択を解除 |
+| Ctrl + A キー | すべてのファイルを選択 |
+
+※ 選択しただけでは FileViewerパネルに表示されません。
+
+※ キーを押さずにドラッグすると、ファイルをほかのアプリへ持ち出す操作になります。
+
+## ファイルを開く {#open data-alias="開く 表示 ダブルクリック 関連付け アプリで開く Open File"}
+
+ファイルをダブルクリックすると、[FileViewerパネル](panel-content-viewer.md)に表示されます。
+
+右ボタンを押したままダブルクリックすると、Windows でその種類のファイルに関連付けたアプリで開きます。
+
+※ FileViewerパネルでの操作は「[画像・動画の表示](view.md)」をご覧ください。
+
+## サムネイルサイズを変更する {#size data-alias="サイズ おおきさ 大きさを変える 拡大 縮小 ズーム zoom scale Reset Scale"}
+
+Ctrl キーを押しながらホイールを回すと、サムネイルのサイズを変更できます。上に回すと拡大、下に回すと縮小します。1 目盛りで 1.1 倍ずつ変わります。
+
+右ボタンを押したままホイールを回しても、同じように変更できます。
+
+メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。初期設定のサイズは、画面の幅の 10 分の 1 の高さです。
+
+※ サイズを変更したあとに画面の中央へ残すファイルは、Keep Position で選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
 
 ![サムネイルを拡大・縮小したところ](zoom)
 
-## レイアウトを変更する {#layout data-alias="ならべかた 並べ方 配置 arrange layout"}
+## レイアウトを変更する {#layout data-alias="ならべかた 並べ方 配置 向き 方向 縦 横 arrange layout orientation Cycle Orientation"}
 
-[メニュー](menu.md)の **Widgets › GridViewer › Layout** から、レイアウトを選択できます。
+メニューの **Widgets › GridViewer › Layout** から、レイアウトを選択できます。
 
 <div class="picker">
 <div class="opts" role="radiogroup" aria-label="レイアウト">
 <label><input type="radio" name="ly" value="justified" checked><span><b>Justified</b><small>各行の高さをそろえ、端まで詰めて表示</small></span></label>
 <label><input type="radio" name="ly" value="masonry"><span><b>Masonry</b><small>各列の幅をそろえて表示</small></span></label>
-<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比に合わせたサイズのマスに表示</small></span></label>
+<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比に合わせて最大 3×3 のマスに表示</small></span></label>
+<label><input type="radio" name="ly" value="multiSpanTiling"><span><b>MultiSpan Tiling</b><small>1×1・1×2・2×1 のマスで隙間なく表示</small></span></label>
 <label><input type="radio" name="ly" value="bento"><span><b>Bento</b><small>大小の枠を組み合わせて表示</small></span></label>
 <label><input type="radio" name="ly" value="spiral"><span><b>Spiral</b><small>黄金比のらせん状に表示</small></span></label>
 </div>
@@ -28,36 +61,119 @@ lead: FolderTreeパネルで選択したフォルダのファイルをサムネ�
 <img data-ly="justified" class="on" src="media/layout_justified.webp" srcset="media/layout_justified@2x.webp 2x" width="650" height="540" alt="Justified">
 <img data-ly="masonry" src="media/layout_masonry.webp" srcset="media/layout_masonry@2x.webp 2x" width="650" height="540" alt="Masonry">
 <img data-ly="multiSpan" src="media/layout_multiSpan.webp" srcset="media/layout_multiSpan@2x.webp 2x" width="650" height="540" alt="MultiSpan Grid">
+<img data-ly="multiSpanTiling" src="media/layout_multiSpanTiling.webp" srcset="media/layout_multiSpanTiling@2x.webp 2x" width="650" height="540" alt="MultiSpan Tiling">
 <img data-ly="bento" src="media/layout_bento.webp" srcset="media/layout_bento@2x.webp 2x" width="650" height="540" alt="Bento">
 <img data-ly="spiral" src="media/layout_spiral.webp" srcset="media/layout_spiral@2x.webp 2x" width="650" height="540" alt="Spiral">
 </div>
 </div>
 
+同じメニューで、ファイルの並ぶ向きも選択できます。
+
+<div class="picker">
+<div class="opts" role="radiogroup" aria-label="並ぶ向き">
+<label><input type="radio" name="ori" value="z" checked><span><b>Z (↘)</b><small>左から右へ並び、下の行へ続く</small></span></label>
+<label><input type="radio" name="ori" value="s"><span><b>S (↙)</b><small>右から左へ並び、下の行へ続く</small></span></label>
+<label><input type="radio" name="ori" value="n"><span><b>И (↘)</b><small>上から下へ並び、右の列へ続く</small></span></label>
+<label><input type="radio" name="ori" value="rn"><span><b>N (↙)</b><small>上から下へ並び、左の列へ続く</small></span></label>
+</div>
+<div class="stage shot">
+<img data-ly="z" class="on" src="media/orientation_z.webp" srcset="media/orientation_z@2x.webp 2x" width="650" height="540" alt="Z (↘)">
+<img data-ly="s" src="media/orientation_s.webp" srcset="media/orientation_s@2x.webp 2x" width="650" height="540" alt="S (↙)">
+<img data-ly="n" src="media/orientation_n.webp" srcset="media/orientation_n@2x.webp 2x" width="650" height="540" alt="И (↘)">
+<img data-ly="rn" src="media/orientation_rn.webp" srcset="media/orientation_rn@2x.webp 2x" width="650" height="540" alt="N (↙)">
+</div>
+</div>
+
+右ボタンを押したままホイールクリックすると、レイアウトと並ぶ向きが順に切り替わります。
+
+※ И と N では横にスクロールします。
+
 ※ MultiSpan Grid・MultiSpan Tiling・Bento・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
-## ファイルを並べ替える {#sort data-alias="ソート ならびじゅん 並び順 順番 並べ替え 並び替え 昇順 降順 sort"}
+※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[PluginManagerパネル](panel-plugin-manager.md)の additional_layout でオンにして **Save** をクリックし、再起動すると使えます。
 
-Searchパネルの並べ替えボタンをクリックすると、名前・更新日時・サイズなどの順に並べ替えられます。
+※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 
-![Searchパネルの並べ替えボタン](sort)
+## FileViewerパネルに合わせてスクロールする {#sync data-alias="同期 追従 連動 ついてくる 自動スクロール Sync with FileViewer"}
 
-## 表示位置の基準を変更する {#keep data-alias="スクロール位置 いち ずれる 表示位置を保つ keep position"}
+メニューの **Widgets › GridViewer › Sync with FileViewer** をオンにすると、GridViewerパネルが自動でスクロールします。
 
-サムネイルサイズの変更や並べ替えのあと、どのファイルを画面の中央に残すかを選択できます。
+FileViewerパネルでファイルを表示するたびに、そのファイルの位置まで GridViewerパネルがスクロールします。次・前のファイルを表示したときも同じです。
 
-メニューの **Widgets › GridViewer › Keep Position** から、次の 3 つを選択できます。
+※ 初期設定ではオフです。
 
-| Keep Position | 画面の中央に残るもの |
+※ GridViewerパネルを操作してから 3 秒間と、ドラッグで選択している間はスクロールしません。
+
+※ ファイルを止める位置（中央か上端か）は Scroll Anchor で選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
+
+※ FileViewerパネルの List Mode にある Sync とは別の設定です。
+
+## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
+
+ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックすると止まります。
+
+スクロール中にホイールを回すと、動かした位置から自動のスクロールが続きます。最後まで進むと止まります。
+
+メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、設定を変更できます。
+
+| 設定 | 内容 |
 |---|---|
-| Center Item (Index)（初期設定） | 中央にあった順番の位置<br>並べ替えると別のファイルになることがある |
-| Center Item (Path) | 中央にあったファイル |
-| Selection | 選択中のファイル |
+| speed | 速さ（初期設定は 50）<br>数字が大きいほど速い |
+| loop | 最後まで進んだら先頭へ戻って続ける（初期設定はオフ） |
+| query_on_loop | 先頭へ戻るたびに検索をやり直す（初期設定はオフ） |
 
-## パネルを移動する {#place data-alias="場所 置き場所 移動 配置 パネル ドッキング Edit Mode move"}
+※ サムネイルが小さいときは、ゆっくりスクロールします。
 
-メニューの **Panel › Edit Mode** をオンにすると、パネルをドラッグして移動できます。
+※ スクロール中は **AutoScroll Speed Up**・**AutoScroll Speed Down** で速さを 10 ずつ変更できます。
 
-※ くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
+![ホイールクリックで GridViewerパネルが自動でスクロールするところ](autoscroll)
+
+## 動画・アニメーション画像を再生する {#play data-alias="動画 再生 プレビュー 自動再生 音量 GIF アニメーション video animated Autoplay"}
+
+GridViewerパネルの中でも動画とアニメーション画像を再生できます。
+
+動画はカーソルを合わせている間と、選択している間に再生されます。アニメーション画像は、表示されている間ずっと繰り返し再生されます。
+
+メニューの **Widgets › Video** から、動画の再生のしかたを変更できます。
+
+| 項目 | 内容 |
+|---|---|
+| Autoplay on Select | 選択した動画を再生（初期設定はオン） |
+| Autoplay on Hover | カーソルを合わせた動画を再生（初期設定はオン） |
+| Autoplay on Appear | 表示されている動画を再生（初期設定はオフ） |
+| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ） |
+| Max Playback Slots | 選択・表示で同時に再生する動画の数（初期設定は 3） |
+| Preview Volume Up<br>Preview Volume Down | 音量を 5 ずつ変更（初期設定は 20） |
+
+※ 動画は拡張機能 [video](extension-video.md)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
+
+※ FileViewerパネルでの再生は、別の設定です。
+
+## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
+
+ファイルにマークを付けると、サムネイルの上にバッジが表示されます。
+
+メニューの **Widgets › GridViewer › Show overlay badges** を選択すると、バッジの表示／非表示が切り替わります。初期設定では表示されます。
+
+メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックして、4〜40 の数字を入力してください。初期設定は 8 です。
+
+※ マークの付け方は「[マークのコマンド](commands-mark.md)」をご覧ください。
+
+## ファイルをコピー・移動する {#transfer data-alias="ドラッグ ドロップ ドラッグアンドドロップ D&D 持ち出す 取り込む コピー 移動 エクスプローラー"}
+
+GridViewerパネルのファイルをドラッグすると、エクスプローラーなどほかのアプリへ持ち出せます。選択しているファイルがまとめて移ります。コピーか移動かは、ドロップした先のアプリで決まります。
+
+ほかのアプリから GridViewerパネルのファイルの上にドロップすると、そのファイルと同じフォルダにコピーされます。Shift キーを押しながらドロップすると移動します。
+
+ドラッグ中は、コピー先・移動先のフォルダがサムネイルの上に表示されます。
+
+※ 選択していないファイルをドラッグすると、そのファイルだけを持ち出します。
+
+※ 同じ名前のファイルがあるときは、どうするかを確認する画面が表示されます。
+
+※ GridViewerパネルにファイルが無いときは、FolderTreeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。
+
+※ GridViewerパネルの中でドラッグ & ドロップしても、ファイルは動きません。
 
 ## マウスとキーボードの操作 {#keys data-alias="ショートカット そうさ 標準の操作 マウス キーボード 選択 割り当て shortcut"}
 
@@ -65,19 +181,30 @@ Searchパネルの並べ替えボタンをクリックすると、名前・更�
 
 ※ くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
+※ コピー・削除などのキーは、ほかのパネルと共通です。くわしくは「[ファイルのコマンド](commands-file.md)」をご覧ください。
+
+※ パネルの配置は「[画面レイアウトの変更](layout.md)」をご覧ください。
+
 <details markdown="1">
 <summary>初期設定の操作一覧</summary>
 
 | 操作 | 動作 |
 |---|---|
 | クリック | ファイルを選択 |
-| Ctrl + クリック | 選択に追加／選択を解除 |
-| Shift + クリック | 範囲を選択 |
+| Ctrl + クリック<br>右ボタン + クリック | 選択に追加／選択を解除 |
+| Shift + クリック | 範囲を選択に追加 |
 | Shift + ドラッグ | 囲んだファイルを選択 |
 | Alt + ドラッグ | 囲んだファイルを選択に追加 |
 | Ctrl + ドラッグ | 囲んだファイルの選択を解除 |
+| Ctrl + A キー | すべてのファイルを選択 |
 | ダブルクリック | FileViewerパネルに表示 |
+| 右ボタン + ダブルクリック | 関連付けたアプリで表示 |
+| ホイール | スクロール |
+| Ctrl + ホイール<br>右ボタン + ホイール | サムネイルサイズを変更 |
 | ホイールクリック | 自動スクロールを開始／停止 |
-| Space | GridViewerパネルだけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
+| 右ボタン + ホイールクリック | レイアウトと並ぶ向きを切り替え |
+| ドラッグ | ファイルをほかのアプリへ持ち出し |
+| ドロップ | ファイルをコピー |
+| Shift + ドロップ | ファイルを移動 |
 
 </details>

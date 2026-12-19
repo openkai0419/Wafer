@@ -226,3 +226,25 @@ def test_a_panel_without_commands_gets_no_card(wiki, tmp_path):
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
     assert 'class="cards"' not in (out / "panel-pad.html").read_text("utf-8")
+
+
+def test_a_described_command_gets_a_column_of_descriptions(wiki, tmp_path):
+    (wiki / "lists" / "commands.toml").write_text(f'"{GROUP}.open" = {{ ja = "開きます" }}\n', encoding="utf-8")
+    build(wiki, tmp_path / "site", version="1.0")
+    html = (tmp_path / "site" / f"commands-{GROUP}.html").read_text("utf-8")
+    assert "説明" in html
+    shown = html.split(f'<tr id="{GROUP}.open">')[1].split("</tr>")[0]
+    blank = html.split(f'<tr id="{GROUP}.hidden">')[1].split("</tr>")[0]
+    assert shown.count("<td>") == 2 and "<td>開きます</td>" in shown
+    assert blank.count("<td>") == 2
+
+
+def test_a_page_without_descriptions_has_no_column():
+    page = command_page(app_lists(), f"commands-{GROUP}", {})
+    assert "説明" not in page and page.count("<td>") == 2
+
+
+def test_a_description_of_an_unknown_command_stops_the_build(wiki, tmp_path):
+    (wiki / "lists" / "commands.toml").write_text(f'"{GROUP}.gone" = {{ ja = "消えた" }}\n', encoding="utf-8")
+    with pytest.raises(WikiError, match=f"{GROUP}.gone"):
+        build(wiki, tmp_path / "site", version="1.0")

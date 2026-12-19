@@ -331,3 +331,11 @@ def test_check_private_sees_a_user_path_the_web_record_kept(tmp_path):
     page = SimpleNamespace(evaluate=lambda script: [[0, 0, 10, 10, "saved in C:/Users/x"]])
     (tmp_path / "shots" / "web.json").write_text(json.dumps(scenes.web_record(page, 300)), "utf-8")
     assert [f.page for f in check_private(tmp_path)] == ["web"]
+
+
+def test_moved_finds_how_far_the_grid_scrolled_between_two_shots():
+    grid = shoot.load_page("panel-grid")
+    rows = np.random.default_rng(3).random((900, 60)).astype(np.float32) * 255
+    for shift in (grid.MATCH_STEP * 7, grid.MATCH_STEP * 61):
+        a, b = rows[:600], rows[shift // grid.MATCH_STEP : shift // grid.MATCH_STEP + 600]
+        assert grid.moved(a, b) == shift

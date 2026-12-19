@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageSequence
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, split
 from extensions.ffmpeg._downloader import get_ffmpeg_path
-from wikitools.shoot.compose import KEY_INK, G, THEMES, annotate, cursor, load, mat, poster, record, video
+from wikitools.shoot.compose import KEY_INK, G, THEMES, annotate, click_ring, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import ANIMATION_MS, animation, photo
 from wikitools.shoot.photos import video as video_file
@@ -182,11 +182,6 @@ def next_film() -> None:
     def spot(side):  # 2x px on the mat: the middle of a half of the FileViewer
         return (G * 2 + cw * (0.75 if side == "next" else 0.25) * 2 * k, G * 2 + ch * 0.5 * 2 * k)
 
-    def ring(r):
-        layer = Image.new("RGBA", (200, 200))
-        ImageDraw.Draw(layer).ellipse((100 - r, 100 - r, 100 + r, 100 + r), outline=(255, 255, 255, 230), width=5)
-        return layer
-
     arrow = cursor()
     pos = spot("next")
     plan = [(0, pos, pos, False, 1.2)]  # (frame, cursor from, cursor to, click ring, seconds)
@@ -208,7 +203,7 @@ def next_film() -> None:
                     x, y = p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e
                     frame = frames[i].copy()
                     if click:
-                        r = ring(10 + 22 * t)
+                        r = click_ring(10 + 22 * t)
                         frame.paste(r, (int(x - 100), int(y - 100)), r)
                     frame.paste(arrow, (int(x), int(y)), arrow)
                     if first:

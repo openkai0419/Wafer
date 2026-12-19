@@ -316,6 +316,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     command_groups = lists.command_groups(app_lists)
     inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
     cards = panel_command_cards(app_lists, lists.load_panels(root), {leaf.page: leaf for leaf, _ in entries})
+    descriptions = lists.load_descriptions(root, app_lists)
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
     generated: set[str] = set()
@@ -324,7 +325,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
         if leaf.page in command_groups:
             if source.is_file():
                 raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
-            html = lists.command_page(app_lists, leaf.page, inputs, cards.get(leaf.page, ""))
+            html = lists.command_page(app_lists, leaf.page, inputs, cards.get(leaf.page, ""), descriptions)
             bodies[leaf.page] = Body(lists.command_title(*command_groups[leaf.page][:2])[0], "", "", html, [])
             generated.add(leaf.page)
         elif source.is_file():

@@ -13,6 +13,7 @@ from wikitools.parts import WikiError, bilingual
 REPO = Path(__file__).resolve().parents[3]
 LISTS_FILE = "lists/app.json"
 PANELS_FILE = "lists/panels.toml"
+DESCRIPTIONS_FILE = "lists/commands.toml"
 COMMAND_FIELDS = ("id", "display", "visibility")
 PRIVATE = "private"
 HIDDEN = "hidden"
@@ -144,6 +145,24 @@ def load_panels(root: Path) -> list[dict]:
     return folders
 
 
+def load_descriptions(root: Path, lists: AppLists) -> dict[str, tuple[str, str]]:
+    """Command id -> its description (ja, en) from commands.toml; en is ja until it is translated."""
+    path = root / DESCRIPTIONS_FILE
+    if not path.is_file():
+        return {}
+    try:
+        entries = tomllib.loads(path.read_text("utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise WikiError(f"{DESCRIPTIONS_FILE}: {exc}") from exc
+    shown = {entry["id"] for entry in public_commands(lists)}
+    for command_id, entry in entries.items():
+        if command_id not in shown:
+            raise WikiError(f"{DESCRIPTIONS_FILE}: {command_id} is not a command of a command page")
+        if not isinstance(entry, dict) or "ja" not in entry:
+            raise WikiError(f"{DESCRIPTIONS_FILE}: {command_id} has no ja")
+    return {command_id: (entry["ja"], entry.get("en", entry["ja"])) for command_id, entry in entries.items()}
+
+
 def _require(entry: dict, keys: tuple[str, ...], what: str) -> None:
     absent = [key for key in keys if key not in entry]
     if absent:
@@ -217,19 +236,24 @@ def _command_name(entry: dict) -> str:
     return name
 
 
-def _command_row(entry: dict, inputs: list[tuple[str, str]]) -> str:
+def _command_row(entry: dict, inputs: list[tuple[str, str]], description: tuple[str, str] | None) -> str:
     hidden = BINDING_ONLY if entry["visibility"] == HIDDEN else ""
     keys = " ".join(f"<kbd>{bilingual(escape(ja), escape(en))}</kbd>" for ja, en in inputs)
-    return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th><td>{keys}</td></tr>'
+    about = "" if description is None else f"<td>{bilingual(*map(escape, description))}</td>"
+    return f'<tr id="{escape(entry["id"])}"><th scope="row">{_command_name(entry)}{hidden}</th>{about}<td>{keys}</td></tr>'
 
 
-def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]], card: str = "") -> str:
-    """The whole main of a command page: heading, lead, the card to its panel's page and the table of its commands."""
+def command_page(lists: AppLists, page: str, inputs: dict[str, list[tuple[str, str]]], card: str = "", descriptions: dict[str, tuple[str, str]] | None = None) -> str:
+    """The whole main of a command page: heading, lead, the card to its panel's page and the table of its commands, with a
+    column of descriptions when any of them has one."""
     ja, en, ids = command_groups(lists)[page]
     commands = {entry["id"]: entry for entry in lists.commands}
-    rows = "".join(_command_row(commands[command_id], inputs.get(command_id, [])) for command_id in ids)
+    descriptions = descriptions or {}
+    described = any(command_id in descriptions for command_id in ids)
+    rows = "".join(_command_row(commands[i], inputs.get(i, []), descriptions.get(i, ("", "")) if described else None) for i in ids)
     lead = bilingual(f"メニュー、キーボード、マウスで実行できる操作（{len(ids)} 件）の一覧です。", f"Every action you can run from the menu, a key or the mouse ({len(ids)}).")
-    head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th><th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
+    about = f'<th scope="col">{bilingual("説明", "Description")}</th>' if described else ""
+    head = f'<thead><tr><th scope="col">{bilingual("コマンド", "Command")}</th>{about}<th scope="col">{bilingual("初期設定の割り当て", "Default")}</th></tr></thead>'
     return f'<h1>{bilingual(*command_title(ja, en))}</h1>\n<p class="lead">{lead}</p>\n{card}<table class="cmds">{head}<tbody>{rows}</tbody></table>'
 
 

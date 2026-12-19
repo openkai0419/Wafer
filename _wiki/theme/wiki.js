@@ -38,7 +38,7 @@ const here = nav.querySelector('.here');
 if (here && here.offsetTop + 60 > nav.clientHeight) nav.scrollTop = here.offsetTop - nav.clientHeight / 3;
 
 $$('.opts input').forEach((input) => input.addEventListener('change', () =>
-  $$('[data-ly]').forEach((el) => el.classList.toggle('on', el.dataset.ly === input.value))));
+  input.closest('.picker').querySelectorAll('[data-ly]').forEach((el) => el.classList.toggle('on', el.dataset.ly === input.value))));
 
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 $$('.clip').forEach((clip) => {

@@ -232,3 +232,10 @@ def cursor() -> Image.Image:
     d.polygon(pts, fill="white")
     d.line(pts + pts[:2], fill=(20, 20, 20), width=9, joint="curve")
     return a.resize((26, 36), Image.LANCZOS)
+
+
+def click_ring(r: float) -> Image.Image:
+    """The ring that spreads where the mouse clicks, r px from its middle; paste it centered (100, 100) on the click."""
+    layer = Image.new("RGBA", (200, 200))
+    ImageDraw.Draw(layer).ellipse((100 - r, 100 - r, 100 + r, 100 + r), outline=(255, 255, 255, 230), width=5)
+    return layer

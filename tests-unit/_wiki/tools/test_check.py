@@ -50,6 +50,13 @@ def test_menu_phrase():
     assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right), []))
 
 
+def test_menu_items_are_read_apart_by_the_gap_rule():
+    path = '<p>メニューの <b class="path">圧縮先<i></i>ZIP ファイル</b> を選択すると、まとまります。</p>'
+    joined = "<p>圧縮先ZIP ファイルにまとまります。</p>"
+    assert "英数字と日本語の間に空白がない" not in rules(check_text(site_of(path), []))
+    assert "英数字と日本語の間に空白がない" in rules(check_text(site_of(joined), []))
+
+
 def test_menu_item_naming_a_panel_is_not_a_bare_panel_name():
     html = '<p>メニューの <b class="path">Widgets<i></i>GridViewer<i></i>Sync with FileViewer</b> を選択すると、開きます。</p>'
     assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of(html), []))

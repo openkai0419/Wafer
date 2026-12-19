@@ -1,10 +1,10 @@
-"""Feedback and bug reports: the window Setting > Version Info opens."""
+"""Feedback and bug reports: the window Setting > Version Info opens, its Copy button marked."""
 
 import time
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import G, load, scene
+from wikitools.shoot.compose import annotate, load, record
 
 SHOTS = ["version"]
 WINDOW = "QMessageBox"
@@ -23,4 +23,10 @@ def capture(app: App) -> None:
 
 def compose() -> None:
     im = load("version")
-    scene("version", im.width // 2 + 2 * G, im.height // 2 + 2 * G, [(im, G, G)])
+    (x, y, w, h, _) = next(b for b in record("version")["QPushButton"] if b[4] == "Copy")
+
+    def draw(note, box):
+        box(x - 3, y - 3, w + 6, h + 6)
+        note(None, x + w / 2 - 46, im.height / 2 + 24, (x + w / 2 - 2, y + h + 12), k=0.85)
+
+    annotate(im, "version", 140, draw)

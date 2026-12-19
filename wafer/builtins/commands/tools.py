@@ -1,34 +1,47 @@
 import os
+import sys
 from functools import partial
 from PySide6 import QtWidgets, QtCore, QtGui
 from ...qt.commands.bridge import ActionKit
 from ...qt.common.dpi import dpix
+from ...qt.common.notifier import Notifier
 from ...core.common.paths import get_resource_path, get_app_root_dir
 from ..._version import __version__
 from ...core.lang.manager import t
 from .panel import open_panel
 
 
-def show_about(ctx):
-    import sys
+def runtime_versions() -> list[tuple[str, str]]:
     from PySide6 import __version__ as qt_version
 
+    return [("Python", sys.version.split()[0]), ("Qt", QtCore.qVersion()), ("PySide6", qt_version)]
+
+
+def show_about(ctx):
     w = ctx.get_instance("MainWindow")
     parent = w if w else None
-    lines = [
-        "<h2>Wafer</h2>",
-        f"<p>Version: <b>{__version__}</b></p>",
-        f"<p>Python: {sys.version.split()[0]}<br>Qt: {QtCore.qVersion()}<br>PySide6: {qt_version}</p>",
-    ]
+    runtime = runtime_versions()
+    html = "".join(
+        [
+            "<h2>Wafer</h2>",
+            f"<p>Version: <b>{__version__}</b></p>",
+            "<p>" + "<br>".join(f"{name}: {version}" for name, version in runtime) + "</p>",
+        ]
+    )
+    text = "\n".join(["Wafer", f"Version: {__version__}", *(f"{name}: {version}" for name, version in runtime)])
     msg = QtWidgets.QMessageBox(parent)
     msg.setWindowTitle(t("About Wafer"))
     msg.setTextFormat(QtCore.Qt.RichText)
-    msg.setText("".join(lines))
-    msg.setStandardButtons(QtWidgets.QMessageBox.Ok)
+    msg.setText(html)
+    copy_button = msg.addButton(t("Copy"), QtWidgets.QMessageBox.ActionRole)
+    msg.setDefaultButton(msg.addButton(QtWidgets.QMessageBox.Ok))
     icon = QtGui.QIcon(str(get_resource_path() / "icon.ico"))
     if not icon.isNull():
         msg.setIconPixmap(icon.pixmap(dpix(64), dpix(64)))
     msg.exec()
+    if msg.clickedButton() is copy_button:
+        QtGui.QGuiApplication.clipboard().setText(text)
+        Notifier.info(t("Copied"))
 
 
 def show_readme(ctx):

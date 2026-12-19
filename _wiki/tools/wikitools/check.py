@@ -81,9 +81,10 @@ def _text(node: Node | str, drop: tuple[str, ...] = (), mark_path: bool = False)
         return unescape(node)
     if node.get("lang") == "en" or node.tag in drop:
         return ""
-    if mark_path and "path" in (node.get("class") or "").split():
+    if "path" in (node.get("class") or "").split():
         names = [_text(c, drop).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i")]
-        return "§" + PATH_SEPARATOR.join(names) + "§"
+        joined = PATH_SEPARATOR.join(names)
+        return f"§{joined}§" if mark_path else joined
     return "".join(_text(c, drop, mark_path) for c in node.children)
 
 

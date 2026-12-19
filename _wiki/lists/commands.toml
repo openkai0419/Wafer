@@ -21,3 +21,12 @@
 "grid.set_scale" = { ja = "サムネイルの高さを数値で指定" }
 "grid.move_to_next_row" = { ja = "1 行下へスクロール" }
 "grid.move_to_prev_row" = { ja = "1 行上へスクロール" }
+"grid.toggle_cell_overlay" = { ja = "name で指定したプラグインがサムネイルに重ねて描くものの表示／非表示を切り替え" }
+"grid.drop_files_ask" = { ja = "ドロップしたファイルをコピーするか移動するかを選択する画面を表示" }
+"mark.toggle" = { ja = "選択したファイルのマークを切り替え（はじめて選択すると、どのマークかを選択する画面を表示）" }
+"mark.add" = { ja = "選択したファイルにマークを追加" }
+"mark.remove" = { ja = "選択したファイルのマークを解除" }
+"mark.clear" = { ja = "選択したファイルのマークをすべて解除" }
+"mark.define" = { ja = "名前・形・色を指定して新しいマークを作成" }
+"mark.remove_def" = { ja = "マークを一覧から削除（ファイルに付けたマークの記録はデータベースに残る）" }
+"mark.convert_scope" = { ja = "マークの記録のしかたを scope で変更し、付けたマークを移す（meta_info はファイルのパスごと、tag はファイルの内容ごと）" }

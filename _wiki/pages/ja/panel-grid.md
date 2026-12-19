@@ -24,7 +24,7 @@ lead: FolderTreeパネルで選択したフォルダから収集したファイ�
 
 ※ キーを押さずにドラッグすると、ファイルをほかのアプリへ持ち出す操作になります。
 
-## ファイルを開く {#open data-alias="開く 表示 ダブルクリック 関連付け アプリで開く Open File"}
+## ファイルを表示する {#open data-alias="開く 表示 ダブルクリック 関連付け アプリで開く Open File"}
 
 ファイルをダブルクリックすると、[FileViewerパネル](panel-content-viewer.md)に表示されます。右ボタンを押したままダブルクリックすると、Windows でその種類のファイルに関連付けたアプリで開きます。
 
@@ -92,7 +92,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
 
-ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックすると止まります。スクロール中にホイールを回すと、動かした位置から自動のスクロールが続きます。最後まで進むと止まります。
+ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。最後まで進むと、自動のスクロールは終わります。
 
 メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、設定を変更できます。
 
@@ -131,13 +131,13 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 | Autoplay on Select | 選択した動画を再生（初期設定はオン） |
 | Autoplay on Hover | カーソルを合わせた動画を再生（初期設定はオン） |
 | Autoplay on Appear | 表示されている動画を再生（初期設定はオフ） |
-| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ） |
+| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ）<br>2 つあるうちの上の項目 |
 | Max Playback Slots | 選択・表示で同時に再生する動画の数（初期設定は 3） |
 | Preview Volume Up<br>Preview Volume Down | 音量を 5 ずつ変更（初期設定は 20） |
 
 ※ 動画は拡張機能 [video](extension-video.md)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
 
-※ FileViewerパネルでの再生は別の設定です。
+※ 表の項目はメニューの上半分にあります。下半分の項目は FileViewerパネルでの再生の設定です。Pause in Background は両方にあり、いちばん下のものが FileViewerパネル用です。
 
 ## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
 

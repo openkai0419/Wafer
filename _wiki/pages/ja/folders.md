@@ -51,11 +51,23 @@ FolderTreeパネルのいちばん上に並ぶ親フォルダ（追加したフ�
 
     除外したフォルダのファイルは GridViewerパネルに表示されなくなります。フォルダとファイルは削除されません。
 
+除外を解除するときは、[DatabaseManagerパネル](panel-database-manager.md)を使います。
+
+1. メニューの **Widgets › Database Manager** を選択する
+
+    DatabaseManagerパネルが表示されます。
+
+2. **Ignored Folders** の一覧で、解除したいフォルダを選択する
+
+3. 一覧の下の － をクリックする
+
+4. **Save** をクリックする
+
+    フォルダのファイルがもう一度収集されます。
+
 ※ 除外したフォルダについて収集した情報は消えます。
 
 ※ 親フォルダのメニューには Ignore this folder はありません。
-
-※ 除外を解除するには、メニューの **Widgets › Database Manager** を選択すると開く [DatabaseManagerパネル](panel-database-manager.md)を使います。**Ignored Folders** の一覧でフォルダを選択し、一覧の下の － と **Save** をクリックします。
 
 ![FolderTreeパネルで親フォルダの中のフォルダを右クリックしたときのメニュー](folder_ignore)
 

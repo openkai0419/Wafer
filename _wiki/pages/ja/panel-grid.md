@@ -1,5 +1,5 @@
 title: GridViewerパネル
-lead: FolderTreeパネルで選択したフォルダのファイルを、サムネイルで並べて表示します。
+lead: FolderTreeパネルで選択したフォルダのファイルをサムネイルで並べて表示します。
 
 <figure class="full">
 <div class="shot"><img data-themed src="media/overview.webp" srcset="media/overview@2x.webp 2x" width="992" height="690" alt="Wafer のメイン画面。1 GridViewerパネル、2 FolderTreeパネル、3 Searchパネル、4 FileViewerパネル、5 MetaViewerパネル"></div>
@@ -33,11 +33,11 @@ lead: FolderTreeパネルで選択したフォルダのファイルを、サム�
 </div>
 </div>
 
-※ MultiSpan Grid・MultiSpan Tiling・Bento・Spiral は、拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
+※ MultiSpan Grid・MultiSpan Tiling・Bento・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
 ## ファイルを並べ替える {#sort data-alias="ソート ならびじゅん 並び順 順番 並べ替え 並び替え 昇順 降順 sort"}
 
-Searchパネルの並べ替えボタンをクリックすると、名前、更新日時、サイズなどの順に並べ替えられます。
+Searchパネルの並べ替えボタンをクリックすると、名前・更新日時・サイズなどの順に並べ替えられます。
 
 ![Searchパネルの並べ替えボタン](sort)
 
@@ -49,7 +49,7 @@ Searchパネルの並べ替えボタンをクリックすると、名前、更�
 
 | Keep Position | 画面の中央に残るもの |
 |---|---|
-| Center Item (Index)（初期設定） | 中央にあった順番の位置<br>並べ替えると、別のファイルになることがある |
+| Center Item (Index)（初期設定） | 中央にあった順番の位置<br>並べ替えると別のファイルになることがある |
 | Center Item (Path) | 中央にあったファイル |
 | Selection | 選択中のファイル |
 

@@ -24,6 +24,11 @@ def test_word_table_flags_forbidden_word():
     assert [(f.page, f.rule) for f in found] == [("p", "words")]
 
 
+def test_word_table_flags_long_vowel_browser_but_not_browser():
+    assert rules(check_text(site_of("<p>ブラウザーで開きます。</p>"), [])) == {"words"}
+    assert check_text(site_of("<p>ブラウザで開きます。</p>"), []) == []
+
+
 def test_stub_and_command_pages_are_not_checked():
     pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
     assert check_text(Site(pages, []), []) == []

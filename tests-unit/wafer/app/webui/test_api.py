@@ -123,10 +123,16 @@ def test_query_accepts_every_contained_order(client):
         assert jbody(body)["total"] == 5
 
 
-def test_query_without_contained_order_is_separate(client):
-    _, plain = client.post("/api/query", json={"db": DB})
-    _, separate = client.post("/api/query", json={"db": DB, "contained_order": "separate"})
-    assert jbody(plain)["total"] == jbody(separate)["total"]
+def test_query_without_contained_order_is_separate(app, client, monkeypatch):
+    from wafer.app.webui.backend.session import QUERY_SERVICE
+
+    service = app[QUERY_SERVICE]
+    run_query = service.run_query
+    orders = []
+    monkeypatch.setattr(service, "run_query", lambda *args: orders.append(args[-1]) or run_query(*args))
+    resp, _ = client.post("/api/query", json={"db": DB})
+    assert resp.status == 200
+    assert orders == ["separate"]
 
 
 def test_query_rejects_unknown_contained_order(client):

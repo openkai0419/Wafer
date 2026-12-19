@@ -3,7 +3,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 <figure class="full">
 <div class="shot flow"><div class="map">
-<img class="lines wide" data-themed src="media/map_wide.png" width="1018" height="644" alt=""><img class="lines tall" data-themed src="media/map_tall.png" width="320" height="682" alt="">
+<img class="lines wide" data-themed src="media/map_wide.png" width="904" height="597" alt=""><img class="lines tall" data-themed src="media/map_tall.png" width="320" height="682" alt="">
 <div class="node n-tray"><img src="media/flow_tray.webp" srcset="media/flow_tray@2x.webp 2x" width="104" height="48" alt=""><b>Tray</b><small>全体を管理</small></div>
 <div class="node n-viewer"><img src="media/flow_viewer.webp" srcset="media/flow_viewer@2x.webp 2x" width="210" height="147" alt=""><b>Viewer</b><small>ウィンドウで表示</small></div>
 <div class="node n-webui"><img src="media/flow_webui.webp" srcset="media/flow_webui@2x.webp 2x" width="210" height="147" alt=""><b>WebUI</b><small>ブラウザで表示</small></div>

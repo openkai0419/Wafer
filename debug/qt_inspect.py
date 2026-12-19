@@ -260,7 +260,8 @@ def mouse(target: str, kind: str = "click", button: str = "left", x: int | None 
     widget, point, receiver, local = _pointer_target(target, x, y)
     receiver, local = _follow_press(kind, widget, point, receiver, local)
     _later(receiver, lambda: _with_cursor_at(receiver.mapToGlobal(local), lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
-    return {**_describe(widget), "position": [point.x(), point.y()], "deferred": True}
+    in_window = widget.mapTo(widget.window(), point)
+    return {**_describe(widget), "position": [point.x(), point.y()], "window_position": [in_window.x(), in_window.y()], "deferred": True}
 
 
 def _with_cursor_at(spot: QtCore.QPoint, action: Callable[[], Any]) -> None:

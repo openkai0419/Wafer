@@ -190,8 +190,8 @@ def plugin_manager(app: App) -> None:
 MENU_TRIES = 3
 MENU = "StickyMenu"  # the class of every menu the Viewer and the Tray open
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
-MENU_SLACK = 24  # how far, in screen px, the menu of the button may stand from the click
-TRAY_MENU_AT = (900, 700)
+MENU_SLACK = 24  # how far, in screen px, a menu may stand from where it should: the click, or the right edge of its menu
+TRAY_MENU_AT = (900, 500)  # high enough on the screen for the whole menu to open below it
 
 
 def wait_menu(app: App, process: str | None = None) -> dict | None:
@@ -213,7 +213,7 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
     menus = 1 + bool(item)
     for _ in range(MENU_TRIES):
         before = app.open_windows()
-        app.mouse("MainWindow", *MENU_BUTTON)
+        clicked = app.mouse("MainWindow", *MENU_BUTTON)
         time.sleep(1.2)
         if item:
             app.op("modal_click", text=item)
@@ -227,7 +227,7 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
             wrong = f"the menu on top is {top!r}, not {item!r}"
         else:
             rects = app.print_popups(name, MENU, before)
-            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else misplaced(rects, button_on_screen(app), app.window_bounds())
+            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else misplaced(rects, on_screen(app, clicked), app.window_bounds())
         app.close_menus()
         if not wrong:
             app.record(name, {"popups": rects})
@@ -236,18 +236,24 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
     raise RuntimeError(f"{name}: the menu button did not open {item or 'its menu'} right in {MENU_TRIES} tries")
 
 
-def button_on_screen(app: App) -> tuple[int, int]:
+def on_screen(app: App, clicked: dict) -> tuple[int, int]:
+    """Where on the screen a mouse op on the Viewer window clicked (the op's window_position, in CSS px)."""
     x, y = app.client_origin()
-    return round(x + MENU_BUTTON[0] * app.scale), round(y + MENU_BUTTON[1] * app.scale)
+    wx, wy = clicked["window_position"]
+    return round(x + wx * app.scale), round(y + wy * app.scale)
 
 
-def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], window: tuple[int, int, int, int]) -> str:
-    """Why the menus, the rightmost first, do not stand as the pictures take them ("" when they do): the leftmost, the menu of
-    the button, at the click, so that each submenu opened right of its menu, and all inside the window."""
+def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], window: tuple[int, int, int, int] | None) -> str:
+    """Why the menus, the rightmost first, do not stand as the pictures take them ("" when they do): the leftmost, the menu
+    opened by the click, at the click (not pushed by the screen's edge); each submenu next to the right edge of its menu, its
+    top beside the menu; all inside the window (None: anywhere)."""
     left, top = rects[-1][:2]
     if abs(left - click[0]) > MENU_SLACK or abs(top - click[1]) > MENU_SLACK:
-        return f"the leftmost menu stands at ({left}, {top}), not at the menu button ({click[0]}, {click[1]})"
-    outside = [r for r in rects if r[0] < window[0] or r[1] < window[1] or r[2] > window[2] or r[3] > window[3]]
+        return f"the leftmost menu stands at ({left}, {top}), not at the click ({click[0]}, {click[1]})"
+    for sub, menu in zip(rects, rects[1:]):
+        if abs(sub[0] - menu[2]) > MENU_SLACK or not menu[1] <= sub[1] <= menu[3]:
+            return f"the submenu at ({sub[0]}, {sub[1]}) does not stand next to its menu at ({menu[0]}, {menu[1]}, {menu[2]}, {menu[3]})"
+    outside = [r for r in rects if window and (r[0] < window[0] or r[1] < window[1] or r[2] > window[2] or r[3] > window[3])]
     return f"the menu at ({outside[0][0]}, {outside[0][1]}) runs out of the window {window}" if outside else ""
 
 
@@ -261,8 +267,10 @@ def tray_menu(app: App) -> None:
     if not wait_menu(app, tray["target"]):
         raise RuntimeError("the menu of the Tray icon did not open")
     time.sleep(1)
-    app.print_popups("tray", MENU, before, tray["pid"], tray["target"])
+    rects = app.print_popups("tray", MENU, before, tray["pid"], tray["target"])
     app.close_menus(tray["target"])
+    if wrong := misplaced(rects, (round(TRAY_MENU_AT[0] * app.scale), round(TRAY_MENU_AT[1] * app.scale)), None):
+        raise RuntimeError(f"tray: {wrong}")
 
 
 def tree_menu(app: App, name: str, x: int, y: int) -> None:
@@ -276,10 +284,14 @@ def tree_menu(app: App, name: str, x: int, y: int) -> None:
     app.open(photo(18))
     app.idle()
     before = app.open_windows()
-    app.mouse("Folder Tree", x, y, button="right")
+    clicked = app.mouse("Folder Tree", x, y, button="right")
     time.sleep(1.2)
     if not app.op("modal_state"):
         raise RuntimeError(f"no menu opened at {x}, {y} of the Folder Tree")
     pops = app.print_popups(f"{name}_pop", MENU, before)
-    app.shot(f"{name}_win", client=app.client_origin(), pop=pops)
+    wrong = misplaced(pops, on_screen(app, clicked), app.window_bounds())
+    if not wrong:
+        app.shot(f"{name}_win", client=app.client_origin(), pop=pops)
     app.close_menus()
+    if wrong:
+        raise RuntimeError(f"{name}: {wrong}")

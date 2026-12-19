@@ -477,6 +477,13 @@ def test_mouse_right_click_opens_the_context_menu(qtbot, long_list):
     assert long_list.contextMenuRequested[0] == long_list.viewport().mapFrom(long_list, QtCore.QPoint(20, 10))
 
 
+def test_mouse_says_where_in_its_window_it_clicked(qtbot, window, long_list):
+    result = qt_inspect.mouse("list", button="right", x=20, y=10)
+    point = long_list.mapTo(window, QtCore.QPoint(20, 10))
+    assert result["position"] == [20, 10] and result["window_position"] == [point.x(), point.y()]
+    assert point != QtCore.QPoint(20, 10)
+
+
 def test_mouse_on_a_window_reaches_the_child_under_the_point(qtbot, window, long_list):
     inside_list = QtCore.QPoint(20, 10)
     point = long_list.mapTo(window, inside_list)

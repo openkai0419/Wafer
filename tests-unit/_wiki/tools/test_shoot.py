@@ -182,7 +182,7 @@ def menu_app(monkeypatch, shown, popups=POPUPS, origin=(-scenes.MENU_BUTTON[0], 
     tries = iter(shown)
     app = SimpleNamespace(taken=set(), recorded={}, at_scale=lambda scale: None, size=lambda w, h: None, open_windows=lambda: set(), key=lambda key: None, close_menus=lambda: None)
     app.scale, app.client_origin, app.window_bounds = scale, lambda: origin, lambda: window
-    app.mouse = lambda *a: setattr(app, "top", next(tries))
+    app.mouse = lambda *a: setattr(app, "top", next(tries)) or {"window_position": list(scenes.MENU_BUTTON)}
     app.op = lambda op, **k: {"title": app.top} if op == "modal_state" else None
     app.print_popups = lambda name, window, before: popups[app.top]
     app.record = app.recorded.__setitem__
@@ -222,16 +222,72 @@ def test_main_menu_stops_when_the_menu_opens_away_from_its_button(monkeypatch):
 @pytest.mark.parametrize(
     "popups, why",
     [
+        ([ROOT], ""),
         ([(20, 0, 30, 10), ROOT], ""),
-        ([ROOT, (-90, 0, -30, 10)], "not at the menu button"),
-        ([(20, 0, 30, 10), (40, 0, 50, 10)], "not at the menu button"),
+        ([ROOT, (-90, 0, -30, 10)], "not at the click"),
+        ([(20, 0, 30, 10), (40, 0, 50, 10)], "not at the click"),
+        ([(60, 0, 70, 10), ROOT], "next to its menu"),
+        ([(10, -15, 20, -5), ROOT], "next to its menu"),
         ([(20, 5, 30, 150), ROOT], "runs out of the window"),
     ],
-    ids=["right of the menu", "submenu on the left", "away from the button", "out of the window"],
+    ids=["one menu", "right of the menu", "submenu on the left", "away from the click", "submenu away from its menu", "submenu above its menu", "out of the window"],
 )
 def test_misplaced_says_why_the_menus_do_not_stand_as_the_pictures_take_them(popups, why):
     reason = scenes.misplaced(popups, (0, 0), (-20, -20, 100, 100))
     assert (why in reason) if why else reason == ""
+
+
+def test_misplaced_without_a_window_takes_menus_anywhere():
+    assert scenes.misplaced([(20, 0, 30, 900), ROOT], (0, 0), None) == ""
+
+
+def tree_app(monkeypatch, popup):
+    """An app whose Folder Tree, right clicked at (50, 11), opens `popup`; the click lands at (0, 0) of the screen."""
+    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
+    monkeypatch.setattr(scenes, "photo", lambda n: f"photo {n}")
+    app = SimpleNamespace(taken=set(), shots=[], closed=[], scale=2, at_scale=lambda scale: None, size=lambda w, h: None, clear_query=lambda: None, idle=lambda: None)
+    app.layout, app.open, app.open_windows = (lambda tree, dormant: None), (lambda path: None), (lambda: set())
+    app.client_origin, app.window_bounds = (lambda: (-100, -22)), (lambda: (-200, -200, 200, 200))
+    app.mouse = lambda target, x, y, button: {"position": [x, y], "window_position": [x, y]}
+    app.op = lambda op, **k: {"title": ""} if op == "modal_state" else None
+    app.print_popups = lambda name, window, before: [popup]
+    app.shot = lambda name, **extra: app.shots.append(name)
+    app.close_menus = lambda: app.closed.append(True)
+    return app
+
+
+def test_tree_menu_takes_the_menu_opened_at_the_click(monkeypatch):
+    app = tree_app(monkeypatch, (2, 1, 80, 150))
+    scenes.tree_menu(app, "fmenu", 50, 11)
+    assert app.shots == ["fmenu_win"] and app.closed
+
+
+def test_tree_menu_stops_when_the_menu_opens_away_from_the_click(monkeypatch):
+    app = tree_app(monkeypatch, (60, 1, 140, 150))
+    with pytest.raises(RuntimeError, match="fmenu: .*not at the click"):
+        scenes.tree_menu(app, "fmenu", 50, 11)
+    assert app.shots == [] and app.closed
+
+
+def tray_app(monkeypatch, popup):
+    """A Tray whose icon's menu, asked for at TRAY_MENU_AT, opens `popup`."""
+    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
+    app = SimpleNamespace(taken=set(), scale=2, processes=lambda role: [{"pid": 7, "target": "tray:7"}], open_windows=lambda pid: set(), close_menus=lambda target: None)
+    app.op = lambda op, **k: {"title": ""} if op == "modal_state" else None
+    app.print_popups = lambda name, window, before, pid, target: [popup]
+    return app
+
+
+def test_tray_menu_takes_the_menu_opened_where_it_was_asked_for(monkeypatch):
+    x, y = (v * 2 for v in scenes.TRAY_MENU_AT)
+    scenes.tray_menu(tray_app(monkeypatch, (x, y, x + 262, y + 204)))
+
+
+def test_tray_menu_stops_when_the_screens_edge_pushed_the_menu_up(monkeypatch):
+    """Asked for 40 px above the screen's bottom, the menu of 204 px stood 164 px higher than asked."""
+    x, y = (v * 2 for v in scenes.TRAY_MENU_AT)
+    with pytest.raises(RuntimeError, match="tray: .*not at the click"):
+        scenes.tray_menu(tray_app(monkeypatch, (x, y - 164, x + 262, y + 40)))
 
 
 USER_PATH = "C:/Users/x/Pictures/2025 City/a.jpg"

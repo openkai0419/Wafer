@@ -96,6 +96,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     base_height_changed = QtCore.Signal()
     resized = QtCore.Signal()
     activated = QtCore.Signal()
+    user_input = QtCore.Signal()
 
     def __init__(self, root, items: GridItemModel | None = None, parent=None):
         super().__init__(parent)
@@ -246,8 +247,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         bar = self._primary_bar()
         if self._connected_bar is not None:
             try:
-                self._connected_bar.sliderPressed.disconnect(self._on_auto_scroll_user_interaction)
-                self._connected_bar.actionTriggered.disconnect(self._on_auto_scroll_user_interaction)
+                self._connected_bar.sliderPressed.disconnect(self._on_scroll_bar_user_interaction)
+                self._connected_bar.actionTriggered.disconnect(self._on_scroll_bar_user_interaction)
             except RuntimeError:
                 pass
         if self._auto_scroll_anim is not None:
@@ -255,8 +256,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._auto_scroll_anim = QtCore.QPropertyAnimation(bar, b"value")
         self._auto_scroll_anim.setEasingCurve(QtCore.QEasingCurve.Linear)
         self._auto_scroll_anim.finished.connect(self._on_auto_scroll_finished)
-        bar.sliderPressed.connect(self._on_auto_scroll_user_interaction)
-        bar.actionTriggered.connect(self._on_auto_scroll_user_interaction)
+        bar.sliderPressed.connect(self._on_scroll_bar_user_interaction)
+        bar.actionTriggered.connect(self._on_scroll_bar_user_interaction)
         self._connected_bar = bar
 
     def set_orientation(self, orientation):
@@ -356,7 +357,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     def can_scroll_to_items(self):
         return self._active and self._layout_valid
 
-    def _on_auto_scroll_user_interaction(self):
+    def _on_scroll_bar_user_interaction(self):
+        self.user_input.emit()
         self.stop_scroll_animation()
         if self.is_scrolling():
             self._start_auto_scroll_from_current()
@@ -393,6 +395,10 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._auto_scroll_anim.setEndValue(end_value)
         self._auto_scroll_anim.setDuration(duration)
         self._auto_scroll_anim.start()
+
+    def _execute_payload(self, cmd, event=None, key=None, source=None, extra=None):
+        self.user_input.emit()
+        super()._execute_payload(cmd, event=event, key=key, source=source, extra=extra)
 
     def extend_context(self, ctx, cmd, event=None, key=None, source=None):
         items = self.items

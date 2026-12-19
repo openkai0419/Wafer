@@ -227,3 +227,78 @@ def test_the_selection_is_not_changed(gv, model, follower):
     settle(gv)
 
     assert gv.items.selected_paths() == [PATHS[3]]
+
+
+@pytest.fixture
+def clock(follower):
+    now = [100.0]
+    follower.clock = lambda: now[0]
+    return now
+
+
+def test_input_on_the_grid_holds_the_follow(gv, model, follower, clock):
+    follower.set_enabled(True)
+    gv.user_input.emit()
+    clock[0] += 2.9
+
+    model.set_current_index(21)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 0
+
+
+def test_the_next_change_after_the_idle_time_follows(gv, model, follower, clock):
+    follower.set_enabled(True)
+    gv.user_input.emit()
+    clock[0] += 3.0
+
+    model.set_current_index(21)
+
+    assert settle(gv) == centered(gv, 21) != 0
+
+
+def test_it_does_not_move_by_itself_after_the_idle_time(gv, model, qtbot, follower, clock):
+    follower.set_enabled(True)
+    gv.user_input.emit()
+    model.set_current_index(21)
+    clock[0] += 5.0
+
+    qtbot.wait(50)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 0
+
+
+def test_a_change_skipped_by_input_is_not_caught_up_later(gv, model, qtbot, follower, clock):
+    follower.set_enabled(True)
+    gv.user_input.emit()
+    gv.invalidate()
+    model.set_current_index(21)
+    clock[0] += 5.0
+
+    gv._on_layout_ready(_tiles(40, 4))
+    qtbot.wait(50)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 0
+
+
+def test_turning_it_on_right_after_input_still_moves(gv, model, follower, clock):
+    model.set_current_index(21)
+    gv.user_input.emit()
+
+    follower.set_enabled(True)
+
+    assert settle(gv) == centered(gv, 21) != 0
+
+
+def test_bound_input_counts_as_input(gv, qtbot):
+    from wafer.qt.commands.command.payload import CommandPayload
+
+    with patch("wafer.qt.commands.bridge.Command.invoke"), qtbot.waitSignal(gv.user_input, timeout=500):
+        gv.exec_command(CommandPayload("grid.scroll_down", {}), source="mouse")
+
+
+def test_scroll_bar_action_counts_as_input(gv, qtbot):
+    with qtbot.waitSignal(gv.user_input, timeout=500):
+        gv._primary_bar().triggerAction(QtWidgets.QAbstractSlider.SliderSingleStepAdd)

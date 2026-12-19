@@ -11,7 +11,7 @@ items = [
   { page = "extensions", ja = "拡張機能のインストール", en = "Choose extensions" },
   { page = "folders", ja = "フォルダの追加", en = "Open folders" },
   { page = "view", ja = "ファイルの表示", en = "Browse" },
-  { page = "search", ja = "ファイルの検索・絞り込み", en = "Search and filter" },
+  { page = "search", ja = "検索・絞り込み", en = "Search and filter" },
   { page = "metadata", ja = "ファイル情報の収集", en = "Collect details" },
   { page = "bindings", ja = "操作の割り当て", en = "Change the controls" },
   { page = "layout", ja = "画面レイアウトの変更", en = "Arrange the window" },

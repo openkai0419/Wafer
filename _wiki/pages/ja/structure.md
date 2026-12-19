@@ -32,7 +32,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ブラウザでファイルを表示・検索できます。メニューの **Process › Open WebUI** を選択すると、ブラウザに表示されます。
 
-※ 初期設定では Wafer を起動しているパソコンだけで表示できます。スマートフォンなどで表示するには設定の変更が必要です。
+※ 初期設定では Wafer を起動しているパソコンだけで表示できます。スマートフォンなどで表示するには設定の変更が必要です。くわしくは「[スマートフォンでの表示](webui-mobile.md)」をご覧ください。
 
 ![WebUI をパソコンとスマートフォンで表示したところ](webui)
 
@@ -40,7 +40,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 Windows のタスクバーに常駐し、Viewer・WebUI・Indexer と通信して Wafer 全体を管理します。Viewer をすべて閉じても終了しません。
 
-Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示／非表示を切り替えられます。右クリックするとメニューが表示されます。Viewer のメニューのうち Widgets・Workspace・Process・Setting を選択できます。
+Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示／非表示を切り替えられます。右クリックすると Widgets・Workspace・Process・Setting のメニューが表示されます。
 
 ※ アイコンが見えないときは通知領域の ^ をクリックします。
 
@@ -50,7 +50,7 @@ Wafer のアイコンはタスクバー右端の通知領域にあります。�
 
 [追加したフォルダ](folders.md)のファイル情報を収集し、データベースに記録します。ファイルを追加・変更すると自動で収集し直します。画面は表示されません。
 
-※ Indexer は Tray が動いているあいだだけ動きます。
+※ Tray が終了すると Indexer も終了します。
 
 ## Wafer を終了する {#quit data-alias="終了 閉じる 止める やめる Quit All 再起動 Restart"}
 

@@ -1,8 +1,23 @@
 # What a command does, where its name alone does not tell. The command page of its group shows it in a column of its own.
 # "<command id>" = { ja = "…", en = "…" }; until en is written the English page shows ja.
 
-"grid.keep_center_index" = { ja = "サムネイルサイズの変更や並べ替えのあと、中央にあった順番の位置を中央に残す（初期設定）" }
+"grid.keep_center_index" = { ja = "サムネイルサイズの変更や並べ替えのあと、中央にあったのと同じ番目のファイルを中央に残す（初期設定）" }
 "grid.keep_center_path" = { ja = "サムネイルサイズの変更や並べ替えのあと、中央にあったファイルを中央に残す" }
 "grid.keep_selection" = { ja = "サムネイルサイズの変更や並べ替えのあと、選択しているファイルを画面に残す" }
 "grid.scroll_anchor_top" = { ja = "ファイルの位置までスクロールするとき、ファイルを上端に合わせる" }
 "grid.scroll_anchor_center" = { ja = "ファイルの位置までスクロールするとき、ファイルを中央に合わせる（初期設定）" }
+"grid.layout_justified" = { ja = "レイアウトを Justified に変更（初期設定）" }
+"grid.layout_masonry" = { ja = "レイアウトを Masonry に変更" }
+"grid.layout_multiSpan" = { ja = "レイアウトを MultiSpan Grid に変更" }
+"grid.layout_multiSpanTiling" = { ja = "レイアウトを MultiSpan Tiling に変更" }
+"grid.layout_bento" = { ja = "レイアウトを Bento に変更" }
+"grid.layout_spiral" = { ja = "レイアウトを Spiral に変更" }
+"grid.orientation_z" = { ja = "ファイルの並ぶ向きを Z (↘) に変更（初期設定）" }
+"grid.orientation_reverse_z" = { ja = "ファイルの並ぶ向きを S (↙) に変更" }
+"grid.orientation_n" = { ja = "ファイルの並ぶ向きを И (↘) に変更" }
+"grid.orientation_reverse_n" = { ja = "ファイルの並ぶ向きを N (↙) に変更" }
+"grid.cycle_orientation" = { ja = "レイアウトと並ぶ向きを順に切り替え" }
+"grid.show_at_pos" = { ja = "カーソルの位置のファイルを FileViewerパネルに表示" }
+"grid.set_scale" = { ja = "サムネイルの高さを数値で指定" }
+"grid.move_to_next_row" = { ja = "1 行下へスクロール" }
+"grid.move_to_prev_row" = { ja = "1 行上へスクロール" }

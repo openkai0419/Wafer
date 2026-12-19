@@ -132,7 +132,7 @@ h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
 section > h2 { grid-column: 1 / -1; } section > :is(p, .notes) + :is(p, .notes) { margin-top: var(--near); }
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
-section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; }
+section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, table) ~ :is(figure, table) { grid-row: auto; margin-top: var(--below); }
 section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol, .notes))), section.stack { display: block; } section.stack > figure { margin-top: var(--col); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }

@@ -53,16 +53,19 @@ def test_teardown_hook_removes_links_a_test_left_in_its_tmp_path(tmp_path):
 
     import conftest
 
-    ancestor = tmp_path / "work"
-    ancestor.mkdir()
-    (ancestor / "keep.txt").write_text("keep", encoding="utf-8")
-    _winapi.CreateJunction(str(ancestor), str(ancestor / "loop"))
-    _winapi.CreateJunction(str(tmp_path), str(ancestor / "up"))
-    hook = conftest.pytest_runtest_teardown(types.SimpleNamespace(funcargs={"tmp_path": ancestor}))
+    work, sibling = tmp_path / "work", tmp_path / "sibling"
+    (work / "sub").mkdir(parents=True)
+    sibling.mkdir()
+    (work / "keep.txt").write_text("keep", encoding="utf-8")
+    (sibling / "keep.txt").write_text("keep", encoding="utf-8")
+    _winapi.CreateJunction(str(sibling), str(work / "link"))
+    _winapi.CreateJunction(str(sibling), str(work / "sub" / "link"))
+    hook = conftest.pytest_runtest_teardown(types.SimpleNamespace(funcargs={"tmp_path": work}))
     next(hook)
     with pytest.raises(StopIteration):
         next(hook)
-    assert not (ancestor / "loop").exists() and not (ancestor / "up").exists() and (ancestor / "keep.txt").exists()
+    assert not (work / "link").exists() and not (work / "sub" / "link").exists()
+    assert (work / "keep.txt").exists() and (sibling / "keep.txt").exists()
 
 
 def test_clear_basetemp_removes_links_and_paths_longer_than_260_characters(tmp_path):

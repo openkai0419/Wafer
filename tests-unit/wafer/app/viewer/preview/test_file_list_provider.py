@@ -551,6 +551,17 @@ class TestContainedFilesListOption:
         assert contained_queries(bg) == [Z]
         assert provider.navigate(1) == P
 
+    def test_enabling_the_option_gathers_the_shown_archive(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q, M3])
+        provider.on_file_set(M1)
+        bg.drain()
+
+        provider.set_open_contained_files_as_list(True)
+        bg.drain()
+
+        assert file_model.paths == [P, M1, M2, M3, Q]
+        assert provider.navigate(1) == M2
+
     def test_disabling_the_option_moves_the_held_steps(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M1, Q, R])
         provider.set_open_contained_files_as_list(True)

@@ -108,6 +108,8 @@ class FileListProvider(QtCore.QObject):
         if not enabled:
             self._cancel_gather()
             self._move_held_steps()
+        elif current := self._file_model.path():
+            self._request_gather(current)
 
     def save_ui_state(self) -> dict:
         return {

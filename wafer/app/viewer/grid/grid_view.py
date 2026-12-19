@@ -1,4 +1,6 @@
 import math
+from contextlib import contextmanager
+from functools import wraps
 from PySide6 import QtCore, QtGui, QtWidgets
 from ....qt.common.dpi import dpix
 from ....core.logs import AppLogger
@@ -90,13 +92,22 @@ class _SelectionOverlay(QtWidgets.QWidget):
         painter.end()
 
 
+def changes_itself(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self.internal_change():
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     layout_started = QtCore.Signal()
     layout_ready = QtCore.Signal()
     base_height_changed = QtCore.Signal()
     resized = QtCore.Signal()
     activated = QtCore.Signal()
-    user_input = QtCore.Signal()
+    operated = QtCore.Signal()
 
     def __init__(self, root, items: GridItemModel | None = None, parent=None):
         super().__init__(parent)
@@ -177,6 +188,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._selection_pen.setCosmetic(True)
 
         self.items.selectionChanged.connect(self._on_selection_changed)
+        self.items.selectionChanged.connect(self._on_selection_operated)
         self.widgets = {}
         self._additional_widgets: dict[int, QtWidgets.QWidget] = {}
         self.visible_indices = set()
@@ -198,6 +210,9 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._auto_scroll_anim = None
         self._scroll_anim = None
         self._scroll_target = 0
+        self._internal_depth = 0
+        self._scroll_anim_internal = False
+        self._clamping = False
         self._setup_primary_scroll()
 
         self._active = True
@@ -247,8 +262,10 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         bar = self._primary_bar()
         if self._connected_bar is not None:
             try:
-                self._connected_bar.sliderPressed.disconnect(self._on_scroll_bar_user_interaction)
-                self._connected_bar.actionTriggered.disconnect(self._on_scroll_bar_user_interaction)
+                self._connected_bar.sliderPressed.disconnect(self._on_auto_scroll_user_interaction)
+                self._connected_bar.actionTriggered.disconnect(self._on_auto_scroll_user_interaction)
+                self._connected_bar.rangeChanged.disconnect(self._on_primary_range_changed)
+                self._connected_bar.valueChanged.disconnect(self._on_primary_value_changed)
             except RuntimeError:
                 pass
         if self._auto_scroll_anim is not None:
@@ -256,9 +273,39 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._auto_scroll_anim = QtCore.QPropertyAnimation(bar, b"value")
         self._auto_scroll_anim.setEasingCurve(QtCore.QEasingCurve.Linear)
         self._auto_scroll_anim.finished.connect(self._on_auto_scroll_finished)
-        bar.sliderPressed.connect(self._on_scroll_bar_user_interaction)
-        bar.actionTriggered.connect(self._on_scroll_bar_user_interaction)
+        bar.sliderPressed.connect(self._on_auto_scroll_user_interaction)
+        bar.actionTriggered.connect(self._on_auto_scroll_user_interaction)
+        bar.rangeChanged.connect(self._on_primary_range_changed)
+        bar.valueChanged.connect(self._on_primary_value_changed)
         self._connected_bar = bar
+
+    @contextmanager
+    def internal_change(self):
+        self._internal_depth += 1
+        try:
+            yield
+        finally:
+            self._internal_depth -= 1
+
+    def _changing_itself(self):
+        return self._internal_depth or self.is_scrolling() or (self._scroll_anim_internal and self._is_scroll_animating())
+
+    def _is_scroll_animating(self):
+        return self._scroll_anim is not None and self._scroll_anim.state() == QtCore.QAbstractAnimation.Running
+
+    def _on_primary_range_changed(self, lo, hi):
+        self._clamping = not lo <= self._primary_bar().value() <= hi
+
+    def _on_primary_value_changed(self, _value):
+        if self._clamping:
+            self._clamping = False
+            return
+        if not self._changing_itself():
+            self.operated.emit()
+
+    def _on_selection_operated(self, _changed):
+        if not self._internal_depth:
+            self.operated.emit()
 
     def set_orientation(self, orientation):
         if self.orientation == orientation:
@@ -357,8 +404,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
     def can_scroll_to_items(self):
         return self._active and self._layout_valid
 
-    def _on_scroll_bar_user_interaction(self):
-        self.user_input.emit()
+    def _on_auto_scroll_user_interaction(self):
         self.stop_scroll_animation()
         if self.is_scrolling():
             self._start_auto_scroll_from_current()
@@ -370,7 +416,8 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         if not self._is_at_scroll_end(bar):
             return
         top = bar.maximum() if self._is_primary_reversed() else bar.minimum()
-        bar.setValue(top)
+        with self.internal_change():
+            bar.setValue(top)
         if self._autoscroll_query_on_loop:
             Command.invoke("qry.search", force=True)
         self._start_auto_scroll_from_current()
@@ -395,10 +442,6 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._auto_scroll_anim.setEndValue(end_value)
         self._auto_scroll_anim.setDuration(duration)
         self._auto_scroll_anim.start()
-
-    def _execute_payload(self, cmd, event=None, key=None, source=None, extra=None):
-        self.user_input.emit()
-        super()._execute_payload(cmd, event=event, key=key, source=source, extra=extra)
 
     def extend_context(self, ctx, cmd, event=None, key=None, source=None):
         items = self.items
@@ -479,6 +522,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         self._overlay.update()
 
     @profiler.profile
+    @changes_itself
     def set_paths(self, path_list, sources, aspect_ratios, keep_scroll=True, path_index=None):
         if self.items.paths == path_list and self.items.sources == sources and self.items.aspect_ratios == aspect_ratios:
             self.layout_ready.emit()
@@ -670,6 +714,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
         anim.setDuration(min(int(40 * math.log2(distance + 1)) + 2, 500))
         anim.setStartValue(bar.value())
         anim.setEndValue(target)
+        self._scroll_anim_internal = bool(self._internal_depth)
         anim.start()
 
     def stop_scroll_animation(self):
@@ -717,6 +762,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             self._notifier.appear(index, widget)
 
     @profiler.profile
+    @changes_itself
     def _on_layout_ready(self, layout):
         was_scrolling = self.is_scrolling()
         self.invalidate()

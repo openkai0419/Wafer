@@ -19,18 +19,18 @@ class ViewerFollower(QtCore.QObject):
         self.behind = False
         self.pause_depth = 0
         self.clock = time.monotonic
-        self.last_input_at = None
+        self.last_operated_at = None
         model.pathChanged.connect(self.on_path_changed)
         view.layout_ready.connect(self.on_grid_ready)
         view.activated.connect(self.on_grid_ready)
-        view.user_input.connect(self.on_user_input)
+        view.operated.connect(self.on_grid_operated)
 
     def set_enabled(self, enabled: bool) -> None:
         if enabled == self.enabled:
             return
         self.enabled = enabled
         self.behind = False
-        self.last_input_at = None
+        self.last_operated_at = None
         if enabled:
             self.move_to_current()
 
@@ -44,20 +44,22 @@ class ViewerFollower(QtCore.QObject):
 
     def move_to_current(self) -> None:
         path = self.model.path()
-        if not self.enabled or path is None or self.user_is_active():
+        if not self.enabled or path is None or self.recently_operated():
             return
         self.behind = not self.view.can_scroll_to_items()
         if self.behind or self.view.is_scrolling():
             return
         index = self.view.items.index_of_path(path)
         if index is not None and index < len(self.view.rects):
-            self.view.scroll_to_index(index, animated=True)
+            with self.view.internal_change():
+                self.view.scroll_to_index(index, animated=True)
 
-    def on_user_input(self) -> None:
-        self.last_input_at = self.clock()
+    def on_grid_operated(self) -> None:
+        self.last_operated_at = self.clock()
+        self.behind = False
 
-    def user_is_active(self) -> bool:
-        return self.last_input_at is not None and self.clock() - self.last_input_at < self.IDLE_SECONDS
+    def recently_operated(self) -> bool:
+        return self.last_operated_at is not None and self.clock() - self.last_operated_at < self.IDLE_SECONDS
 
     def on_path_changed(self, path) -> None:
         if not self.pause_depth:

@@ -236,9 +236,25 @@ def clock(follower):
     return now
 
 
-def test_input_on_the_grid_holds_the_follow(gv, model, follower, clock):
+def scroll_by_hand(gv):
+    gv._primary_bar().setValue(gv._primary_bar().value() + 200)
+
+
+def test_scrolling_the_grid_holds_the_follow(gv, model, follower, clock):
     follower.set_enabled(True)
-    gv.user_input.emit()
+    scroll_by_hand(gv)
+    held = gv._primary_bar().value()
+    clock[0] += 2.9
+
+    model.set_current_index(21)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == held
+
+
+def test_changing_the_selection_holds_the_follow(gv, model, follower, clock):
+    follower.set_enabled(True)
+    gv.items.set_selected([2])
     clock[0] += 2.9
 
     model.set_current_index(21)
@@ -249,29 +265,30 @@ def test_input_on_the_grid_holds_the_follow(gv, model, follower, clock):
 
 def test_the_next_change_after_the_idle_time_follows(gv, model, follower, clock):
     follower.set_enabled(True)
-    gv.user_input.emit()
+    scroll_by_hand(gv)
     clock[0] += 3.0
 
     model.set_current_index(21)
 
-    assert settle(gv) == centered(gv, 21) != 0
+    assert settle(gv) == centered(gv, 21)
 
 
 def test_it_does_not_move_by_itself_after_the_idle_time(gv, model, qtbot, follower, clock):
     follower.set_enabled(True)
-    gv.user_input.emit()
+    scroll_by_hand(gv)
+    held = gv._primary_bar().value()
     model.set_current_index(21)
     clock[0] += 5.0
 
     qtbot.wait(50)
 
     assert not running(gv)
-    assert gv._primary_bar().value() == 0
+    assert gv._primary_bar().value() == held
 
 
-def test_a_change_skipped_by_input_is_not_caught_up_later(gv, model, qtbot, follower, clock):
+def test_a_change_skipped_by_an_operation_is_not_caught_up_later(gv, model, qtbot, follower, clock):
     follower.set_enabled(True)
-    gv.user_input.emit()
+    gv.items.set_selected([2])
     gv.invalidate()
     model.set_current_index(21)
     clock[0] += 5.0
@@ -283,22 +300,89 @@ def test_a_change_skipped_by_input_is_not_caught_up_later(gv, model, qtbot, foll
     assert gv._primary_bar().value() == 0
 
 
-def test_turning_it_on_right_after_input_still_moves(gv, model, follower, clock):
+def test_an_operation_drops_a_pending_catch_up(gv, model, qtbot, follower, clock):
+    follower.set_enabled(True)
+    gv.invalidate()
     model.set_current_index(21)
-    gv.user_input.emit()
+    assert follower.behind
+    gv.items.set_selected([2])
+    clock[0] += 5.0
+
+    gv._on_layout_ready(_tiles(40, 4))
+    qtbot.wait(50)
+
+    assert not running(gv)
+    assert gv._primary_bar().value() == 0
+
+
+def test_turning_it_on_right_after_an_operation_still_moves(gv, model, follower, clock):
+    model.set_current_index(21)
+    gv.items.set_selected([2])
 
     follower.set_enabled(True)
 
     assert settle(gv) == centered(gv, 21) != 0
 
 
-def test_bound_input_counts_as_input(gv, qtbot):
+def test_a_file_command_run_from_the_grid_still_follows(gv, model, follower, clock):
     from wafer.qt.commands.command.payload import CommandPayload
 
-    with patch("wafer.qt.commands.bridge.Command.invoke"), qtbot.waitSignal(gv.user_input, timeout=500):
-        gv.exec_command(CommandPayload("grid.scroll_down", {}), source="mouse")
+    follower.set_enabled(True)
+    with patch("wafer.qt.commands.bridge.Command.invoke", side_effect=lambda *a, **k: model.set_current_index(21)):
+        gv.exec_command(CommandPayload("fv.next_file", {}), source="key")
+
+    assert settle(gv) == centered(gv, 21) != 0
 
 
-def test_scroll_bar_action_counts_as_input(gv, qtbot):
-    with qtbot.waitSignal(gv.user_input, timeout=500):
+def test_scroll_bar_and_selection_count_as_operations(gv, qtbot):
+    with qtbot.waitSignal(gv.operated, timeout=500):
         gv._primary_bar().triggerAction(QtWidgets.QAbstractSlider.SliderSingleStepAdd)
+    with qtbot.waitSignal(gv.operated, timeout=500):
+        gv.items.set_selected([3])
+
+
+def test_scroll_bar_counts_after_the_orientation_changes(gv, qtbot):
+    gv.set_orientation(2)
+    gv.set_orientation(0)
+    gv._on_layout_ready(_tiles(40, 4))
+
+    with qtbot.waitSignal(gv.operated, timeout=500):
+        scroll_by_hand(gv)
+
+
+def test_the_grid_moving_itself_is_not_an_operation(gv, model, qtbot, follower):
+    gv.items.set_selected([5])
+    follower.set_enabled(True)
+    with qtbot.assertNotEmitted(gv.operated, wait=50):
+        model.set_current_index(21)
+        qtbot.waitUntil(lambda: gv._primary_bar().value() != 0)
+        assert settle(gv) == centered(gv, 21)
+        gv.invalidate()
+        gv._on_layout_ready(_tiles(40, 3))
+        gv.set_paths(PATHS[:30], PATHS[:30], [1.0] * 30)
+        gv._on_layout_ready(_tiles(30, 3))
+        before = gv._primary_bar().value()
+        gv.start_auto_scroll(speed=30)
+        gv._auto_scroll_anim.setCurrentTime(gv._auto_scroll_anim.duration() // 2)
+        assert gv._primary_bar().value() != before
+        gv.stop_auto_scroll()
+    gv.items.set_selected([1])
+    with qtbot.assertNotEmitted(gv.operated, wait=50):
+        gv.set_paths([], [], [])
+
+
+def test_a_range_shrinking_under_the_position_is_not_an_operation(gv, qtbot):
+    bar = gv._primary_bar()
+    bar.setValue(bar.maximum())
+    with qtbot.assertNotEmitted(gv.operated, wait=50):
+        bar.setRange(bar.minimum(), bar.maximum() // 2)
+    assert bar.value() == bar.maximum()
+
+
+def test_auto_scroll_looping_back_is_not_an_operation(gv, qtbot):
+    gv.start_auto_scroll(speed=30, loop=True)
+    anim = gv._auto_scroll_anim
+    with qtbot.assertNotEmitted(gv.operated, wait=50):
+        anim.setCurrentTime(anim.duration())
+        assert gv.is_scrolling()
+    gv.stop_auto_scroll()

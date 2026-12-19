@@ -202,21 +202,22 @@ def wait_menu(app: App, process: str | None = None) -> dict | None:
     return None
 
 
-def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...] = ()) -> None:
-    """The menu of the menu button, `item` opened, as the windows it shows: shots/<name>_<k>.png, the submenu first.
-    Known flakes of unknown cause: now and then the submenu of `item` stays shut, or another one (File's) opens in its place.
-    The menus are then opened again, and the shot stops when they are still wrong after MENU_TRIES tries."""
+def main_menu(app: App, name: str, *items: str, keys: tuple[str, ...] = (), tall: bool = False) -> None:
+    """The menu of the menu button, `items` opened one in the other, as the windows it shows: shots/<name>_<k>.png, the
+    deepest submenu first. A tall menu, higher than the window, is pushed by the screen's edges and may run out of the window.
+    Known flakes of unknown cause: now and then a submenu stays shut, or another one (File's) opens in its place. The menus
+    are then opened again, and the shot stops when they are still wrong after MENU_TRIES tries."""
     if f"{name}_0" in app.taken:
         return
     app.at_scale(2.0)
     app.size(*OUTER)
-    menus = 1 + bool(item)
+    item = items[-1] if items else None
     for _ in range(MENU_TRIES):
         before = app.open_windows()
         clicked = app.mouse("MainWindow", *MENU_BUTTON)
         time.sleep(1.2)
-        if item:
-            app.op("modal_click", text=item)
+        for text in items:
+            app.op("modal_click", text=text)
             time.sleep(1.2)
         for key in keys:
             app.key(key)
@@ -227,7 +228,8 @@ def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...
             wrong = f"the menu on top is {top!r}, not {item!r}"
         else:
             rects = app.print_popups(name, MENU, before)
-            wrong = f"{len(rects)} menus opened instead of {menus}" if len(rects) != menus else misplaced(rects, on_screen(app, clicked), app.window_bounds())
+            window = None if tall else app.window_bounds()
+            wrong = f"{len(rects)} menus opened instead of {1 + len(items)}" if len(rects) != 1 + len(items) else misplaced(rects, on_screen(app, clicked), window)
         app.close_menus()
         if not wrong:
             app.record(name, {"popups": rects})
@@ -245,13 +247,14 @@ def on_screen(app: App, clicked: dict) -> tuple[int, int]:
 
 def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], window: tuple[int, int, int, int] | None) -> str:
     """Why the menus, the rightmost first, do not stand as the pictures take them ("" when they do): the leftmost, the menu
-    opened by the click, at the click (not pushed by the screen's edge); each submenu next to the right edge of its menu, its
-    top beside the menu; all inside the window (None: anywhere)."""
+    opened by the click, at the click (not pushed by the screen's edge); each submenu next to the right edge of its menu, beside
+    it (a tall submenu is pushed up by the screen's edge, so it only has to share some height with its menu); all inside the
+    window (None: anywhere)."""
     left, top = rects[-1][:2]
     if abs(left - click[0]) > MENU_SLACK or abs(top - click[1]) > MENU_SLACK:
         return f"the leftmost menu stands at ({left}, {top}), not at the click ({click[0]}, {click[1]})"
     for sub, menu in zip(rects, rects[1:]):
-        if abs(sub[0] - menu[2]) > MENU_SLACK or not menu[1] <= sub[1] <= menu[3]:
+        if abs(sub[0] - menu[2]) > MENU_SLACK or sub[1] >= menu[3] or sub[3] <= menu[1]:
             return f"the submenu at ({sub[0]}, {sub[1]}) does not stand next to its menu at ({menu[0]}, {menu[1]}, {menu[2]}, {menu[3]})"
     outside = [r for r in rects if window and (r[0] < window[0] or r[1] < window[1] or r[2] > window[2] or r[3] > window[3])]
     return f"the menu at ({outside[0][0]}, {outside[0][1]}) runs out of the window {window}" if outside else ""

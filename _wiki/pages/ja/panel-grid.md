@@ -96,6 +96,8 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、設定を変更できます。
 
+![Widgets › GridViewer の AutoScroll の右端のボタン](autoscroll_menu)
+
 | 設定 | 内容 |
 |---|---|
 | speed | 速さ（初期設定は 50）<br>数字が大きいほど速い |
@@ -146,6 +148,8 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックして、4〜40 の数字を入力してください。初期設定は 8 です。
 
 ※ マークの付け方について、くわしくは「[マークのコマンド](commands-mark.md)」をご覧ください。
+
+![Widgets › GridViewer の Overlay badge size の右端のボタン](badge_menu)
 
 ## ファイルをコピー・移動する {#transfer data-alias="ドラッグ ドロップ ドラッグアンドドロップ D&D 持ち出す 取り込む コピー 移動 エクスプローラー"}
 

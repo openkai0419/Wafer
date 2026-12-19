@@ -432,3 +432,109 @@ def test_moved_finds_how_far_the_grid_scrolled_between_two_shots():
     for shift in (grid.MATCH_STEP * 7, grid.MATCH_STEP * 61):
         a, b = rows[:600], rows[shift // grid.MATCH_STEP : shift // grid.MATCH_STEP + 600]
         assert grid.moved(a, b) == shift
+
+
+PUSHED_UP = (30, -100, 40, 200)  # a submenu of Widgets too high for the screen: pushed up, out of the window
+
+
+def clicking_app(monkeypatch, shown, popups):
+    app = menu_app(monkeypatch, shown, popups)
+    app.clicked = []
+    answer = app.op
+    app.op = lambda op, **k: app.clicked.append(k["text"]) if op == "modal_click" else answer(op, **k)
+    return app
+
+
+def test_main_menu_opens_items_one_in_the_other_and_takes_a_tall_menu(monkeypatch):
+    """Widgets > GridViewer is higher than the screen at 2x: Qt pushes it up, out of the window, and that is how it stands."""
+    popups = {"GridViewer": [PUSHED_UP, (20, 5, 30, 15), ROOT]}
+    app = clicking_app(monkeypatch, ["GridViewer"], popups)
+    scenes.main_menu(app, "m", "Widgets", "GridViewer", tall=True)
+    assert app.clicked == ["Widgets", "GridViewer"]
+    assert app.recorded == {"m": {"popups": popups["GridViewer"]}}
+
+
+def test_main_menu_stops_when_a_menu_that_is_not_tall_runs_out_of_the_window(monkeypatch):
+    app = clicking_app(monkeypatch, ["GridViewer"] * scenes.MENU_TRIES, {"GridViewer": [PUSHED_UP, (20, 5, 30, 15), ROOT]})
+    with pytest.raises(RuntimeError, match="GridViewer"):
+        scenes.main_menu(app, "m", "Widgets", "GridViewer")
+    assert app.recorded == {}
+
+
+def test_misplaced_takes_a_submenu_pushed_up_by_the_screens_edge_beside_its_menu():
+    assert scenes.misplaced([(10, -15, 20, 5), ROOT], (0, 0), None) == ""
+
+
+def two_column_menu(tmp_path, monkeypatch):
+    """A menu laid out in two columns, as Widgets > GridViewer is at 2x: a heading and two items in the first, one item in the
+    second; each item with an options button at its right end. Each column is painted in its own color (2x px)."""
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "MEDIA", tmp_path)
+    picture = Image.new("RGB", (412, 180), "black")
+    picture.paste((0, 0, 200), (4, 4, 200, 176))
+    picture.paste((0, 200, 0), (200, 4, 406, 176))
+    picture.save(tmp_path / "gmenu_0.png")
+    data = {
+        "QLabel": [[40, 12, 40, 15, "Settings"], [20, 32, 60, 16, "Show overlay badges"], [20, 54, 60, 16, "Overlay badge size"], [120, 5, 60, 16, "AutoScroll"]],
+        "commandMenuRow": [[3, 30, 95, 22], [3, 52, 95, 22], [101, 3, 95, 22]],
+        "QToolButton": [[75, 53, 20, 20, ""], [173, 4, 20, 20, ""]],
+        "scale": 2,
+    }
+    (tmp_path / "gmenu_0.json").write_text(json.dumps(data), "utf-8")
+    return shoot.load_page("panel-grid")
+
+
+def test_menu_rows_cuts_the_rows_from_the_column_of_the_item(monkeypatch, tmp_path):
+    grid = two_column_menu(tmp_path, monkeypatch)
+    grid.menu_rows("rows", "Settings", "Overlay badge size", "Overlay badge size")
+    grid.menu_rows("one", "AutoScroll", "AutoScroll", "AutoScroll")
+    rows, one = (Image.open(tmp_path / f"{name}@2x.webp").convert("RGB") for name in ("rows", "one"))
+    top, bottom = 12 - grid.ROW_PAD, 52 + 22 + grid.ROW_PAD
+    assert rows.size == ((95 + 2 * compose.G) * 2, (bottom - top + 2 * compose.G) * 2)
+    assert one.size[1] == (3 + 22 + grid.ROW_PAD - 2 + 2 * compose.G) * 2  # the first row is at the menu's top: nothing above it
+    g = compose.G * 2
+    assert rows.getpixel((g + 10, g + 10))[2] > 150 and one.getpixel((g + 10, g + 10))[1] > 150
+
+
+def test_menu_rows_stops_when_the_menu_lacks_the_item(monkeypatch, tmp_path):
+    grid = two_column_menu(tmp_path, monkeypatch)
+    with pytest.raises(RuntimeError, match="no item 'AutoScroll Speed Up'"):
+        grid.menu_rows("rows", "AutoScroll", "AutoScroll", "AutoScroll Speed Up")
+
+
+def collecting_app(monkeypatch, bars):
+    """An app whose collection, once confirmed, shows the (value, maximum) of `bars` look by look."""
+    folders = shoot.load_page("folders")
+    monkeypatch.setattr(folders.time, "sleep", lambda s: None)
+    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
+    looks = iter(bars)
+    app = SimpleNamespace(taken=set(), done=[], at_scale=lambda scale: None, size=lambda w, h: None, layout=lambda tree, dormant: None)
+    app.go = lambda command: app.done.append(command)
+    app.op = lambda op, **k: {"title": "Recollect All"} if op == "modal_state" else app.done.append(k["text"])
+    app.shot = lambda name, settle: app.done.append((name, app.bar))
+    app.idle = lambda: app.done.append("idle")
+    state = {}
+
+    def call(op, args, target, timeout):
+        if args["prop"] == "value":
+            state["bar"] = next(looks)
+        app.bar = state["bar"]
+        return state["bar"][0 if args["prop"] == "value" else 1]
+
+    app.session = SimpleNamespace(call=call)
+    return folders, app
+
+
+def test_collecting_takes_the_window_once_the_bar_shows_enough(monkeypatch):
+    folders, app = collecting_app(monkeypatch, [(0, 0), (1, 2008), (1004, 2008), (1604, 2008)])
+    folders.collecting(app)
+    assert app.done == ["file.recollect.db.reset_all", "Recollect", ("collecting", (1004, 2008)), "idle"]
+
+
+def test_collecting_stops_when_the_bar_never_shows_enough(monkeypatch):
+    """The collection ended between two looks (the bar shows 0 of its maximum again), or never started."""
+    folders, app = collecting_app(monkeypatch, [(1, 2008), (0, 2008), (0, 2008)])
+    monkeypatch.setattr(folders, "COLLECT_TIMEOUT", -1)
+    with pytest.raises(RuntimeError, match="did not reach 30%"):
+        folders.collecting(app)
+    assert ("collecting", (0, 2008)) not in app.done

@@ -13,9 +13,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## 項目を選択する {#choose data-alias="サブメニュー 選択 たどる 矢印 表記 見方"}
 
-項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。
-
-たとえばメニューの **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
+項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
 
 ![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
 

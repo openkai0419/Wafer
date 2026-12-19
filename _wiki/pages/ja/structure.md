@@ -22,9 +22,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ## Viewer {#viewer data-alias="ビューワ ビューアー ウィンドウ 複数 開く Open Viewer"}
 
-ファイルを表示・検索するウィンドウです。複数のウィンドウを同時に表示できます。
-
-[メニュー](menu.md)の **Process › Open Viewer** を選択すると、ウィンドウを追加できます。
+ファイルを表示・検索するウィンドウです。複数のウィンドウを同時に表示できます。[メニュー](menu.md)の **Process › Open Viewer** を選択すると、ウィンドウが追加されます。
 
 ※ Viewer の画面について、くわしくは「[画像・動画の表示](view.md#panels)」をご覧ください。
 
@@ -42,9 +40,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 Windows のタスクバーに常駐し、Viewer・WebUI・Indexer と通信して Wafer 全体を管理します。Viewer をすべて閉じても終了しません。
 
-Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示／非表示を切り替えられます。
-
-右クリックするとメニューが表示されます。Viewer のメニューのうち Widgets・Workspace・Process・Setting を選択できます。
+Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示／非表示を切り替えられます。右クリックするとメニューが表示されます。Viewer のメニューのうち Widgets・Workspace・Process・Setting を選択できます。
 
 ※ アイコンが見えないときは通知領域の ^ をクリックします。
 

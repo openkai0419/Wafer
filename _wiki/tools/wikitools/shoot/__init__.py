@@ -15,7 +15,7 @@ from wikitools.shoot import compose, photos
 from wikitools.shoot.app import PROFILE, App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
-PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "panel-grid", "readme", "feedback")
+PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "panel-grid", "readme")
 INDEX_TIMEOUT = 1800.0
 
 

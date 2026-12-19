@@ -35,7 +35,7 @@ def gather_contained(
 ) -> tuple[list[str], list[str]] | None:
     rows = [i for i, s in enumerate(sources) if s == source]
     listed = [paths[i] for i in rows]
-    inside = sorted({*members, *(p for p in listed if p != source)}, key=natural_key, reverse=reverse_inside)
+    inside = sorted({*members, *(p for p in listed if p != source)}, key=lambda p: (natural_key(p), p), reverse=reverse_inside)
     if not inside:
         return None
     block = [source, *inside] if source in listed else inside

@@ -34,7 +34,7 @@ def group_contained(paths, sources, aspects, reverse_inside):
     anchors = {}
     for source, indices in members.items():
         offset = len(source) + len(VIRTUAL_PATH_SEPARATOR)
-        indices.sort(key=lambda i: natural_key(paths[i][offset:]))
+        indices.sort(key=lambda i: (natural_key(name := paths[i][offset:]), name))
         if source not in with_archive:
             anchors[indices[0]] = source
         blocks[source] = indices[::-1] if reverse_inside else indices

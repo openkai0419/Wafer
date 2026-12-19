@@ -895,6 +895,12 @@ class TestGroupContained:
         out, _, _ = _group(["C:/a/p.png", m2, "C:/a/q.png", m10], reverse_inside=True)
         assert out == ["C:/a/p.png", m10, m2, "C:/a/q.png"]
 
+    def test_names_tied_in_natural_order_sort_by_their_text(self):
+        z = "C:/a/z.zip"
+        names = ["img1.png", "img01.png", "img001.png", "IMG1.png", "Img01.png"]
+        members = [build_virtual_path(z, name) for name in names]
+        assert _group([z, *members])[0] == _group([z, *members[::-1]])[0] == [z, *sorted(members)]
+
     def test_no_members_returns_the_same_lists(self):
         paths = ["C:/a/p.png", "C:/a/q.png"]
         sources = list(paths)

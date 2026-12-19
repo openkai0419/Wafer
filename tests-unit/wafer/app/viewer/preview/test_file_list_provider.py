@@ -8,7 +8,7 @@ from wafer.app.viewer.grid.items import GridItemModel
 from wafer.builtins.filters import DirectoryFilter, SourceChildrenFilter
 from wafer.builtins.sorts import NaturalPathSort
 from wafer.core.common.virtual_paths import build_virtual_path, source_path
-from wafer.plugin.query.composer import CONTAINED_GROUPED_REVERSED
+from wafer.plugin.query.composer import CONTAINED_GROUPED_REVERSED, group_contained
 from wafer.qt.common.notifier import Notifier
 
 Z = "C:/a/z.zip"
@@ -83,6 +83,25 @@ class TestGatherContained:
         result = gather_contained(paths, sources_of(paths), Z, [M1, M2], M1, False)
 
         assert result == ([P, Z, M1, M2, Q], [P, Z, Z, Z, Q])
+
+    def test_names_tied_in_natural_order_sort_by_their_text(self):
+        names = ["img1.png", "img01.png", "img001.png", "img0001.png", "IMG1.png", "IMG01.png", "Img1.png", "iMG001.png"]
+        members = [build_virtual_path(Z, name) for name in names]
+        paths = [P, Z, Q]
+
+        forward = gather_contained(paths, sources_of(paths), Z, members, Z, False)
+        backward = gather_contained(paths, sources_of(paths), Z, members[::-1], Z, False)
+
+        assert forward == backward
+        assert forward[0] == [P, Z, *sorted(members), Q]
+
+    def test_a_grouped_search_result_with_tied_names_is_already_gathered(self):
+        names = ["img1.png", "img01.png", "img001.png", "IMG1.png", "img2.png"]
+        members = [build_virtual_path(Z, name) for name in names]
+        searched = [Z, *members[::-1], P]
+        grouped, sources, _ = group_contained(searched, sources_of(searched), [1.0] * len(searched), False)
+
+        assert gather_contained(grouped, sources, Z, members, members[0], False) is None
 
     def test_does_not_modify_its_inputs(self):
         paths = [P, M3, Q, M1]

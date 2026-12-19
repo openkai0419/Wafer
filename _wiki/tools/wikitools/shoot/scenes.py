@@ -57,7 +57,7 @@ PLUGIN_MANAGER = (1040, 1500)  # its floating window on the screen, frame includ
 
 
 def scope(app: App, tree: dict, n: int, every_folder: bool) -> None:
-    """The folder of photo n (or every folder) in the tree, its photos by size, photo n in the FileViewer."""
+    """The folder of photo n (or every folder) in the tree, its photos in ORDER, photo n in the FileViewer."""
     app.layout(tree, "justified", 120)
     app.clear_query()
     app.open(photo(n), wait=2.5)
@@ -86,7 +86,7 @@ def windows(app: App, *names: str) -> None:
 
 
 def web(app: App, *names: str) -> None:
-    """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos by size."""
+    """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos in ORDER."""
     todo = [n for n in names if n not in app.taken]
     if not todo:
         return
@@ -172,7 +172,8 @@ def wait_menu(app: App, process: str | None = None) -> dict | None:
 
 
 def main_menu(app: App, name: str, item: str | None = None, keys: tuple[str, ...] = ()) -> None:
-    """The menu of the menu button, `item` opened, as the windows it shows: shots/<name>_<k>.png, the newest first."""
+    """The menu of the menu button, `item` opened, as the windows it shows: shots/<name>_<k>.png, the submenu first.
+    Known flake of unknown cause: now and then the submenu of `item` stays shut, so the menus are opened again (MENU_TRIES)."""
     if f"{name}_0" in app.taken:
         return
     app.at_scale(2.0)

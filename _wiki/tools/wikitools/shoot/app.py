@@ -46,7 +46,7 @@ DORMANT_PANELS = (
     "Metadata Filter", "Update", "Log", "Batch Renamer", "Database Manager", "Folder Manager", "Plugin Manager", "Mapping",
 )  # fmt: skip
 UI_PRESET, QUERY_PRESET, EMPTY_PRESET = "wiki-x", "wiki-q", "wiki-empty"
-ORDER = "size"  # the photos of a list are sorted by file size: a shot repeats exactly, while random order would change every run
+ORDER = "name"  # photos.place() numbers the photos in a seeded shuffle, so name order mixes the folders like random order but repeats exactly
 
 
 @cache
@@ -267,7 +267,8 @@ class App:
 
     def print_popups(self, name: str, before: set[int], pid: int | None = None) -> list[tuple[int, int, int, int]]:
         """shots/<name>_<k>.png of each window of the process (the Viewer by default) that was not open in `before`,
-        the rightmost first: a submenu opens right of its menu, while the Z order of popups changes from run to run."""
+        the rightmost first, as the Z order of popups changes from run to run. This assumes a submenu opens right of its menu,
+        which holds for the window at WINDOW_AT."""
         pid = pid or self.processes("viewer")[0]["pid"]
         SHOTS.mkdir(parents=True, exist_ok=True)
         rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]

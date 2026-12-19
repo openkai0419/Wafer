@@ -1,5 +1,5 @@
 """The photo folder of the shooting profile: the Wikimedia Commons photos and videos of .sample/photos/<subject>, sorted into
-Photos/<year subject>/photo_<n>.jpg and video_<n>.mp4. The folder is the only one the profile knows, so no other picture can
+Photos/<year subject>/photo_<n>.jpg and clip_<n>.mp4. The folder is the only one the profile knows, so no other picture can
 appear in a shot."""
 
 import json
@@ -90,10 +90,14 @@ def place(source: Path = SOURCE) -> None:
 
 
 def place_videos(source: Path = SOURCE) -> None:
-    """Copies each video as it is to its folder as video_<n>.mp4, numbered apart from the photos so that no photo changes number."""
+    """Copies each video as it is to its folder as clip_<n>.mp4, numbered apart from the photos so that no photo changes
+    number. The shots list by name from the last, so a name before "photo" puts the videos after every photo; videos of
+    other names are removed."""
     wanted = sorted(p.relative_to(source) for d in source.iterdir() if d.is_dir() for p in d.rglob("*") if p.suffix.lower() in VIDEO_TYPES)
-    for n, k in enumerate(wanted, 1):
-        target = PHOTOS / FOLDERS.get(k.parts[0].lower(), k.parts[0]) / f"video_{n}{k.suffix.lower()}"
+    targets = {PHOTOS / FOLDERS.get(k.parts[0].lower(), k.parts[0]) / f"clip_{n}{k.suffix.lower()}": k for n, k in enumerate(wanted, 1)}
+    for stale in [p for p in PHOTOS.rglob("*") if p.suffix.lower() in VIDEO_TYPES and p not in targets]:
+        stale.unlink()
+    for target, k in targets.items():
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / k, target)
@@ -125,7 +129,7 @@ def register() -> None:
 
 
 def video(n: int) -> Path:
-    return next(PHOTOS.rglob(f"video_{n}.mp4"))
+    return next(PHOTOS.rglob(f"clip_{n}.mp4"))
 
 
 def photo(n: int) -> Path:

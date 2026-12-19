@@ -2,8 +2,8 @@ title: GridViewerパネル
 lead: FolderTreeパネルで選択したフォルダの収集したファイルを、サムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
 
 <figure class="full">
-<div class="shot"><img data-themed src="media/overview.webp" srcset="media/overview@2x.webp 2x" width="992" height="690" alt="Wafer のメイン画面。1 GridViewerパネル、2 FolderTreeパネル、3 Searchパネル、4 FileViewerパネル、5 MetaViewerパネル"></div>
-<figcaption><span><i class="n">1</i><b>GridViewerパネル</b></span><span><i class="n">2</i><a href="panel-folder-tree.md">FolderTreeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">5</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption>
+<div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" alt="Viewer の画面。1 Toolbarパネル、2 FolderTreeパネル、3 Searchパネル、4 GridViewerパネル、5 FileViewerパネル、6 MetaViewerパネル"></div>
+<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbarパネル</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">FolderTreeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><b>GridViewerパネル</b></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption>
 </figure>
 
 ## ファイルを選択する {#select data-alias="選択 えらぶ 複数選択 範囲選択 全選択 囲む 矩形 Select All"}

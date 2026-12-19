@@ -30,7 +30,7 @@ COPY_DIRS: dict[str, set[str]] = {
     "tests": set(),
     "tests-unit": set(),
     "_resources": set(),
-    "_docs": set(),
+    "_wiki": {"shots", "site", "shoot"},
     "scripts": set(),
 }
 

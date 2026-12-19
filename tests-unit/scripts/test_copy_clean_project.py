@@ -1,0 +1,22 @@
+from scripts import copy_clean_project
+
+
+def test_clean_copy_has_wiki_sources_but_not_shots_site_or_shoot(tmp_path, monkeypatch):
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    files = [
+        "_wiki/pages/ja/a.md",
+        "_wiki/media/a.webp",
+        "_wiki/shots/a.png",
+        "_wiki/site/a.html",
+        "_wiki/tools/wikitools/shoot/app.py",
+        "_wiki/tools/wikitools/site.py",
+    ]
+    for name in files:
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_bytes(b"x")
+    monkeypatch.setattr(copy_clean_project, "ROOT", src)
+
+    copy_clean_project.copy_clean(dst)
+
+    copied = {p.relative_to(dst / "_wiki").as_posix() for p in (dst / "_wiki").rglob("*") if p.is_file()}
+    assert copied == {"pages/ja/a.md", "media/a.webp", "tools/wikitools/site.py"}

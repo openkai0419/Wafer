@@ -2,7 +2,7 @@
 
 # Wafer
 
-![Wafer Screenshot](_docs/wafer_screenshot.png)
+![Wafer Screenshot](_wiki/media/wafer_screenshot.png)
 
 [![License](https://img.shields.io/badge/License-LGPL_2.1_or_later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org/)

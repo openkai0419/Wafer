@@ -82,7 +82,7 @@ SOURCE_ITEMS = [
 
 RESOURCE_ITEMS = [
     "_resources",
-    "_docs",
+    "_wiki/media/wafer_screenshot.png",
 ]
 
 META_FILES = [
@@ -263,6 +263,9 @@ def copy_sources(dist_dir: Path):
         src = ROOT / item
         if src.is_dir():
             copy_tree(src, dst=dist_dir / item)
+        elif src.is_file():
+            (dist_dir / item).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dist_dir / item)
 
     for name in META_FILES:
         src = ROOT / name

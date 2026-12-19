@@ -8,7 +8,6 @@ from pathlib import Path
 
 from wikitools import check
 from wikitools.lists import load_panels
-from wikitools.parts import WikiError
 from wikitools.site import build
 
 VERSION_PATH = "/__version"
@@ -44,8 +43,11 @@ class Watcher:
         files: dict[Path, int] = {}
         for path in self.paths:
             for file in [path] if path.is_file() else sorted(path.rglob("*")) if path.is_dir() else []:
-                if file.is_file():
-                    files[file] = file.stat().st_mtime_ns
+                try:
+                    if file.is_file():
+                        files[file] = file.stat().st_mtime_ns
+                except OSError:
+                    continue
         return files
 
     def changed(self) -> bool:
@@ -111,7 +113,7 @@ def rebuild(root: Path, out: Path, state: State) -> None:
     try:
         site = build(root, out)
         findings = [*check.check_text(site, load_panels(root)), *check.check_lists(root)]
-    except (WikiError, OSError, KeyError) as exc:
+    except Exception as exc:  # the dev server's top-level loop must survive any bad save
         state.error = f"build failed: {exc}"
         sys.stdout.write(f"{state.error}\n")
     else:

@@ -61,6 +61,7 @@ def run_serve(args: argparse.Namespace) -> int:
 def use_utf8_output() -> None:
     """Findings contain characters a legacy console code page (cp932) cannot encode."""
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 
 def run_check(args: argparse.Namespace) -> int:

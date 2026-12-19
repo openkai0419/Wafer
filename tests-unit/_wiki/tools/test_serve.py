@@ -3,7 +3,7 @@ import threading
 import urllib.request
 from pathlib import Path
 
-from wikitools.serve import RELOAD_SCRIPT, VERSION_PATH, State, Watcher, make_server
+from wikitools.serve import RELOAD_SCRIPT, VERSION_PATH, State, Watcher, make_server, rebuild
 from wikitools.site import build
 
 REPO = Path(__file__).resolve().parents[3]
@@ -57,3 +57,31 @@ def test_reload_script_only_in_served_pages(tmp_path):
         server.shutdown()
         server.server_close()
     assert "__version" not in (out / "intro.html").read_text("utf-8")
+
+
+def test_watcher_skips_a_file_removed_before_stat(tmp_path, monkeypatch):
+    gone = tmp_path / "gone.md"
+    gone.write_text("x", encoding="utf-8")
+    watcher = Watcher([tmp_path])
+    real = Path.stat
+
+    def stat(self, *args, **kwargs):
+        if self.name == "gone.md":
+            raise FileNotFoundError(self)
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat)
+    assert watcher.snapshot() == {}
+
+
+def test_failed_rebuild_keeps_previous_pages(tmp_path):
+    root = make_wiki(tmp_path)
+    out = tmp_path / "site"
+    state = State()
+    rebuild(root, out, state)
+    assert state.error == "" and state.version == 1
+    (root / "pages" / "ja" / "intro.md").write_bytes(b"title: \xff\xfe\n")
+    rebuild(root, out, state)
+    assert (out / "intro.html").is_file()
+    assert state.error.startswith("build failed")
+    assert state.version == 2

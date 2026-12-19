@@ -28,6 +28,17 @@ items = [
 ]
 
 [[group]]
+ja = "WebUI"
+en = "WebUI"
+items = [
+  { page = "webui-start", ja = "WebUI の起動", en = "Start the WebUI" },
+  { page = "webui-mobile", ja = "スマートフォンでの表示", en = "Use on a phone" },
+  { page = "webui-browse", ja = "ファイルの表示・検索", en = "Browse and search" },
+  { page = "webui-settings", ja = "WebUI の設定", en = "WebUI settings" },
+  { page = "webui-vs-viewer", ja = "Viewer との違い", en = "Differences from the Viewer" },
+]
+
+[[group]]
 ja = "開発者向け"
 en = "For developers"
 items = [

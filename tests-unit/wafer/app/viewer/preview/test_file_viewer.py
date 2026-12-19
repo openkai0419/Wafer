@@ -679,3 +679,107 @@ class TestSpreadFollowsTheGatheredList:
         s.drain(s.viewer_queue)
 
         assert s.rendered == []
+
+
+class TestShownFileOutsideTheList:
+    ARCHIVE = "C:/a/z.foo"
+    M1, M2, M3 = (f"C:/a/z.foo::{name}" for name in ("1.png", "2.png", "3.png"))
+    P, Q, R, X = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png", "C:/b/x.png"
+
+    def _setup(self, qtbot, monkeypatch, grid_paths):
+        from types import SimpleNamespace
+        from wafer.app.viewer.grid.items import GridItemModel
+        from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
+        from wafer.builtins.filters import SourceChildrenFilter
+        from wafer.core.common.virtual_paths import source_path
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        members = [self.M1, self.M2, self.M3]
+        model = FileViewModel(dbpath_getter=lambda: ":memory:")
+        grid = GridItemModel()
+        provider = FileListProvider(model, grid)
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv, provider)
+        _image_viewer(controller).set_image_spread(pages=1)
+        provider_queue, viewer_queue, rendered, meta = [], [], [], []
+        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, cancel=None, **k: provider_queue.append((fn, cancel)))
+        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: provider_queue.append((fn, None)))
+        monkeypatch.setattr(
+            provider._composer,
+            "execute",
+            lambda engine, entries, *a: (members, [source_path(p) for p in members], [1.0] * 3) if entries[0][0] is SourceChildrenFilter and entries[0][1]["source"] == self.ARCHIVE else ([], [], []),
+        )
+        monkeypatch.setattr("wafer.app.viewer.preview.file_viewer._format_meta", lambda engine, path, dbpath: {"_path": path})
+        monkeypatch.setattr(mv, "set_data", lambda data: meta.append(data["_path"]))
+        monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: viewer_queue.append((fn, cancel)))
+        monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: viewer_queue.append((fn, None)))
+        monkeypatch.setattr(viewer_resolver, "render", lambda contexts, plugin_name=None: rendered.append(tuple(c.path for c in contexts)))
+
+        def drain(*queues):
+            for queue in queues or (provider_queue, viewer_queue):
+                while queue:
+                    fn, cancel = queue.pop(0)
+                    if cancel is None or not cancel.is_cancelled():
+                        fn()
+
+        def search(paths):
+            provider.on_search_results(paths, [source_path(p) for p in paths])
+
+        grid.set_items(grid_paths, [source_path(p) for p in grid_paths], [1.0] * len(grid_paths))
+        provider.set_mode(ListMode.SYNC)
+        return SimpleNamespace(model=model, controller=controller, provider=provider, provider_queue=provider_queue, viewer_queue=viewer_queue, drain=drain, search=search, rendered=rendered, meta=meta)
+
+    def _start_slideshow(self, s):
+        s.controller._restore_state({"autoplay_interval": 1, "autoplay_loop": True})
+        s.controller.start_autoplay()
+
+    def _wait_for(self, qtbot, s, condition, *queues):
+        def ready():
+            s.drain(*queues)
+            return condition()
+
+        qtbot.waitUntil(ready, timeout=1000)
+
+    def test_a_file_opened_outside_the_new_list_is_drawn(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.P)
+        s.drain()
+
+        s.provider.on_file_set(self.X)
+        s.search([self.P, self.Q])
+        s.drain()
+
+        assert s.model.path() == self.X
+        assert s.rendered[-1] == (self.X,)
+        assert s.meta[-1] == self.X
+
+    def test_the_slideshow_goes_on_when_its_file_leaves_the_list(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.P)
+        s.drain()
+        self._start_slideshow(s)
+        qtbot.waitUntil(lambda: s.model.path() == self.Q, timeout=1000)
+
+        s.search([self.P, self.R])
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.Q,))
+        self._wait_for(qtbot, s, lambda: s.model.path() == self.P)
+
+        s.controller.stop_autoplay()
+
+    def test_reloading_a_file_outside_the_list_draws_that_file(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.X)
+        s.drain()
+        s.search([self.Q, self.R])
+        s.drain()
+        assert s.model.current_index() is None
+
+        assert s.controller.reload_paths([self.X]) is True
+        s.drain()
+
+        assert s.rendered[-1] == (self.X,)
+        assert s.meta[-1] == self.X

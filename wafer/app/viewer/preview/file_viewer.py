@@ -233,11 +233,12 @@ class FileViewerController(QtCore.QObject):
     @profiler.profile
     def _on_items_changed(self):
         path = self.model.path()
-        index = self.model.current_index()
-        if not path or path != self._loading_path or index is None:
+        if not path or path != self._loading_path:
             return
+        index = self.model.current_index()
         window = self._target_window
-        if window and tuple(self.model.paths[index : index + self._target_requested]) == window:
+        expected = (path,) if index is None else tuple(self.model.paths[index : index + self._target_requested])
+        if window and expected == window:
             return
         self._load_content(path)
 
@@ -321,16 +322,16 @@ class FileViewerController(QtCore.QObject):
 
     @profiler.profile
     def _resolve_viewer_batch(self, paths: list[str], index: int | None, path: str | None, cancel=None) -> ViewerBatch:
-        if index is not None and 0 <= index < len(paths):
-            path = paths[index]
-        start = int(index) if index is not None else 0
-        if path is None:
-            return ViewerBatch("", "", ())
+        if index is None or not 0 <= index < len(paths):
+            if path is None:
+                return ViewerBatch("", "", ())
+            paths, index = [path], 0
+        path = paths[index]
         first_plan = viewer_resolver.resolve_plan(path)
         plugin_name = self._plugin_name(first_plan)
         contexts: list[ViewerContext] = []
-        requested = self._display_count(plugin_name, start, paths)
-        window = tuple(paths[start : start + requested])
+        requested = self._display_count(plugin_name, index, paths)
+        window = tuple(paths[index : index + requested])
         for item_path in window:
             if cancel is not None and cancel.is_cancelled():
                 break
@@ -349,12 +350,10 @@ class FileViewerController(QtCore.QObject):
             render_path=plan.resolved_path,
         )
 
-    def _display_count(self, plugin_name: str, index: int | None, paths: list[str]) -> int:
-        if index is None:
-            return 1
+    def _display_count(self, plugin_name: str, index: int, paths: list[str]) -> int:
         try:
             plugin = viewer_resolver.registry.instance(plugin_name) if plugin_name else None
-            count = plugin.display_count(int(index), paths) if isinstance(plugin, _MultiWidgetViewerPlugin) else 1
+            count = plugin.display_count(index, paths) if isinstance(plugin, _MultiWidgetViewerPlugin) else 1
         except Exception as exc:
             AppLogger.warning("Viewer display count failed; falling back to single item", exc=exc)
             count = 1

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QVBoxLayout,
 )
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtCore import QFileInfo
 from shiboken6 import isValid
 from ..common.dpi import dpix
@@ -88,7 +88,7 @@ def thumbnail_label(dispatcher: Dispatcher, path: str, size: int, data=None) -> 
 
 
 class BaseDialog(QDialog):
-    def __init__(self, message, title="Dialog", buttons=("OK", "Cancel"), icon_type=QStyle.SP_MessageBoxInformation, parent=None, disabled=()):
+    def __init__(self, message, title="Dialog", buttons=("OK", "Cancel"), icon_type=QStyle.SP_MessageBoxInformation, parent=None, disabled=(), icon_size=32):
         super().__init__(parent)
         self.message = message
         self.setWindowTitle(title)
@@ -100,16 +100,18 @@ class BaseDialog(QDialog):
         message_layout = QHBoxLayout()
         message_layout.setSpacing(dpix(10))
         if icon_type is not None:
-            icon = self.style().standardIcon(icon_type)
+            icon = icon_type if isinstance(icon_type, QIcon) else self.style().standardIcon(icon_type)
             icon_label = QLabel()
-            icon_label.setPixmap(icon.pixmap(dpix(32), dpix(32)))
+            icon_label.setPixmap(icon.pixmap(dpix(icon_size), dpix(icon_size)))
             message_layout.addWidget(icon_label)
         message_layout.addWidget(self.message_label)
         self.btn_layout = QHBoxLayout()
         self.btn_layout.setSpacing(dpix(8))
         self.btn_layout.addStretch()
+        self.buttons: dict[str, QPushButton] = {}
         for btn_text in buttons:
             btn = QPushButton(btn_text)
+            self.buttons[btn_text] = btn
             btn.setStyleSheet(f"QPushButton {{ padding: {dpix(3)}px {dpix(16)}px; }}")
             btn.clicked.connect(lambda _, text=btn_text: self._on_button(text))
             btn.setEnabled(btn_text not in disabled)

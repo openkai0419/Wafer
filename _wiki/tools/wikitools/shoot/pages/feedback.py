@@ -7,7 +7,7 @@ from wikitools.shoot.app import App
 from wikitools.shoot.compose import annotate, load, record
 
 SHOTS = ["version"]
-WINDOW = "QMessageBox"
+WINDOW = "AboutDialog"
 
 
 def capture(app: App) -> None:

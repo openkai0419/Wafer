@@ -1,10 +1,11 @@
 import os
 import sys
 from functools import partial
-from PySide6 import QtWidgets, QtCore, QtGui
+from PySide6 import QtCore, QtGui
 from ...qt.commands.bridge import ActionKit
 from ...qt.common.dpi import dpix
 from ...qt.common.notifier import Notifier
+from ...qt.widgets.dialogs import BaseDialog
 from ...core.common.paths import get_resource_path, get_app_root_dir
 from ..._version import __version__
 from ...core.lang.manager import t
@@ -17,31 +18,40 @@ def runtime_versions() -> list[tuple[str, str]]:
     return [("Python", sys.version.split()[0]), ("Qt", QtCore.qVersion()), ("PySide6", qt_version)]
 
 
+class AboutDialog(BaseDialog):
+    """The versions of Wafer and its runtime; Copy puts them on the clipboard and leaves the window open, OK closes it."""
+
+    def __init__(self, parent=None):
+        runtime = runtime_versions()
+        html = "".join(
+            [
+                "<h2>Wafer</h2>",
+                f"<p>Version: <b>{__version__}</b></p>",
+                "<p>" + "<br>".join(f"{name}: {version}" for name, version in runtime) + "</p>",
+            ]
+        )
+        self.text = "\n".join(["Wafer", f"Version: {__version__}", *(f"{name}: {version}" for name, version in runtime)])
+        self.copy_label, ok_label = t("Copy"), t("OK")
+        icon = QtGui.QIcon(str(get_resource_path() / "icon.ico"))
+        super().__init__(html, t("About Wafer"), buttons=(self.copy_label, ok_label), icon_type=None if icon.isNull() else icon, parent=parent, icon_size=64)
+        self.message_label.setTextFormat(QtCore.Qt.RichText)
+        self.message_label.setWordWrap(False)
+        self.buttons[ok_label].setDefault(True)
+
+    def adjust_to_message(self):
+        self.adjustSize()
+
+    def _on_button(self, text):
+        if text != self.copy_label:
+            super()._on_button(text)
+            return
+        QtGui.QGuiApplication.clipboard().setText(self.text)
+        Notifier.info(t("Copied"), source=self)
+
+
 def show_about(ctx):
     w = ctx.get_instance("MainWindow")
-    parent = w if w else None
-    runtime = runtime_versions()
-    html = "".join(
-        [
-            "<h2>Wafer</h2>",
-            f"<p>Version: <b>{__version__}</b></p>",
-            "<p>" + "<br>".join(f"{name}: {version}" for name, version in runtime) + "</p>",
-        ]
-    )
-    text = "\n".join(["Wafer", f"Version: {__version__}", *(f"{name}: {version}" for name, version in runtime)])
-    msg = QtWidgets.QMessageBox(parent)
-    msg.setWindowTitle(t("About Wafer"))
-    msg.setTextFormat(QtCore.Qt.RichText)
-    msg.setText(html)
-    copy_button = msg.addButton(t("Copy"), QtWidgets.QMessageBox.ActionRole)
-    msg.setDefaultButton(msg.addButton(QtWidgets.QMessageBox.Ok))
-    icon = QtGui.QIcon(str(get_resource_path() / "icon.ico"))
-    if not icon.isNull():
-        msg.setIconPixmap(icon.pixmap(dpix(64), dpix(64)))
-    msg.exec()
-    if msg.clickedButton() is copy_button:
-        QtGui.QGuiApplication.clipboard().setText(text)
-        Notifier.info(t("Copied"))
+    AboutDialog(w if w else None).exec()
 
 
 def show_readme(ctx):

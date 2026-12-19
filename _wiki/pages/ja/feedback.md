@@ -3,7 +3,7 @@ lead: 不具合の報告や感想は、Wafer をよくするための大切な�
 
 ## バージョンを確認する {#version data-alias="バージョン 版 Version Info About Copy コピー"}
 
-不具合の報告には、Wafer のバージョンを添えていただけると助かります。メニューの **Setting › Version Info** を選択すると、バージョンが表示されます。**Copy** をクリックして、表示された内容をコピーしてください。
+メニューの **Setting › Version Info** を選択すると、Wafer のバージョンが表示されます。**Copy** をクリックすると、表示された内容がコピーされます。
 
 ※ メニューの開き方について、くわしくは「[メニューの使い方](menu.md#open)」をご覧ください。
 
@@ -11,7 +11,7 @@ lead: 不具合の報告や感想は、Wafer をよくするための大切な�
 
 ## ログファイルを送る {#logs data-alias="ログ ログファイル 保存先 フォルダ 添付 ZIP 圧縮 消える 再起動"}
 
-ログファイルがあると、不具合の原因を調べやすくなります。Wafer を起動し直すとログファイルはほとんど消えるので、その前に ZIP ファイルにまとめていただけると助かります。
+Wafer を起動し直すとログファイルはほとんど消えるので、その前に ZIP ファイルにまとめてください。
 
 1. エクスプローラーのアドレスバーに **%LOCALAPPDATA%\Wafer** と入力する
 
@@ -31,9 +31,9 @@ lead: 不具合の報告や感想は、Wafer をよくするための大切な�
 
 ## 連絡先 {#contact data-alias="問い合わせ 連絡 送り先 GitHub Issues X Twitter DM 意見 要望 感想 質問 バグ 不具合"}
 
-[GitHub の Issues](https://github.com/openkai0419/Wafer/issues) の本文の欄に、コピーしたバージョンを貼り付けてください。ZIP ファイルは本文の欄にドラッグ & ドロップすると添付されます。[X](https://x.com/ookobara) の DM で送っていただいてもかまいません。
+[GitHub の Issues](https://github.com/openkai0419/Wafer/issues) の本文の欄に、コピーしたバージョンを貼り付けてください。ZIP ファイルは本文の欄にドラッグ & ドロップすると添付されます。[X](https://x.com/ookobara) の DM で送ることもできます。
 
-感想や質問、要望などは [X](https://x.com/ookobara) で受け付けています。お気軽にお寄せください。
+感想や質問、要望などは [X](https://x.com/ookobara) で受け付けています。
 
 ※ GitHub の Issues に書くには GitHub のアカウントが必要です。書いた内容は誰でも見られます。
 

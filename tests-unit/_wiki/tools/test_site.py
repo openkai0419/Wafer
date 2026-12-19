@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -6,6 +8,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 from wikitools.parts import WikiError
+from wikitools import site
 from wikitools.site import build, scan_media
 
 REPO = Path(__file__).resolve().parents[3]
@@ -199,3 +202,66 @@ def test_foreign_non_empty_out_is_refused_and_kept(wiki, tmp_path):
     with pytest.raises(WikiError, match="not made by build"):
         build(wiki, out)
     assert (out / "mine.txt").is_file()
+
+
+def snapshot(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    monkeypatch.setattr(site, "SWAP_WAIT", 0)
+
+
+def test_a_held_site_is_kept_whole_and_the_next_build_replaces_it(wiki, tmp_path, monkeypatch, no_wait):
+    out = tmp_path / "site"
+    build(wiki, out)
+    before = snapshot(out)
+    real = os.replace
+
+    def held(src, dst):
+        if Path(src) == out.resolve():
+            raise PermissionError(32, "The process cannot access the file because it is being used by another process")
+        return real(src, dst)
+
+    monkeypatch.setattr(os, "replace", held)
+    with pytest.raises(WikiError, match="in use"):
+        build(wiki, out, version="2")
+    assert snapshot(out) == before
+    monkeypatch.setattr(os, "replace", real)
+    build(wiki, out, version="2")
+    assert "Wafer v2" in (out / "intro.html").read_text("utf-8")
+
+
+def test_an_interrupted_delete_of_the_old_site_does_not_block_later_builds(wiki, tmp_path, monkeypatch):
+    out = tmp_path / "site"
+    build(wiki, out)
+    real = shutil.rmtree
+
+    def interrupted(path, *args, **kwargs):
+        path = Path(path)
+        (path / site.BUILD_MARKER).unlink()
+        (path / "view.html").unlink()
+        if kwargs.get("ignore_errors"):
+            return
+        raise PermissionError(32, "The process cannot access the file because it is being used by another process")
+
+    monkeypatch.setattr(shutil, "rmtree", interrupted)
+    build(wiki, out, version="2")
+    assert "Wafer v2" in (out / "intro.html").read_text("utf-8")
+    monkeypatch.setattr(shutil, "rmtree", real)
+    build(wiki, out, version="3")
+    assert "Wafer v3" in (out / "intro.html").read_text("utf-8")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["_wiki", "site"]
+
+
+def test_a_failed_build_keeps_the_previous_site(wiki, tmp_path):
+    out = tmp_path / "site"
+    build(wiki, out)
+    before = snapshot(out)
+    template = wiki / "theme" / "template.html"
+    template.write_text(template.read_text("utf-8").replace("{{title}}", "{{titel}}"), encoding="utf-8")
+    with pytest.raises(WikiError, match="titel"):
+        build(wiki, out, version="2")
+    assert snapshot(out) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["_wiki", "site"]

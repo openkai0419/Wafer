@@ -1,6 +1,8 @@
 import json
+import os
 import re
 import shutil
+import time
 import tomllib
 from dataclasses import dataclass
 from html import escape
@@ -14,6 +16,11 @@ from wikitools.parts import Body, Media, WikiError, bilingual, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
 BUILD_MARKER = ".wiki-build"
+MARKER_TEXT = "made by wiki build\n"
+NEW_SUFFIX = ".wiki-new"
+OLD_SUFFIX = ".wiki-old"
+SWAP_TRIES = 20
+SWAP_WAIT = 0.1
 TEMPLATE_FIELD = re.compile(r"\{\{(\w+)\}\}")
 STUB_TEXT = ("このページは準備中です。", "Not written yet.")
 
@@ -201,7 +208,12 @@ def page_main(body: Body, stub: Leaf | None) -> str:
 
 
 def fill(template: str, fields: dict[str, str]) -> str:
-    return TEMPLATE_FIELD.sub(lambda m: fields[m[1]], template)
+    def field(match: re.Match) -> str:
+        if match[1] not in fields:
+            raise WikiError(f"theme/template.html: unknown field {match[0]}")
+        return fields[match[1]]
+
+    return TEMPLATE_FIELD.sub(field, template)
 
 
 def app_version() -> str:
@@ -210,16 +222,63 @@ def app_version() -> str:
     return __version__
 
 
-def prepare_out(root: Path, out: Path) -> None:
-    root, out = root.resolve(), out.resolve()
+def made_by_build(folder: Path) -> bool:
+    return not any(folder.iterdir()) or (folder / BUILD_MARKER).is_file()
+
+
+def mark(folder: Path) -> None:
+    (folder / BUILD_MARKER).write_text(MARKER_TEXT, encoding="utf-8")
+
+
+def tidy(folder: Path) -> None:
+    """Deletes what it can of a folder build made. Files another program holds stay, marked, for a later build to delete."""
+    shutil.rmtree(folder, ignore_errors=True)
+    if folder.is_dir():
+        mark(folder)
+
+
+def discard(folder: Path) -> None:
+    """Deletes a folder build made, or stops the build if it cannot."""
+    if not folder.exists():
+        return
+    if not made_by_build(folder):
+        raise WikiError(f"refusing to delete {folder}: it was not made by build (no {BUILD_MARKER})")
+    tidy(folder)
+    if folder.exists():
+        raise WikiError(f"could not delete {folder}: a program holds a file in it")
+
+
+def stage(root: Path, out: Path) -> Path:
+    """An empty folder next to `out` to build the site in; `out` stays as it is until swap."""
     if out == root or root.is_relative_to(out):
         raise WikiError(f"refusing to build into {out}: it contains {root}")
-    if out.exists():
-        if any(out.iterdir()) and not (out / BUILD_MARKER).is_file():
-            raise WikiError(f"refusing to delete {out}: it was not made by build (no {BUILD_MARKER})")
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    (out / BUILD_MARKER).write_text("made by wiki build\n", encoding="utf-8")
+    if out.exists() and not made_by_build(out):
+        raise WikiError(f"refusing to delete {out}: it was not made by build (no {BUILD_MARKER})")
+    new = out.with_name(out.name + NEW_SUFFIX)
+    discard(new)
+    new.mkdir(parents=True)
+    mark(new)
+    return new
+
+
+def swap(new: Path, out: Path) -> None:
+    """Puts the built site in place of `out`. While a program holds a file in `out`, retries briefly, then gives up and keeps `out`."""
+    old = out.with_name(out.name + OLD_SUFFIX)
+    discard(old)
+    for attempt in range(SWAP_TRIES):
+        try:
+            if out.exists():
+                os.replace(out, old)
+            os.replace(new, out)
+            break
+        except PermissionError as exc:
+            if attempt == SWAP_TRIES - 1:
+                if old.exists() and not out.exists():
+                    os.replace(old, out)
+                tidy(new)
+                raise WikiError(f"could not replace {out}: it is in use ({exc}); the previous site stays") from exc
+            time.sleep(SWAP_WAIT)
+    tidy(old)
 
 
 def build(root: Path, out: Path, version: str | None = None) -> Site:
@@ -239,12 +298,10 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             raise WikiError(f"pages/ja/{source.name} is not listed in nav.toml")
 
     media = scan_media(root / "media")
-    template = (root / "theme" / "template.html").read_text("utf-8")
     page_ids = set(ids)
     app_lists = lists.load(root)
     command_groups = lists.command_groups(app_lists)
     inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
-    aliases = lists.page_aliases(lists.load_panels(root))
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
     generated: set[str] = set()
@@ -262,8 +319,20 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)
 
-    prepare_out(root, out)
-    version = version or app_version()
+    root, out = root.resolve(), out.resolve()
+    new = stage(root, out)
+    try:
+        index = write_site(root, new, groups, entries, bodies, stubs, generated, version or app_version())
+    except BaseException:
+        tidy(new)
+        raise
+    swap(new, out)
+    return Site(bodies, index)
+
+
+def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, version: str) -> list[dict]:
+    template = (root / "theme" / "template.html").read_text("utf-8")
+    aliases = lists.page_aliases(lists.load_panels(root))
     index: list[dict] = []
     for leaf, trail in entries:
         body = bodies[leaf.page]
@@ -297,4 +366,4 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             shutil.copy2(path, out / path.name)
     if (root / "media").is_dir():
         shutil.copytree(root / "media", out / "media")
-    return Site(bodies, index)
+    return index

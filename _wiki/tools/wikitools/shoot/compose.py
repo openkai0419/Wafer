@@ -18,6 +18,7 @@ SHOTS = WIKI / "shots"
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
 THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
+KEY_INK = {"": ((243, 243, 244), "#777a81", "#1c1d1f"), "-light": ((28, 29, 32), "#8a8e96", "#f3f3f4")}  # key pictures: lit, idle, the letter on a lit key
 PAPER = (250, 250, 250)  # the ink over a picture is always white
 NEUTRAL_ROOT = "D:/Photos"
 PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?([^\\/]+)[\\/]([^\\/]+)$")

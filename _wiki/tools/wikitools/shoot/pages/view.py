@@ -1,27 +1,29 @@
 """Viewing pictures and videos: the panels of a window, the three panels working together, the film of showing the next file,
-and a video in the FileViewer."""
+and the film of the FileViewer showing a photo, a video and an animated picture."""
 
+import subprocess
 import time
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageSequence
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
 from extensions.ffmpeg._downloader import get_ffmpeg_path
-from wafer.core.platform.process import run_external
-from wikitools.shoot.compose import SHOTS as SHOT_FILES
-from wikitools.shoot.compose import G, THEMES, annotate, cursor, load, mat, poster, record, save, video
+from wikitools.shoot.compose import KEY_INK, G, THEMES, annotate, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
-from wikitools.shoot.photos import photo
+from wikitools.shoot.photos import ANIMATION_MS, animation, photo
 from wikitools.shoot.photos import video as video_file
 
-SHOTS = ["panels", "view_flow", "next", "video_play"]
+SHOTS = ["panels", "view_flow", "next", "types"]
 STEPS = [None, "next", "next", "next", "next", "prev", "prev"]
 PANELS_X = 207  # the CSS x where the GridViewer starts in view_main
 PAGE_W = 790
 NEXT_OUTER = (1840, 1060)
 FPS = 30
-FIRST_FRAME = "look_video_frame.png"
+# the film of the types: ↓ pressed at these times (s) goes photo → video → animated picture; the film ends at TYPES_END
+TYPES_PRESS, TYPES_END = (1.6, 5.2), 8.8
+SHOWN_AFTER = 0.1  # the next file shows this long after ↓
+KEY_LIT = 0.24  # how long the key picture stays lit
 
 
 def capture(app: App) -> None:
@@ -29,8 +31,8 @@ def capture(app: App) -> None:
     scenes.view_main(app)
     if "look_fv0" not in app.taken:
         next_steps(app)
-    if "look_video" not in app.taken:
-        playing(app)
+    if "look_types_0" not in app.taken:
+        types_steps(app)
 
 
 def next_layout(app: App) -> None:
@@ -65,23 +67,32 @@ def next_steps(app: App) -> None:
         app.shot(f"look_fv{i}")
 
 
-def playing(app: App) -> None:
-    """The FileViewer showing the video, paused. mpv draws in a native window that a grab leaves black, so the first frame
-    is kept beside the shot for compose to paste."""
+def types_steps(app: App) -> None:
+    """The FileViewer on the last photo of the mountains, the video after it and the animated picture after that (↓ each time).
+    mpv draws in a native window that a grab leaves black and the animation never stands still, so compose paints the
+    frames of both files where these shots place them."""
     next_layout(app)
-    app.open(video_file(1), select_folder=False)
+    app.clear_query()
+    app.open(video_file(1))
     app.idle()
-    app.go("vview.toggle_pause")
-    time.sleep(1.5)
-    app.shot("look_video")
-    run_external([get_ffmpeg_path(), "-v", "error", "-y", "-i", str(video_file(1)), "-frames:v", "1", str(SHOT_FILES / FIRST_FRAME)], timeout=60, capture_output=True, check=True)
+    app.go("fv.prev_file")
+    for i in range(3):
+        if i:
+            app.go("fv.next_file")
+        time.sleep(1.5)
+        app.idle()
+        app.shot(f"look_types_{i}", settle=i < 2)
+    app.go("fv.prev_file")
+    app.go("fv.prev_file")
+    time.sleep(1)
+    app.idle()
 
 
 def compose() -> None:
     named_panels()
     view_flow()
     next_film()
-    video_play()
+    types_film()
 
 
 def named_panels() -> None:
@@ -179,19 +190,68 @@ def next_film() -> None:
                     write(frame)
 
 
-def video_play() -> None:
-    """The FileViewer with the first frame of the video pasted where mpv shows it: centered and contained, black around."""
-    data = record("look_video")
-    s = data["scale"]
-    cx, cy, cw, ch = data["ContentViewerWidget"][0][:4]
-    vx, vy, vw, vh = data["VideoViewerWidget"][0][:4]
-    shot = load("look_video")
-    frame = Image.open(SHOT_FILES / FIRST_FRAME).convert("RGB")
-    k = min(vw * s / frame.width, vh * s / frame.height)
-    frame = frame.resize((round(frame.width * k), round(frame.height * k)), Image.LANCZOS)
-    shot.paste(frame, (round(vx * s + (vw * s - frame.width) / 2), round(vy * s + (vh * s - frame.height) / 2)))
-    panel = shot.crop((round(cx * s), round(cy * s), round((cx + cw) * s), round((cy + ch) * s)))
-    k = (PAGE_W - 2 * G) * 2 / panel.width
-    panel = panel.resize((round(panel.width * k), 2 * round(panel.height * k / 2)), Image.LANCZOS)
+def types_film() -> None:
+    """The FileViewer showing a photo, a video and an animated picture in turn, the ↓ key below lit while it is pressed."""
+    data = [record(f"look_types_{i}") for i in range(3)]
+    s = data[0]["scale"]
+    cx, cy, cw, ch = data[0]["ContentViewerWidget"][0][:4]
+    k = (PAGE_W - 2 * G) * 2 / (cw * s)
+
+    def panel(i):
+        p = load(f"look_types_{i}").crop((round(cx * s), round(cy * s), round((cx + cw) * s), round((cy + ch) * s)))
+        return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS)
+
+    def place(widget, size):  # where a picture of `size` is drawn contained and centered in `widget` of shot 1 or 2, panel px
+        x, y, w, h = (v * s * k for v in widget[:4])
+        q = min(w / size[0], h / size[1])
+        fw, fh = round(size[0] * q), round(size[1] * q)
+        return (round(x - cx * s * k + (w - fw) / 2), round(y - cy * s * k + (h - fh) / 2)), (fw, fh)
+
+    shown = [press + SHOWN_AFTER for press in TYPES_PRESS]
+    with Image.open(animation()) as im:
+        cells = [f.convert("RGB") for f in ImageSequence.Iterator(im)]
+    cell_at, cell_size = place(data[2]["AnimatedViewerWidget"][0], cells[0].size)
+    cells = [c.resize(cell_size, Image.LANCZOS) for c in cells]
+    clip_at, clip_size = place(data[1]["VideoViewerWidget"][0], (1920, 1080))
+    stills = [panel(i) for i in range(3)]
     for theme in THEMES:
-        save(mat(panel, theme), f"video_play{theme}")
+        on, idle, key = KEY_INK[theme]
+        chips = {lit: down_key(lit, on, idle, key) for lit in (False, True)}
+        clip = clip_frames(clip_size, sum(shown[0] <= n / FPS < shown[1] for n in range(round(TYPES_END * FPS))))
+        first = mat(stills[0], theme)
+        with video(f"types{theme}", first.size, fps=FPS) as write:
+            for n in range(round(TYPES_END * FPS)):
+                t = n / FPS
+                i = sum(t >= at for at in shown)
+                picture = stills[i].copy()
+                if i == 1:
+                    picture.paste(next(clip), clip_at)
+                elif i == 2:
+                    ms = (t - shown[1]) * 1000
+                    picture.paste(cells[int(ms // ANIMATION_MS) % len(cells)], cell_at)
+                frame = mat(picture, theme)
+                lit = any(0 <= t - press < KEY_LIT for press in TYPES_PRESS)
+                frame.paste(chips[lit], ((frame.width - chips[lit].width) // 2, frame.height - G - chips[lit].height // 2), chips[lit])
+                if n == 0:
+                    poster(frame, f"types{theme}")
+                write(frame)
+
+
+def clip_frames(size: tuple[int, int], count: int):
+    """The first `count` frames of the video at FPS, at `size`: what the FileViewer plays after ↓. All are read, so ffmpeg ends."""
+    w, h = size
+    cmd = [get_ffmpeg_path(), "-v", "error", "-i", str(video_file(1)), "-frames:v", str(count), "-vf", f"fps={FPS},scale={w}:{h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE) as out:
+        while chunk := out.stdout.read(w * h * 3):
+            yield Image.frombytes("RGB", size, chunk)
+
+
+def down_key(lit: bool, on: tuple, idle: str, key: str) -> Image.Image:
+    """The ↓ key, drawn at 8x and reduced; lit while it is pressed."""
+    layer = Image.new("RGBA", (30 * 8, 30 * 8))
+    q = ImageDraw.Draw(layer)
+    q.rounded_rectangle((4, 4, 30 * 8 - 4, 30 * 8 - 4), 40, outline=on if lit else idle, width=10, fill=on if lit else None)
+    ink = key if lit else on
+    q.rounded_rectangle((15 * 8 - 6, 8 * 8, 15 * 8 + 6, 19 * 8), 6, fill=ink)
+    q.polygon([(10 * 8, 16 * 8), (20 * 8, 16 * 8), (15 * 8, 22 * 8)], fill=ink)
+    return layer.resize((60, 60), Image.LANCZOS)

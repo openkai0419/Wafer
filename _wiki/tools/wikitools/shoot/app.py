@@ -264,10 +264,11 @@ class App:
         """widgets() of the main window."""
         return widgets(next(n for n in self.tree() if n["class"] == "MainWindow"))
 
-    def shot(self, name: str, target: str = "MainWindow", **extra: Any) -> Image.Image:
+    def shot(self, name: str, target: str = "MainWindow", settle: bool = True, **extra: Any) -> Image.Image:
         """shots/<name>.png from the debug screenshot of the window `target` (class or objectName), and shots/<name>.json:
-        the widgets of that window (widgets()), the Viewer's title and the px per CSS px, plus `extra`."""
-        png = self.settled(name, target)
+        the widgets of that window (widgets()), the Viewer's title and the px per CSS px, plus `extra`. settle=False takes the
+        picture at once, for a window that never stops changing (an animation); compose then uses its positions only."""
+        png = self.settled(name, target) if settle else self.op("screenshot", target=target, max_side=None)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
         window, scale = window_of(self.tree(), image.size, target)

@@ -1,8 +1,9 @@
 """The photo folder of the shooting profile: the Wikimedia Commons photos and videos of .sample/photos/<subject>, sorted into
-Photos/<year subject>/photo_<n>.jpg and clip_<n>.mp4. The folder is the only one the profile knows, so no other picture can
+Photos/<year subject>/photo_<n>.jpg and clip_<n>.mp4, and an animated WebP made from one of the photos. The folder is the only one the profile knows, so no other picture can
 appear in a shot."""
 
 import json
+import math
 import random
 import shutil
 from pathlib import Path
@@ -18,6 +19,8 @@ from wikitools.shoot.app import DATABASE, PROFILE, REPO
 SOURCE = REPO / ".sample" / "photos"
 ROOT = scratch_root(PROFILE)
 PHOTOS = ROOT / "Photos"
+ANIMATION_FROM = "Breathtaking valley.jpg"  # a CC0 photo of the material, drawn near and back as the animated picture
+ANIMATION_SIZE, ANIMATION_FRAMES, ANIMATION_MS, ANIMATION_ZOOM = (960, 960), 40, 60, 0.18  # 2.4 s a loop
 UNUSED = ROOT / "unused"
 PLACED = ROOT / "placed.json"
 FOLDERS = {
@@ -41,6 +44,7 @@ PICKS = {"2024 Coast": "3 34 22 23 36 20 73 16 31 42 56 39", "2025 Mountains": "
 def prepare() -> None:
     place()
     place_videos()
+    place_animation()
     register()
 
 
@@ -104,6 +108,27 @@ def place_videos(source: Path = SOURCE) -> None:
     AppLogger.info(f"[wiki] videos {len(wanted)}")
 
 
+def place_animation(source: Path = SOURCE) -> None:
+    """anim_1.webp in the mountains folder: the photo ANIMATION_FROM drawing slowly near and back, looping. No animated
+    picture of a free license is in the material, so it is made, the same each time. Its name comes after the video's in the
+    shots' order (by name from the last), so ↓ goes photo → video → animation."""
+    target = animation()
+    if target.exists():
+        return
+    photo = ImageOps.exif_transpose(Image.open(source / "mountains" / ANIMATION_FROM)).convert("RGB")
+    photo.thumbnail(ANIMATION_SIZE, Image.LANCZOS)
+    w, h = photo.size
+    frames = []
+    for i in range(ANIMATION_FRAMES):
+        t = i / ANIMATION_FRAMES
+        zoom = 1 + ANIMATION_ZOOM * (1 - math.cos(2 * math.pi * t)) / 2
+        cw, ch = w / zoom, h / zoom
+        box = ((w - cw) / 2, (h - ch) / 2, (w + cw) / 2, (h + ch) / 2)
+        frames.append(photo.resize((w, h), Image.LANCZOS, box=box))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(target, save_all=True, append_images=frames[1:], duration=ANIMATION_MS, loop=0, quality=85, method=4)
+
+
 def move(path: Path, to: Path) -> None:
     if to.exists():
         raise FileExistsError(f"{to} exists already")
@@ -140,3 +165,7 @@ def photo(n: int) -> Path:
     folder, k = next((d, s.split().index(str(n))) for d, s in PICKS.items() if str(n) in s.split())
     pool = sorted(PHOTOS.glob(f"{folder}/photo_*.jpg"), key=number)
     return pool[(k * 37 + 5) % len(pool)]
+
+
+def animation() -> Path:
+    return PHOTOS / FOLDERS["mountains"] / "anim_1.webp"

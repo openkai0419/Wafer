@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, MEDIA, THEMES, annotate, cursor, font, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, cursor, font, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 
 LAYOUTS = ("justified", "masonry", "multiSpan", "bento", "spiral")
@@ -145,7 +145,7 @@ def film(theme: str) -> None:
     data = record("zoom")
     notches = [tuple(n) for n in data["notches"]]
     w, h = gw + 2 * G, gh + 2 * G
-    on, idle, key = ((28, 29, 32), "#8a8e96", "#f3f3f4") if theme else ((243, 243, 244), "#777a81", "#1c1d1f")
+    on, idle, key = KEY_INK[theme]
     base = mat(Image.new("RGB", (gw * 2, gh * 2), BG), theme)
     edge = mask(gw * 2, gh * 2, 12)
     arrow = cursor()

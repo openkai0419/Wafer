@@ -72,11 +72,12 @@ def test_a_keyboard_press_works_after_a_right_click_closed_the_menu(ready_page):
     page.wait_for_selector(POPUP_SHOWN, timeout=2000)
 
 
-def test_opening_another_popup_closes_the_menu(ready_page):
+def test_a_click_outside_does_not_open_another_popup(ready_page):
     page = ready_page
     _open_menu(page)
     page.click("#key-picker")
     page.wait_for_selector(POPUP_HIDDEN, state="attached")
+    assert page.locator("#key-popup").is_hidden()
 
 
 def test_menu_stays_inside_a_narrow_screen(ready_page):

@@ -246,7 +246,30 @@ def test_files_of_an_unreachable_watched_folder_are_kept_while_other_deletes_app
     assert _deleted_trees(scheduler, writer) == [normalize_path(str(reachable / "b.png"))]
 
 
-def test_a_watched_folder_that_returns_during_the_check_is_kept(tmp_path, monkeypatch):
+def test_files_of_a_missing_watched_folder_are_kept_when_only_their_deletions_arrive(tmp_path):
+    root = tmp_path / "watched"
+    wf, scheduler, writer, *_ = _make_watcher()
+    _set_scope(wf, [root])
+
+    wf._flush(set(), {str(root / "a.png"), str(root / "sub" / "b.png")}, {})
+
+    assert _deleted_trees(scheduler, writer) == []
+
+
+def test_files_of_a_present_watched_folder_are_removed_when_their_deletions_arrive(tmp_path):
+    from wafer.core.common.paths import normalize_path
+
+    root = tmp_path / "watched"
+    root.mkdir()
+    wf, scheduler, writer, *_ = _make_watcher()
+    _set_scope(wf, [root])
+
+    wf._flush(set(), {str(root / "a.png"), str(root / "sub" / "b.png")}, {})
+
+    assert _deleted_trees(scheduler, writer) == sorted(normalize_path(str(p)) for p in (root / "a.png", root / "sub" / "b.png"))
+
+
+def test_the_deletion_of_a_watched_folder_itself_keeps_its_files_even_once_it_is_back(tmp_path, monkeypatch):
     from wafer.app.indexer.watch import folder_watcher
 
     root = tmp_path / "watched"

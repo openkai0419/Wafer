@@ -34,6 +34,9 @@ export class ToolbarMenu {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.close();
     });
+    window.addEventListener('resize', () => {
+      if (this.isOpen) this.place();
+    });
     this.bindAutoScroll(autoScroll);
   }
 

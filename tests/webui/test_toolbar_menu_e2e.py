@@ -90,6 +90,20 @@ def test_menu_stays_inside_a_narrow_screen(ready_page):
     assert right <= width
 
 
+def test_open_menu_stays_inside_the_screen_after_a_resize(ready_page):
+    page = ready_page
+    page.set_viewport_size({"width": 1200, "height": 800})
+    _open_menu(page)
+    page.set_viewport_size({"width": 375, "height": 240})
+    page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    left, right, bottom, width, height = page.evaluate(
+        "() => { const r = document.getElementById('toolbar-menu-popup').getBoundingClientRect(); return [r.left, r.right, r.bottom, innerWidth, innerHeight]; }"
+    )
+    assert left >= 0
+    assert right <= width
+    assert bottom <= height
+
+
 def test_saved_direct_only_shows_as_direct(ready_page):
     page = ready_page
     page.evaluate("const s = JSON.parse(localStorage.getItem('wafer.ui')) || {}; s.directOnly = true; localStorage.setItem('wafer.ui', JSON.stringify(s))")

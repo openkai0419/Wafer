@@ -62,6 +62,16 @@ def test_a_click_outside_only_closes_the_menu(ready_page):
     assert page.inner_text("#auto-scroll-toggle") == "on"
 
 
+def test_a_keyboard_press_works_after_a_right_click_closed_the_menu(ready_page):
+    page = ready_page
+    _open_menu(page)
+    page.click("#status", button="right")
+    page.wait_for_selector(POPUP_HIDDEN, state="attached")
+    page.focus("#toolbar-menu")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(POPUP_SHOWN, timeout=2000)
+
+
 def test_opening_another_popup_closes_the_menu(ready_page):
     page = ready_page
     _open_menu(page)

@@ -9,6 +9,7 @@ from wafer.qt.commands.bridge import UI
 from wafer.qt.commands.command.context import CommandContext, Lazy
 from wafer.qt.commands.command.payload import CommandPayload
 from wafer.qt.commands.command.state import CommandOptionStore
+from wafer.qt.common.notifier import Notifier
 from wafer.builtins.commands.recollect import FileRecollectCommands, _folder_prefixes
 from wafer.core.common.paths import normalize_path
 import wafer.builtins.commands.recollect as recollect_cmds
@@ -121,16 +122,37 @@ class NoSelectionPanel(QtWidgets.QWidget, CommandBindingMixin):
         return {}
 
 
-@pytest.mark.parametrize("command_id", ["file.recollect.folder.reset_all", "file.recollect.folder.forget", "file.recollect.folder.rescan"])
-def test_folder_recollect_without_a_selection_does_nothing(qtbot, monkeypatch, tmp_path, recollect_calls, command_id):
+@pytest.fixture
+def notices():
+    infos = []
+    Notifier.on_info.connect(infos.append)
+    yield infos
+    Notifier.on_info.disconnect(infos.append)
+
+
+@pytest.mark.parametrize(
+    ("command_id", "args"),
+    [
+        ("file.recollect.files.reset_prefix", {"prefix": "exif"}),
+        ("file.recollect.files.reset_all", {}),
+        ("file.recollect.files.forget", {}),
+        ("file.recollect.folder.rescan", {}),
+        ("file.recollect.folder.reset_prefix", {"prefix": "exif"}),
+        ("file.recollect.folder.reset_all", {}),
+        ("file.recollect.folder.forget", {}),
+    ],
+)
+def test_recollecting_a_selection_without_one_only_says_so(qtbot, monkeypatch, tmp_path, recollect_calls, notices, command_id, args):
     monkeypatch.setattr(CommandOptionStore, "_instance", None)
     monkeypatch.setattr(CommandOptionStore, "_default_path", None)
     CommandOptionStore.configure(tmp_path / "command_options.json")
+    monkeypatch.setattr(recollect_cmds.collector_resolver, "names", lambda: ["exif"])
     FileRecollectCommands.register()
     _register_window("window_db")
     panel = NoSelectionPanel()
     qtbot.addWidget(panel)
 
-    panel.exec_command(CommandPayload(command_id, {}), source="key")
+    panel.exec_command(CommandPayload(command_id, args), source="key")
 
     assert recollect_calls == []
+    assert notices == ["No files selected"]

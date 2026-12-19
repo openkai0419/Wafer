@@ -66,12 +66,11 @@ def _execute(ctx, *, scope, op, all_db=False, prefix=None, delete=False):
     sources = prefixes = None
     if scope == "files":
         sources = _ctx_sources(ctx)
-        if not sources:
-            return
     elif scope == "folder":
         prefixes = _folder_prefixes(ctx)
-        if not prefixes:
-            return
+    if scope != "db" and not (sources or prefixes):
+        Notifier.info("No files selected")
+        return
     if op == "rescan":
         Recollect.rescan(db_scope=db_scope, prefixes=prefixes)
         Notifier.info("Rescan requested")

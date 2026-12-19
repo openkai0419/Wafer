@@ -474,34 +474,82 @@ class TestContainedFilesListOption:
         assert file_model.path() == new
         assert contained_queries(bg) == [Z, Z, new]
 
-    def test_new_search_results_drop_held_steps(self, provider, file_model, grid_items, bg):
+    def test_a_step_held_over_new_search_results_moves_through_the_regathered_list(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M1, Q])
         provider.set_open_contained_files_as_list(True)
         provider.on_file_set(M1)
         provider.navigate(1)
 
-        provider.on_search_results([P, M1, Q], sources_of([P, M1, Q]))
+        provider.on_search_results([P, M1, Q, R], sources_of([P, M1, Q, R]))
         bg.drain()
-        provider.navigate(-1)
+
+        assert file_model.paths == [P, M1, M2, M3, Q, R]
+        assert file_model.path() == M2
+
+    def test_a_step_held_over_new_search_results_without_the_archive_moves_from_the_start(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M1, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M1)
         provider.navigate(1)
+
+        provider.on_search_results([P, Q], sources_of([P, Q]))
         bg.drain()
 
-        assert file_model.paths == [P, M1, M2, M3, Q]
-        assert file_model.path() == M1
+        assert file_model.paths == [P, Q]
+        assert file_model.path() == P
 
-    @pytest.mark.parametrize("mode", [ListMode.FIX, ListMode.DIR])
-    def test_changing_the_list_mode_drops_held_steps(self, provider, file_model, grid_items, bg, mode):
+    @pytest.mark.parametrize("mode", [ListMode.SYNC, ListMode.FIX, ListMode.DIR])
+    def test_a_step_held_over_a_list_mode_change_moves_on_the_new_list(self, provider, file_model, grid_items, bg, mode):
         show_grid(provider, grid_items, [P, M1, Q])
         provider.set_open_contained_files_as_list(True)
         provider.on_file_set(M1)
         provider.navigate(1)
 
         provider.set_mode(mode)
-        provider.navigate(-1)
-        provider.navigate(1)
         bg.drain()
 
-        assert file_model.path() == M1
+        assert file_model.paths == [P, M1, Q]
+        assert file_model.path() == Q
+
+    def test_new_search_results_regather_the_shown_archive_at_its_row(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, Z, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M2)
+        bg.drain()
+        assert file_model.paths == [P, Q, Z, M1, M2, M3]
+
+        provider.on_search_results([P, Z, Q, R], sources_of([P, Z, Q, R]))
+        bg.drain()
+
+        assert file_model.paths == [P, Z, M1, M2, M3, Q, R]
+        assert provider.navigate(1) == M3
+        assert contained_queries(bg) == [Z, Z]
+
+    def test_new_search_results_regather_the_shown_archive_at_the_shown_file(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, M2, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M2)
+        bg.drain()
+
+        provider.on_search_results([P, M2, Q, R], sources_of([P, M2, Q, R]))
+        bg.drain()
+
+        assert file_model.paths == [P, M1, M2, M3, Q, R]
+        assert provider.navigate(1) == M3
+
+    def test_new_search_results_without_the_shown_archive_are_not_gathered(self, provider, file_model, grid_items, bg):
+        show_grid(provider, grid_items, [P, Z, Q])
+        provider.set_open_contained_files_as_list(True)
+        provider.on_file_set(M2)
+        bg.drain()
+
+        provider.on_search_results([P, M1, Q, R], sources_of([P, M1, Q, R]))
+        bg.drain()
+
+        assert file_model.paths == [P, M1, Q, R]
+        assert file_model.path() == M2
+        assert contained_queries(bg) == [Z]
+        assert provider.navigate(1) == P
 
     def test_disabling_the_option_moves_the_held_steps(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M1, Q, R])

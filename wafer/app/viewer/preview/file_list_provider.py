@@ -91,7 +91,6 @@ class FileListProvider(QtCore.QObject):
 
     def _replace_list(self, paths: list[str], sources: list[str], path_index: dict[str, int] | None = None):
         self._cancel_gather()
-        self._held_steps.clear()
         self._file_model.set_items(paths, sources, path_index)
 
     def set_mode(self, mode: ListMode):
@@ -99,6 +98,7 @@ class FileListProvider(QtCore.QObject):
         self._mode = mode
         if mode == ListMode.SYNC:
             self._sync_from_grid()
+        self._move_held_steps()
 
     def set_open_contained_files_as_list(self, enabled: bool):
         enabled = bool(enabled)
@@ -134,8 +134,15 @@ class FileListProvider(QtCore.QObject):
         return None
 
     def on_search_results(self, paths: list[str], sources: list[str], path_index: dict[str, int] | None = None):
-        if self._mode == ListMode.SYNC:
-            self._replace_list(paths, sources, path_index)
+        if self._mode != ListMode.SYNC:
+            return
+        current = self._file_model.path()
+        source = source_path(current) if current else None
+        gathered = source in self._gathered_sources
+        self._replace_list(paths, sources, path_index)
+        if gathered and (current in self._file_model.path_index or source in self._file_model.path_index):
+            self._request_gather(current)
+        self._move_held_steps()
 
     def on_file_set(self, path: str):
         self._held_steps.clear()
@@ -286,4 +293,3 @@ class FileListProvider(QtCore.QObject):
             self._dir_cancel.cancel()
         self._dir_cancel = None
         self._cancel_gather()
-        self._held_steps.clear()

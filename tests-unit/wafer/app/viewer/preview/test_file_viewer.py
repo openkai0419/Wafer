@@ -783,3 +783,20 @@ class TestShownFileOutsideTheList:
 
         assert s.rendered[-1] == (self.X,)
         assert s.meta[-1] == self.X
+
+    def test_a_slideshow_step_held_over_new_search_results_goes_on(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.M1, self.Q, self.R])
+        s.provider.set_open_contained_files_as_list(True)
+        s.provider.on_file_set(self.P)
+        s.drain()
+        self._start_slideshow(s)
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.M1,), s.viewer_queue)
+        assert s.provider.is_gathering
+        qtbot.waitUntil(lambda: not s.controller._autoplay_timer.isActive(), timeout=1000)
+        assert s.model.path() == self.M1
+
+        s.search([self.P, self.M1, self.Q, self.R, self.X])
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.M2,))
+        self._wait_for(qtbot, s, lambda: s.model.path() == self.M3)
+
+        s.controller.stop_autoplay()

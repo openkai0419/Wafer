@@ -439,6 +439,26 @@ def test_execute_item_case_rename(tmp_path):
     assert actual[0].read_text(encoding="utf-8") == "content"
 
 
+def test_a_failed_case_only_rename_is_logged(tmp_path, monkeypatch):
+    from wafer.core.logs import AppLogger
+    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+
+    src = tmp_path / "hello.txt"
+    src.write_text("content", encoding="utf-8")
+    warnings = []
+    monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **kw: warnings.append(msg))
+
+    def refuse(self, target):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="cut", dst_default=tmp_path / "Hello.txt")
+    res = FileExecutor(ask_conflict=_answers()).execute_one(plan, PasteDecision(mode="create"))
+
+    assert res.status == "error"
+    assert len(warnings) == 1 and str(src) in warnings[0]
+
+
 def test_execute_item_same_path_cut_noop(tmp_path):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision
 

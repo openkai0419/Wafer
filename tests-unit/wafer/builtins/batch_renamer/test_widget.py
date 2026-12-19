@@ -310,7 +310,7 @@ class TestPluginStateIntegration:
         widget.close()
 
 
-from wafer.core.platform.file_operations import OperationResult
+from wafer.core.platform.file_operations import CANCELLED, OperationResult
 
 
 def _ok_result(src="", dst=""):
@@ -2037,4 +2037,54 @@ class TestSettingsChange:
         held_preview.release()
         qtbot.waitUntil(lambda: dlg._rename_btn.isEnabled(), timeout=5000)
         assert [dst.name for _, dst in dlg.planned_renames()] == ["B_a.jpg", "B_b.jpg", "B_c.jpg"]
+        dlg.close()
+
+
+@pytest.fixture
+def logged(monkeypatch):
+    from wafer.core.logs import AppLogger
+
+    lines = []
+    monkeypatch.setattr(AppLogger, "info", lambda msg, *a, **kw: lines.append(msg))
+    monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **kw: lines.append(msg))
+    return lines
+
+
+@pytest.fixture
+def text_files(tmp_path):
+    files = [tmp_path / f"{name}.txt" for name in "abc"]
+    for f in files:
+        f.write_text("x")
+    return files
+
+
+class TestRenameOutcomeNotice:
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_a_failed_rename_is_logged_once_with_its_name_and_error(self, mock_init, qtbot, text_files, logged):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(text_files)
+        logged.clear()
+        with patch(RENAME, return_value=[_err_result(text_files[0], "PermissionError(13)")]):
+            dlg._do_rename([(text_files[0], text_files[0].parent / "x.txt")])
+        assert len(logged) == 1
+        assert "1 file(s) failed" in logged[0]
+        assert "a.txt" in logged[0] and "PermissionError(13)" in logged[0]
+        dlg.close()
+
+    @pytest.mark.parametrize("cancelled_item", [False, True])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_a_cancelled_rename_leaves_the_notice_to_the_progress_dialog(self, mock_init, qtbot, text_files, logged, cancelled_item):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(text_files)
+        renames = [(f, f.parent / f"x{f.name}") for f in text_files[:2]]
+        results = [_ok_result(*renames[0])]
+        if cancelled_item:
+            results.append(OperationResult(action="move", src=str(renames[1][0]), dst=str(renames[1][1]), status="skipped", error=CANCELLED))
+        logged.clear()
+        with patch(RENAME, return_value=results):
+            dlg._do_rename(renames)
+        assert logged == []
+        assert _names(dlg._files) == ["xa.txt", "b.txt", "c.txt"]
         dlg.close()

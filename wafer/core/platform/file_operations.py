@@ -453,6 +453,7 @@ class FileExecutor:
                     return OperationResult(action="move", src=str(src), dst=str(final_dst), status="skipped", error=CANCELLED)
                 except Exception as e:
                     self._advance()
+                    AppLogger.warning(f"copy/move failed: {src} -> {final_dst}", exc=e)
                     return OperationResult(action="move", src=str(src), dst=str(final_dst), status="error", error=repr(e))
             final_dst = _renamed(final_dst, folder=is_dir)
         if is_dir and conflict == "subpath":

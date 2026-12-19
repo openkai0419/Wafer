@@ -22,6 +22,7 @@ from ...core.common.formatting import natural_key
 from ...qt.common.dpi import dpix
 from ...core.logs import AppLogger
 from ...core.common.paths import safe_is_file
+from ...core.platform.file_operations import CANCELLED
 from ...core.db.path_values import fetch_path_values
 from .engine import ExtSource, PreviewCancelled, RenameColumn, RenameEngine, RenameResult, file_key
 from .overlay import ThumbnailOverlay
@@ -1258,22 +1259,24 @@ class BatchRenameWidget(QtWidgets.QWidget):
     def _do_rename(self, renames: list[tuple[Path, Path]]):
         results = rename_files_with_ui(renames, parent=self)
         renamed: dict[str, Path] = {}
-        failed = skipped = 0
+        failures: list[str] = []
+        skipped = 0
         for (src, dst), result in zip(renames, results):
             if result.status == "ok":
                 renamed[file_key(src)] = Path(result.dst or dst)
             elif result.status == "skipped":
                 skipped += 1
             else:
-                failed += 1
-                AppLogger.warning(f"Rename failed: {src} -> {dst} ({result.error})")
+                failures.append(f"{src.name}: {result.error}")
         self._apply_renamed(renamed)
-        counts = [(len(renamed), "renamed"), (failed, "failed"), (skipped, "skipped")]
+        if len(results) < len(renames) or any(r.error == CANCELLED for r in results):
+            return
+        counts = [(len(renamed), "renamed"), (len(failures), "failed"), (skipped, "skipped")]
         text = ", ".join(t(f"{{count}} file(s) {label}", count=n) for n, label in counts if n)
         if not text:
             return
-        if failed:
-            Notifier.warning(text, source=self)
+        if failures:
+            Notifier.warning(text, source=self, detail="; ".join(failures))
         else:
             Notifier.info(text, source=self)
 

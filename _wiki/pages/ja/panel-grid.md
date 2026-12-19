@@ -28,7 +28,7 @@ lead: FolderTreeパネルで選択したフォルダの収集したファイル�
 
 ファイルをダブルクリックすると、[FileViewerパネル](panel-content-viewer.md)に表示されます。右ボタンを押したままダブルクリックすると、Windows でその種類のファイルに関連付けたアプリで開きます。
 
-※ FileViewerパネルでの操作は「[画像・動画の表示](view.md)」をご覧ください。
+※ FileViewerパネルでの操作は「[ファイルの表示](view.md)」をご覧ください。
 
 ## サムネイルサイズを変更する {#size data-alias="サイズ おおきさ 大きさを変える 拡大 縮小 ズーム zoom scale Reset Scale"}
 
@@ -90,18 +90,6 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 
-## FileViewerパネルに合わせてスクロールする {#sync data-alias="同期 追従 連動 ついてくる 自動スクロール Sync with FileViewer"}
-
-メニューの **Widgets › GridViewer › Sync with FileViewer** をオンにすると、GridViewerパネルが自動でスクロールします。FileViewerパネルでファイルを表示するたびに、そのファイルの位置まで GridViewerパネルがスクロールします。次・前のファイルを表示したときも同じです。
-
-※ 初期設定ではオフです。
-
-※ GridViewerパネルを操作してから 3 秒間と、ドラッグで選択している間はスクロールしません。
-
-※ ファイルを止める位置（中央か上端か）は Scroll Anchor で選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
-
-※ FileViewerパネルの List Mode にある Sync とは別の設定です。
-
 ## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
 
 ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックすると止まります。スクロール中にホイールを回すと、動かした位置から自動のスクロールが続きます。最後まで進むと止まります。
@@ -119,6 +107,18 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 ※ スクロール中は **AutoScroll Speed Up**・**AutoScroll Speed Down** で速さを 10 ずつ変更できます。
 
 ![ホイールクリックで GridViewerパネルが自動でスクロールするところ](autoscroll)
+
+## FileViewerパネルに合わせてスクロールする {#sync data-alias="同期 追従 連動 ついてくる 自動スクロール Sync with FileViewer"}
+
+メニューの **Widgets › GridViewer › Sync with FileViewer** をオンにすると、GridViewerパネルが自動でスクロールします。FileViewerパネルでファイルを表示するたびに、そのファイルの位置まで GridViewerパネルがスクロールします。次・前のファイルを表示したときも同じです。
+
+※ 初期設定ではオフです。
+
+※ GridViewerパネルを操作してから 3 秒間と、ドラッグで選択している間はスクロールしません。
+
+※ ファイルを止める位置（中央か上端か）は Scroll Anchor で選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
+
+※ FileViewerパネルの List Mode にある Sync とは別の設定です。
 
 ## 動画・アニメーション画像を再生する {#play data-alias="動画 再生 プレビュー 自動再生 音量 GIF アニメーション video animated Autoplay"}
 

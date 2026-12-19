@@ -24,7 +24,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ファイルを表示・検索するウィンドウです。複数のウィンドウを同時に表示できます。[メニュー](menu.md)の **Process › Open Viewer** を選択すると、ウィンドウが追加されます。
 
-※ Viewer の画面について、くわしくは「[画像・動画の表示](view.md#panels)」をご覧ください。
+※ Viewer の画面について、くわしくは「[ファイルの表示](view.md#panels)」をご覧ください。
 
 ![Viewer を 2 つ表示したところ](windows)
 

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 from debug.mcp_server import DebugError
+from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
 from wikitools.shoot import app as shoot_app
 from wikitools.shoot import compose, scenes
@@ -15,8 +16,9 @@ RED = (255, 0, 0)
 
 
 @pytest.fixture
-def calls(monkeypatch):
+def calls(monkeypatch, tmp_path):
     seen = []
+    monkeypatch.setattr(shoot_app, "TURN_LOCK", tmp_path / "turn.lock")
     monkeypatch.setattr(shoot_app.profile_setup, "stop_profile", lambda profile: seen.append(("stop", profile)))
     monkeypatch.setattr(shoot_app.DebugSession, "start", lambda self, checkout, profile: seen.append(("launch", profile)) or {"viewer": "viewer:1"})
     return seen
@@ -26,6 +28,15 @@ def test_app_stops_the_profile_when_the_body_raises(calls, tmp_path):
     with pytest.raises(RuntimeError, match="capture failed"), App.launch(tmp_path):
         raise RuntimeError("capture failed")
     assert calls == [("stop", PROFILE), ("launch", PROFILE), ("stop", PROFILE)]
+
+
+def test_app_holds_the_turn_from_before_the_stop_until_after_the_last_stop(calls, monkeypatch, tmp_path):
+    held = []
+    monkeypatch.setattr(shoot_app.profile_setup, "stop_profile", lambda profile: held.append(WindowLock.is_held_at(str(tmp_path / "turn.lock"))))
+    with App.launch(tmp_path, prepare=lambda: held.append("prepare")):
+        pass
+    assert held == [True, "prepare", True]
+    assert not WindowLock.is_held_at(str(tmp_path / "turn.lock"))
 
 
 def test_app_stops_the_profile_when_the_viewer_never_answers(calls, monkeypatch, tmp_path):

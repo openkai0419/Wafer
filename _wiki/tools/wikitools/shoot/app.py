@@ -7,7 +7,7 @@ import io
 import json
 import os
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -18,16 +18,18 @@ from PIL import Image
 
 from debug import profile_setup
 from debug.mcp_server import DebugSession
-from wafer.core.common.paths import profile_data_root
+from wafer.core.common.paths import debug_profiles_dir, profile_data_root
 from wafer.core.common.profile import PROFILE_ARG
 from wafer.core.logs import AppLogger
 from wafer.core.platform.process import AppProcess
 from wafer.core.store.workspace import QueryPreset, UIPreset, WorkspaceStore
 from wikitools.shoot.compose import CHANGED_PIXELS, SHOTS, changed_pixels, neutral
+from wikitools.shoot.turn import turn
 
 REPO = Path(__file__).resolve().parents[4]
 PROFILE = "debug-wiki"
 DATABASE = "Photos"
+TURN_LOCK = debug_profiles_dir() / f"{PROFILE}.shoot.lock"  # beside the profiles, so every worktree waits on the same file
 SCALE_ENV = "QT_SCALE_FACTOR"
 DEFAULT_SCALE = 2.0
 WINDOW_PREFIX = f"[{PROFILE}] "
@@ -184,17 +186,20 @@ class App:
 
     @classmethod
     @contextmanager
-    def launch(cls, checkout: Path = REPO, scale: float = DEFAULT_SCALE) -> Iterator["App"]:
-        """Starts debug-wiki from `checkout` (stopping one left running first) and always stops it on the way out."""
-        app = cls(DebugSession(), checkout)
-        try:
-            app.start(scale)
-            yield app
-        finally:
-            app.stop()
+    def launch(cls, checkout: Path = REPO, scale: float = DEFAULT_SCALE, prepare: Callable[[], None] = lambda: None) -> Iterator["App"]:
+        """Waits for the turn of this shoot (turn.py), stops a debug-wiki left running, runs `prepare`, starts debug-wiki from
+        `checkout` and always stops it on the way out."""
+        with turn(checkout, TURN_LOCK):
+            app = cls(DebugSession(), checkout)
+            try:
+                profile_setup.stop_profile(PROFILE)
+                prepare()
+                app.start(scale)
+                yield app
+            finally:
+                app.stop()
 
     def start(self, scale: float) -> None:
-        profile_setup.stop_profile(PROFILE)
         before = os.environ.get(SCALE_ENV)
         os.environ[SCALE_ENV] = f"{scale:g}"
         try:

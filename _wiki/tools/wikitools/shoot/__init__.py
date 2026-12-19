@@ -10,9 +10,8 @@ from types import ModuleType
 import numpy as np
 from PIL import Image
 
-from debug import profile_setup
 from wikitools.shoot import compose, photos
-from wikitools.shoot.app import PROFILE, App
+from wikitools.shoot.app import App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
 PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "panel-grid", "readme", "feedback")
@@ -63,9 +62,7 @@ def run(pages: list[str] | None = None, capture: bool = True) -> list[str]:
     before = snapshot(names)
     if capture:
         compose.SHOTS.mkdir(parents=True, exist_ok=True)
-        profile_setup.stop_profile(PROFILE)
-        photos.prepare()
-        with App.launch() as app:
+        with App.launch(prepare=photos.prepare) as app:
             app.idle(INDEX_TIMEOUT)
             for module in modules:
                 module.capture(app)

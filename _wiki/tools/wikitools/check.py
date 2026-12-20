@@ -34,7 +34,7 @@ RULE_JS_ERROR = "JS エラー"
 RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
 RULE_BROKEN_LINK = "リンク切れ"
-RULE_ONE_ASIDE = "1 つの見出しに画像・動画・表が 2 つ以上ある"
+RULE_ONE_ASIDE = "文章の右に画像・動画が 2 つ以上並ぶ"
 RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 RULE_OPTION_MISSING = "オプションの説明が無い・空"
@@ -131,14 +131,17 @@ def check_links(site: Site) -> list[Finding]:
 
 
 def check_aside(page: str, body: Body) -> list[Finding]:
-    """A section holds at most one picture, clip or table: one per heading, beside its text or under it."""
+    """At most one picture or clip stands to the right of a heading's text. The heading's layout follows wiki.css:
+    a table, text of notes only or `.stack` put everything under the text, where any number may follow."""
     found = []
     for node, _ in _walk(parse(body.html)):
-        holder = node.tag == "section" or (node.tag == "div" and _has_class(node, "body"))
-        if holder:
-            beside = [c for c in node.children if isinstance(c, Node) and c.tag in ("figure", "table")]
-            if len(beside) > 1:
-                found.append(Finding(page, RULE_ONE_ASIDE, f"#{node.get('id')}: {len(beside)}"))
+        if node.tag != "section" or _has_class(node, "stack"):
+            continue
+        children = [c for c in node.children if isinstance(c, Node)]
+        tags = {c.tag for c in children}
+        figures = [c for c in children if c.tag == "figure"]
+        if "table" not in tags and tags & {"p", "ol"} and len(figures) > 1:
+            found.append(Finding(page, RULE_ONE_ASIDE, f"#{node.get('id')}: {len(figures)}"))
     return found
 
 

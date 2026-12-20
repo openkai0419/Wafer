@@ -134,15 +134,19 @@ def test_link_to_a_dotted_row_id_is_checked():
     assert [(f.page, f.text) for f in check_links(Site(pages, []))] == [("a", "b.html#grid.gone")]
 
 
-def test_one_picture_clip_or_table_beside_a_heading():
-    def page(md: str) -> Site:
+def test_one_picture_or_clip_beside_the_text_of_a_heading():
+    def found(md: str, heading: str = "{#s}", text: str = "開きます。") -> bool:
         media = {n: Media(n, 400, 300, False, False, False) for n in "ab"}
-        return Site({"p": render_body("p", f"title: 画面\n\n## 見出し {{#s}}\n\n開きます。\n\n{md}", media, {"p"})}, [])
+        site = Site({"p": render_body("p", f"title: 画面\n\n## 見出し {heading}\n\n{text}\n\n{md}", media, {"p"})}, [])
+        return "文章の右に画像・動画が 2 つ以上並ぶ" in rules(check_text(site, []))
 
     table = "| 種類 | 操作 |\n|---|---|\n| 画像 | 拡大 |"
-    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" in rules(check_text(page(f"{table}\n\n![説明](b)"), []))
-    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" in rules(check_text(page("![説明](a)\n\n![説明](b)"), []))
-    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" not in rules(check_text(page("![説明](a) ![説明](b)"), []))
+    two = "![説明](a)\n\n![説明](b)"
+    assert found(two)
+    assert not found("![説明](a) ![説明](b)")
+    assert not found(f"{table}\n\n![説明](b)")
+    assert not found(two, heading="{#s .stack}")
+    assert not found(two, text="※ 補足です。")
 
 
 def chromium(playwright):

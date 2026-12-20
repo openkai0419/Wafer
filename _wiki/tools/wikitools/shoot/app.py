@@ -399,6 +399,7 @@ class App:
     def webui(self) -> str:
         """Starts the WebUI of the profile (if it is not running) and returns its URL."""
         if not self.processes("webui"):
+            (profile_data_root(PROFILE) / ".temp" / "webui.json").unlink(missing_ok=True)
             AppProcess.spawn([AppProcess.base_command()[0], str(self.checkout / "main.py"), PROFILE_ARG, PROFILE, "--webui", "--no-browser"], cwd=str(self.checkout))
         deadline = time.monotonic() + WEBUI_TIMEOUT
         while not (url := self.session.status()["webui_url"]):

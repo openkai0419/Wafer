@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
+from debug import mcp_server
 from debug.mcp_server import DebugError
 from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
@@ -92,6 +93,29 @@ def test_idle_waits_for_the_photos_database(calls, monkeypatch, tmp_path):
     with App.launch(tmp_path) as app:
         assert app.idle() == {"idle": True}
     assert seen == [DATABASE]
+
+
+def test_webui_waits_for_the_url_of_the_webui_it_started_not_the_last_one(calls, monkeypatch, tmp_path):
+    """webui.json outlives the WebUI that wrote it; the URL of the last run points at a closed port."""
+    monkeypatch.setattr(shoot_app, "profile_data_root", lambda profile: tmp_path / profile)
+    monkeypatch.setattr(mcp_server, "profile_data_root", lambda profile: tmp_path / profile)
+    monkeypatch.setattr(shoot_app.time, "sleep", lambda s: None)
+    state = tmp_path / PROFILE / ".temp" / "webui.json"
+    state.parent.mkdir(parents=True)
+    state.write_text(json.dumps({"url": "http://127.0.0.1:50001/"}), encoding="utf-8")
+    started, polls = [], []
+    monkeypatch.setattr(shoot_app.AppProcess, "spawn", lambda args, cwd: started.append(args))
+
+    def status(self):
+        if started:
+            polls.append(1)
+            if len(polls) == 3:
+                state.write_text(json.dumps({"url": "http://127.0.0.1:50002/"}), encoding="utf-8")
+        return {"processes": [{"role": "webui"}] if started else [], "webui_url": self._webui_url(PROFILE)}
+
+    monkeypatch.setattr(shoot_app.DebugSession, "status", status)
+    with App.launch(tmp_path) as app:
+        assert app.webui() == "http://127.0.0.1:50002/"
 
 
 def test_app_stops_profile_when_capture_raises(calls, monkeypatch):

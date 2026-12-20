@@ -357,12 +357,15 @@ class App:
         return WorkspaceStore(str(profile_data_root(PROFILE) / "workspace.json"))
 
     def layout(self, tree: dict, grid: str | None = None, height: int | None = None, dormant: bool = True) -> None:
-        """Arranges the window as `tree`; dormant puts every other panel to sleep. grid and height set the GridViewer."""
+        """Arranges the window as `tree`; dormant puts every other panel to sleep. grid and height set the GridViewer, which
+        is back in Z order whatever an earlier shoot stopped halfway left in the profile."""
         sleeping = {p: None for p in DORMANT_PANELS if p not in panels_of(tree)} if dormant else {}
         layout = {"mode": "locked", "tree": {"root": tree, "floating": {}, "collapsed": []}, "dormant": sleeping}
         self.store().save_preset(UIPreset(preset_id=UI_PRESET, name=UI_PRESET, component_states={"layout": layout}))
         self.go("ui_preset.apply", preset_id=UI_PRESET, restore_window_state=False)
         time.sleep(1.5 if grid else 2)
+        if "GridViewer" in panels_of(tree):
+            self.go("grid.orientation_z")
         if grid:
             self.go(f"grid.layout_{grid}")
             self.go("grid.set_scale", height=height)

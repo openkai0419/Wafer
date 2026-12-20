@@ -118,6 +118,24 @@ def test_webui_waits_for_the_url_of_the_webui_it_started_not_the_last_one(calls,
         assert app.webui() == "http://127.0.0.1:50002/"
 
 
+@pytest.mark.parametrize("grid", ["justified", None])
+def test_layout_with_the_grid_viewer_puts_it_back_in_z_order(calls, monkeypatch, tmp_path, grid):
+    """An orientation shot stopped halfway leaves its orientation in the profile."""
+    orientation = ["grid.orientation_n"]
+
+    def call(self, op, args, target, timeout):
+        if op == "run_command" and args["id"].startswith("grid.orientation_"):
+            orientation[0] = args["id"]
+
+    monkeypatch.setattr(shoot_app.DebugSession, "call", call)
+    monkeypatch.setattr(shoot_app.time, "sleep", lambda s: None)
+    monkeypatch.setattr(App, "idle", lambda self: {"idle": True})
+    monkeypatch.setattr(App, "store", lambda self: shoot_app.WorkspaceStore(str(tmp_path / "workspace.json")))
+    with App.launch(tmp_path) as app:
+        app.layout(scenes.STANDARD, grid, 100)
+    assert orientation == ["grid.orientation_z"]
+
+
 def test_app_stops_profile_when_capture_raises(calls, monkeypatch):
     def capture(app):
         raise RuntimeError("capture failed")

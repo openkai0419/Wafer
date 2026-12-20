@@ -126,7 +126,7 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 #nav .toc a { position: relative; padding: 3px 0 3px 23px; color: var(--muted); font-size: var(--note); line-height: 1.6; } #nav .toc a::before { content: ""; position: absolute; left: 8px; top: 13px; width: 8px; height: 2px; background: var(--edge); } #nav .toc a:is(:hover, .now)::before { background: var(--green); }
 #nav .here > a { color: var(--strong); font-weight: 500; box-shadow: inset 2px 0 var(--blue); } #nav .toc { padding: 0 0 6px 25px; } #nav .toc a.now { color: var(--strong); font-weight: 500; }
 
-/* Page: a heading has its row to itself; below it, text on the left and a framed picture on the right. A table, or a picture with only notes beside it, goes under the text */
+/* Page: a heading has its row to itself; below it, text on the left and a framed picture on the right. A table, or a picture with only notes beside it, goes under the text, and the notes under it */
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }

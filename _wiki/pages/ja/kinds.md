@@ -4,8 +4,6 @@ alias: プラグイン 種類 グループ 分類
 
 ## 種類とグループ {#groups data-alias="収集 Indexer 読み込み WebUI Viewer 表示 サムネイル クエリ 操作 パネル"}
 
-※ 収集・Viewer・WebUI は「[Wafer の構成](structure.md)」をご覧ください。
-
 | グループ | 種類 | インストールすると |
 |---|---|---|
 | バックグラウンドの収集で使われるもの | [CollectorPlugin](kind-collector.md) | ファイルから集めて記録する情報が増える |
@@ -21,3 +19,5 @@ alias: プラグイン 種類 グループ 分類
 | Viewer の特定のパネルに機能を足すもの | [DataPlugin](kind-key_value_panel.md) | [MetaViewerパネル](panel-meta-viewer.md)の専用のカードが増える |
 | | [RenamePlugin](kind-rename_source.md) | [Batch Renamerパネル](panel-batch-renamer.md)の名前を組み立てる部品が増える |
 | Viewer に独自のパネルを足すもの | [PanelPlugin](kind-panel.md) | パネルが増える |
+
+※ 収集・Viewer・WebUI は「[Wafer の構成](structure.md)」をご覧ください。

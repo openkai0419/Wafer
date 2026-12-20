@@ -18,12 +18,12 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 インストールすると、次の 2 つを取得します。libmpv-2.dll は、そのときの最新版を取得します。
 
-※ くわしくは「[拡張機能のインストール](extensions.md#install)」をご覧ください。
-
 | 名前 | 種類 | 取得元 | 使いみち |
 |---|---|---|---|
 | python-mpv 1.0.8 | Python のパッケージ | [PyPI](https://pypi.org/project/python-mpv/) | Wafer からの mpv の操作 |
 | libmpv-2.dll | ライブラリ | GitHub の [mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) | 動画の再生 |
+
+※ くわしくは「[拡張機能のインストール](extensions.md#install)」をご覧ください。
 
 ## GridPlugin {#grid data-alias="グリッド セル プレビュー"}
 

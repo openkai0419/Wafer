@@ -374,9 +374,9 @@ class Converter:
                 out.append(self.block(node))
         for node in out:
             if isinstance(node, Node) and node.tag == "section":
-                node.children = group_notes(node.children)
+                node.children = group_notes(notes_after_aside(node.children))
                 for item in filter(is_item, node.children):
-                    item.children[1].children = group_notes(item.children[1].children)
+                    item.children[1].children = group_notes(notes_after_aside(item.children[1].children))
         return group_notes(out), toc
 
 
@@ -390,6 +390,21 @@ def is_item(node) -> bool:
 
 def is_note(node) -> bool:
     return isinstance(node, Node) and node.tag == "p" and bool(node.children) and isinstance(node.children[0], str) and node.children[0].startswith("※ ")
+
+
+def is_aside(node) -> bool:
+    return isinstance(node, Node) and node.tag in ("figure", "table")
+
+
+def notes_after_aside(children: list) -> list:
+    """The notes of a heading that has a picture or table follow it, wherever they were written: stacked, the heading
+    reads text, picture or table, notes (a note may be about the picture). Beside the text, the grid places them the same."""
+    rest = [c for c in children if not is_note(c)]
+    asides = [i for i, c in enumerate(rest) if is_aside(c)]
+    if not asides:
+        return children
+    at = asides[-1] + 1
+    return rest[:at] + [c for c in children if is_note(c)] + rest[at:]
 
 
 def group_notes(children: list) -> list:

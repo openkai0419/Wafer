@@ -73,6 +73,19 @@ def test_notes_in_a_row_become_one_block():
     assert '<p>text</p><div class="notes"><p>※ a です。</p><p>※ b です。</p></div>' in html
 
 
+def test_notes_follow_the_table_or_picture_wherever_written():
+    table = "| a | b |\n|---|---|\n| 1 | 2 |\n"
+    before = squash(render(f"## S {{#s}}\n\ntext\n\n※ a です。\n\n{table}\n※ b です。\n").html)
+    assert re.search(r'<p>text</p><table>.*</table><div class="notes"><p>※ a です。</p><p>※ b です。</p></div></section>', before)
+    picture = squash(render("## S {#s}\n\n※ a です。\n\n![x](b)\n").html)
+    assert re.search(r'<h2>S</h2><figure>.*</figure><div class="notes"><p>※ a です。</p></div></section>', picture)
+
+
+def test_notes_follow_the_picture_in_a_plugin_item():
+    html = squash(render("## K {#k}\n\n### p {#p}\n\n#### できること {#p-can}\n\ntext\n\n※ a です。\n\n![x](b)\n").html)
+    assert re.search(r'<div class="body"><p>text</p><figure>.*</figure><div class="notes"><p>※ a です。</p></div></div>', html)
+
+
 def test_text_between_notes_splits_the_block():
     html = squash(render("## S {#s}\n\n※ a です。\n\ntext\n\n※ b です。\n").html)
     assert '<div class="notes"><p>※ a です。</p></div><p>text</p><div class="notes"><p>※ b です。</p></div>' in html

@@ -197,7 +197,8 @@ class MenuPage:
         options = self.options(key, entry.get("params", []) if entry else [])
         return f'<div class="mi"{ident}><b class="nm">{name}</b>{self.description(key)}{options}<span class="kb">{self.keys(key)}</span></div>'
 
-    def rows(self, rows: list[Row]) -> str:
+    def rows(self, rows: list[Row], depth: int = 0) -> str:
+        """The rows of a menu `depth` submenus down; a submenu two, four... down is marked even for its own shade."""
         out = []
         for row in rows:
             if row.kind == "label":
@@ -207,7 +208,8 @@ class MenuPage:
             elif row.kind == "submenu":
                 name = f'<button class="nm" type="button" aria-expanded="false">{escape(row.text)}</button>'
                 out.append(f'<div class="mi sub" id="{lists.slug(row.key)}">{name}{self.description(row.key)}<span class="op"></span><span class="kb"></span></div>')
-                out.append(f'<div class="nested" hidden>{self.rows(row.rows)}</div>')
+                shade = " even" if depth % 2 else ""
+                out.append(f'<div class="nested{shade}" hidden>{self.rows(row.rows, depth + 1)}</div>')
             elif row.kind == "page":
                 name = f'<a class="nm" href="{row.key}.html">{escape(row.text)}</a>' if row.key in self.render.pages else f'<b class="nm">{escape(row.text)}</b>'
                 out.append(f'<div class="mi sub">{name}<span class="ds"></span><span class="op"></span><span class="kb"></span></div>')

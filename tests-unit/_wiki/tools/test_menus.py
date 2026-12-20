@@ -193,6 +193,37 @@ def test_a_submenu_opens_below_its_row_as_a_hidden_popup_and_its_row_can_be_link
     assert 'id="pad.by_name"' in nested and "Order</div>" not in nested
 
 
+SHADES = """() => {
+  document.querySelectorAll('.mi > button.nm').forEach((b) => b.click());
+  const shade = (el) => getComputedStyle(el).backgroundColor;
+  return { menu: shade(document.querySelector('.menu')), levels: [...document.querySelectorAll('.nested')].map(shade) };
+}"""
+
+
+def test_submenus_alternate_two_shades_down_the_levels_apart_from_the_menu(wiki, tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    deep = [row("submenu", menu=f"{MENU}/Order", name="Deep"), row("submenu", menu=f"{MENU}/Order/Deep", name="Deeper"), row("command", menu=f"{MENU}/Order/Deep/Deeper", id="pad.by_size")]
+    save(wiki, app_lists(menus=[*MENU_ROWS[:13], *deep, *MENU_ROWS[14:]]))
+    built(wiki, tmp_path)
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"no Chromium: {exc}")
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto((tmp_path / "site" / f"{PAGE}.html").as_uri())
+        found = {}
+        for theme in ("dark", "light"):
+            page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
+            found[theme] = page.evaluate(SHADES)
+            page.reload()
+        browser.close()
+    for shades in found.values():
+        one, two, three = shades["levels"]
+        assert one == three and two not in (one, shades["menu"]) and one != shades["menu"]
+    assert found["dark"]["levels"] != found["light"]["levels"]
+
+
 def test_a_command_with_options_gets_a_button_and_a_box_of_each_option_its_initial_value_and_description(wiki, tmp_path):
     badges = row_of(menu_of(built(wiki, tmp_path)), "pad.badges")
     assert '<button class="ot" type="button" aria-expanded="false"><span lang="ja">オプション（3）</span>' in badges

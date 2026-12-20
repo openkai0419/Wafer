@@ -19,6 +19,14 @@ FILL_REACH = 4  # lone line, such as a border or a scroll bar, fills less
 REACH = 16  # an arrowhead stops at most this far (CSS px) outside the part it points at
 MIDDLE = 0.25  # and enters the side away from its ends by at least this share of the side
 GAP = 7  # how far outside the part a drawn arrowhead stops
+LINE_REACH = 24  # a line of the diagrams stops at most this far (CSS px) outside the node it points at
+ARC = math.radians(60)  # a line of the diagrams that turns less than this in all is an arc; when a third of it turns
+CURVED = math.radians(10)  # more than CURVED, each third turns at least EVEN of what its busiest third turns
+EVEN = 0.4
+BEND = math.radians(0.5)  # a line bends where it turns faster than this per CSS px, taken over BEND_SPAN px; a bend
+BEND_SPAN = 9  # that turns more than CORNER is a corner, of radius its length over its turn. The corners of one
+CORNER = math.radians(30)  # diagram are at most ROUND times apart in radius
+ROUND = 1.4
 SIDES = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}  # each side's outward way
 
 
@@ -70,10 +78,20 @@ def off_aim(start, box, head: float) -> float:
 
 
 def faults(start, box, tip, head: float, pointing: bool, path=(), busy=None, avoided=()) -> list[str]:
-    """What is wrong with an arrowhead at `tip`, angle `head`, that should point at `box`: it must stop just outside one
-    side, away from its ends, and enter it at most SLANT from square; a pointing arrow (not a line of the diagrams) must
-    also head the way its number (`start`) sees the part. The arrow's `path` must not run over what `busy` marks (a bool
-    array, CSS px) nor over an `avoided` box, except a box that holds its part or its start (the node it leaves)."""
+    """What is wrong with an arrowhead at `tip`, angle `head`, that should point at `box`: a pointing arrow must stop just
+    outside one side, away from its ends, enter it at most SLANT from square and head the way its number (`start`, a
+    point) sees the part; a line of the diagrams, from the node `start` (a box), must stop near its node, heading into
+    it. The arrow's `path` must not run over what `busy` marks (a bool array, CSS px) nor over an `avoided` box, except
+    a box that holds its part or its start."""
+    found = aimed(start, box, tip, head) if pointing else reached(box, tip, head)
+    origin = tuple(start) if len(start) == 4 else (*start, 0, 0)
+    others = [b for b in avoided if not (inside(box, b) or inside(origin, b))]
+    if over := crossed(path, box, busy, others):
+        found.append(f"the arrow runs over something else in the picture at {over[0]:.0f}, {over[1]:.0f}")
+    return found
+
+
+def aimed(start, box, tip, head: float) -> list[str]:
     side = entered(box, tip)
     if side is None:
         return ["the head stops at a corner of the part or inside it"]
@@ -88,11 +106,71 @@ def faults(start, box, tip, head: float, pointing: bool, path=(), busy=None, avo
         found.append(f"the head enters the {side} side near its end")
     if turn(head, math.atan2(-oy, -ox)) > SLANT:
         found.append(f"the head slides along the {side} side")
-    if pointing and off_aim(start, box, head) > AIM:
+    if off_aim(start, box, head) > AIM:
         found.append("the head turns away from the way its number sees the part")
-    others = [b for b in avoided if not (inside(box, b) or inside((*start, 0, 0), b))]
-    if over := crossed(path, box, busy, others):
-        found.append(f"the arrow runs over something else in the picture at {over[0]:.0f}, {over[1]:.0f}")
+    return found
+
+
+def reached(box, tip, head: float) -> list[str]:
+    x, y, w, h = box
+    gap = math.hypot(max(x - tip[0], 0, tip[0] - x - w), max(y - tip[1], 0, tip[1] - y - h))
+    if gap == 0:
+        return ["the head stops inside the node"]
+    found = [f"the head stops {gap:.0f} px before the node"] if gap > LINE_REACH else []
+    if not heads_into(box, tip, head):
+        found.append("the head does not point into the node")
+    return found
+
+
+def heads_into(box, tip, head: float) -> bool:
+    """Whether the ray from `tip` at angle `head` meets `box`."""
+    x, y, w, h = box
+    near, far = 0.0, math.inf
+    for p, d, lo, hi in ((tip[0], math.cos(head), x, x + w), (tip[1], math.sin(head), y, y + h)):
+        if abs(d) < 1e-9:
+            if not lo <= p <= hi:
+                return False
+            continue
+        a, b = sorted(((lo - p) / d, (hi - p) / d))
+        near, far = max(near, a), min(far, b)
+    return near <= far
+
+
+def headings(pts) -> tuple[np.ndarray, np.ndarray]:
+    """The way a line through `pts` runs about every CSS px along it, and how far along it each is."""
+    path, _ = spline(pts, max(64, int(sum(math.dist(a, b) for a, b in itertools.pairwise(pts)))))
+    step = np.diff(path, axis=0)
+    return np.unwrap(np.arctan2(step[:, 1], step[:, 0])), np.r_[0, np.cumsum(np.hypot(*step.T))][:-1]
+
+
+def corners(pts) -> list[float]:
+    """The radius of each corner of a line through `pts`: each stretch that bends faster than BEND and turns more than
+    CORNER in all."""
+    way, along = headings(pts)
+    rate = np.abs(np.convolve(np.gradient(way, along), np.ones(BEND_SPAN) / BEND_SPAN, "same")) > BEND
+    found = []
+    for bent, run in itertools.groupby(range(len(way)), key=lambda i: rate[i]):
+        if bent:
+            run = list(run)
+            a, b = run[0], min(run[-1] + 1, len(way) - 1)
+            if (turned := abs(way[b] - way[a])) > CORNER:
+                found.append((along[b] - along[a]) / turned)
+    return found
+
+
+def uneven(lines) -> list[str]:
+    """What breaks the even curves of one diagram's `lines` (points of each): an arc that bends in one part and runs
+    straight in another, corners turning with radii more than ROUND apart."""
+    found, radii = [], []
+    for pts in lines:
+        way, along = headings(pts)
+        cut = [0, *np.searchsorted(along, along[-1] * np.array([1 / 3, 2 / 3])), len(way) - 1]
+        thirds = [abs(way[b] - way[a]) for a, b in itertools.pairwise(cut)]
+        if abs(way[-1] - way[0]) < ARC and max(thirds) > CURVED and min(thirds) < EVEN * max(thirds):
+            found.append(f"the arc from {pts[0][0]:.0f}, {pts[0][1]:.0f} bends in one part and runs straight in another (turns {', '.join(f'{math.degrees(t):.0f}' for t in thirds)}° by thirds)")
+        radii += [(r, pts[0]) for r in corners(pts)]
+    if radii and (big := max(radii))[0] > ROUND * (small := min(radii))[0]:
+        found.append(f"corners turn with radii {small[0]:.0f} (line from {small[1][0]:.0f}, {small[1][1]:.0f}) and {big[0]:.0f} (line from {big[1][0]:.0f}, {big[1][1]:.0f})")
     return found
 
 
@@ -161,6 +239,7 @@ class Pen:
         self.aims = []  # (start, part, tip, head angle, pointing, path) of every arrowhead
         self.busy = np.zeros((int(math.ceil(h)), int(math.ceil(w))), bool)  # where the pictures under the ink hold something
         self.avoided = []
+        self.lines = []  # the points of every line of a diagram
 
     def aim(self, start, box, tip, back, pointing, pts) -> None:
         path, length = spline(pts, 64)
@@ -208,9 +287,16 @@ class Pen:
             self.d.ellipse([(x - h) * K, (y - h * 0.9) * K, (x + h) * K, (y + h * 0.9) * K], fill=255)
 
     def ink(self, seed=1):
-        """Uneven edge: blur, add grain, cut again. Stops when an arrow does not point at its part (faults)."""
-        if wrong := [f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}" for start, box, tip, head, pointing, path in self.aims if (f := faults(start, box, tip, head, pointing, path, self.busy, self.avoided))]:
+        """Uneven edge: blur, add grain, cut again. Stops when an arrow does not point at its part (faults) or the lines of
+        a diagram do not curve evenly (uneven)."""
+        if wrong := [
+            f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}"
+            for start, box, tip, head, pointing, path in self.aims
+            if (f := faults(start, box, tip, head, pointing, path, self.busy, self.avoided))
+        ]:
             raise ValueError("arrows that do not point at their part (part x, y, w, h and start in CSS px):\n" + "\n".join(wrong))
+        if odd := uneven(self.lines):
+            raise ValueError("lines of the diagram that do not curve evenly (CSS px):\n" + "\n".join(odd))
         a = np.asarray(self.m.filter(ImageFilter.GaussianBlur(K * 0.22)), float) / 255
         g = np.random.default_rng(seed)
         small = g.normal(0, 1, (a.shape[0] // 4 + 1, a.shape[1] // 4 + 1))
@@ -367,33 +453,26 @@ def bracket(pen, n, side, edge, a, b, seed, curly=False, gap=7, depth=9):
     number(pen, n, x, y + 1)
 
 
-def link(pen, a, a_side, b, b_side, seed, via=(), both=False, a_at=0.5, b_at=0.5, square=True):
-    """A line of the diagrams from `a_side` of box `a` to `b_side` of box `b`, through `via` on the way; its head points at
-    `b`, and with both at `a` too. It leaves and arrives square, running straight for a share of its length from each end;
-    with square False it curves smoothly from end to end and may leave and arrive aslant. a_at, b_at:
-    where along each side, 0 to 1."""
-    s, e = beside(a, a_side, a_at), beside(b, b_side, b_at)
-    if square:
-        d = min(40, max(12, math.dist(s, e) * 0.3))
-        (ax, ay), (bx, by) = SIDES[a_side], SIDES[b_side]
-        pts = [s, (s[0] + ax * d, s[1] + ay * d), *via, (e[0] + bx * d, e[1] + by * d), e]
-    else:
-        pts = [s, *via, e]
+def link(pen, pts, a, b, seed, both=False):
+    """A line of the diagrams through `pts`, one smooth curve from beside node `a` to beside node `b` (boxes x, y, w, h,
+    with the node's name and line below); its head points at `b`, and with both at `a` too. Its corners and arcs must
+    curve evenly with the other lines of the diagram (uneven)."""
+    pts = [tuple(p) for p in pts]
     pen.stroke(pts, seed, 0.5, 0.1)
-    _end(pen, pts, b, seed + 1, 11)
+    _end(pen, pts, a, b, random.Random(seed), seed + 1, (11 * 1.08, 11 * 0.92))
     if both:
-        _end(pen, pts[::-1], a, seed + 5, 11.8)
+        _end(pen, pts[::-1], b, a, random.Random(seed + 9), seed + 5, (11.8, 10.2))
+    pen.lines.append(pts)
 
 
-def _end(pen, pts, box, seed, head):
-    """The head at the end of `pts`, along the line's last stretch."""
-    r = random.Random(seed)
+def _end(pen, pts, start, box, r, seed, sizes):
+    """The head at the end of `pts`, along the line's last stretch, pointing at `box`; the line leaves `start`."""
     to = pts[-1]
     path, L = spline(pts, 200)
     q = path[-12 if L < 150 else -5]
     t = math.atan2(to[1] - q[1], to[0] - q[0])
-    for k, (a, length) in enumerate(((r.uniform(0.5, 0.62), head * 1.08), (-r.uniform(0.46, 0.58), head * 0.92))):
+    for k, (a, length) in enumerate(((r.uniform(0.5, 0.62), sizes[0]), (-r.uniform(0.46, 0.58), sizes[1]))):
         w = (to[0] - length * math.cos(t + a), to[1] - length * math.sin(t + a))
         m = ((w[0] + to[0]) / 2, (w[1] + to[1]) / 2 + 0.4)
         pen.stroke([w, m, to] if k == 0 else [to, m, w], seed + k, 0.1, 0 if k == 0 else 0.4)
-    pen.aim(pts[0], box, to, q, False, pts)
+    pen.aim(start, box, to, q, False, pts)

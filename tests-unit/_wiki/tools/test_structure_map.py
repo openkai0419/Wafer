@@ -2,6 +2,7 @@ import importlib
 from pathlib import Path
 
 import pytest
+from wikitools.shoot import pen
 from wikitools.site import build
 
 WIKI = Path(__file__).resolve().parents[3] / "_wiki"
@@ -39,3 +40,11 @@ def test_the_lines_of_the_diagram_are_drawn_for_the_nodes_where_the_page_lays_th
         for name, (*box, height) in measured.items():
             assert box == pytest.approx(structure.PICTURES[layout][name], abs=1), (layout, name)
             assert height == pytest.approx(box[3] + structure.CAPTION, abs=1), (layout, name)
+
+
+@pytest.mark.parametrize("layout", ["wide", "tall"])
+def test_the_lines_of_the_diagram_reach_their_nodes_pass_no_other_and_curve_evenly(layout):
+    w, h = {"wide": (904, 597), "tall": (320, 682)}[layout]
+    p = pen.Pen(w, h)
+    structure.draw_lines(p, layout)
+    p.ink()

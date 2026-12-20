@@ -43,14 +43,6 @@ def sketch(name, w, h, seed, strokes):
     drawing(name, w, h, seed, draw)
 
 
-PICTURES = {
-    "wide": {"tray": (170, 494, 104, 48), "viewer": (117, 0, 210, 147), "webui": (117, 228, 210, 147), "db": (476, 157, 72, 60), "indexer": (656, 157, 72, 60), "folder": (821, 157, 72, 60)},
-    "tall": {"tray": (108, 186, 104, 48), "viewer": (32, 0, 116, 81.2), "webui": (172, 0, 116, 81.2), "db": (74, 566, 72, 60), "indexer": (74, 392, 72, 60), "folder": (214, 392, 72, 60)},
-}  # the pictures of the diagram's nodes over map_wide and map_tall (CSS px), as the theme lays them out on structure.html
-CAPTION = 52.8  # the name and the line below a node's picture
-DRAWN = {"db": (12, 6, 48, 49), "indexer": (12, 8, 48, 47), "folder": (6, 8, 60, 45)}  # the ink inside each drawing of sketches()
-
-
 def sketches() -> None:
     """The drawings of the diagram: a folder, the indexer's lens, the database."""
     folder = [(6, 50), (6, 30), (6, 12), (9, 8), (26, 8), (32, 15), (48, 15), (63, 15), (66, 18), (66, 34), (66, 50), (63, 53), (36, 53), (9, 53), (6, 50)]
@@ -66,50 +58,52 @@ def sketches() -> None:
     sketch("s_database", 72, 60, 51, [(oval(36, 13, 24, 7, -90, 270, 13), True), (side, False), ([(12, 30), (18, 35), (36, 37.5), (54, 35), (60, 30)], False)])
 
 
-def node(layout: str, name: str, whole: bool = False) -> tuple[float, float, float, float]:
-    """A node of the diagram over the map of `layout`: the ink of its drawing (its picture for a screen), or with whole
-    the picture and the name and line below it."""
+PICTURES = {
+    "wide": {"tray": (170, 494, 104, 48), "viewer": (117, 0, 210, 147), "webui": (117, 228, 210, 147), "db": (476, 157, 72, 60), "indexer": (656, 157, 72, 60), "folder": (821, 157, 72, 60)},
+    "tall": {"tray": (108, 186, 104, 48), "viewer": (32, 0, 116, 81.2), "webui": (172, 0, 116, 81.2), "db": (74, 566, 72, 60), "indexer": (74, 392, 72, 60), "folder": (214, 392, 72, 60)},
+}  # the pictures of the diagram's nodes over map_wide and map_tall (CSS px), as the theme lays them out on structure.html
+CAPTION = 52.8  # the name and the line below a node's picture
+
+LINES = {
+    "wide": [
+        ([(336, 73), (384, 88), (432, 122), (464, 164)], "viewer", "db", 310, False),
+        ([(336, 301), (384, 286), (430, 250), (460, 208)], "webui", "db", 313, False),
+        ([(648, 188), (622, 186), (594, 187), (560, 188)], "indexer", "db", 316, False),
+        ([(738, 188), (762, 186), (788, 187), (812, 188)], "indexer", "folder", 319, False),
+        ([(222, 486), (221, 470), (222, 454), (222, 438)], "tray", "webui", 301, True),
+        ([(150, 542), (82, 540), (50, 516), (42, 460), (41, 300), (42, 147), (50, 99), (76, 77), (108, 73)], "tray", "viewer", 304, True),
+        ([(294, 542), (452, 543), (612, 540), (670, 524), (690, 482), (693, 396), (692, 282)], "tray", "indexer", 307, True),
+    ],
+    "tall": [
+        ([(132, 178), (126, 166), (118, 154), (108, 142)], "tray", "viewer", 331, True),
+        ([(188, 178), (194, 166), (202, 154), (212, 142)], "tray", "webui", 334, True),
+        ([(156, 300), (144, 322), (132, 346), (122, 370), (118, 386)], "tray", "indexer", 337, True),
+        ([(110, 512), (109, 526), (110, 542), (110, 558)], "indexer", "db", 340, False),
+        ([(154, 422), (170, 421), (190, 422), (208, 422)], "indexer", "folder", 343, False),
+        ([(27, 48), (16, 60), (12, 100), (12, 320), (13, 540), (22, 584), (42, 597), (68, 597)], "viewer", "db", 346, False),
+        ([(293, 48), (304, 60), (308, 100), (308, 320), (307, 540), (294, 584), (256, 597), (154, 597)], "webui", "db", 349, False),
+    ],
+}  # the lines of each diagram: their points (CSS px), the node they leave, the node they point at, their seed, a head at each end
+
+
+def node(layout: str, name: str) -> tuple[float, float, float, float]:
+    """A node of the diagram over the map of `layout`: its picture and the name and line below it."""
     x, y, w, h = PICTURES[layout][name]
-    if whole:
-        return (x, y, w, h + CAPTION)
-    ix, iy, iw, ih = DRAWN.get(name, (0, 0, w, h))
-    return (x + ix, y + iy, iw, ih)
+    return (x, y, w, h + CAPTION)
+
+
+def draw_lines(p: pen.Pen, layout: str) -> None:
+    """The lines of the diagram of `layout`, each curving smoothly between its nodes and passing no other node."""
+    for name in PICTURES[layout]:
+        p.avoid(node(layout, name))
+    for pts, a, b, seed, both in LINES[layout]:
+        pen.link(p, pts, node(layout, a), node(layout, b), seed, both=both)
 
 
 def maps() -> None:
-    """The lines of the diagram, wide and tall: each leaves one node and points at another, curving smoothly into its side
-    and passing no other node."""
-
-    def wide(p):
-        def n(name, whole=False):
-            return node("wide", name, whole)
-
-        for name in PICTURES["wide"]:
-            p.avoid(n(name, True))
-        pen.link(p, n("viewer"), "right", n("db"), "left", 310, via=[(360, 84), (393, 105.5), (433, 136.5)], b_at=0.3, square=False)
-        pen.link(p, n("webui"), "right", n("db"), "left", 313, via=[(360, 291), (393, 269.5), (433, 238.5)], b_at=0.7, square=False)
-        pen.link(p, n("indexer"), "left", n("db"), "right", 316)
-        pen.link(p, n("indexer"), "right", n("folder"), "left", 319)
-        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 301, both=True)
-        pen.link(p, n("tray"), "left", n("viewer"), "left", 304, via=[(50, 516), (42, 460), (41, 300), (42, 147), (60, 80)], both=True)
-        pen.link(p, n("tray"), "right", n("indexer", True), "bottom", 307, via=[(452, 518), (612, 516), (668, 500), (690, 462)], both=True)
-
-    def tall(p):
-        def n(name, whole=False):
-            return node("tall", name, whole)
-
-        for name in PICTURES["tall"]:
-            p.avoid(n(name, True))
-        pen.link(p, n("tray"), "top", n("viewer", True), "bottom", 331, a_at=0.27, b_at=0.66, both=True, square=False)
-        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 334, a_at=0.73, b_at=0.34, both=True, square=False)
-        pen.link(p, n("tray", True), "bottom", n("indexer"), "top", 337, a_at=0.27, b_at=0.73, both=True, square=False)
-        pen.link(p, n("indexer", True), "bottom", n("db"), "top", 340)
-        pen.link(p, n("indexer"), "right", n("folder"), "left", 343)
-        pen.link(p, n("viewer"), "left", n("db"), "left", 346, via=[(16, 62), (12, 100), (12, 320), (13, 540), (22, 584), (48, 597)], a_at=0.6, square=False)
-        pen.link(p, n("webui"), "right", n("db"), "right", 349, via=[(304, 62), (308, 100), (308, 320), (307, 540), (294, 584), (256, 597)], a_at=0.6, square=False)
-
-    drawing("map_wide", 904, 597, 61, wide)
-    drawing("map_tall", 320, 682, 62, tall)
+    """The diagram's lines, wide and tall."""
+    drawing("map_wide", 904, 597, 61, lambda p: draw_lines(p, "wide"))
+    drawing("map_tall", 320, 682, 62, lambda p: draw_lines(p, "tall"))
 
 
 def flows() -> None:

@@ -1,11 +1,15 @@
 import json
+from pathlib import Path
 
 import pytest
+from PIL import Image
 from wikitools import check
 from wikitools.check import Finding, check_links, check_lists, check_media, check_private, check_text
 from wikitools.lists import AppLists, save
 from wikitools.parts import Body, Media, render_body
-from wikitools.site import Site
+from wikitools.site import MEDIA_FILE, Site, build
+
+REPO = Path(__file__).resolve().parents[3]
 
 PANELS = [{"page": "grid", "app": "GridViewer"}, {"page": "folder-manager", "app": "Folder Manager"}]
 
@@ -98,12 +102,61 @@ def test_english_spans_are_left_out():
     assert check_text(site_of(html), []) == []
 
 
-def test_media_must_be_placed_at_its_own_size():
-    media = {"shot": Media("shot", 324, 174, video=False, retina=False, themed=False)}
+def picture(path: Path, size=(324, 174)) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size).save(path)
+
+
+def test_media_must_be_placed_at_its_own_size(tmp_path):
+    picture(tmp_path / "media" / "shot.webp")
     same = '<img src="media/shot.webp" width="324" height="174" alt="">'
     scaled = '<img src="media/shot.webp" width="162" height="87" alt="">'
-    assert check_media(site_of(same), media) == []
-    assert rules(check_media(site_of(scaled), media)) == {"画像が等倍でない"}
+    assert check_media(site_of(same), tmp_path) == []
+    assert rules(check_media(site_of(scaled), tmp_path)) == {"画像が等倍でない"}
+
+
+@pytest.fixture(scope="module")
+def real_site(tmp_path_factory) -> Site:
+    return build(REPO / "_wiki", tmp_path_factory.mktemp("real") / "site", version="test")
+
+
+def mirror_media(root: Path) -> Path:
+    """The real media folder with every file but the dark pictures (whose sizes the check reads) left empty."""
+    (root / "media").mkdir(parents=True)
+    for path in (REPO / "_wiki" / "media").iterdir():
+        match = MEDIA_FILE.fullmatch(path.name)
+        dark = match and match["ext"] == "webp" and not match["light"] and not match["retina"]
+        (root / "media" / path.name).write_bytes(path.read_bytes() if dark else b"")
+    return root
+
+
+def test_every_file_the_pages_load_is_in_media(real_site):
+    assert check_media(real_site, REPO / "_wiki") == []
+
+
+@pytest.mark.parametrize("variant", ["-light@2x.webp", "@2x.webp", "-light.webp", "-light.mp4"])
+def test_a_missing_variant_of_a_placed_media_is_found(real_site, tmp_path, variant):
+    pages = "".join(body.html for body in real_site.pages.values())
+    names = sorted(path.name for path in (REPO / "_wiki" / "media").iterdir())
+    bases = [name.removesuffix(variant) for name in names if name.endswith(variant) and "-light" not in name.removesuffix(variant)]
+    base = next(b for b in bases if f'"media/{b}.' in pages and (variant != "-light.webp" or f"{b}.mp4" in names))
+    root = mirror_media(tmp_path / "_wiki")
+    assert check_media(real_site, root) == []
+    (root / "media" / f"{base}{variant}").unlink()
+    assert {(f.rule, f.text) for f in check_media(real_site, root)} == {("載せた画像・動画が media にない", f"media/{base}{variant}")}
+
+
+def test_a_themed_name_with_capitals_digits_and_hyphens_has_light_variants(tmp_path):
+    picture(tmp_path / "media" / "layout_2x2-Wide.webp")
+    (tmp_path / "media" / "layout_2x2-Wide@2x.webp").write_bytes(b"")
+    themed = '<img data-themed src="media/layout_2x2-Wide.webp" srcset="media/layout_2x2-Wide@2x.webp 2x" width="324" height="174" alt="">'
+    found = [f.text for f in check_media(site_of(themed), tmp_path)]
+    assert found == ["media/layout_2x2-Wide-light.webp", "media/layout_2x2-Wide-light@2x.webp"]
+
+
+def test_the_theme_switch_renames_media_as_the_check_does():
+    script = (REPO / "_wiki" / "theme" / "wiki.js").read_text("utf-8")
+    assert f"/{check.LIGHT_NAME.pattern}/g" in script
 
 
 def test_private_path_in_shot_record(tmp_path):

@@ -109,7 +109,7 @@ def parse_items(root: Path, raw_items: list[dict]) -> tuple[Leaf | Folder, ...]:
 
 def load_nav(root: Path) -> list[Group]:
     try:
-        data = tomllib.loads((root / "nav.toml").read_text("utf-8"))
+        data = tomllib.loads((root / "nav.toml").read_text("utf-8-sig"))
         return [Group(g["ja"], g["en"], parse_items(root, g["items"])) for g in data["group"]]
     except (OSError, tomllib.TOMLDecodeError, KeyError) as exc:
         raise WikiError(f"nav.toml: {exc!r}") from exc
@@ -331,7 +331,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, toc)
             generated.add(leaf.page)
         elif source.is_file():
-            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8"), media, page_ids)
+            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8-sig"), media, page_ids)
         else:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)

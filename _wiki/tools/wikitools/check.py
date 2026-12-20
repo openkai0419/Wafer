@@ -5,14 +5,14 @@
 
 import os
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
 
 from wikitools import lists, menus
-from wikitools.parts import PATH_SEPARATOR, Body, Media, Node, parse
-from wikitools.site import STUB_TEXT, Site, load_nav
+from wikitools.parts import PATH_SEPARATOR, Body, Node, parse
+from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 WORDS = {
     "大きさを変え": "サイズを変更", "並べ方": "レイアウト", "置き方": "レイアウト", "順番を変え": "並べ替え",
@@ -33,6 +33,7 @@ NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
 HOVER_WIDTH = 1440
 THEMES = ("dark", "light")
+LIGHT_NAME = re.compile(r"(media\/[^@.\s]+?)(-light)?(?=[@.])")  # as setTheme in theme/wiki.js renames them
 
 RULE_WORDS = "words"
 RULE_UNKNOWN_PANEL = "一覧にないパネル名"
@@ -229,17 +230,25 @@ def check_text(site: Site, panels: list[dict]) -> list[Finding]:
     return found
 
 
-def check_media(site: Site, media: Mapping[str, Media]) -> list[Finding]:
-    """Every picture and clip is placed at its own size (1:1)."""
+def loaded_files(node: Node) -> set[str]:
+    """The media files a picture or clip loads: its src, srcset and poster, and their light names when it is themed."""
+    urls = [node.get("src"), node.get("poster"), *(part.split()[0] for part in (node.get("srcset") or "").split(",") if part.strip())]
+    files = {url for url in urls if url and url.startswith("media/")}
+    themed = any(key == "data-themed" for key, _ in node.attrs)
+    return files | {LIGHT_NAME.sub(r"\1-light", file) for file in files} if themed else files
+
+
+def check_media(site: Site, root: Path) -> list[Finding]:
+    """Every file a picture or clip loads in either theme is in media, and each is placed at its own size (1:1)."""
+    media = scan_media(root / "media")
     found: list[Finding] = []
     for page, body in site.pages.items():
         for node, _ in _walk(parse(body.html)):
-            if node.tag not in ("img", "video") or not (match := re.fullmatch(r"media/(.+)\.(webp|mp4)", node.get("src") or "")):
+            if node.tag not in ("img", "video"):
                 continue
-            entry = media.get(match[1])
-            if entry is None:
-                found.append(Finding(page, RULE_UNKNOWN_MEDIA, match[1]))
-            elif (node.get("width"), node.get("height")) != (str(entry.width), str(entry.height)):
+            found += [Finding(page, RULE_UNKNOWN_MEDIA, file) for file in sorted(loaded_files(node)) if not (root / file).is_file()]
+            match = re.fullmatch(r"media/(.+)\.(webp|mp4)", node.get("src") or "")
+            if match and (entry := media.get(match[1])) and (node.get("width"), node.get("height")) != (str(entry.width), str(entry.height)):
                 found.append(Finding(page, RULE_ONE_TO_ONE, f"{match[1]}: {node.get('width')}x{node.get('height')} (file {entry.width}x{entry.height})"))
     return found
 

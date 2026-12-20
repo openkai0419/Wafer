@@ -19,7 +19,7 @@ function setTheme(theme) {
   root.dataset.theme = theme;
   $$('[data-themed]').forEach((el) => ['src', 'srcset', 'poster'].forEach((k) => {
     const v = el.getAttribute(k);
-    if (v) el.setAttribute(k, v.replace(/(media\/[a-z_]+)(-light)?(?=[@.])/g, `$1${theme === 'light' ? '-light' : ''}`));
+    if (v) el.setAttribute(k, v.replace(/(media\/[^@.\s]+?)(-light)?(?=[@.])/g, `$1${theme === 'light' ? '-light' : ''}`));
   }));
 }
 setTheme(localStorage.getItem('theme') || 'dark');

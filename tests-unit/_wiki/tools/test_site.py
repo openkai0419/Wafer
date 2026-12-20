@@ -1,3 +1,4 @@
+import codecs
 import json
 import os
 import shutil
@@ -132,6 +133,14 @@ def test_scan_media_reads_variants_from_file_names(tmp_path):
     assert (found["a"].retina, found["a"].themed, found["a"].video) == (True, True, False)
     assert (found["clip"].video, found["clip"].retina, found["clip"].themed) == (True, False, False)
     assert (found["clip"].width, found["clip"].height) == (395, 303)
+
+
+def test_pages_and_nav_saved_with_a_bom_are_read(wiki, tmp_path):
+    for path in (wiki / "nav.toml", wiki / "pages" / "ja" / "intro.md"):
+        path.write_bytes(codecs.BOM_UTF8 + path.read_bytes())
+    site = build(wiki, tmp_path / "site")
+    assert site.pages["intro"].title == "はじめに"
+    assert "<h1>はじめに</h1>" in (tmp_path / "site" / "intro.html").read_text("utf-8")
 
 
 def test_search_index_has_one_row_per_section(wiki, tmp_path):

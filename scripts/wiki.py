@@ -8,7 +8,7 @@ sys.path.insert(1, str(ROOT / "_wiki" / "tools"))
 
 from wafer.core.common.profile import PROFILE_ARG, TOOLS_PROFILE  # noqa: E402
 from wikitools.parts import WikiError  # noqa: E402
-from wikitools.site import build, scan_media  # noqa: E402
+from wikitools.site import build  # noqa: E402
 
 
 def run_build(args: argparse.Namespace) -> int:
@@ -95,7 +95,7 @@ def run_check(args: argparse.Namespace) -> int:
         findings = [
             *check.check_text(site, load_panels(root)),
             *check.check_menu_names(site, load(root)),
-            *check.check_media(site, scan_media(root / "media")),
+            *check.check_media(site, root),
             *check.check_lists(root),
             *check.check_notes(root),
             *check.check_private(root),

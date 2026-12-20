@@ -29,8 +29,8 @@ items = [
 PANELS = 'panels = [{ page = "pad", app = "Pad" }, { page = "other", app = "Other View" }]\n'
 
 
-def command(command_id: str, display: str, visibility: str = "normal", params: list | None = None) -> dict:
-    return {"id": command_id, "display": display, "visibility": visibility, "params": params or []}
+def command(command_id: str, display: str, visibility: str = "normal", params: list | None = None, widgets: tuple = (), requires: tuple = ()) -> dict:
+    return {"id": command_id, "display": display, "visibility": visibility, "params": params or [], "widgets": list(widgets), "requires": list(requires)}
 
 
 def row(kind: str, menu: str = MENU, **fields) -> dict:
@@ -216,6 +216,42 @@ def test_the_commands_no_menu_shows_have_a_page_of_their_own(wiki, tmp_path):
     assert "Secret" not in html
 
 
+def test_the_commands_no_menu_shows_sit_under_the_panel_they_work_in_then_under_every_panel(wiki, tmp_path, monkeypatch):
+    monkeypatch.setattr(lists, "INSTANCE_PANELS", {"PadView": "Pad", "OtherController": "Other View"})
+    monkeypatch.setattr(lists, "SCOPE_PANELS", {"PadView": "Pad"})
+    extra = [
+        command("pad.drag", "Drag Out", widgets=("PadView",)),
+        command("pad.flip", "Flip", requires=("OtherController",)),
+        command("ws.new", "New", requires=("MainWindow",)),
+        command("app.all", "All"),
+    ]
+    save(wiki, app_lists(commands=[c for c in COMMANDS if c["id"] != "pad.drag"] + extra))
+    keys = tmp_path / "_resources" / "key_bindings" / "standard.json"
+    keys.write_text(json.dumps({"items": [{"key": {"key": "D"}, "scopes": {"PadView": {"id": "pad.drag", "args": {}}}}]}), encoding="utf-8")
+    html = built(wiki, tmp_path, NO_MENU_PAGE)
+    sections = re.findall(r'<section id="([^"]+)"><h2><span lang="ja">([^<]+)</span>.*?</h2>\n<p><span lang="ja">(.*?)</span>.*?</p>(.*?)</section>', html, re.S)
+    found = [(ident, name, lead, re.findall(r'<b class="nm">([^<]+)</b>', box)) for ident, name, lead, box in sections]
+    assert found == [
+        ("pad", "Padパネル", '<a href="panel-pad.html">Padパネル</a>で動くコマンドです。', ["Drag Out"]),
+        ("other-view", "Other Viewパネル", '<a href="panel-other.html">Other Viewパネル</a>で動くコマンドです。', ["Flip"]),
+        ("any-panel", "すべてのパネル", "どのパネルでも動くコマンドです。", ["New", "All"]),
+    ]
+    assert "D キー" in html and "（Padパネル）" not in html  # noqa: RUF001
+    toc = html.split('<ul class="toc">', 1)[1].split("</ul>", 1)[0]
+    assert re.findall(r'href="#([^"]+)"', toc) == ["pad", "other-view", "any-panel"]
+
+
+def test_a_command_is_placed_by_what_it_needs_and_a_need_of_no_known_panel_or_of_two_stops_the_build():
+    def place(widgets=(), requires=()):
+        return lists.command_place({"id": "x.y", "widgets": list(widgets), "requires": list(requires)})
+
+    assert (place(("GridView",)), place(requires=("FileViewerController",)), place(requires=("MainWindow",)), place()) == ("GridViewer", "FileViewer", "", "")
+    with pytest.raises(WikiError, match="x.y needs Gadget"):
+        place(requires=("Gadget",))
+    with pytest.raises(WikiError, match="GridViewer, FileViewer"):
+        place(("GridView",), ("FileViewerController",))
+
+
 def test_menu_rows_are_found_by_the_search_under_their_names(wiki, tmp_path):
     site = build(wiki, tmp_path / "site", version="1.0")
     found = next(r for r in site.index if r["u"] == f"{PAGE}.html#pad.pick")
@@ -304,6 +340,6 @@ def test_the_id_of_a_submenu_row_is_its_path_in_plain_letters(key, ident):
 
 
 def test_the_notes_lead_to_how_the_options_button_works_when_that_page_is_written(wiki, tmp_path):
-    assert 'href="menu.html#choose"' not in built(wiki, tmp_path)
+    assert 'href="menu.html#options"' not in built(wiki, tmp_path)
     (wiki / "nav.toml").write_text(NAV.replace('items = [{ page = "intro"', 'items = [{ page = "menu", ja = "メニューの使い方", en = "Menus" }, { page = "intro"'), "utf-8")
-    assert 'href="menu.html#choose"' in built(wiki, tmp_path)
+    assert 'href="menu.html#options"' in built(wiki, tmp_path)

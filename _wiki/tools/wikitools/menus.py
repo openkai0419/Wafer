@@ -3,11 +3,12 @@
 
 """A command page: one menu of the app (lists/app.json "menus") drawn as the app shows it, row by row, each row with its
 description, its options (lists/commands/<page>.toml) and its default keys and mouse buttons. The commands no menu shows
-have a page of their own, in the same box."""
+have a page of their own, in the same boxes: one under a heading for each panel they work in, then one for those that work in
+any."""
 
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html import escape
 
 import markdown
@@ -16,9 +17,13 @@ from wikitools import lists
 from wikitools.parts import Converter, ImageMarkerExtension, Media, WikiError, bilingual, parse, serialize
 
 OPTIONS_PAGE = "menu"  # the page that tells how the options button at the right end of an item works
-OPTIONS_NOTE = f'※ 右端のボタンの使い方について、くわしくは「<a href="{OPTIONS_PAGE}.html#choose">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
+OPTIONS_HEADING = "options"  # the heading of that page about it
+OPTIONS_NOTE = f'※ 右端のボタンの使い方について、くわしくは「<a href="{OPTIONS_PAGE}.html#{OPTIONS_HEADING}">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
 LEAD = ("メニュー・キーボード・マウスで実行できる操作（{} 件）の一覧です。", "Every action you can run from the menu, a key or the mouse ({}).")
 NO_MENU_LEAD = ("メニューには表示されず、キーやマウスの割り当てで実行する操作（{} 件）の一覧です。", "Actions the menu does not show; keys and mouse buttons run them ({}).")
+PLACE_LEAD = ("{}で動くコマンドです。", "Commands that work in the {}.")
+ANY_PLACE_LEAD = ("どのパネルでも動くコマンドです。", "Commands that work in every panel.")
+ANY_PLACE_ID = "any-panel"
 HEAD = (("名前", "Name"), ("説明", "Description"), ("オプション", "Options"), ("初期設定の割り当て", "Default"))
 DEFAULT = ("初期値", "Default")
 ON_OFF = {True: ("オン", "On"), False: ("オフ", "Off")}
@@ -155,6 +160,7 @@ class MenuPage:
     inputs: dict[str, list[lists.Binding]]
     render: NoteRenderer
     own: str
+    panels: list[dict]
 
     def keys(self, command_id: str) -> str:
         return "".join(lists.binding_html(binding, self.own) for binding in self.inputs.get(command_id, []))
@@ -198,19 +204,43 @@ class MenuPage:
                 out.append(self.command(row.key))
         return "\n".join(out)
 
-    def html(self, card: str) -> str:
+    def box(self, rows: list[Row]) -> str:
+        head = "".join(f'<span class="{part}">{bilingual(*words)}</span>' for part, words in zip(("nm", "ds", "op", "kb"), HEAD, strict=True))
+        return f'<div class="menu"><div class="mi hd" data-noindex>{head}</div>\n{self.rows(rows)}</div>'
+
+    def place(self, place: str, ids: list[str]) -> tuple[str, tuple[str, str]]:
+        """A section of the commands no menu shows that work in the panel `place` ("" for any), and its line of contents."""
+        panel = next((p for p in self.panels if p["app"] == place), None)
+        if panel is None:
+            ident, (ja, en), lead = ANY_PLACE_ID, lists.ANY_PANEL, bilingual(*ANY_PLACE_LEAD)
+        else:
+            ident, (ja, en) = lists.slug(place), lists.panel_name(panel)
+            page = lists.PANEL_PAGE.format(panel["page"])
+            name = (f'<a href="{page}.html">{escape(ja)}</a>', f'<a href="{page}.html">{escape(en)}</a>') if page in self.render.pages else (escape(ja), escape(en))
+            lead = bilingual(PLACE_LEAD[0].format(name[0]), PLACE_LEAD[1].format(name[1]))
+        title = bilingual(escape(ja), escape(en))
+        box = replace(self, own=place).box([Row("command", command_id) for command_id in ids])
+        return f'<section id="{ident}"><h2>{title}</h2>\n<p>{lead}</p>\n{box}\n</section>', (ident, title)
+
+    def html(self, card: str) -> tuple[str, list[tuple[str, str]]]:
+        """The main of the page and its contents."""
         entry = lists.command_pages(self.app)[self.page]
         count = len(entry.ids)
         ja, en = NO_MENU_LEAD if not entry.menu else LEAD
-        head = "".join(f'<span class="{part}">{bilingual(*words)}</span>' for part, words in zip(("nm", "ds", "op", "kb"), HEAD, strict=True))
         body = [f'<h1>{bilingual(entry.ja, entry.en)}</h1>\n<p class="lead">{bilingual(ja.format(count), en.format(count))}</p>\n{card}']
+        toc = []
         if entry.menu:
             where = "<i></i>".join(f"<span>{escape(name)}</span>" for name in entry.menu.split("/"))
             body.append(f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>')
-        body.append(f'<div class="menu"><div class="mi hd" data-noindex>{head}</div>\n{self.rows(page_rows(self.app, self.page))}</div>')
+            body.append(self.box(page_rows(self.app, self.page)))
+        else:
+            for place, ids in lists.places(self.app, entry.ids, self.panels):
+                section, line = self.place(place, ids)
+                body.append(section)
+                toc.append(line)
         if OPTIONS_PAGE in self.render.pages:
             body.append(f'<div class="notes"><p>{OPTIONS_NOTE}</p></div>')
-        return "\n".join(body)
+        return "\n".join(body), toc
 
 
 def menu_page(
@@ -222,11 +252,11 @@ def menu_page(
     media: Mapping[str, Media],
     pages: set[str],
     panels: list[dict],
-) -> str:
-    """The whole main of a command page."""
+) -> tuple[str, list[tuple[str, str]]]:
+    """The whole main of a command page, and its contents (the headings of the commands no menu shows)."""
     own = own_panel(app, page, panels)
     render = NoteRenderer(f"{lists.NOTES_DIR}/{page.removeprefix(lists.COMMAND_PAGE.format(''))}.toml", media, pages, panels, own)
-    return MenuPage(app, page, notes, inputs, render, own).html(card)
+    return MenuPage(app, page, notes, inputs, render, own, panels).html(card)
 
 
 def note_problems(app: lists.AppLists, notes: Mapping[str, lists.PageNotes]) -> Iterator[tuple[str, str, str]]:

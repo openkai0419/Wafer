@@ -38,7 +38,7 @@ MENUS = [
 
 
 def command(command_id: str, display: str = "Do", visibility: str = "normal") -> dict:
-    return {"id": command_id, "display": display, "visibility": visibility, "params": []}
+    return {"id": command_id, "display": display, "visibility": visibility, "params": [], "widgets": [], "requires": []}
 
 
 def app_lists(**changes) -> AppLists:

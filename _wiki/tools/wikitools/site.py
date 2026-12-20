@@ -327,8 +327,8 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             if source.is_file():
                 raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
             page_notes = notes.get(leaf.page, lists.PageNotes(False, {}))
-            html = menus.menu_page(app_lists, leaf.page, page_notes, inputs, cards.get(leaf.page, ""), media, page_ids, panels)
-            bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, [])
+            html, toc = menus.menu_page(app_lists, leaf.page, page_notes, inputs, cards.get(leaf.page, ""), media, page_ids, panels)
+            bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, toc)
             generated.add(leaf.page)
         elif source.is_file():
             bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8"), media, page_ids)

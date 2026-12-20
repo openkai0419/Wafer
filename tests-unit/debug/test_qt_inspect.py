@@ -9,6 +9,7 @@ from debug import qt_inspect
 from wafer.qt.commands.binding.mouse.manager import MouseStateManager
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, RegisteredCommand
+from wafer.qt.commands.command.require import require
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -678,6 +679,22 @@ def test_list_commands_gives_each_option_as_the_options_dialog_shows_it(monkeypa
     monkeypatch.setitem(CommandRegistry.instance()._commands, meta.id, RegisteredCommand.from_meta(meta))
     (entry,) = qt_inspect.list_commands("debugtest.options")
     assert [(p["shown"], p["default"]) for p in entry["params"]] == [("Badge size", 8), ("mode", "Copy")]
+
+
+def test_list_commands_gives_the_widgets_and_instances_a_command_needs(monkeypatch):
+    @require(view="ImageView")
+    def start(ctx, view):
+        return None
+
+    @require(fv="FileViewerController")
+    def end(ctx, fv):
+        return None
+
+    meta = CommandMeta(path="debugtest.pan", display="Pan", category="drag", drag_callbacks={"start": start, "move": start, "end": end}, target_widgets=["ImageView"])
+    meta.id = "debugtest.pan"
+    monkeypatch.setitem(CommandRegistry.instance()._commands, meta.id, RegisteredCommand.from_meta(meta))
+    (entry,) = qt_inspect.list_commands("debugtest.pan")
+    assert (entry["widgets"], entry["requires"]) == (["ImageView"], ["ImageView", "FileViewerController"])
 
 
 @pytest.fixture

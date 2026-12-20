@@ -110,9 +110,17 @@ def list_commands(filter: str = "") -> list[dict]:
                 "display": meta.display,
                 "visibility": meta.visibility.value,
                 "params": [{"name": p.name, "required": p.required, "description": p.description, "shown": p.description or p.name, "default": _shown_default(p)} for p in meta.params or []],
+                "widgets": list(meta.target_widgets),
+                "requires": _required_instances(meta),
             }
         )
     return entries
+
+
+def _required_instances(meta) -> list[str]:
+    """The instances the command's functions take through @require, its drag and drop callbacks' included."""
+    functions = [meta.func, *(meta.drag_callbacks or {}).values(), *(meta.drop_callbacks or {}).values()]
+    return list(dict.fromkeys(name for function in functions for name in getattr(function, "required_instances", ())))
 
 
 def _shown_default(param) -> Any:

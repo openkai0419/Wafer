@@ -15,9 +15,17 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの **Widgets › Plugin Manager** を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
 
-右端にボタンのある項目では、ボタンをクリックするとオプションの画面が表示されます。**Execute** をクリックすると、そのオプションで 1 回だけ実行します。オプションは保存されません。**Save** をクリックするとオプションが保存され、次からはそのオプションで実行されます。
-
 ![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
+
+## オプションを指定して実行する {#options data-alias="オプション 右端 ボタン Execute Save Reset Cancel 保存 設定"}
+
+右端にボタンのある項目は、オプションを変えて実行できます。ボタン（1）をクリックすると、オプションの画面が表示されます。**Execute**（2）をクリックすると、そのオプションで 1 回だけ実行します。オプションは保存されず、画面も閉じません。**Save**（3）をクリックするとオプションが保存されて画面が閉じ、次からはそのオプションで実行されます。
+
+※ **Save** では実行されません。**Reset** をクリックすると、画面のオプションが初期値に戻ります。
+
+※ 画像は GridViewerパネルの **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+
+![Widgets › GridViewer の AutoScroll の右端のボタンと、クリックすると表示されるオプションの画面](menu_options)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
 

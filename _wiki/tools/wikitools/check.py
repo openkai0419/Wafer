@@ -34,7 +34,7 @@ RULE_JS_ERROR = "JS エラー"
 RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
 RULE_BROKEN_LINK = "リンク切れ"
-RULE_ONE_ASIDE = "1 つの見出しの右に画像・動画・表が 2 つ以上ある"
+RULE_ONE_ASIDE = "1 つの見出しに画像・動画・表が 2 つ以上ある"
 RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 RULE_OPTION_MISSING = "オプションの説明が無い・空"
@@ -131,7 +131,7 @@ def check_links(site: Site) -> list[Finding]:
 
 
 def check_aside(page: str, body: Body) -> list[Finding]:
-    """A section holds at most one picture, clip or table: they stand to the right of its text, one per heading."""
+    """A section holds at most one picture, clip or table: one per heading, beside its text or under it."""
     found = []
     for node, _ in _walk(parse(body.html)):
         holder = node.tag == "section" or (node.tag == "div" and _has_class(node, "body"))

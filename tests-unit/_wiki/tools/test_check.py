@@ -140,9 +140,9 @@ def test_one_picture_clip_or_table_beside_a_heading():
         return Site({"p": render_body("p", f"title: 画面\n\n## 見出し {{#s}}\n\n開きます。\n\n{md}", media, {"p"})}, [])
 
     table = "| 種類 | 操作 |\n|---|---|\n| 画像 | 拡大 |"
-    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page(f"{table}\n\n![説明](b)"), []))
-    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page("![説明](a)\n\n![説明](b)"), []))
-    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" not in rules(check_text(page("![説明](a) ![説明](b)"), []))
+    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" in rules(check_text(page(f"{table}\n\n![説明](b)"), []))
+    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" in rules(check_text(page("![説明](a)\n\n![説明](b)"), []))
+    assert "1 つの見出しに画像・動画・表が 2 つ以上ある" not in rules(check_text(page("![説明](a) ![説明](b)"), []))
 
 
 def chromium(playwright):

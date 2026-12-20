@@ -126,7 +126,7 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 #nav .toc a { position: relative; padding: 3px 0 3px 23px; color: var(--muted); font-size: var(--note); line-height: 1.6; } #nav .toc a::before { content: ""; position: absolute; left: 8px; top: 13px; width: 8px; height: 2px; background: var(--edge); } #nav .toc a:is(:hover, .now)::before { background: var(--green); }
 #nav .here > a { color: var(--strong); font-weight: 500; box-shadow: inset 2px 0 var(--blue); } #nav .toc { padding: 0 0 6px 25px; } #nav .toc a.now { color: var(--strong); font-weight: 500; }
 
-/* Page: a heading has its row to itself; below it, text on the left and a framed picture or table on the right */
+/* Page: a heading has its row to itself; below it, text on the left and a framed picture on the right. A table, or a picture with only notes beside it, goes under the text */
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
@@ -134,7 +134,8 @@ section > h2 { grid-column: 1 / -1; } section > :is(p, .notes) + :is(p, .notes) 
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
 section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, table) ~ :is(figure, table) { grid-row: auto; margin-top: var(--below); }
-section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol, .notes))), section.stack { display: block; } section.stack > figure { margin-top: var(--col); } section > details { margin-top: var(--near); } figure { margin: 0; }
+section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol))), section:has(> table), section.stack { display: block; }
+:is(section:not(:has(> :is(p, ol))), section:has(> table), section.stack) > :is(p, ol, .notes) ~ :is(figure, table) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }
@@ -202,7 +203,7 @@ section.plugin .body > ul { margin-block: 0; padding-left: var(--below); } secti
 footer { margin-top: var(--apart); text-align: right; }
 
 @media (max-width: 1439px) { section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); } }
-@media (max-width: 1240px) { section { display: block; } .map { --w: 320; --h: 682; } .wide { display: none; } .tall { display: block; } .flow { padding: 28px 16px; } .n-viewer, .n-webui { --i: 116; } .n-tray { --x: 160; --y: 186; } .n-viewer { --x: 90; --y: 0; } .n-webui { --x: 230; --y: 0; } .n-db { --x: 110; --y: 566; } .n-indexer { --x: 110; --y: 392; } .n-folder { --x: 250; --y: 392; } .t1 { --x: 86; --y: 150; } .t2 { --x: 234; --y: 150; } .t3 { --x: 158; --y: 354; } .r1 { --x: 52; --y: 530; } .r2 { --x: 256; --y: 562; } .w { --x: 138; --y: 522; } .f { --x: 180; --y: 392; } section > p ~ :is(figure, table, details) { margin-top: var(--below); max-width: 792px; } .picker { grid-template-columns: 1fr; } .opts { max-width: 792px; } .stage { justify-self: start; } }
+@media (max-width: 1240px) { section { display: block; } .map { --w: 320; --h: 682; } .wide { display: none; } .tall { display: block; } .flow { padding: 28px 16px; } .n-viewer, .n-webui { --i: 116; } .n-tray { --x: 160; --y: 186; } .n-viewer { --x: 90; --y: 0; } .n-webui { --x: 230; --y: 0; } .n-db { --x: 110; --y: 566; } .n-indexer { --x: 110; --y: 392; } .n-folder { --x: 250; --y: 392; } .t1 { --x: 86; --y: 150; } .t2 { --x: 234; --y: 150; } .t3 { --x: 158; --y: 354; } .r1 { --x: 52; --y: 530; } .r2 { --x: 256; --y: 562; } .w { --x: 138; --y: 522; } .f { --x: 180; --y: 392; } section > :is(p, ol, .notes) ~ :is(figure, table), section > p ~ details { margin-top: var(--below); max-width: 792px; } .picker { grid-template-columns: 1fr; } .opts { max-width: 792px; } .stage { justify-self: start; } }
 @media (max-width: 900px) {
   body { display: block; } .top { height: 56px; padding: 0 12px; gap: 6px; } #menu { display: flex; } .tools { gap: 6px; } button { padding: 0 11px; } #menu::after { margin-left: 4px; }
   .brand { display: none; } #search { flex: 1; min-width: 0; margin: 0; } #search > kbd { display: none; } #q { padding-right: 6px; } #hits { position: fixed; top: 56px; left: 8px; right: 8px; }

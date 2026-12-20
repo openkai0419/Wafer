@@ -1,7 +1,8 @@
-"""The agreed rules a machine can check: wording, media, lists, private data, and how the built pages look."""
+"""What a machine can tell right from wrong: the pages against the app (names, lists, defaults, order) and what is broken
+(links, media, private data, how the built pages look). How sentences read is left to the writer and the review."""
 
 # ruff: noqa: RUF001
-# The rules are about full-width characters and the like, so ambiguous characters are the point.
+# The rules are named in Japanese, full-width characters and all.
 
 import os
 import re
@@ -11,23 +12,10 @@ from html import unescape
 from pathlib import Path
 
 from wikitools import lists, menus
-from wikitools.parts import PATH_SEPARATOR, PLUGIN_ITEMS, Body, Node, is_item, is_plugin, parse
+from wikitools.parts import PATH_SEPARATOR, Body, Node, is_plugin, parse
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
-WORDS = {
-    "大きさを変え": "サイズを変更", "並べ方": "レイアウト", "置き方": "レイアウト", "順番を変え": "並べ替え",
-    "選んで": "選択し", "選びます": "選択します", "入れ方": "インストール", "デフォルト": "初期設定", "標準": "初期設定", "最初から": "初期設定",
-    "Web ブラウザ": "ブラウザ", "ブラウザー": "ブラウザ", "スマホ": "スマートフォン", "PC": "パソコン", "アニメ画像": "アニメーション画像", ".zip": "ZIP ファイル",
-    "中クリック": "ホイールクリック", "左クリック": "クリック", "ことができ": "〜できます", "することが可能": "〜できます",
-    "詳しくは": "くわしくは", "下さい": "ください", "ユーザー": "（省く）", "右クリックし": "メニューの〜", "右クリックメニュー": "メニュー", "右端のボタン": "オプション",
-    "フォルダー": "フォルダ", "サムネール": "サムネイル", "グリッド": "GridViewerパネル", "ビューア": "FileViewerパネル", "フォルダツリー": "Folder Treeパネル", "ツールバー": "Toolbarパネル", "Viwer": "Viewer",
-    "前後の": "次・前の", "パネルの一覧": "パネル名だけで指す", "一覧で前後": "次・前", "除く": "除外する", "除け": "除外でき", "使い分け": "切り替え", "表示中の": "パネル名で指す", "既定": "初期設定", "選べ": "選択でき", "選んだ": "選択した", "ホイールを押": "ホイールクリック", "事ができ": "〜できる形", "一覧で表示": "サムネイルで・パネル名で", "一覧表示": "並べて表示", "自動のスクロール": "自動スクロール",
-    "画像・動画など": "ファイル", "画像や動画など": "ファイル", "サムネイルなど": "（例を足さない）", "対応予定": "（書かない）", "将来": "（書かない）", "今後": "（書かない）",
-}  # fmt: skip
-JA = "ぁ-んァ-ヶー一-龥"
-BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
-MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|をオフにすると|から、|のオプションで、)"
-RIGHT_CLICK_MENU = "右クリックし、メニューの"  # a menu that only a right click opens: "〜を右クリックし、メニューの A を選択すると"
+TEXT_TAGS = ("h1", "h2", "h3", "h4", "p", "li", "th", "td", "summary", "small")
 CONTRAST_RATIO = 4.5
 NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
@@ -35,18 +23,7 @@ HOVER_WIDTH = 1440
 THEMES = ("dark", "light")
 LIGHT_NAME = re.compile(r"(media\/[^@.\s]+?)(-light)?(?=[@.])")  # as setTheme in theme/wiki.js renames them
 
-RULE_WORDS = "words"
 RULE_UNKNOWN_PANEL = "一覧にないパネル名"
-RULE_PANEL_FORM = "パネル名が「GridViewerパネル」の形でない"
-RULE_ASCII_GAP = "英数字と日本語の間に空白がない"
-RULE_FULL_WIDTH = "丸数字・全角の英数字"
-RULE_PLUS_GAP = "＋の前後に空白がない"
-RULE_PERIOD = "見出し・表・手順に句点がある"
-RULE_TITLE_NOUN = "ページ名が名詞でない"
-RULE_STEP_END = "手順が「〜する」で終わらない"
-RULE_SENTENCE_END = "文の終わりが「〜ます。」などでない"
-RULE_SEE_ALSO = "案内が「くわしくは「〜」をご覧ください。」でない"
-RULE_MENU = "メニューの案内が決まった形でない"
 RULE_MENU_NAME = "アプリのメニューに無いメニュー名"
 RULE_ONE_TO_ONE = "画像が等倍でない"
 RULE_UNKNOWN_MEDIA = "載せた画像・動画が media にない"
@@ -69,7 +46,6 @@ RULE_PLUGIN_EXTRA = "アプリに無いプラグイン"
 RULE_PLUGIN_DEFAULT = "プラグインの初期設定がアプリと違う"
 RULE_KIND_ORDER = "種類の見出しが種類の一覧の順でない"
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
-FILES_ITEM = PLUGIN_ITEMS[1]  # its text is the extensions alone, not a sentence
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 
@@ -94,16 +70,14 @@ def _walk(nodes: Iterable, above: tuple[Node, ...] = ()) -> Iterable[tuple[Node,
         yield from _walk(node.children, (*above, node))
 
 
-def _text(node: Node | str, drop: tuple[str, ...] = (), mark_path: bool = False) -> str:
+def _text(node: Node | str) -> str:
     if isinstance(node, str):
         return unescape(node)
-    if node.get("lang") == "en" or node.tag in drop:
+    if node.get("lang") == "en":
         return ""
     if "path" in (node.get("class") or "").split():
-        names = [_text(c, drop).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i")]
-        joined = PATH_SEPARATOR.join(names)
-        return f"§{joined}§" if mark_path else joined
-    return "".join(_text(c, drop, mark_path) for c in node.children)
+        return PATH_SEPARATOR.join(_text(c).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i"))
+    return "".join(_text(c) for c in node.children)
 
 
 def _squash(text: str) -> str:
@@ -114,98 +88,26 @@ def _has_class(node: Node, name: str) -> bool:
     return name in (node.get("class") or "").split()
 
 
-def text_rows(body: Body) -> list[tuple[str, str]]:
-    """(kind, text) of every sentence-like part of a written page. English spans are left out."""
-    rows: list[tuple[str, str]] = [("h1", _squash(body.title))]
-    if body.lead:
-        rows.append(("p", _squash(body.lead)))
-    for node, above in _walk(parse(body.html)):
-        parent = above[-1] if above else None
-        in_steps = any(a.tag == "ol" and _has_class(a, "steps") for a in above)
-        in_opts = any(_has_class(a, "opts") for a in above)
-        kind, drop = None, ()
-        item = next((a for a in reversed(above) if is_item(a)), None)
-        if node.tag == "h2":
-            kind, drop = "h2", ("em",)
-        elif node.tag == "span" and parent is not None and parent.tag == "h3":
-            kind = "label"  # a plugin's name, as the app shows it
-        elif node.tag == "li" and item is not None and parent is not None and parent.tag == "ul":
-            kind = "p"
-        elif node.tag == "p" and item is not None and item.children[0].text() == FILES_ITEM and not node.text().startswith("※ "):
-            kind = "files"
-        elif node.tag == "span" and parent is not None and parent.tag == "li" and in_steps:
-            kind, drop = "step", ("small",)
-        elif node.tag == "small" and in_steps:
-            kind = "note"
-        elif node.tag == "small" and in_opts:
-            kind = "td"
-        elif node.tag == "b" and in_opts:
-            kind = "b"
-        elif node.tag in ("p", "th", "td", "summary"):
-            kind = node.tag
-        elif node.tag == "b" and any(_has_class(a, "ds") for a in above):
-            kind = "label"  # words of the app in a command's description, like the items of a menu path
-        if kind and (text := _squash(_text(node, drop))):
-            rows.append((kind, text))
-        if node.tag == "p" and any(_has_class(n, "path") for n, _ in _walk(node.children)):
-            rows.append(("path", _squash(_text(node, mark_path=True))))
-    return [row for row in rows if row[1]]
+def page_texts(body: Body) -> list[str]:
+    """The texts of a written page: its title, lead, and each heading, paragraph, item and cell. English spans are left out."""
+    texts = [body.title, body.lead, *(_text(node) for node, _ in _walk(parse(body.html)) if node.tag in TEXT_TAGS)]
+    return list(dict.fromkeys(_squash(text) for text in texts if text.strip()))
 
 
 def panel_names(panels: list[dict]) -> set[str]:
     return {panel["app"] for panel in panels}
 
 
-def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | None = None) -> list[Finding]:
-    found: list[Finding] = []
-    known = panel_names(panels) if panels is not None else None
-    bare = "|".join(sorted({*BARE_PANEL_NAMES, *(known or ())}, key=len, reverse=True))
-    labels = {m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)} | {p for kind, t in rows if kind == "label" for p in (t, *t.split("/"))}
-    labels = sorted(labels, key=len, reverse=True)  # menu items and plugin names (each part of Widgets/Video/Video Grid) are the app's own words
-
-    def say(rule: str, text: str) -> None:
-        found.append(Finding(page, rule, text[:60]))
-
-    for kind, t in rows:
-        if kind == "label":
-            continue
-        worded = t.replace(RIGHT_CLICK_MENU, "")
-        for folder, _ in lists.PANEL_FOLDERS.values():
-            worded = worded.replace(folder, "")
-        for word, use in WORDS.items():
-            if word in worded:
-                say(RULE_WORDS, f"{word} → {use}: {t}")
-        if known is not None:
-            rest = t
-            for name in sorted(known, key=len, reverse=True):
-                rest = rest.replace(f"{name}パネル", "")
-            if re.search(r"[A-Za-z0-9-]パネル", rest):
-                say(RULE_UNKNOWN_PANEL, t)
-        bare_text = t
-        for label in labels:
-            bare_text = bare_text.replace(f"§{label}§", "").replace(label, "").replace(label.replace(PATH_SEPARATOR, ""), "")
-        if re.search(r"[A-Za-z0-9] パネル", bare_text) or (re.search(rf"[{JA}]", bare_text) and re.search(rf"(?<!MultiSpan )(?<![>›] )\b({bare})\b(?!パネル)", bare_text, re.A)):
-            say(RULE_PANEL_FORM, t)
-        if re.search(rf"[{JA}][A-Za-z0-9]|[A-Za-z0-9](?!パネル)[{JA}]", t):
-            say(RULE_ASCII_GAP, t)
-        if re.search(r"[①-⑳❶-❿Ａ-Ｚａ-ｚ０-９]", t):
-            say(RULE_FULL_WIDTH, t)
-        if re.search(rf"[A-Za-z{JA}]\+|\+[A-Za-z{JA}]", t):
-            say(RULE_PLUS_GAP, t)
-        if kind in ("th", "td", "h1", "h2", "step", "b", "summary") and t.endswith("。"):
-            say(RULE_PERIOD, t)
-        if kind == "h1" and re.search(r"(する|える|です|ます)$", t):
-            say(RULE_TITLE_NOUN, t)
-        if kind == "step" and not re.search(r"(る|く|む|(?<!ま)す)$", t):
-            say(RULE_STEP_END, t)
-        if kind in ("p", "note"):
-            for sentence in filter(None, re.split(r"(?<=。)", t)):
-                if not re.search(r"(ます|ません|です|ください|どうぞ)。$", sentence):
-                    say(RULE_SENTENCE_END, sentence)
-        if "くわしくは" in t and not re.search(r"くわしくは「[^」]+」をご覧ください。", t):
-            say(RULE_SEE_ALSO, t)
-        if kind == "path" and not re.search(MENU, t):
-            say(RULE_MENU, t)
+def check_panel_names(page: str, body: Body, panels: list[dict]) -> list[Finding]:
+    """Each "〇〇パネル" names a panel of the Panel menu as the app writes it, spaces and all (`panels`: lists.load_panels)."""
+    names = sorted(panel_names(panels), key=len, reverse=True)
+    found = []
+    for text in page_texts(body):
+        rest = text
+        for name in names:
+            rest = rest.replace(f"{name}パネル", "")
+        if re.search(r"[A-Za-z0-9-]パネル", rest):
+            found.append(Finding(page, RULE_UNKNOWN_PANEL, text[:60]))
     return found
 
 
@@ -241,12 +143,12 @@ def check_aside(page: str, body: Body) -> list[Finding]:
 
 
 def check_text(site: Site, panels: list[dict]) -> list[Finding]:
-    """Wording rules over every written page (`panels`: lists.load_panels), the links to a part of a page, and one
-    picture, clip or table beside each heading's text."""
+    """The links to a part of a page, and on every written page the panel names, and one picture, clip or table beside
+    each heading's text."""
     found = check_links(site)
     for page, body in site.pages.items():
         if is_written(body):
-            found += check_words(page, text_rows(body), panels) + check_aside(page, body)
+            found += check_panel_names(page, body, panels) + check_aside(page, body)
     return found
 
 
@@ -465,10 +367,6 @@ HOVER = r"""(press) => {
 OPEN_MENUS = "document.querySelectorAll('.mi > button.nm, .mi .ot').forEach((b) => b.click());"
 PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
 READ_STYLESHEETS = "--allow-file-access-from-files"  # HOVER rewrites the :hover rules, and a file page may not read its stylesheets otherwise
-NAV_TEXT = r"""() => [...document.querySelectorAll('#nav a, #nav summary')].map((e) => {
-  const c = e.cloneNode(true); c.querySelectorAll('[lang=en],em').forEach((x) => x.remove());
-  return c.textContent.replace(/\s+/g, ' ').trim();
-}).filter(Boolean)"""
 BROKEN_IMAGES = """async () => {
   const images = [...document.querySelectorAll('img')];
   images.forEach((i) => { i.loading = 'eager'; });
@@ -514,7 +412,6 @@ def check_browser(out: Path, only: set[str] | None = None) -> list[Finding]:
         page = browser.new_page()
         page.on("pageerror", lambda error: found.append(Finding("browser", RULE_JS_ERROR, str(error)[:60])))
         page.goto(next(iter(written.values())).as_uri())
-        found += check_words("nav", [("nav", text) for text in page.evaluate(NAV_TEXT)])
         for width in VIEWPORT_WIDTHS:
             page.set_viewport_size({"width": width, "height": 900})
             for name, path in pages.items():

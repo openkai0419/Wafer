@@ -135,7 +135,7 @@ def make_server(out: Path, state: State, port: int) -> ThreadingHTTPServer:
 
 
 def rebuild(root: Path, out: Path, state: State) -> None:
-    """Builds and checks the text rules. On failure the previous pages stay served and the error is shown."""
+    """Builds and checks the pages against the app's names and lists. On failure the previous pages stay served and the error is shown."""
     try:
         site = build(root, out)
         findings = [*check.check_text(site, load_panels(root)), *check.check_menu_names(site, load(root)), *check.check_lists(root)]

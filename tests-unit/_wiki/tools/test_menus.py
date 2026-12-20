@@ -329,11 +329,11 @@ def test_a_note_or_option_without_ja_stops_the_build(wiki, tmp_path):
         built(wiki, tmp_path)
 
 
-def test_descriptions_are_checked_like_written_text_but_app_words_are_not(wiki, tmp_path):
-    write_notes(wiki, NOTES.replace("大きさの順です。", "デフォルトで大きさの順です。").replace("**Badges**", "**Show at Pad**"))
+def test_the_panel_names_of_descriptions_are_checked_like_written_text(wiki, tmp_path):
+    write_notes(wiki, NOTES.replace("大きさの順です。", "OtherViewパネルで大きさの順です。"))
     site = build(wiki, tmp_path / "site", version="1.0")
     found = check.check_text(site, lists.load_panels(wiki))
-    assert [(f.page, f.rule) for f in found] == [(PAGE, check.RULE_WORDS)]
+    assert [(f.page, f.rule) for f in found] == [(PAGE, check.RULE_UNKNOWN_PANEL)]
 
 
 OPEN_RULES = """() => {

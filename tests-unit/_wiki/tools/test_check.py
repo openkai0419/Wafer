@@ -22,28 +22,8 @@ def rules(findings: list[Finding]) -> set[str]:
     return {finding.rule for finding in findings}
 
 
-def test_word_table_flags_forbidden_word():
-    found = check_text(site_of("<p>デフォルトで開きます。</p>"), [])
-    assert [(f.page, f.rule) for f in found] == [("p", "words")]
-
-
-def test_word_table_flags_long_vowel_browser_but_not_browser():
-    assert rules(check_text(site_of("<p>ブラウザーで開きます。</p>"), [])) == {"words"}
-    assert check_text(site_of("<p>ブラウザで開きます。</p>"), []) == []
-
-
-def test_sentence_may_end_with_douzo_but_not_plain_form():
-    assert check_text(site_of("<p>こちらへどうぞ。</p>"), []) == []
-    assert rules(check_text(site_of("<p>こちらへ送る。</p>"), [])) == {"文の終わりが「〜ます。」などでない"}
-
-
 def test_stub_pages_are_not_checked():
     assert check_text(Site({"stub": Body("準備中", "", "", "", [])}, []), []) == []
-
-
-def test_panel_name_needs_panel_suffix():
-    assert "パネル名が「GridViewerパネル」の形でない" in rules(check_text(site_of("<p>GridViewer に表示します。</p>"), []))
-    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>"), []))
 
 
 def test_panel_name_must_be_in_the_list():
@@ -56,56 +36,9 @@ def test_a_panel_name_is_written_as_the_app_writes_it_spaces_and_all():
     assert "一覧にないパネル名" in rules(check_text(site_of("<p>FolderManagerパネルに表示します。</p>"), PANELS))
 
 
-def test_menu_phrase():
-    wrong = '<p>メニューの <b class="path">A<i></i>B</b> を押すと、開きます。</p>'
-    right = '<p>メニューの <b class="path">A<i></i>B</b> を選択すると、開きます。</p>'
-    assert "メニューの案内が決まった形でない" in rules(check_text(site_of(wrong), []))
-    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(right), []))
-
-
-def test_menu_phrase_may_turn_an_item_off():
-    off = '<p>メニューの <b class="path">A<i></i>B</b> をオフにすると、隠れます。</p>'
-    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(off), []))
-
-
-def test_menu_phrase_may_point_at_the_options_of_an_item():
-    options = '<p>メニューの <b class="path">A<i></i>B</b> のオプションで、サイズを変更できます。</p>'
-    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(options), []))
-
-
-def test_the_options_are_not_called_after_where_their_button_sits():
-    button = "<p>項目の右端のボタンで変更できます。</p>"
-    assert rules(check_text(site_of(button), [])) == {"words"}
-
-
-def test_a_menu_only_a_right_click_opens_may_say_right_click_before_the_menu():
-    menu = "<p>フォルダを右クリックし、メニューの <b>Remove</b> を選択すると、外せます。</p>"
-    alone = "<p>フォルダを右クリックし、外します。</p>"
-    assert check_text(site_of(menu), []) == []
-    assert rules(check_text(site_of(alone), [])) == {"words"}
-
-
-def test_the_panel_folder_names_may_hold_words_of_the_word_table():
-    folder = lists.PANEL_FOLDERS["Core"][0]
-    assert check_text(site_of(f"<p>{folder}に入ります。</p>"), []) == []
-    assert rules(check_text(site_of("<p>標準の設定です。</p>"), [])) == {"words"}
-
-
-def test_menu_items_are_read_apart_by_the_gap_rule():
-    path = '<p>メニューの <b class="path">圧縮先<i></i>ZIP ファイル</b> を選択すると、まとまります。</p>'
-    joined = "<p>圧縮先ZIP ファイルにまとまります。</p>"
-    assert "英数字と日本語の間に空白がない" not in rules(check_text(site_of(path), []))
-    assert "英数字と日本語の間に空白がない" in rules(check_text(site_of(joined), []))
-
-
-def test_menu_item_naming_a_panel_is_not_a_bare_panel_name():
-    html = '<p>メニューの <b class="path">Widgets<i></i>GridViewer<i></i>Sync with FileViewer</b> を選択すると、開きます。</p>'
-    assert "パネル名が「GridViewerパネル」の形でない" not in rules(check_text(site_of(html), []))
-
-
 def test_english_spans_are_left_out():
-    html = '<p><span lang="ja">開きます。</span><span lang="en">Open the デフォルト file and more than fifty five characters of english words.</span></p>'
-    assert check_text(site_of(html), []) == []
+    html = '<p><span lang="ja">GridViewerパネルで開きます。</span><span lang="en">Opens in the GridViewパネル.</span></p>'
+    assert check_text(site_of(html), PANELS) == []
 
 
 def picture(path: Path, size=(324, 174)) -> None:
@@ -210,11 +143,6 @@ def test_one_picture_clip_or_table_beside_a_heading():
     assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page(f"{table}\n\n![説明](b)"), []))
     assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page("![説明](a)\n\n![説明](b)"), []))
     assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" not in rules(check_text(page("![説明](a) ![説明](b)"), []))
-
-
-@pytest.mark.parametrize("text", ["画像・動画などのファイルを表示します。", "今後は音声にも対応します。", "3D は対応予定です。"])
-def test_the_whole_of_wafer_is_told_without_examples_or_plans(text):
-    assert rules(check_text(site_of(f"<p>{text}</p>"), [])) == {"words"}
 
 
 def chromium(playwright):
@@ -400,25 +328,6 @@ def test_an_extension_page_shows_the_apps_plugins_with_their_defaults_in_the_ord
     }
 
 
-def test_a_plugins_bullets_are_sentences_and_its_extensions_row_is_not():
-    site = plugin_page(
-        '## GridPlugin {#grid}\n\n### clip {#grid-clip data-default="オン"}\n\n'
-        "#### 対応拡張子 {#a}\n\n.mp4 .mkv\n\n#### できること {#b}\n\n- 再生する\n"
-    )
-    found = check_text(site, [])
-    assert [(f.rule, f.text) for f in found] == [(check.RULE_SENTENCE_END, "再生する")]
-
-
 def test_a_link_within_the_page_needs_its_target():
     site = site_of('<section id="here"><h2>H</h2><p><a href="#here">こちら</a>と<a href="#gone">そちら</a>です。</p></section>')
     assert [(f.rule, f.text) for f in check_links(site)] == [(check.RULE_LOCAL_LINK, "#gone")]
-
-
-def test_each_part_of_a_plugins_name_is_the_apps_word():
-    site = plugin_page(
-        '## CommandPlugin {#command}\n\n### Widgets/Clip/Clip Grid {#command-widgets-clip-clip-grid data-default="オン"}\n\n'
-        "#### 概要 {#a}\n\n項目は Clip Grid のラベルの下に並びます。\n\n"
-        '### Widgets/Clip/Clip Viewer {#command-widgets-clip-clip-viewer data-default="オン"}\n\n'
-        "#### 概要 {#b}\n\n項目は Grid の下に並びます。\n"
-    )
-    assert [(f.rule, f.text) for f in check_text(site, [])] == [(check.RULE_PANEL_FORM, "項目は Grid の下に並びます。")]

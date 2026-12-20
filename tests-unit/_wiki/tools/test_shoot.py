@@ -563,8 +563,9 @@ def test_collecting_takes_the_window_once_the_bar_shows_enough(monkeypatch):
 def test_collecting_stops_when_the_bar_never_shows_enough(monkeypatch):
     """The collection ended between two looks (the bar shows 0 of its maximum again), or never started."""
     folders, app = collecting_app(monkeypatch, [(1, 2008), (0, 2008), (0, 2008)])
-    monkeypatch.setattr(folders, "COLLECT_TIMEOUT", -1)
-    with pytest.raises(RuntimeError, match="did not reach 30%"):
+    clock = iter([0, 0, folders.COLLECT_TIMEOUT / 2, folders.COLLECT_TIMEOUT + 1])
+    monkeypatch.setattr(folders, "time", SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda s: None))
+    with pytest.raises(RuntimeError, match=r"did not reach 30% .*\(last 0 / 2008\)"):
         folders.collecting(app)
     assert ("collecting", (0, 2008)) not in app.done
 

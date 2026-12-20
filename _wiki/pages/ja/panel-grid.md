@@ -1,9 +1,9 @@
 title: GridViewerパネル
-lead: FolderTreeパネルで選択したフォルダから収集したファイルを、サムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
+lead: Folder Treeパネルで選択したフォルダから収集したファイルを、サムネイルで並べて表示します。Searchパネルで検索・絞り込みした結果もここに表示されます。
 
 <figure class="full">
-<div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" alt="Viewer の画面。1 Toolbarパネル、2 FolderTreeパネル、3 Searchパネル、4 GridViewerパネル、5 FileViewerパネル、6 MetaViewerパネル"></div>
-<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbarパネル</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">FolderTreeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><b>GridViewerパネル</b></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption>
+<div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" alt="Viewer の画面。1 Toolbarパネル、2 Folder Treeパネル、3 Searchパネル、4 GridViewerパネル、5 FileViewerパネル、6 MetaViewerパネル"></div>
+<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbarパネル</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">Folder Treeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><b>GridViewerパネル</b></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption>
 </figure>
 
 ## ファイルを選択する {#select data-alias="選択 えらぶ 複数選択 範囲選択 全選択 囲む 矩形 Select All"}
@@ -36,7 +36,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。初期設定のサイズでは、サムネイルの高さがメインのモニターの幅の 10 分の 1 になります。
 
-※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#keep-position)」をご覧ください。
+※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#keep-position)」をご覧ください。
 
 ![サムネイルを拡大・縮小したところ](zoom)
 
@@ -86,7 +86,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
-※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[PluginManagerパネル](panel-plugin-manager.md)の additional_layout でオンにして **Save** をクリックし、再起動すると使えます。
+※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[Plugin Managerパネル](panel-plugin-manager.md)の additional_layout でオンにして **Save** をクリックし、再起動すると使えます。
 
 ※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 
@@ -94,7 +94,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。メニューの **Widgets › GridViewer › AutoScroll** を選択すると、開始／停止を切り替えられます。
 
-※ 速さや、最後まで進んだら先頭へ戻る設定について、くわしくは「[GridViewerパネルのコマンド](commands-grid.md#grid.toggle_autoscroll)」をご覧ください。
+※ 速さや、最後まで進んだら先頭へ戻る設定について、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
 ※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
 
@@ -108,7 +108,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ GridViewerパネルを操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。
 
-※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#scroll-anchor)」をご覧ください。
+※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#scroll-anchor)」をご覧ください。
 
 ※ FileViewerパネルの List Mode にある Sync とは別の設定です。
 
@@ -135,9 +135,9 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#grid.set_overlay_size)」をご覧ください。
+メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
 
-※ マークの付け方について、くわしくは「[マークのコマンド](commands-mark.md)」をご覧ください。
+※ マークの付け方について、くわしくは「[Selection のコマンド](commands-selection.md#mark)」をご覧ください。
 
 ## ファイルをコピー・移動する {#transfer data-alias="ドラッグ ドロップ ドラッグアンドドロップ D&D 持ち出す 取り込む コピー 移動 エクスプローラー"}
 
@@ -149,7 +149,7 @@ GridViewerパネルのファイルをドラッグすると、エクスプロー�
 
 ※ 同じ名前のファイルがあるときは、どうするかを確認する画面が表示されます。
 
-※ GridViewerパネルにファイルが無いときは、FolderTreeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。フォルダを複数選択しているときはコピー先を選択する画面が表示されます。1 つも選択していないときは、フォルダを選択するよう求める画面が表示され、コピーされません。
+※ GridViewerパネルにファイルが無いときは、Folder Treeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。フォルダを複数選択しているときはコピー先を選択する画面が表示されます。1 つも選択していないときは、フォルダを選択するよう求める画面が表示され、コピーされません。
 
 ※ GridViewerパネルの中でドラッグ & ドロップしても、ファイルは動きません。
 
@@ -159,7 +159,7 @@ GridViewerパネルのファイルをドラッグすると、エクスプロー�
 
 ※ くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
-※ コピー・削除などのキーはほかのパネルと共通です。くわしくは「[ファイルのコマンド](commands-file.md)」をご覧ください。
+※ コピー・削除などのキーはほかのパネルと共通です。くわしくは「[File のコマンド](commands-file.md)」をご覧ください。
 
 ※ パネルの配置について、くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
 

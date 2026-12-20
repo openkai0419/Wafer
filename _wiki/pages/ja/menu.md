@@ -5,7 +5,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 [Toolbarパネル](panel-toolbar.md)のメニューボタンをクリックすると、メニューが表示されます。[GridViewerパネル](panel-grid.md)と [FileViewerパネル](panel-content-viewer.md)では右クリックでも同じメニューを表示できます。
 
-※ [FolderTreeパネル](panel-folder-tree.md)では右クリックでフォルダ用のメニューが表示されます。
+※ [Folder Treeパネル](panel-folder-tree.md)では右クリックでフォルダ用のメニューが表示されます。
 
 ※ メニューの呼び出しはほかのボタンやキーにも割り当てられます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
@@ -13,7 +13,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## 項目を選択する {#choose data-alias="サブメニュー 選択 たどる 矢印 表記 見方"}
 
-項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
+項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの **Widgets › Plugin Manager** を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
 
 右端にボタンのある項目では、ボタンをクリックすると設定の画面が表示されます。**Execute** をクリックすると、その設定で 1 回だけ実行します。設定は保存されません。**Save** をクリックすると設定が保存され、次からはその設定で実行されます。
 
@@ -26,7 +26,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 | File | ファイルの表示、コピー、名前の変更など |
 | Selection | 選択したファイルの表示、名前の一括変更、ファイル情報の再収集 |
 | Query | 検索・絞り込み・並べ替え |
-| Widgets | パネルごとの機能、PluginManagerパネルなど管理用のパネルの表示 |
+| Widgets | パネルごとの機能、Plugin Managerパネルなど管理用のパネルの表示 |
 | Panel | パネルの表示／非表示、画面レイアウトの変更 |
 | Workspace | データベースと画面レイアウトの切り替え |
 | Process | Viewer・WebUI の起動、Wafer の再起動と終了 |

@@ -86,7 +86,7 @@ def use_utf8_output() -> None:
 
 def run_check(args: argparse.Namespace) -> int:
     from wikitools import check
-    from wikitools.lists import load_panels
+    from wikitools.lists import load, load_panels
 
     root = args.root.resolve()
     out = ROOT / ".temp" / "wiki-check"
@@ -94,6 +94,7 @@ def run_check(args: argparse.Namespace) -> int:
         site = build(root, out)
         findings = [
             *check.check_text(site, load_panels(root)),
+            *check.check_menu_names(site, load(root)),
             *check.check_media(site, scan_media(root / "media")),
             *check.check_lists(root),
             *check.check_notes(root),

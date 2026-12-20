@@ -3,7 +3,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 ## 拡張機能をインストールする {#install data-alias="インストール 入れ方 導入 plugin manager プラグイン"}
 
-[メニュー](menu.md)の **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
+[メニュー](menu.md)の **Widgets › Plugin Manager** を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
 
 1. インストールする拡張機能を探す
 
@@ -13,13 +13,13 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
     ボタンが **Restart Required** に変わります。
 
-3. PluginManagerパネルの **Restart** をクリックする
+3. Plugin Managerパネルの **Restart** をクリックする
 
     再起動後にインストールが始まります。完了まで数分かかる場合があります。
 
 ※ 画像はインストールして再起動したあとの画面です。
 
-![PluginManagerパネル](plugin_manager)
+![Plugin Managerパネル](plugin_manager)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 

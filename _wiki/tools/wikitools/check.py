@@ -20,7 +20,7 @@ WORDS = {
     "Web ブラウザ": "ブラウザ", "ブラウザー": "ブラウザ", "スマホ": "スマートフォン", "PC": "パソコン", "アニメ画像": "アニメーション画像", ".zip": "ZIP ファイル",
     "中クリック": "ホイールクリック", "左クリック": "クリック", "ことができ": "〜できます", "することが可能": "〜できます",
     "詳しくは": "くわしくは", "下さい": "ください", "ユーザー": "（省く）", "右クリックし": "メニューの〜", "右クリックメニュー": "メニュー",
-    "フォルダー": "フォルダ", "サムネール": "サムネイル", "グリッド": "GridViewerパネル", "ビューア": "FileViewerパネル", "フォルダツリー": "FolderTreeパネル", "ツールバー": "Toolbarパネル", "Viwer": "Viewer",
+    "フォルダー": "フォルダ", "サムネール": "サムネイル", "グリッド": "GridViewerパネル", "ビューア": "FileViewerパネル", "フォルダツリー": "Folder Treeパネル", "ツールバー": "Toolbarパネル", "Viwer": "Viewer",
     "前後の": "次・前の", "パネルの一覧": "パネル名だけで指す", "一覧で前後": "次・前", "除く": "除外する", "除け": "除外でき", "使い分け": "切り替え", "表示中の": "パネル名で指す", "既定": "初期設定", "選べ": "選択でき", "選んだ": "選択した", "ホイールを押": "ホイールクリック", "事ができ": "〜できる形", "一覧で表示": "サムネイルで・パネル名で", "一覧表示": "並べて表示", "自動のスクロール": "自動スクロール",
     "画像・動画など": "ファイル", "画像や動画など": "ファイル", "サムネイルなど": "（例を足さない）", "対応予定": "（書かない）", "将来": "（書かない）", "今後": "（書かない）",
 }  # fmt: skip
@@ -28,7 +28,6 @@ JA = "ぁ-んァ-ヶー一-龥"
 BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
 MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|をオフにすると|から、)"
 CONTRAST_RATIO = 4.5
-COMMAND_TABLE = 'class="cmds"'
 NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
 HOVER_WIDTH = 1440
@@ -46,6 +45,7 @@ RULE_STEP_END = "手順が「〜する」で終わらない"
 RULE_SENTENCE_END = "文の終わりが「〜ます。」などでない"
 RULE_SEE_ALSO = "案内が「くわしくは「〜」をご覧ください。」でない"
 RULE_MENU = "メニューの案内が決まった形でない"
+RULE_MENU_NAME = "アプリのメニューに無いメニュー名"
 RULE_ONE_TO_ONE = "画像が等倍でない"
 RULE_UNKNOWN_MEDIA = "載せた画像・動画が media にない"
 RULE_MISSING = "一覧にあるのに目次にない"
@@ -58,7 +58,9 @@ RULE_BROKEN_LINK = "リンク切れ"
 RULE_ONE_ASIDE = "1 つの見出しの右に画像・動画・表が 2 つ以上ある"
 RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
-NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA}
+RULE_OPTION_MISSING = "オプションの説明が無い・空"
+RULE_OPTION_EXTRA = "アプリに無いオプションの説明"
+NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA}
 
 
 @dataclass(frozen=True)
@@ -69,8 +71,8 @@ class Finding:
 
 
 def is_written(body: Body) -> bool:
-    """Stub pages have no html; the command pages are made from the app's lists, not written."""
-    return bool(body.html) and COMMAND_TABLE not in body.html
+    """Stub pages have no html."""
+    return bool(body.html)
 
 
 def _walk(nodes: Iterable, above: tuple[Node, ...] = ()) -> Iterable[tuple[Node, tuple[Node, ...]]]:
@@ -123,7 +125,7 @@ def text_rows(body: Body) -> list[tuple[str, str]]:
             kind = "b"
         elif node.tag in ("p", "th", "td", "summary"):
             kind = node.tag
-        elif node.tag == "b" and any(_has_class(a, "tx") for a in above):
+        elif node.tag == "b" and any(_has_class(a, "ds") for a in above):
             kind = "label"  # words of the app in a command's description, like the items of a menu path
         if kind and (text := _squash(_text(node, drop))):
             rows.append((kind, text))
@@ -133,7 +135,7 @@ def text_rows(body: Body) -> list[tuple[str, str]]:
 
 
 def panel_names(panels: list[dict]) -> set[str]:
-    return {panel["name"] for folder in panels for panel in folder["panels"]}
+    return {panel["app"] for panel in panels}
 
 
 def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | None = None) -> list[Finding]:
@@ -153,9 +155,11 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
             if word in t:
                 say(RULE_WORDS, f"{word} → {use}: {t}")
         if known is not None:
-            for name in re.findall(r"([A-Za-z0-9-]+)パネル", t):
-                if name not in known:
-                    say(RULE_UNKNOWN_PANEL, t)
+            rest = t
+            for name in sorted(known, key=len, reverse=True):
+                rest = rest.replace(f"{name}パネル", "")
+            if re.search(r"[A-Za-z0-9-]パネル", rest):
+                say(RULE_UNKNOWN_PANEL, t)
         bare_text = t
         for label in labels:
             bare_text = bare_text.replace(f"§{label}§", "").replace(label, "").replace(label.replace(PATH_SEPARATOR, ""), "")
@@ -236,13 +240,42 @@ def check_media(site: Site, media: Mapping[str, Media]) -> list[Finding]:
     return found
 
 
+def menu_paths(app: lists.AppLists) -> set[tuple[str, ...]]:
+    """Every submenu and command of the app's menus as the path of names the app shows: ("Widgets", "GridViewer", "Layout")."""
+    names = {command["id"]: command["display"] for command in app.commands}
+    paths: set[tuple[str, ...]] = set()
+    for row in app.menus:
+        folder = tuple(row["menu"].split(lists.SUBMENU)) if row["menu"] else ()
+        if row["kind"] == "submenu":
+            paths.add((*folder, row["name"]))
+        elif row["kind"] == "command" and row["id"] in names:
+            paths.add((*folder, names[row["id"]]))
+    return paths
+
+
+def check_menu_names(site: Site, app: lists.AppLists) -> list[Finding]:
+    """A menu path (**Widgets › GridViewer › Layout**) that starts at a menu of the app names its items as the app shows
+    them; paths of other programs' menus (Explorer) are left alone."""
+    paths = menu_paths(app)
+    tops = {path[0] for path in paths}
+    found: list[Finding] = []
+    for page, body in site.pages.items():
+        for node, _ in _walk(parse(body.html)):
+            if not _has_class(node, "path"):
+                continue
+            names = tuple(_text(c).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i"))
+            if names[0] in tops and names not in paths:
+                found.append(Finding(page, RULE_MENU_NAME, PATH_SEPARATOR.join(names)))
+    return found
+
+
 def check_lists(root: Path) -> list[Finding]:
     return [Finding("lists", RULE_MISSING, name) for name in lists.missing(lists.load(root), load_nav(root), lists.load_panels(root))]
 
 
 def check_notes(root: Path) -> list[Finding]:
-    """The descriptions of the command pages (lists/commands/): every command and submenu of a menu page has one, and none
-    is of a command the page does not show."""
+    """The descriptions of the command pages (lists/commands/): on a complete page every command, submenu and option has
+    one; none is empty, and none is of a row or an option the page does not show."""
     app = lists.load(root)
     return [Finding(page, NOTE_RULES[problem], key) for page, problem, key in menus.note_problems(app, lists.load_notes(root, app))]
 
@@ -279,7 +312,7 @@ LOOK = r"""() => {
   const all = (q, f) => document.querySelectorAll(q).forEach((e) => seen(e) && f(e));
   const probe = (n) => { const i = document.body.appendChild(document.createElement('i')); i.style.color = `var(${n})`; const c = cs(i).color; i.remove(); return c; };
   const blue = probe('--blue'), green = probe('--green');
-  const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+  const rgb = (s) => { const v = s.match(/[\d.]+/g).map(Number); return s.startsWith('color(') ? [...v.slice(0, 3).map((x) => x * 255), ...v.slice(3)] : v; };
   const lum = (c) => { const v = c.slice(0, 3).map((x) => ((x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
   const behind = (e) => { for (; e; e = e.parentElement) { const c = rgb(cs(e).backgroundColor); if (c.length < 4 || c[3] > 0) return c; } return [0, 0, 0]; };
   const TYPE = ['34px/700', '24px/700', '17px/700', '15px/700', '13px/700', '15px/400', '15px/500', '13px/400', '13px/500'];
@@ -331,7 +364,7 @@ HOVER = """(e) => {
   const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
   return [words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor];
 }"""
-OPEN_MENUS = "document.querySelectorAll('.mi > button.nm').forEach((b) => b.click()); document.querySelectorAll('.mi.can > .ds').forEach((d) => d.click());"
+OPEN_MENUS = "document.querySelectorAll('.mi > button.nm, .mi .ot').forEach((b) => b.click());"
 PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
 NAV_TEXT = r"""() => [...document.querySelectorAll('#nav a, #nav summary')].map((e) => {
   const c = e.cloneNode(true); c.querySelectorAll('[lang=en],em').forEach((x) => x.remove());
@@ -359,11 +392,11 @@ def _hover(page, name: str, found: list[Finding]) -> None:
 
 
 def built_pages(out: Path) -> dict[str, Path]:
-    """The written pages of a built site: not index.html (a copy of intro), the stubs or the command pages."""
+    """The written pages of a built site and the command pages: not index.html (a copy of intro) or the stubs."""
     pages = {}
     for path in sorted(out.glob("*.html")):
         html = path.read_text("utf-8")
-        if path.name != "index.html" and STUB_TEXT[0] not in html and COMMAND_TABLE not in html:
+        if path.name != "index.html" and STUB_TEXT[0] not in html:
             pages[path.stem] = path
     return pages
 

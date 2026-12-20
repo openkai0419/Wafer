@@ -1,38 +1,24 @@
-# The panels in the contents, by folder. Each panel gets the page panel-<page>.
-# name: the panel's name in the wiki (written "<name>パネル"); app: its name in the app (the Panel menu);
-# alias: more words the search finds the page by.
+# The panel pages of the contents, in this order. Their folders are the labels of the app's Panel menu (Core, Builtin,
+# Plugin), in the menu's order; a panel is in the label above its item there. Each panel gets the page panel-<page>.
+# app: its name in the app (its item in the Panel menu), written "<app>パネル" in the wiki; alias: more words the search
+# finds the page by.
 
-[[folder]]
-ja = "表示・検索"
-en = "Browse"
 panels = [
-  { page = "grid", name = "GridViewer", app = "GridViewer", alias = "GridView Grid View グリッド サムネイル 一覧" },
-  { page = "content-viewer", name = "FileViewer", app = "FileViewer", alias = "Content Viewer ビューア ビューワ 表示" },
-  { page = "folder-tree", name = "FolderTree", app = "Folder Tree", alias = "フォルダツリー フォルダ" },
-  { page = "search", name = "Search", app = "Search", alias = "検索" },
-  { page = "meta-viewer", name = "MetaViewer", app = "MetaViewer", alias = "Meta Viewer MetaInfo ファイル情報 メタデータ" },
-  { page = "toolbar", name = "Toolbar", app = "Toolbar", alias = "ツールバー" },
-  { page = "metadata-filter", name = "MetadataFilter", app = "Metadata Filter", alias = "メタデータ 絞り込み" },
-]
-
-[[folder]]
-ja = "管理"
-en = "Manage"
-panels = [
-  { page = "folder-manager", name = "FolderManager", app = "Folder Manager", alias = "フォルダの管理" },
-  { page = "batch-renamer", name = "BatchRenamer", app = "Batch Renamer", alias = "一括リネーム 名前の変更" },
-  { page = "database-manager", name = "DatabaseManager", app = "Database Manager", alias = "データベースの管理" },
-  { page = "plugin-manager", name = "PluginManager", app = "Plugin Manager", alias = "拡張機能の管理" },
-  { page = "update", name = "Update", app = "Update", alias = "更新" },
-  { page = "log", name = "Log", app = "Log", alias = "ログ" },
-]
-
-[[folder]]
-ja = "拡張機能で追加"
-en = "From extensions"
-panels = [
-  { page = "mapping", name = "Mapping", app = "Mapping", alias = "マッピング マップ" },
-  { page = "ai-tagger-settings", name = "AITaggerSettings", app = "AI Tagger Settings", alias = "AI タグの設定" },
-  { page = "florence-2-settings", name = "Florence2Settings", app = "Florence-2 Settings", alias = "Florence-2 の設定" },
-  { page = "exiftool-preview", name = "ExifToolPreview", app = "ExifTool Preview", alias = "ExifTool プレビュー" },
+  { page = "grid", app = "GridViewer", alias = "GridView Grid View グリッド サムネイル 一覧" },
+  { page = "content-viewer", app = "FileViewer", alias = "Content Viewer ビューア ビューワ 表示" },
+  { page = "folder-tree", app = "Folder Tree", alias = "FolderTree フォルダツリー フォルダ" },
+  { page = "search", app = "Search", alias = "検索" },
+  { page = "meta-viewer", app = "MetaViewer", alias = "Meta Viewer MetaInfo ファイル情報 メタデータ" },
+  { page = "toolbar", app = "Toolbar", alias = "ツールバー" },
+  { page = "metadata-filter", app = "Metadata Filter", alias = "MetadataFilter メタデータ 絞り込み" },
+  { page = "folder-manager", app = "Folder Manager", alias = "FolderManager フォルダの管理" },
+  { page = "batch-renamer", app = "Batch Renamer", alias = "BatchRenamer 一括リネーム 名前の変更" },
+  { page = "database-manager", app = "Database Manager", alias = "DatabaseManager データベースの管理" },
+  { page = "plugin-manager", app = "Plugin Manager", alias = "PluginManager 拡張機能の管理" },
+  { page = "update", app = "Update", alias = "更新" },
+  { page = "log", app = "Log", alias = "ログ" },
+  { page = "mapping", app = "Mapping", alias = "マッピング マップ" },
+  { page = "ai-tagger-settings", app = "AI Tagger Settings", alias = "AITaggerSettings AI タグの設定" },
+  { page = "florence-2-settings", app = "Florence-2 Settings", alias = "Florence2Settings Florence-2 の設定" },
+  { page = "exiftool-preview", app = "ExifTool Preview", alias = "ExifToolPreview ExifTool プレビュー" },
 ]

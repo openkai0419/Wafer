@@ -209,13 +209,13 @@ def page_main(body: Body, stub: Leaf | None, card: str = "") -> str:
 
 def panel_command_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, Leaf]) -> dict[str, str]:
     """Page id -> the card to its counterpart: a panel page leads to its command page, and back."""
-    groups = lists.command_groups(app_lists)
+    pages = lists.command_pages(app_lists)
     cards: dict[str, str] = {}
     for panel, commands in lists.panel_command_pages(app_lists, panels).items():
         if panel not in nav or commands not in nav:
             continue
-        ja, en, ids = groups[commands]
-        cards[panel] = card(commands, bilingual(*lists.command_title(ja, en)), bilingual(f"{len(ids)} 件", f"{len(ids)} commands"))
+        count = len(pages[commands].ids)
+        cards[panel] = card(commands, bilingual(*lists.link_title(pages[commands])), bilingual(f"{count} 件", f"{count} commands"))
         cards[commands] = card(panel, bilingual(nav[panel].ja, nav[panel].en))
     return cards
 
@@ -313,8 +313,8 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     media = scan_media(root / "media")
     page_ids = set(ids)
     app_lists = lists.load(root)
-    command_groups = lists.command_groups(app_lists)
-    inputs = lists.default_inputs(root.parent) if command_groups.keys() & page_ids else {}
+    command_pages = lists.command_pages(app_lists)
+    inputs = lists.default_inputs(root.parent) if command_pages.keys() & page_ids else {}
     panels = lists.load_panels(root)
     cards = panel_command_cards(app_lists, panels, {leaf.page: leaf for leaf, _ in entries})
     notes = lists.load_notes(root, app_lists)
@@ -323,16 +323,12 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     generated: set[str] = set()
     for leaf, _ in entries:
         source = root / "pages" / "ja" / f"{leaf.page}.md"
-        if leaf.page in command_groups:
+        if leaf.page in command_pages:
             if source.is_file():
                 raise WikiError(f"pages/ja/{source.name}: command pages are made from {lists.LISTS_FILE}, not written")
-            page_notes = notes.get(leaf.page, lists.PageNotes("", {}))
-            to_panel = cards.get(leaf.page, "")
-            if page_notes.menu:
-                html = menus.menu_page(app_lists, leaf.page, page_notes, inputs, to_panel, media, page_ids, panels)
-            else:
-                html = lists.command_page(app_lists, leaf.page, inputs, to_panel, {key: note for key, note in page_notes.notes.items() if note[0]})
-            bodies[leaf.page] = Body(lists.command_title(*command_groups[leaf.page][:2])[0], "", "", html, [])
+            page_notes = notes.get(leaf.page, lists.PageNotes(False, {}))
+            html = menus.menu_page(app_lists, leaf.page, page_notes, inputs, cards.get(leaf.page, ""), media, page_ids, panels)
+            bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, [])
             generated.add(leaf.page)
         elif source.is_file():
             bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8"), media, page_ids)

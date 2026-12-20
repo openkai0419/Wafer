@@ -7,7 +7,7 @@ from wikitools.lists import AppLists, save
 from wikitools.parts import Body, Media, render_body
 from wikitools.site import Site
 
-PANELS = [{"ja": "表示", "en": "Browse", "panels": [{"page": "grid", "name": "GridViewer", "app": "GridViewer"}]}]
+PANELS = [{"page": "grid", "app": "GridViewer"}, {"page": "folder-manager", "app": "Folder Manager"}]
 
 
 def site_of(html: str, title: str = "画面", lead: str = "") -> Site:
@@ -33,9 +33,8 @@ def test_sentence_may_end_with_douzo_but_not_plain_form():
     assert rules(check_text(site_of("<p>こちらへ送る。</p>"), [])) == {"文の終わりが「〜ます。」などでない"}
 
 
-def test_stub_and_command_pages_are_not_checked():
-    pages = {"stub": Body("準備中", "", "", "", []), "cmds": Body("コマンド", "", "", '<table class="cmds"><tr><td>デフォルト</td></tr></table>', [])}
-    assert check_text(Site(pages, []), []) == []
+def test_stub_pages_are_not_checked():
+    assert check_text(Site({"stub": Body("準備中", "", "", "", [])}, []), []) == []
 
 
 def test_panel_name_needs_panel_suffix():
@@ -46,6 +45,11 @@ def test_panel_name_needs_panel_suffix():
 def test_panel_name_must_be_in_the_list():
     assert "一覧にないパネル名" in rules(check_text(site_of("<p>OtherViewerパネルに表示します。</p>"), PANELS))
     assert "一覧にないパネル名" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>"), PANELS))
+
+
+def test_a_panel_name_is_written_as_the_app_writes_it_spaces_and_all():
+    assert check_text(site_of("<p>Folder Managerパネルに表示します。</p>"), PANELS) == []
+    assert "一覧にないパネル名" in rules(check_text(site_of("<p>FolderManagerパネルに表示します。</p>"), PANELS))
 
 
 def test_menu_phrase():
@@ -135,3 +139,54 @@ def test_one_picture_clip_or_table_beside_a_heading():
 @pytest.mark.parametrize("text", ["画像・動画などのファイルを表示します。", "今後は音声にも対応します。", "3D は対応予定です。"])
 def test_the_whole_of_wafer_is_told_without_examples_or_plans(text):
     assert rules(check_text(site_of(f"<p>{text}</p>"), [])) == {"words"}
+
+
+@pytest.mark.parametrize(("text", "readable"), [("#3c3f45", True), ("#d0d2d6", False)])
+def test_contrast_reads_a_background_mixed_with_color_mix(tmp_path, text, readable):
+    playwright = pytest.importorskip("playwright.sync_api")
+    page_file = tmp_path / "p.html"
+    style = f"background: color-mix(in srgb, #f1f2f4 55%, #d8dce3); color: {text}; font: 400 15px sans-serif"
+    page_file.write_text(f'<!DOCTYPE html><body style="background:#fbfbfc"><div style="{style}">文字</div></body>', "utf-8")
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip(f"no Chromium: {exc}")
+        page = browser.new_page()
+        page.goto(page_file.as_uri())
+        found = [why for why, _ in page.evaluate(check.LOOK)]
+        browser.close()
+    assert ("文字が背景に対して読みにくい" not in found) is readable
+
+
+MENU_APP = AppLists(
+    commands=[{"id": "grid.reset", "display": "Reset Scale"}],
+    panels=[],
+    plugins=[],
+    extensions=[],
+    menus=[
+        {"menu": "", "kind": "submenu", "name": "Widgets"},
+        {"menu": "Widgets", "kind": "submenu", "name": "GridViewer"},
+        {"menu": "Widgets/GridViewer", "kind": "command", "id": "grid.reset"},
+    ],
+)
+
+
+def path_page(*names: str) -> Site:
+    inner = "<i></i>".join(f"<span>{name}</span>" for name in names)
+    return site_of(f'<p>メニューの <b class="path">{inner}</b> を選択すると戻ります。</p>')
+
+
+@pytest.mark.parametrize(
+    ("names", "flagged"),
+    [
+        (("Widgets", "GridViewer", "Reset Scale"), False),
+        (("Widgets", "GridViewer"), False),
+        (("Widgets", "GridViewer", "サイズを戻す"), True),
+        (("Widgets", "Grid Viewer"), True),
+        (("圧縮先...", "ZIP ファイル"), False),
+    ],
+)
+def test_a_menu_path_starting_at_an_app_menu_names_its_items_as_the_app_shows_them(names, flagged):
+    found = check.check_menu_names(path_page(*names), MENU_APP)
+    assert [(f.rule, f.text) for f in found] == ([(check.RULE_MENU_NAME, " › ".join(names))] if flagged else [])

@@ -109,10 +109,18 @@ def list_commands(filter: str = "") -> list[dict]:
                 "id": command_id,
                 "display": meta.display,
                 "visibility": meta.visibility.value,
-                "params": [{"name": p.name, "required": p.required, "description": p.description} for p in meta.params or []],
+                "params": [{"name": p.name, "required": p.required, "description": p.description, "shown": p.description or p.name, "default": _shown_default(p)} for p in meta.params or []],
             }
         )
     return entries
+
+
+def _shown_default(param) -> Any:
+    """The initial value the options dialog shows: the label of a choice, else the value."""
+    items = param.choice_items()
+    if items:
+        return next((label for value, label in items if value == param.default), _plain(param.default))
+    return _plain(param.default)
 
 
 def list_menus() -> list[dict]:

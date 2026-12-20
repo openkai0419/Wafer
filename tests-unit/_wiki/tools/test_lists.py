@@ -4,12 +4,11 @@ from pathlib import Path
 
 import pytest
 from wikitools import lists
-from wikitools.lists import AppLists, Binding, command_groups, command_page, default_inputs, load, load_panels, missing, save
+from wikitools.lists import AppLists, Binding, binding_html, command_pages, default_inputs, load, load_panels, missing, save
 from wikitools.parts import WikiError
 from wikitools.site import build, load_nav
 
 REPO = Path(__file__).resolve().parents[3]
-GROUP, GROUP_JA, GROUP_EN = lists.COMMAND_GROUPS[0]
 EXTENSION = lists.EXTENSIONS[0]
 KIND = lists.KINDS[0]
 NAV = """
@@ -28,24 +27,27 @@ items = [
   { ja = "コマンド", en = "Commands", from = "lists:commands" },
 ]
 """
-PANELS = """
-[[folder]]
-ja = "表示"
-en = "Browse"
-panels = [{ page = "pad", name = "PadView", app = "Pad View", alias = "パッド" }]
-"""
+PANELS = 'panels = [{ page = "pad", app = "Pad View", alias = "パッド" }]\n'
+MENUS = [
+    {"menu": "", "kind": "submenu", "name": "File"},
+    {"menu": "File", "kind": "command", "id": "file.open", "checked": None, "radio": False},
+    {"menu": "", "kind": "submenu", "name": "Panel"},
+    {"menu": "Panel", "kind": "label", "text": "Core"},
+    {"menu": "Panel", "kind": "command", "id": "panel.pad", "checked": True, "radio": False},
+]
 
 
 def command(command_id: str, display: str = "Do", visibility: str = "normal") -> dict:
-    return {"id": command_id, "display": display, "visibility": visibility}
+    return {"id": command_id, "display": display, "visibility": visibility, "params": []}
 
 
 def app_lists(**changes) -> AppLists:
     fields = {
-        "commands": [command(f"{GROUP}.open", "Open"), command(f"{GROUP}.hidden", "Hidden", "hidden"), command(f"{GROUP}.secret", "Secret", "private")],
+        "commands": [command("file.open", "Open"), command("file.hidden", "Hidden", "hidden"), command("file.secret", "Secret", "private"), command("panel.pad", "Pad View")],
         "panels": [{"id": "Pad View", "title": "Pad View"}],
         "plugins": [{"kind": KIND, "name": "plain", "extension": "", "enabled": True}],
         "extensions": [EXTENSION],
+        "menus": MENUS,
     }
     return AppLists(**{**fields, **changes})
 
@@ -66,7 +68,7 @@ def wiki(tmp_path):
     (root / "lists").mkdir()
     (root / "lists" / "panels.toml").write_text(PANELS, encoding="utf-8")
     save(root, app_lists())
-    write_bindings(tmp_path, [{"key": {"modifier": "Control", "key": "O"}, "scopes": {"*": {"id": f"{GROUP}.open", "args": {}}}}], [])
+    write_bindings(tmp_path, [{"key": {"modifier": "Control", "key": "O"}, "scopes": {"*": {"id": "file.open", "args": {}}}}], [])
     return root
 
 
@@ -105,52 +107,83 @@ def test_a_binding_scope_without_a_panel_stops_the_lists(tmp_path):
 
 
 def test_the_panels_of_a_binding_follow_it_unless_the_page_is_that_panels():
-    inputs = {f"{GROUP}.open": [Binding("Shift + クリック", "Shift + click", outside=("Mapping",)), Binding("F キー", "F", only=("FileViewer",))]}
-    row = command_page(app_lists(), f"commands-{GROUP}", inputs).split(f'<tr id="{GROUP}.open">')[1]
-    assert '<span lang="ja">Shift + クリック</span><span lang="en">Shift + click</span><small><span lang="ja">（Mappingパネル以外）</span>' in row
-    assert '<span lang="ja">F キー</span><span lang="en">F</span><small><span lang="ja">（FileViewerパネル）</span>' in row
-    own = {f"{GROUP}.open": [Binding("クリック", "click", only=(GROUP_JA.removesuffix("パネル"),))]}
-    assert '<kbd><span lang="ja">クリック</span><span lang="en">click</span></kbd>' in command_page(app_lists(), f"commands-{GROUP}", own)
+    outside = binding_html(Binding("Shift + クリック", "Shift + click", outside=("Mapping",)))
+    assert '<span lang="ja">Shift + クリック</span><span lang="en">Shift + click</span><small><span lang="ja">（Mappingパネル以外）</span>' in outside
+    only = Binding("F キー", "F", only=("Folder Tree",))
+    assert '<small><span lang="ja">（Folder Treeパネル）</span>' in binding_html(only)
+    assert binding_html(only, "Folder Tree") == '<kbd><span lang="ja">F キー</span><span lang="en">F</span></kbd>'
 
 
-def test_the_lead_lists_the_ways_to_run_with_a_dot():
-    assert "メニュー・キーボード・マウスで実行できる操作" in command_page(app_lists(), f"commands-{GROUP}", {})
+def row(kind: str, menu: str, **fields) -> dict:
+    return {"menu": menu, "kind": kind, **fields}
+
+
+PAGED_MENUS = [
+    row("submenu", "", name="File"),
+    row("command", "File", id="file.open"),
+    row("command", "File", id="file.secret"),
+    row("submenu", "", name="Widgets"),
+    row("label", "Widgets", text="Manager"),
+    row("command", "Widgets", id="setting.manager"),
+    row("submenu", "Widgets", name="Folder Tree"),
+    row("command", "Widgets/Folder Tree", id="ft.add"),
+    row("submenu", "Widgets/Folder Tree", name="Sort"),
+    row("command", "Widgets/Folder Tree/Sort", id="ft.sort"),
+    row("command", "Widgets/Folder Tree", id="file.open"),
+    row("submenu", "Widgets", name="Empty"),
+    row("submenu", "", name="Query"),
+    row("submenu", "Query", name="Sort By"),
+    row("command", "Query/Sort By", id="qry.by_name"),
+]
+PAGED_COMMANDS = [command(i) for i in ("file.open", "setting.manager", "ft.add", "ft.sort", "qry.by_name", "ws.new")] + [command("file.secret", "Secret", "private")]
+
+
+def test_each_top_menu_is_a_page_and_each_submenu_of_widgets_too_then_the_commands_no_menu_shows():
+    pages = command_pages(app_lists(commands=PAGED_COMMANDS, menus=PAGED_MENUS))
+    assert {page: (entry.menu, entry.ja, entry.ids) for page, entry in pages.items()} == {
+        "commands-file": ("File", "File", ("file.open",)),
+        "commands-widgets": ("Widgets", "Widgets", ("setting.manager",)),
+        "commands-widgets-folder-tree": ("Widgets/Folder Tree", "Folder Tree", ("ft.add", "ft.sort", "file.open")),
+        "commands-query": ("Query", "Query", ("qry.by_name",)),
+        "commands-no-menu": ("", "メニューにないコマンド", ("ws.new",)),
+    }
+
+
+def test_the_contents_hold_the_widgets_pages_in_a_folder_of_their_own():
+    items = lists.nav_items(app_lists(commands=PAGED_COMMANDS, menus=PAGED_MENUS), [], "commands")
+    assert items == [
+        ("commands-file", "File", "File"),
+        ("Widgets", "Widgets", [("commands-widgets", "Widgets", "Widgets"), ("commands-widgets-folder-tree", "Folder Tree", "Folder Tree")]),
+        ("commands-query", "Query", "Query"),
+        ("commands-no-menu", "メニューにないコマンド", "Not in the menu"),
+    ]
+
+
+def test_panels_are_named_as_the_app_and_in_the_folders_of_the_panel_menu(tmp_path):
+    menus = [*MENUS, row("label", "Panel", text="Plugin"), row("command", "Panel", id="panel.map")]
+    panels = [{"page": "map", "app": "Map View"}, {"page": "pad", "app": "Pad View"}]
+    app = app_lists(commands=[command("panel.pad", "Pad View"), command("panel.map", "Map View")], panels=[{"id": "Pad View"}, {"id": "Map View"}], menus=menus)
+    assert lists.nav_items(app, panels, "panels") == [
+        ("Core", "Core", [("panel-pad", "Pad Viewパネル", "Pad View panel")]),
+        ("Plugin", "Plugin", [("panel-map", "Map Viewパネル", "Map View panel")]),
+    ]
 
 
 def test_private_commands_are_left_out():
-    groups = command_groups(app_lists())
-    ids = [command_id for *_, own in groups.values() for command_id in own]
-    assert f"{GROUP}.open" in ids and f"{GROUP}.secret" not in ids
+    ids = [command_id for entry in command_pages(app_lists()).values() for command_id in entry.ids]
+    assert "file.open" in ids and "file.secret" not in ids
 
 
-def test_hidden_command_is_marked_binding_only():
-    page = command_page(app_lists(), f"commands-{GROUP}", {f"{GROUP}.open": [Binding("Ctrl + O キー", "Ctrl + O")]})
-    rows = page.split("<tr ")
-    hidden = next(row for row in rows if row.startswith(f'id="{GROUP}.hidden"'))
-    shown = next(row for row in rows if row.startswith(f'id="{GROUP}.open"'))
-    assert "（割り当て専用）" in hidden and "（割り当て専用）" not in shown
-    assert '<kbd><span lang="ja">Ctrl + O キー</span><span lang="en">Ctrl + O</span></kbd>' in shown
-    assert GROUP_JA in page and "（2 件）" in page
-
-
-def test_every_command_lands_in_one_group():
-    known = [prefix for prefix, *_ in lists.COMMAND_GROUPS]
-    commands = [command(f"{prefix}.a{i}") for i, prefix in enumerate(known)] + [command("allmenu"), command("showfilemenu")]
-    groups = command_groups(app_lists(commands=commands))
-    placed = [command_id for *_, own in groups.values() for command_id in own]
-    assert sorted(placed) == sorted(c["id"] for c in commands)
-
-
-def test_missing_names_new_panel_command_and_extension(wiki):
+def test_missing_names_new_panel_and_extension_while_a_new_command_lands_on_the_no_menu_page(wiki):
     lists_now = app_lists(
-        commands=[command(f"{GROUP}.open"), command("brandnew.go")],
+        commands=[command("file.open"), command("brandnew.go"), command("panel.pad", "Pad View")],
         panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Brand New", "title": "Brand New"}],
         plugins=[{"kind": KIND, "name": "plain", "extension": "", "enabled": True}, {"kind": "newkind", "name": "odd", "extension": "newext", "enabled": False}],
         extensions=[EXTENSION, "newext"],
     )
     save(wiki, lists_now)
     found = missing(load(wiki), load_nav(wiki), load_panels(wiki))
-    assert found == ["panel Brand New", "command brandnew.go", "extension newext", "kind newkind"]
+    assert found == ["panel Brand New", "extension newext", "kind newkind"]
 
 
 def test_nothing_is_missing_when_every_list_is_in_the_contents(wiki):
@@ -159,7 +192,7 @@ def test_nothing_is_missing_when_every_list_is_in_the_contents(wiki):
 
 def test_a_list_left_out_of_the_contents_is_missing(wiki):
     (wiki / "nav.toml").write_text(NAV.replace('  { ja = "コマンド", en = "Commands", from = "lists:commands" },\n', ""), encoding="utf-8")
-    assert missing(load(wiki), load_nav(wiki), load_panels(wiki)) == [f"command {GROUP}.open", f"command {GROUP}.hidden"]
+    assert missing(load(wiki), load_nav(wiki), load_panels(wiki)) == ["command file.open", "command file.hidden", "command panel.pad"]
 
 
 def test_lists_round_trip(tmp_path):
@@ -173,10 +206,12 @@ def test_no_lists_file_means_empty_lists(tmp_path):
 
 
 def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
+    options = [{"name": "size", "required": False, "description": "Badge size", "shown": "Badge size", "default": 8}]
+
     class FakeApp:
         def op(self, name, **args):
             return {
-                "list_commands": [{**command("a.b"), "params": []}, command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "private")],
+                "list_commands": [{**command("a.b"), "params": options}, {**command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "private"), "params": []}],
                 "list_panels": [{"id": "Pad", "title": "Pad"}],
                 "list_plugins": [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}],
                 "list_menus": [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}],
@@ -189,26 +224,27 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
     dumped = lists.dump(FakeApp(), tmp_path)
     released = command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "normal")
     menus = [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}]
-    assert dumped == AppLists([command("a.b"), released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus)
+    with_options = {**command("a.b"), "params": [{"name": "Badge size", "default": 8}]}
+    assert dumped == AppLists([with_options, released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus)
 
 
 def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):
     out = tmp_path / "site"
     site = build(wiki, out, version="1.0")
-    for page in (f"kind-{KIND}", f"extension-{EXTENSION}", "panel-pad", f"commands-{GROUP}"):
+    for page in (f"kind-{KIND}", f"extension-{EXTENSION}", "panel-pad", "commands-file"):
         assert (out / f"{page}.html").is_file(), page
-    html = (out / f"commands-{GROUP}.html").read_text("utf-8")
-    assert '<table class="cmds">' in html and f'<tr id="{GROUP}.open">' in html
+    html = (out / "commands-file.html").read_text("utf-8")
+    assert '<div class="mi" id="file.open">' in html
     assert "このページは準備中です。" in (out / "panel-pad.html").read_text("utf-8")
     nav = (out / "intro.html").read_text("utf-8")
-    assert '<a href="panel-pad.html"><span lang="ja">PadViewパネル</span><span lang="en">PadView panel</span></a>' in nav
-    row = next(r for r in site.index if r["u"] == f"commands-{GROUP}.html#{GROUP}.open")
-    assert row["p"] == [f"コマンド / {GROUP_JA}", f"Commands / {GROUP_EN}"]
+    assert '<a href="panel-pad.html"><span lang="ja">Pad Viewパネル</span><span lang="en">Pad View panel</span></a>' in nav
+    row = next(r for r in site.index if r["u"] == "commands-file.html#file.open")
+    assert row["p"] == ["コマンド / File", "Commands / File"]
 
 
 def test_panel_alias_is_searchable_on_a_written_panel_page(wiki, tmp_path):
     (wiki / "pages" / "ja").mkdir(parents=True)
-    (wiki / "pages" / "ja" / "panel-pad.md").write_text("title: PadViewパネル\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
+    (wiki / "pages" / "ja" / "panel-pad.md").write_text("title: Pad Viewパネル\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
     site = build(wiki, tmp_path / "site", version="1.0")
     row = next(r for r in site.index if r["u"] == "panel-pad.html")
     assert "Pad View" in row["a"] and "パッド" in row["a"]
@@ -216,43 +252,42 @@ def test_panel_alias_is_searchable_on_a_written_panel_page(wiki, tmp_path):
 
 def test_a_written_command_page_stops_the_build(wiki, tmp_path):
     (wiki / "pages" / "ja").mkdir(parents=True)
-    (wiki / "pages" / "ja" / f"commands-{GROUP}.md").write_text("title: x\n", encoding="utf-8")
-    with pytest.raises(WikiError, match=f"commands-{GROUP}"):
+    (wiki / "pages" / "ja" / "commands-file.md").write_text("title: x\n", encoding="utf-8")
+    with pytest.raises(WikiError, match="commands-file"):
         build(wiki, tmp_path / "site", version="1.0")
 
 
-PANEL_GROUP, PANEL_GROUP_JA, PANEL_GROUP_EN = next(g for g in lists.COMMAND_GROUPS if g[1].endswith("パネル"))
-PANEL_NAME = PANEL_GROUP_JA.removesuffix("パネル")
-LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards"[^>]*><ul><li><a href="([\w-]+)\.html">')
+LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards"[^>]*><ul><li><a href="([\w-]+)\.html">(.*?)</a>')
 
 
 def with_command_panel(wiki: Path) -> None:
-    folder = f'\n[[folder]]\nja = "操作"\nen = "Act"\npanels = [{{ page = "own", name = "{PANEL_NAME}", app = "Own" }}]\n'
-    (wiki / "lists" / "panels.toml").write_text(PANELS + folder, encoding="utf-8")
-    lists_ = app_lists(commands=[command(f"{PANEL_GROUP}.open", "Open")], panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Own", "title": "Own"}])
-    save(wiki, lists_)
+    (wiki / "lists" / "panels.toml").write_text('panels = [{ page = "pad", app = "Pad View", alias = "パッド" }, { page = "own", app = "Own View" }]\n', encoding="utf-8")
+    menus = [*MENUS, row("command", "Panel", id="panel.own"), row("submenu", "", name="Widgets"), row("submenu", "Widgets", name="OwnView"), row("command", "Widgets/OwnView", id="own.open")]
+    commands = [command("file.open", "Open"), command("panel.pad", "Pad View"), command("panel.own", "Own View"), command("own.open", "Open")]
+    save(wiki, app_lists(commands=commands, panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Own View", "title": "Own View"}], menus=menus))
 
 
-def card_target(html: str) -> str | None:
+def card_of(html: str) -> tuple[str, str] | None:
     match = LEAD_THEN_CARD.search(html)
-    return match and match.group(1)
+    return match and (match.group(1), re.sub(r"<[^>]+>", "|", match.group(2)))
 
 
-def test_a_panel_page_and_its_command_page_link_to_each_other_right_after_the_lead(wiki, tmp_path):
+def test_a_panel_page_and_the_page_of_its_widgets_menu_link_to_each_other_right_after_the_lead(wiki, tmp_path):
     with_command_panel(wiki)
     (wiki / "pages" / "ja").mkdir(parents=True)
-    (wiki / "pages" / "ja" / "panel-own.md").write_text(f"title: {PANEL_GROUP_JA}\nlead: 並べます。\n\n## 開く {{#open}}\n\n開きます。\n", encoding="utf-8")
+    (wiki / "pages" / "ja" / "panel-own.md").write_text("title: Own Viewパネル\nlead: 並べます。\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
-    assert card_target((out / "panel-own.html").read_text("utf-8")) == f"commands-{PANEL_GROUP}"
-    assert card_target((out / f"commands-{PANEL_GROUP}.html").read_text("utf-8")) == "panel-own"
+    target, words = card_of((out / "panel-own.html").read_text("utf-8"))
+    assert target == "commands-widgets-ownview" and "Widgets › OwnView のコマンド" in words
+    assert card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))[0] == "panel-own"
 
 
 def test_a_command_page_links_to_its_panel_page_while_that_is_not_written(wiki, tmp_path):
     with_command_panel(wiki)
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
-    assert card_target((out / f"commands-{PANEL_GROUP}.html").read_text("utf-8")) == "panel-own"
+    assert card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))[0] == "panel-own"
     assert (out / "panel-own.html").is_file()
 
 
@@ -261,37 +296,3 @@ def test_a_panel_without_commands_gets_no_card(wiki, tmp_path):
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
     assert 'class="cards"' not in (out / "panel-pad.html").read_text("utf-8")
-
-
-def write_notes(wiki: Path, text: str, group: str = GROUP) -> None:
-    folder = wiki / "lists" / "commands"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{group}.toml").write_text(text, encoding="utf-8")
-
-
-def test_a_described_command_gets_a_column_of_descriptions(wiki, tmp_path):
-    write_notes(wiki, f'"{GROUP}.open" = {{ ja = "開きます" }}\n')
-    build(wiki, tmp_path / "site", version="1.0")
-    html = (tmp_path / "site" / f"commands-{GROUP}.html").read_text("utf-8")
-    assert "説明" in html
-    shown = html.split(f'<tr id="{GROUP}.open">')[1].split("</tr>")[0]
-    blank = html.split(f'<tr id="{GROUP}.hidden">')[1].split("</tr>")[0]
-    assert shown.count("<td>") == 2 and "<td>開きます</td>" in shown
-    assert blank.count("<td>") == 2
-
-
-def test_a_page_without_descriptions_has_no_column():
-    page = command_page(app_lists(), f"commands-{GROUP}", {})
-    assert "説明" not in page and page.count("<td>") == 2
-
-
-def test_notes_of_a_group_without_a_page_stop_the_build(wiki, tmp_path):
-    write_notes(wiki, '"zz.open" = { ja = "開きます" }\n', group="zz")
-    with pytest.raises(WikiError, match="zz.toml"):
-        build(wiki, tmp_path / "site", version="1.0")
-
-
-def test_a_note_without_ja_stops_the_build(wiki, tmp_path):
-    write_notes(wiki, f'"{GROUP}.open" = {{ en = "Opens" }}\n')
-    with pytest.raises(WikiError, match=f"{GROUP}.open has no ja"):
-        build(wiki, tmp_path / "site", version="1.0")

@@ -144,36 +144,48 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 .stage { padding: var(--round); } .stage img { grid-area: 1 / 1; opacity: 0; transition: opacity .2s; } .stage img.on { opacity: 1; }
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
 details table { margin-top: var(--near); }
-.cmds tr { scroll-margin-top: 80px; } .cmds :is(th, td) { padding-block: 6px; } .cmds.cmds :first-child { width: 340px; } .cmds kbd { margin-right: 16px; } .cmds kbd small { white-space: nowrap; } tr:target th { box-shadow: inset 3px 0 var(--blue); }
 /* Menu: a command page shows the app's menu as it is, so it has a popup's look, apart from tables, cards and buttons.
-   A row: mark (✓ on, ● chosen, by default) | name | description | default keys; lines between the last three break at a label and a separator.
-   A submenu opens below its row as a smaller popup in the page color; only its name and its bold green v open it.
-   A description shows two lines; a longer one, or one with a picture, gets a thin green v below and opens on a click (^ below it then). */
+   A row: name | description | options | default keys, under a row of their headings; a thin line between rows, a bright one
+   from edge to edge at a separator. A submenu (its green name and bold v) opens below its row as a smaller popup in the
+   page color. The options button opens a floating box of the options under the description and options columns.
+   Below 720px of menu everything of a row stacks under its name. */
 .where { display: flex; align-items: baseline; gap: 14px; color: var(--muted); font-size: var(--note); font-weight: 700; } .where .path { color: var(--strong); font-size: var(--button); font-weight: 700; }
-.menu { --mark: 22px; --name: 200px; --keys: 200px; container-type: inline-size; margin-top: var(--near); padding: 6px 0; background: var(--mat); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 14px 36px var(--shadow); line-height: 1.7; }
-.nested { --name: 184px; --keys: 184px; margin: 4px 16px 10px 52px; padding: 6px 0; background: var(--page); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 20px var(--shadow); }
-.mi { display: grid; grid-template-columns: var(--mark) var(--name) minmax(0, 1fr) var(--mark) var(--keys); padding: 0 16px; scroll-margin-top: 80px; } .mi > * { padding-block: 5px; }
-.mi > .mk { grid-column: 1; color: var(--strong); text-align: center; }
-.mi > .nm { grid-column: 2; padding-right: 14px; color: var(--strong); font-weight: 700; }
+.menu { --mark: 22px; container: menu / inline-size; margin-top: var(--near); padding: 6px 0; background: var(--mat); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 14px 36px var(--shadow); line-height: 1.7; }
+.nested { margin: 4px 16px 10px 52px; padding: 6px 0; background: var(--page); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 20px var(--shadow); }
+.mi { display: grid; grid-template-columns: var(--mark) minmax(120px, 1fr) minmax(0, 3fr) 150px minmax(110px, .95fr); padding: 0 16px; scroll-margin-top: 80px; }
+.nested .mi { grid-template-columns: var(--mark) minmax(110px, 1fr) minmax(0, 3fr) 150px minmax(100px, .95fr); }
+.mi > * { min-width: 0; padding-block: 5px; }
+.mi > .nm { grid-column: 2; padding-right: 14px; color: var(--strong); font-weight: 700; overflow-wrap: anywhere; }
 .mi > .ds { grid-column: 3; padding-inline: 14px 8px; border-left: 1px solid var(--line); color: var(--fg); }
-.mi > .kb { grid-column: 5; padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: var(--note); } .kb kbd { display: block; }
+.mi > .op { grid-column: 4; padding-inline: 14px 8px; border-left: 1px solid var(--line); font-size: var(--note); }
+.mi > .kb { grid-column: 5; padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted); font-size: var(--note); overflow-wrap: anywhere; } .kb kbd { display: block; }
+.mi:not(.hd) + .mi, .nested + .mi { border-top: 1px solid var(--line); }
+.mi.hd { margin-bottom: 4px; border-bottom: 1px solid var(--line); } .mi.hd > * { padding-block: 0 4px; color: var(--muted); font-size: var(--note); font-weight: 700; }
 .ml { padding: 8px 16px 2px calc(16px + var(--mark)); color: var(--muted); font-size: var(--note); font-weight: 700; }
-.ms { height: 1px; margin: 6px 12px; border: 0; background: var(--line); }
+.ms { height: 2px; margin: 6px 0; border: 0; background: var(--edge); }
 .mi:target { box-shadow: inset 3px 0 var(--blue); }
+.ds > * + *, .ds > div > * + * { margin-top: 4px; } .ds figure { margin-top: 8px; } .ds .shot { width: fit-content; }
 /* submenu: the name and its v are one button */
-.mi > button.nm { grid-column: 1 / 3; align-self: start; position: relative; display: block; width: auto; height: auto; padding: 5px 14px 5px var(--mark); border: 0; border-radius: 0; font: inherit; font-weight: 700; text-align: left; white-space: normal; }
+.mi > button.nm { grid-column: 1 / 3; align-self: start; position: relative; display: block; width: auto; height: auto; padding: 5px 14px 5px var(--mark); border: 0; border-radius: 0; color: var(--green); font: inherit; font-weight: 700; text-align: left; white-space: normal; }
 .mi > button.nm::before { content: ""; position: absolute; left: 3px; top: calc(5px + (1lh - 16px) / 2); width: 16px; height: 16px; background: var(--green); -webkit-mask: var(--open-bold) center / contain no-repeat; mask: var(--open-bold) center / contain no-repeat; }
-.mi > button.nm[aria-expanded="true"]::before { transform: scaleY(-1); } .mi > button.nm:hover { color: var(--green); }
-/* description: two lines while closed, cut by the browser's ellipsis */
-.tx > * + * { margin-top: 4px; } .tx figure { margin-top: 8px; } .tx .shot { width: fit-content; }
-.mi:not(.open) .tx { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .mi:not(.open) .tx figure { display: none; }
-.mi:is(.can, .open) > .ds { cursor: pointer; } .mi:is(.can, .open) > .ds:hover, .mi:is(.can, .open) > .ds:hover b { color: var(--green); }
-.mi:is(.can, .open) > .ds::after { content: ""; display: block; width: 16px; height: 1lh; background: var(--green); -webkit-mask: var(--open) left center / 16px no-repeat; mask: var(--open) left center / 16px no-repeat; }
-.mi.open > .ds::after { transform: scaleY(-1); }
-/* a narrow menu: the description goes below the name, the keys stay on the name's line */
-@container (max-width: 620px) {
-  .mi { grid-template-columns: var(--mark) auto minmax(0, 1fr); } .mi > .kb { grid-column: 3; grid-row: 1; padding-left: 12px; border: 0; text-align: right; }
-  .mi > .ds { grid-column: 2 / -1; grid-row: 2; padding: 0 0 5px; border: 0; } .mi > :is(.mk, .nm, .kb), .mi > button.nm { padding-bottom: 0; }
+.mi > button.nm[aria-expanded="true"]::before { transform: scaleY(-1); } .mi > button.nm:hover { text-decoration: underline 1px; text-underline-offset: .32em; }
+/* options: the button, then the box it opens; one option a block: its name and initial value, then its description */
+.op .ot { display: inline-flex; align-items: center; gap: 6px; width: auto; height: auto; padding: 0; border: 0; border-radius: 0; color: var(--strong); font: inherit; font-weight: 500; }
+.op .ot::before { content: ""; flex: none; width: 14px; height: 14px; background: var(--green); -webkit-mask: var(--open) center / contain no-repeat; mask: var(--open) center / contain no-repeat; } .op .ot[aria-expanded="true"]::before { transform: scaleY(-1); }
+.mi > .ox { display: none; grid-column: 3 / 5; grid-row: 2; margin: 6px 8px 10px 14px; padding: 4px 14px 6px; border-radius: 8px; background: color-mix(in srgb, var(--mat) 55%, var(--press)); box-shadow: 0 0 0 1px var(--edge), 0 10px 24px var(--shadow); font-size: var(--note); line-height: 1.6; }
+.mi.oo > .ox { display: block; } .mi.oo > :is(.nm, .kb) { grid-row: 1 / span 2; }
+.oi { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding-block: 6px; } .oi + .oi { border-top: 1px solid var(--edge); }
+.oi > code { color: var(--strong); font: 500 var(--note) / 1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; }
+.oi > .ov { color: var(--fg); white-space: nowrap; } .ov i { margin-right: .5em; color: var(--muted); font-style: normal; }
+.oi > :not(code, .ov) { grid-column: 1 / -1; margin-top: 2px; color: var(--fg); } .oi p { font-size: inherit; line-height: inherit; }
+@container menu (max-width: 719px) {
+  .mi, .nested .mi { grid-template-columns: var(--mark) minmax(0, 1fr); }
+  .mi > :is(.nm, .ds, .op, .kb, .ox), .mi.oo > :is(.nm, .kb) { grid-column: 2; grid-row: auto; padding-left: 0; border-left: 0; }
+  .mi > button.nm { grid-column: 1 / -1; padding-left: var(--mark); }
+  .mi > :is(.ds, .op, .kb):empty, .mi.hd { display: none; }
+  .mi > .ox { margin: 2px 0 8px; } .oi > .ov { white-space: normal; }
+  .mi > .kb::before { content: "初期設定の割り当て"; margin-right: 1em; font-weight: 700; } html:lang(en) .mi > .kb::before { content: "Default"; }
+  .kb kbd { display: inline-block; margin-right: 1em; }
   .nested { margin-left: calc(16px + var(--mark)); } .ml { padding-left: calc(16px + var(--mark)); }
 }
 footer { margin-top: var(--apart); text-align: right; }
@@ -186,7 +198,7 @@ footer { margin-top: var(--apart); text-align: right; }
   #nav { display: none; position: fixed; inset: 56px 0 0; height: auto; z-index: 4; } #nav.open { display: block; }
   main { padding: 20px 18px 32px; } :root { --apart: 48px; } .stage { padding: 20px; }
   .feats { grid-template-columns: 1fr; } :is(th, td) { overflow-wrap: anywhere; }
-  .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child, .cmds.cmds :first-child { width: 50%; }
+  .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: 50%; }
 }
 @media (prefers-reduced-motion: reduce) { .stage img { transition: none; } }
 /* Notes inside something pressable use the text gray */

@@ -12,7 +12,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from wikitools import check
-from wikitools.lists import load_panels
+from wikitools.lists import load, load_panels
 from wikitools.site import build
 
 VERSION_PATH = "/__version"
@@ -126,7 +126,7 @@ def rebuild(root: Path, out: Path, state: State) -> None:
     """Builds and checks the text rules. On failure the previous pages stay served and the error is shown."""
     try:
         site = build(root, out)
-        findings = [*check.check_text(site, load_panels(root)), *check.check_lists(root)]
+        findings = [*check.check_text(site, load_panels(root)), *check.check_menu_names(site, load(root)), *check.check_lists(root)]
     except Exception as exc:  # the dev server's top-level loop must survive any bad save
         state.error = f"build failed: {exc}"
         sys.stdout.write(f"{state.error}\n")

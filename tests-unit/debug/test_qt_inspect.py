@@ -671,6 +671,15 @@ def test_list_commands_filters_by_id(qtbot):
     assert all(command_id.lower() in entry["id"].lower() or command_id.lower() in entry["display"].lower() for entry in listed)
 
 
+def test_list_commands_gives_each_option_as_the_options_dialog_shows_it(monkeypatch):
+    params = [CommandParam(name="size", value=8, description="Badge size"), CommandParam(name="mode", value=lambda: [("a", "Ask"), ("c", "Copy")], default="c")]
+    meta = CommandMeta(path="debugtest.options", display="Options", func=lambda ctx, size, mode: None, params=params)
+    meta.id = "debugtest.options"
+    monkeypatch.setitem(CommandRegistry.instance()._commands, meta.id, RegisteredCommand.from_meta(meta))
+    (entry,) = qt_inspect.list_commands("debugtest.options")
+    assert [(p["shown"], p["default"]) for p in entry["params"]] == [("Badge size", 8), ("mode", "Copy")]
+
+
 @pytest.fixture
 def echo_command(monkeypatch):
     calls = []

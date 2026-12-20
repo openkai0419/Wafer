@@ -78,6 +78,13 @@ CONTENTS = """() => {
 AT_END = "() => { const nav = document.getElementById('nav'); return nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 1; }"
 
 
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    out = tmp_path_factory.mktemp("contents") / "site"
+    build(WIKI, out, version="1.0")
+    return out
+
+
 def swipe_up(cdp, x, height):
     cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": height - 100}]})
     for step in range(1, 13):
@@ -86,10 +93,9 @@ def swipe_up(cdp, x, height):
 
 
 @pytest.mark.parametrize(("width", "height", "touch"), [(375, 812, True), (375, 812, False), (800, 1200, True), (800, 1200, False), (1440, 600, False)])
-def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the_page_behind_still(tmp_path, width, height, touch):
+def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the_page_behind_still(site, width, height, touch):
     """A tall phone or window opens the contents over the page: they scroll on their own to the last page, by wheel and by touch."""
     playwright = pytest.importorskip("playwright.sync_api")
-    build(WIKI, tmp_path / "site", version="1.0")
     with playwright.sync_playwright() as p:
         try:
             browser = p.chromium.launch()
@@ -97,7 +103,7 @@ def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the
             pytest.skip(f"no Chromium: {exc}")
         context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=touch and width < 768, has_touch=touch)
         page = context.new_page()
-        page.goto((tmp_path / "site" / "intro.html").as_uri())
+        page.goto((site / "intro.html").as_uri())
         page.evaluate("scrollTo(0, 500)")
         if page.is_visible("#menu"):
             page.evaluate("document.getElementById('menu').click()")

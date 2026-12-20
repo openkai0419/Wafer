@@ -200,7 +200,7 @@ SHADES = """() => {
 }"""
 
 
-def test_submenus_alternate_two_shades_down_the_levels_apart_from_the_menu(wiki, tmp_path):
+def test_submenus_alternate_their_own_color_and_the_menus_down_the_levels(wiki, tmp_path):
     playwright = pytest.importorskip("playwright.sync_api")
     deep = [row("submenu", menu=f"{MENU}/Order", name="Deep"), row("submenu", menu=f"{MENU}/Order/Deep", name="Deeper"), row("command", menu=f"{MENU}/Order/Deep/Deeper", id="pad.by_size")]
     save(wiki, app_lists(menus=[*MENU_ROWS[:13], *deep, *MENU_ROWS[14:]]))
@@ -220,7 +220,7 @@ def test_submenus_alternate_two_shades_down_the_levels_apart_from_the_menu(wiki,
         browser.close()
     for shades in found.values():
         one, two, three = shades["levels"]
-        assert one == three and two not in (one, shades["menu"]) and one != shades["menu"]
+        assert one == three != two == shades["menu"]
     assert found["dark"]["levels"] != found["light"]["levels"]
 
 

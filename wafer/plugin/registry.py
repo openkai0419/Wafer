@@ -9,8 +9,8 @@ from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
 class PluginBase:
     NAME: str = ""
-    # The name of the plugin's row in the Plugin Manager, when NAME is not enough to tell it from the other plugins of its kind in
-    # its extension: two menu groups share their NAME, the menu path they fill (plugin_title)
+    # What tells the plugin's Plugin Manager row from another of its kind in its extension under the same NAME (two menu groups
+    # filling one menu), shown in brackets after the name (plugin_title)
     TITLE: str = ""
     PRIORITY: int = 0
     SCOPE: str = "viewer"
@@ -30,9 +30,13 @@ class PluginBase:
         pass
 
 
-def plugin_title(cls: type[PluginBase]) -> str:
-    """The plugin as the Plugin Manager names it."""
-    return cls.TITLE or cls.NAME
+MENU_SEPARATOR = " › "
+
+
+def plugin_title(kind: str, cls: type[PluginBase]) -> str:
+    """The plugin as the Plugin Manager names it: a command group by the menu it fills (Widgets › Video)."""
+    name = MENU_SEPARATOR.join(cls.NAME.split("/")) if kind == PLUGIN_KIND_COMMAND else cls.NAME
+    return f"{name} ({cls.TITLE})" if cls.TITLE else name
 
 
 class BasePlugin(PluginBase, ABC):

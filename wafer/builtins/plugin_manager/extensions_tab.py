@@ -81,7 +81,7 @@ class _PluginRow(QtWidgets.QWidget):
         tag.setFixedWidth(dpix(_PLUGIN_KIND_BADGE_WIDTH))
         tag.setAlignment(QtCore.Qt.AlignCenter)
 
-        name_label = QtWidgets.QLabel(plugin_title(plugin_cls))
+        name_label = QtWidgets.QLabel(plugin_title(registry_key, plugin_cls))
 
         trigger_keys = getattr(plugin_cls, "TRIGGER_KEYS", ())
         if trigger_keys:

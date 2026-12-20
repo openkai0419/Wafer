@@ -423,23 +423,24 @@ class TestPluginRowPanelButton:
             widths.add(badge.minimumWidth())
         assert len(widths) == 1
 
-    def test_row_names_the_plugin_by_its_title_or_else_its_name(self, qtbot):
+    def test_command_row_names_the_menu_it_fills_with_its_title_in_brackets(self, qtbot):
         from wafer.builtins.plugin_manager.extensions_tab import _PluginRow
 
         class Grouped(PluginBase):
             NAME = "Widgets/Clip"
-            TITLE = "Widgets/Clip/Grid"
+            TITLE = "Grid"
 
         class Plain(PluginBase):
             NAME = "Widgets/Clip"
 
         texts = []
-        for cls in (Grouped, Plain):
-            row = _PluginRow("command", cls, True)
+        for kind, cls in (("command", Grouped), ("command", Plain), ("sort", Plain)):
+            row = _PluginRow(kind, cls, True)
             qtbot.addWidget(row)
             texts.append({label.text() for label in row.findChildren(QtWidgets.QLabel)})
-        assert "Widgets/Clip/Grid" in texts[0] and "Widgets/Clip" not in texts[0]
-        assert "Widgets/Clip" in texts[1]
+        assert "Widgets › Clip (Grid)" in texts[0]
+        assert "Widgets › Clip" in texts[1]
+        assert "Widgets/Clip" in texts[2]
 
     def test_every_extension_names_its_plugins_of_one_kind_apart(self):
         from wafer.core.common.paths import get_plugin_dir
@@ -452,7 +453,7 @@ class TestPluginRowPanelButton:
             folder = os.path.join(root, name)
             if not os.path.isfile(os.path.join(folder, "__init__.py")):
                 continue
-            rows = [(kind, plugin_title(cls)) for kind, cls in PluginLoader.discover_extension(folder)]
+            rows = [(kind, plugin_title(kind, cls)) for kind, cls in PluginLoader.discover_extension(folder)]
             twins.update({(name, *row): rows.count(row) for row in rows if rows.count(row) > 1})
         assert twins == {}
 

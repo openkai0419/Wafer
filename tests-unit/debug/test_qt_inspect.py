@@ -897,7 +897,7 @@ def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_
     builtin = type("BuiltinFilter", (PluginBase,), {"NAME": "plain"})
     group = type("HelloCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
     twin = type("HelloMoreCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
-    titled = type("HelloViewerCommands", (PluginBase,), {"NAME": "Widgets/hello", "TITLE": "Widgets/hello/Viewer", "__module__": "_plugins_hello.commands"})
+    titled = type("HelloViewerCommands", (PluginBase,), {"NAME": "Widgets/hello", "TITLE": "Viewer", "__module__": "_plugins_hello.commands"})
     filters, sorts, commands = PluginRegistry(PLUGIN_KIND_FILTER), PluginRegistry(PLUGIN_KIND_SORT), CommandGroupRegistry()
     filters.register_builtin(builtin)
     sorts.register(found["wikitest_on"][1])
@@ -909,8 +909,8 @@ def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_
     assert qt_inspect.list_plugins() == [
         {"kind": "filter", "name": "plain", "extension": "", "enabled": True},
         {"kind": "sort", "name": "wikitest_on", "extension": "wikitest_sorts", "enabled": True},
-        {"kind": "command", "name": "Widgets/hello", "extension": "hello", "enabled": True},
-        {"kind": "command", "name": "Widgets/hello/Viewer", "extension": "hello", "enabled": True},
+        {"kind": "command", "name": "Widgets › hello", "extension": "hello", "enabled": True},
+        {"kind": "command", "name": "Widgets › hello (Viewer)", "extension": "hello", "enabled": True},
         {"kind": "sort", "name": "wikitest_off", "extension": "wikitest_sorts", "enabled": False},
     ]
 

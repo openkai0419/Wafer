@@ -2,11 +2,9 @@
 
 import math
 
-from PIL import Image
-
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import G, THEMES, drawing, ink_over, lay, menu, menus_with_ring, save, scene
+from wikitools.shoot.compose import G, drawing, menu, menus_with_ring, save, scene
 from wikitools.shoot.frame import framed, phone, taskbar, viewer, web
 
 SHOTS = ["map_tall", "map_wide", "s_database", "s_folder", "s_indexer", "flow_tray", "flow_viewer", "flow_webui", "tray", "windows", "webui", "quit"]
@@ -135,18 +133,11 @@ def tray() -> None:
     bar, x = taskbar(TASKBAR_WIDTH)
     m = menu("tray_0")
     by = G + m.height // 2 + 14
-    w, h = TASKBAR_WIDTH + 2 * G, by + 48 + 52
-    parts = [(bar, G, by, 8), (m, round(G + x - m.width / 4), G, 12)]
-    for theme, (bg, edge, color, dark) in THEMES.items():
-        c = Image.new("RGB", (w * 2, h * 2), bg)
-        for im, px, py, r in parts:
-            lay(c, im, px * 2, py * 2, r, edge, dark)
-        p = pen.Pen(w, h)
-        for im, px, py, _ in parts:
-            p.over(im, px, py)
-        cx, cy = G + x, by + 24
-        ring = (cx - 15, cy - 15, 30, 30)
+    cx, cy = G + x, by + 24
+    ring = (cx - 15, cy - 15, 30, 30)
+
+    def draw(p):
         pen.loop(p, *ring, 230)
         pen.note(p, None, cx + 33, by + 48 + 30, ring, 230)
-        ink_over(c, p.ink(230), color)
-        save(c, "tray" + theme)
+
+    scene("tray", TASKBAR_WIDTH + 2 * G, by + 48 + 52, [(bar, G, by, 8), (m, round(G + x - m.width / 4), G, 12)], draw, 230)

@@ -203,6 +203,16 @@ def test_a_dark_picture_laid_over_a_light_one_is_not_light():
     assert not any("light part" in f for found in faults_of(p) for f in found)
 
 
+def test_a_plain_picture_laid_over_text_hides_it_from_the_arrows():
+    """The arrow that runs over the text under the first name, once a plain picture lies in front of the text."""
+    p = pen.Pen(400, 300)
+    p.over(picture_with_text(400, 300, "Frame-by-frame playback for animated image formats.", 20, 62), 0, 0)
+    p.over(Image.new("RGB", (800, 600), (40, 40, 40)), 0, 0)
+    pen.note(p, 1, 40, 200, (30, 30, 88, 28), 1)
+    assert entered_sides(p) == ["bottom"]
+    p.ink()
+
+
 def test_facing_sides_level_make_a_straight_line():
     p = pen.Pen(904, 597)
     pen.links(p, [(INDEXER, "left", DB, "right", False)], 1)
@@ -254,6 +264,12 @@ def test_a_line_that_comes_around_keeps_inside_the_picture_and_leaves_aslant_whe
     assert math.radians(100) < leave < math.radians(170)
     assert pen.corners(pts)[-1] == pytest.approx(pen.CORNER_RADIUS, rel=0.12)
     p.ink()
+
+
+def test_a_line_that_comes_around_from_a_node_too_near_the_edge_stops_where_it_has_no_room_to_leave():
+    """The Viewer of the tall diagram 24 px from the left edge: its line would slide along its side."""
+    with pytest.raises(ValueError, match="away from the edge of the picture"):
+        pen.links(pen.Pen(320, 682), [((24, 0, 116, 81.2), "left", (74, 566, 72, 60), "left", False)], 1)
 
 
 def test_facing_sides_turned_away_from_each_other_have_no_line():

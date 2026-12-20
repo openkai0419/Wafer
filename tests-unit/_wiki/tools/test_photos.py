@@ -46,6 +46,7 @@ def test_the_animation_loops_from_a_photo_and_follows_the_video_in_the_shots_ord
     photos.place_animation(source)
     made = root / "2025 Mountains" / "anim_1.webp"
     first = made.read_bytes()
+    made.unlink()
     photos.place_animation(source)
     assert made.read_bytes() == first
     with Image.open(made) as im:

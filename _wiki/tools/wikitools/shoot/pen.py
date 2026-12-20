@@ -34,6 +34,7 @@ CORNER_RADIUS = 50  # every corner of a line of the diagrams turns with this rad
 ARC_RADIUS = 250  # and every arc between two facing nodes off line curves with this one
 LEAN = math.radians(40)  # an arc between facing sides leans at most this far from square
 MARGIN = 12  # a line that comes around keeps this far inside the picture
+STEEP = math.radians(30)  # and leaves its side at least this far from running along it
 ARC_STEP = 6  # px between the points that lay out an arc
 SIDES = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}  # each side's outward way
 
@@ -293,10 +294,9 @@ class Pen:
         and where it is light, which an arrow may cross but not run along. A picture laid later lies in front."""
         x, y = round(x), round(y)
         h, w = self.busy.shape
-        for marks, found, ahead in ((self.busy, busy_in(im), False), (self.light, light_in(im), True)):
+        for marks, found in ((self.busy, busy_in(im)), (self.light, light_in(im))):
             sub = found[max(0, -y) : max(0, h - y), max(0, -x) : max(0, w - x)]
-            area = (slice(max(0, y), max(0, y) + sub.shape[0]), slice(max(0, x), max(0, x) + sub.shape[1]))
-            marks[area] = sub if ahead else marks[area] | sub
+            marks[max(0, y) : max(0, y) + sub.shape[0], max(0, x) : max(0, x) + sub.shape[1]] = sub
 
     def avoid(self, box) -> None:
         """Marks a box (x, y, w, h, CSS px), such as a node of a diagram, that only the arrows leaving it or pointing into
@@ -582,9 +582,10 @@ def around(pen, out, s, e):
     v = [0, 0]
     v[side] = 1 if e[side] > s[side] else -1
     v = tuple(v)
-    leg_s = leg(s, out, v, run - s[axis] * out[axis])
-    leg_e = leg(e, out, (-v[0], -v[1]), run - e[axis] * out[axis])
-    return leg_s + leg_e[::-1]
+    reach_s, reach_e = run - s[axis] * out[axis], run - e[axis] * out[axis]
+    if min(reach_s, reach_e) < CORNER_RADIUS * (1 - math.cos(STEEP)):
+        raise ValueError(f"the line that comes around from {s} to {e} has no room to leave its side: move the node away from the edge of the picture or widen it")
+    return leg(s, out, v, reach_s) + leg(e, out, (-v[0], -v[1]), reach_e)[::-1]
 
 
 def cornered(out_a, out_b, s, e):

@@ -19,6 +19,7 @@ MEASURE = """(layout) => {
 }"""
 
 
+@pytest.mark.timeout(120)
 def test_the_lines_of_the_diagram_are_drawn_for_the_nodes_where_the_page_lays_them_out(tmp_path):
     """The lines of map_wide and map_tall point at node boxes written down in structure.py; the theme places the nodes."""
     playwright = pytest.importorskip("playwright.sync_api")

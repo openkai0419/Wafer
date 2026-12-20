@@ -1,4 +1,5 @@
 import math
+import re
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -141,31 +142,85 @@ def test_an_arrow_beside_the_text_or_across_a_thin_line_is_free_to_pass():
     p.ink()
 
 
-VIEWER, WEBUI, TRAY = (117, 0, 210, 199.8), (117, 228, 210, 199.8), (170, 494, 104, 100.8)
-DB, INDEXER = (476, 157, 72, 112.8), (656, 157, 72, 112.8)
+VIEWER, WEBUI, TRAY = (117, 0, 210, 147), (117, 228, 210, 147), (170, 494, 104, 48)
+DB, INDEXER = (476, 157, 72, 60), (656, 157, 72, 60)
+TRAY_WHOLE, INDEXER_WHOLE = (170, 494, 104, 100.8), (656, 157, 72, 112.8)  # with the name and line below
 
 
-def test_a_line_of_the_diagrams_curves_aslant_into_its_node_from_up_to_its_reach():
-    """Viewer to the database: one even arc that stops 12 px before the database, heading down into it."""
+def head_of(p: pen.Pen, k: int = 0) -> float:
+    return p.aims[k][3]
+
+
+def test_facing_sides_off_line_make_an_even_arc_that_leaves_leaning_toward_square():
+    """Viewer to the database: one arc of ARC_RADIUS, leaving the Viewer flatter than it arrives."""
     p = pen.Pen(904, 597)
-    pen.link(p, [(336, 73), (384, 88), (432, 122), (464, 164)], VIEWER, DB, 1)
-    assert not [f for f in faults_of(p) if f]
+    pen.links(p, [(VIEWER, "right", DB, "left", False)], 1)
+    (pts,) = p.lines
+    assert pts[0] == pytest.approx((334, 73.5), abs=0.5)
+    assert pts[-1] == pytest.approx((469, 187), abs=0.5)
+    leave = math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0])
+    arrive = head_of(p)
+    assert 0 < leave < arrive < math.radians(70)
+    assert not pen.uneven(p.lines)
     p.ink()
 
 
-@pytest.mark.parametrize(
-    ("pts", "fault"),
-    [
-        ([(336, 73), (384, 88), (420, 122), (446, 164)], "the head stops 30 px before the node"),
-        ([(336, 73), (384, 88), (432, 110), (464, 120)], "the head does not point into the node"),
-        ([(336, 73), (400, 120), (480, 180)], "the head stops inside the node"),
-    ],
-)
-def test_a_line_of_the_diagrams_that_falls_short_of_its_node_or_heads_past_it_stops_the_ink(pts, fault):
+def test_facing_sides_level_make_a_straight_line():
     p = pen.Pen(904, 597)
-    pen.link(p, pts, VIEWER, DB, 1)
-    with pytest.raises(ValueError, match=fault):
-        p.ink()
+    pen.links(p, [(INDEXER, "left", DB, "right", False)], 1)
+    assert {round(y, 6) for _, y in p.lines[0]} == {187}
+    p.ink()
+
+
+def test_lines_that_share_a_side_leave_it_spread_in_the_order_of_their_other_nodes():
+    p = pen.Pen(904, 597)
+    pen.links(p, [(WEBUI, "right", DB, "left", False), (VIEWER, "right", DB, "left", False)], 1)
+    assert [pts[-1][1] for pts in p.lines] == pytest.approx([197, 177])
+    p.ink()
+
+
+def test_an_arc_between_far_offset_nodes_slides_its_ends_along_their_sides_to_lean_at_most_lean():
+    """The Tray below and between the Viewer and the WebUI of the tall diagram."""
+    p = pen.Pen(320, 682)
+    viewer, tray = (32, 0, 116, 134), (108, 186, 104, 100.8)
+    pen.links(p, [(tray, "top", viewer, "bottom", True)], 1)
+    (s, *_, e) = p.lines[0]
+    assert s[0] < 160 and e[0] > 90
+    assert math.atan2(abs(e[0] - s[0]), s[1] - e[1]) <= pen.LEAN + 1e-6
+    p.ink()
+
+
+def test_a_line_from_sides_at_a_right_angle_turns_one_corner_of_corner_radius():
+    p = pen.Pen(904, 597)
+    pen.links(p, [(TRAY, "right", INDEXER_WHOLE, "bottom", True)], 1)
+    assert pen.corners(p.lines[0]) == pytest.approx([pen.CORNER_RADIUS], rel=0.12)
+    p.ink()
+
+
+def test_a_line_between_the_same_sides_comes_around_with_two_corners_of_corner_radius():
+    p = pen.Pen(904, 597)
+    pen.links(p, [(TRAY, "left", VIEWER, "left", True)], 1)
+    pts = p.lines[0]
+    assert min(x for x, _ in pts) == pytest.approx(110 - pen.CORNER_RADIUS, abs=0.5)
+    assert pen.corners(pts) == pytest.approx([pen.CORNER_RADIUS] * 2, rel=0.12)
+    p.ink()
+
+
+def test_a_line_that_comes_around_keeps_inside_the_picture_and_leaves_aslant_where_it_has_no_room():
+    """The Viewer of the tall diagram stands 32 px from the left edge: its line cannot turn square."""
+    p = pen.Pen(320, 682)
+    pen.links(p, [((32, 0, 116, 81.2), "left", (74, 566, 72, 60), "left", False)], 1)
+    pts = p.lines[0]
+    assert min(x for x, _ in pts) == pytest.approx(pen.MARGIN, abs=0.5)
+    leave = math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0])
+    assert math.radians(100) < leave < math.radians(170)
+    assert pen.corners(pts)[-1] == pytest.approx(pen.CORNER_RADIUS, rel=0.12)
+    p.ink()
+
+
+def test_facing_sides_turned_away_from_each_other_have_no_line():
+    with pytest.raises(ValueError, match="does not face"):
+        pen.links(pen.Pen(904, 597), [(DB, "right", VIEWER, "left", False)], 1)
 
 
 def test_a_line_of_the_diagrams_over_another_node_stops_the_ink():
@@ -173,41 +228,41 @@ def test_a_line_of_the_diagrams_over_another_node_stops_the_ink():
     a, other, b = (10, 80, 40, 40), (170, 70, 40, 60), (340, 80, 40, 40)
     for node in (a, other, b):
         p.avoid(node)
-    pen.link(p, [(57, 100), (190, 101), (333, 100)], a, b, 1)
+    pen.links(p, [(a, "right", b, "left", False)], 1)
     with pytest.raises(ValueError, match="runs over something else"):
         p.ink()
 
 
 def test_a_line_of_the_diagrams_may_leave_and_reach_the_wider_boxes_of_its_own_nodes():
-    """A node's box with its name and line below holds the drawing the line leaves or points at."""
+    """A node's box with its name and line below holds the picture the line leaves or points at."""
     p = pen.Pen(400, 200)
-    a, b = (0, 70, 60, 100), (330, 70, 60, 100)
-    p.avoid(a)
-    p.avoid(b)
-    pen.link(p, [(67, 100), (195, 101), (323, 100)], a, b, 1, both=True)
+    p.avoid((10, 80, 40, 100))
+    p.avoid((340, 80, 40, 100))
+    pen.links(p, [((10, 80, 40, 40), "right", (340, 80, 40, 40), "left", True)], 1)
     p.ink()
 
 
-def test_an_arc_that_bends_at_its_start_and_runs_straight_after_stops_the_ink():
-    """Viewer to the drawing of the database, curving most just after it leaves the Viewer."""
-    p = pen.Pen(904, 597)
-    pen.link(p, [(334, 73.5), (360, 84), (393, 105.5), (433, 136.5), (481, 177.7)], VIEWER, (488, 163, 48, 49), 1)
-    with pytest.raises(ValueError, match=r"bends in one part and runs straight in another \(turns 14, 4, 1°"):
-        p.ink()
+@pytest.mark.parametrize(
+    ("tip", "head", "fault"),
+    [
+        ((446, 164), math.radians(53), "the head stops 30 px before the node"),
+        ((464, 164), math.radians(-45), "the head does not point into the node"),
+        ((480, 180), 0.0, "the head stops inside the node"),
+    ],
+)
+def test_a_line_of_the_diagrams_that_falls_short_of_its_node_or_heads_past_it_is_a_fault(tip, head, fault):
+    assert fault in pen.faults(VIEWER, DB, tip, head, False)
 
 
-def test_corners_of_one_diagram_turning_with_radii_far_apart_stop_the_ink():
-    """Tray to Viewer turns its two corners tight, Tray to Indexer its one corner wide."""
-    p = pen.Pen(904, 597)
-    pen.link(p, [(163, 518), (123, 518), (50, 516), (42, 460), (41, 300), (42, 147), (60, 80), (70, 73.5), (110, 73.5)], TRAY, VIEWER, 1, both=True)
-    pen.link(p, [(281, 518), (321, 518), (452, 518), (612, 516), (668, 500), (690, 462), (692, 316.8), (692, 276.8)], TRAY, INDEXER, 2, both=True)
-    with pytest.raises(ValueError, match=r"corners turn with radii 3\d .* and 6\d "):
-        p.ink()
+def test_an_arc_that_bends_at_its_start_and_runs_straight_after_is_uneven():
+    """Viewer to the database as it was drawn through hand-placed points: curving most just after it leaves."""
+    (fault,) = pen.uneven([[(334, 73.5), (360, 84), (393, 105.5), (433, 136.5), (481, 177.7)]])
+    assert "bends in one part and runs straight in another (turns 14, 4, 1°" in fault
 
 
-def test_corners_turning_with_about_the_same_radius_pass():
-    p = pen.Pen(904, 597)
-    pen.link(p, [(150, 542), (82, 540), (50, 516), (42, 460), (41, 300), (42, 147), (50, 99), (76, 77), (108, 73)], TRAY, VIEWER, 1, both=True)
-    pen.link(p, [(294, 542), (452, 543), (612, 540), (670, 524), (690, 482), (693, 396), (692, 282)], TRAY, INDEXER, 2, both=True)
-    assert [round(r) for pts in p.lines for r in pen.corners(pts)] == pytest.approx([58, 51, 55], abs=3)
-    p.ink()
+def test_corners_of_one_diagram_turning_with_radii_far_apart_are_uneven():
+    """Tray to Viewer as it was drawn through hand-placed points, two tight corners; Tray to Indexer one wide corner."""
+    tight = [(163, 518), (123, 518), (50, 516), (42, 460), (41, 300), (42, 147), (60, 80), (70, 73.5), (110, 73.5)]
+    wide = [(281, 518), (321, 518), (452, 518), (612, 516), (668, 500), (690, 462), (692, 316.8), (692, 276.8)]
+    (fault,) = pen.uneven([tight, wide])
+    assert re.search(r"corners turn with radii 3\d .* and 6\d ", fault)

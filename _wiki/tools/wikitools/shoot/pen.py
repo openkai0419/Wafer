@@ -27,6 +27,11 @@ BEND = math.radians(0.5)  # a line bends where it turns faster than this per CSS
 BEND_SPAN = 9  # that turns more than CORNER is a corner, of radius its length over its turn. The corners of one
 CORNER = math.radians(30)  # diagram are at most ROUND times apart in radius
 ROUND = 1.4
+CORNER_RADIUS = 50  # every corner of a line of the diagrams turns with this radius (CSS px)
+ARC_RADIUS = 250  # and every arc between two facing nodes off line curves with this one
+LEAN = math.radians(40)  # an arc between facing sides leans at most this far from square
+MARGIN = 12  # a line that comes around keeps this far inside the picture
+ARC_STEP = 6  # px between the points that lay out an arc
 SIDES = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}  # each side's outward way
 
 
@@ -453,10 +458,127 @@ def bracket(pen, n, side, edge, a, b, seed, curly=False, gap=7, depth=9):
     number(pen, n, x, y + 1)
 
 
-def link(pen, pts, a, b, seed, both=False):
-    """A line of the diagrams through `pts`, one smooth curve from beside node `a` to beside node `b` (boxes x, y, w, h,
-    with the node's name and line below); its head points at `b`, and with both at `a` too. Its corners and arcs must
-    curve evenly with the other lines of the diagram (uneven)."""
+def links(pen, lines, seed):
+    """The lines of one diagram, each (a, a_side, b, b_side, both): from `a_side` of box `a` to `b_side` of box `b`, its
+    head at `b`, and with both at `a` too. The sides alone give each line its shape (route); lines that share a side
+    leave it spread evenly along it, in the order of the nodes at their other end."""
+    for i, ((a, a_side, b, b_side, both), (a_at, b_at)) in enumerate(zip(lines, spread(lines))):
+        _line(pen, route(pen, a, a_side, a_at, b, b_side, b_at), a, b, seed + 10 * i, both)
+
+
+def spread(lines) -> list[tuple[float, float]]:
+    """Where along its side each end of `lines` stands, 0 to 1: the middle, or evenly apart where several share a side."""
+    ends = {}
+    for i, (a, a_side, b, b_side, _) in enumerate(lines):
+        ends.setdefault((tuple(a), a_side), []).append((centre(b), i, 0))
+        ends.setdefault((tuple(b), b_side), []).append((centre(a), i, 1))
+    at = [[0.5, 0.5] for _ in lines]
+    for (_, side), group in ends.items():
+        axis = 1 if SIDES[side][0] else 0
+        for k, (_, i, end) in enumerate(sorted(group, key=lambda g: g[0][axis])):
+            at[i][end] = (k + 1) / (len(group) + 1)
+    return [tuple(a) for a in at]
+
+
+def centre(box) -> tuple[float, float]:
+    x, y, w, h = box
+    return (x + w / 2, y + h / 2)
+
+
+def route(pen, a, a_side, a_at, b, b_side, b_at) -> list[tuple[float, float]]:
+    """The points of a line of the diagrams from `a_side` of box `a` to `b_side` of box `b`, starting and ending GAP
+    outside them at a_at, b_at along the sides. Facing sides make a straight line when the ends are level, else an arc
+    of ARC_RADIUS whose ends slide toward each other along their sides until it leans at most LEAN; sides at a right
+    angle make one corner; the same side of both makes a line that comes around, running CORNER_RADIUS beyond the
+    farther end but MARGIN inside the picture, its ends leaving aslant where there is no room to turn square. Every
+    corner turns with CORNER_RADIUS."""
+    out_a, out_b = SIDES[a_side], SIDES[b_side]
+    s, e = beside(a, a_side, a_at), beside(b, b_side, b_at)
+    if out_a == (-out_b[0], -out_b[1]):
+        return facing_line(a, a_side, b, b_side, s, e)
+    if a_side == b_side:
+        return around(pen, out_a, s, e)
+    return cornered(out_a, out_b, s, e)
+
+
+def facing_line(a, a_side, b, b_side, s, e):
+    way = SIDES[a_side]
+    across, along = (0, 1) if way[0] else (1, 0)
+    depth = (e[across] - s[across]) * way[across]
+    if depth <= 0:
+        raise ValueError(f"the {b_side} side of {b} does not face the {a_side} side of {a} from beyond it")
+    s, e = list(s), list(e)
+    if (excess := abs(e[along] - s[along]) - depth * math.tan(LEAN)) > 0:
+        toward = 1 if e[along] > s[along] else -1
+        room_s = middle_room(a, along, s[along], toward)
+        room_e = middle_room(b, along, e[along], -toward)
+        give_s = min(room_s, max(excess / 2, excess - room_e))
+        s[along] += toward * give_s
+        e[along] -= toward * min(room_e, excess - give_s)
+    s, e = tuple(s), tuple(e)
+    chord = math.atan2(e[1] - s[1], e[0] - s[0])
+    lean = (math.atan2(way[1], way[0]) - chord + math.pi) % (2 * math.pi) - math.pi
+    length = math.dist(s, e)
+    half = min(math.asin(min(1.0, length / (2 * ARC_RADIUS))), abs(lean))
+    if half < math.radians(0.5):
+        return [s, *((s[0] + (e[0] - s[0]) * k / 3, s[1] + (e[1] - s[1]) * k / 3) for k in (1, 2)), e]
+    bend = math.copysign(half, lean)
+    return arc(s, chord + bend, -2 * bend, length / (2 * math.sin(half)))
+
+
+def middle_room(box, along, at, toward) -> float:
+    """How far `at` may move `toward` along axis `along` and stay in the middle half of the side of `box`."""
+    lo, length = box[along], box[along + 2]
+    edge = lo + length * (1 - MIDDLE) if toward > 0 else lo + length * MIDDLE
+    return max(0.0, (edge - at) * toward)
+
+
+def around(pen, out, s, e):
+    size = (pen.m.size[0] / K, pen.m.size[1] / K)
+    axis = 0 if out[0] else 1
+    reach = max(s[axis] * out[axis], e[axis] * out[axis]) + CORNER_RADIUS
+    limit = (size[axis] - MARGIN) if out[axis] > 0 else -MARGIN
+    run = min(reach, limit)
+    side = 1 - axis
+    v = [0, 0]
+    v[side] = 1 if e[side] > s[side] else -1
+    v = tuple(v)
+    leg_s = leg(s, out, v, run - s[axis] * out[axis])
+    leg_e = leg(e, out, (-v[0], -v[1]), run - e[axis] * out[axis])
+    return leg_s + leg_e[::-1]
+
+
+def cornered(out_a, out_b, s, e):
+    axis = 0 if out_a[0] else 1
+    reach = (e[axis] - s[axis]) * out_a[axis]
+    if reach < CORNER_RADIUS or (s[1 - axis] - e[1 - axis]) * out_b[1 - axis] < CORNER_RADIUS:
+        raise ValueError(f"no room for a corner between {s} and {e}")
+    return [*leg(s, out_a, (-out_b[0], -out_b[1]), reach), e]
+
+
+def leg(p, out, v, reach) -> list[tuple[float, float]]:
+    """From `p`, out the way `out` and around a corner of CORNER_RADIUS into the way `v`, `reach` out from `p`: square
+    when there is room for the whole corner, else leaving aslant so that the corner ends just there."""
+    turn_sign = 1 if out[0] * v[1] - out[1] * v[0] > 0 else -1
+    if reach >= CORNER_RADIUS:
+        straight = reach - CORNER_RADIUS
+        start = (p[0] + out[0] * straight, p[1] + out[1] * straight)
+        return [p, *([start] if straight > 1 else []), *arc(start, math.atan2(out[1], out[0]), turn_sign * math.pi / 2, CORNER_RADIUS)[1:]]
+    tilt = math.acos(1 - max(reach, 0.0) / CORNER_RADIUS)
+    return arc(p, math.atan2(v[1], v[0]) - turn_sign * tilt, turn_sign * tilt, CORNER_RADIUS)
+
+
+def arc(start, heading, turn, radius) -> list[tuple[float, float]]:
+    """Points every ARC_STEP px along a circle of `radius` from `start`, leaving at `heading` and turning by `turn`."""
+    sign = 1 if turn >= 0 else -1
+    cx, cy = start[0] + radius * math.cos(heading + sign * math.pi / 2), start[1] + radius * math.sin(heading + sign * math.pi / 2)
+    n = max(2, math.ceil(abs(turn) * radius / ARC_STEP))
+    return [(cx + radius * math.cos(heading - sign * math.pi / 2 + turn * k / n), cy + radius * math.sin(heading - sign * math.pi / 2 + turn * k / n)) for k in range(n + 1)]
+
+
+def _line(pen, pts, a, b, seed, both=False):
+    """Draws a line of the diagrams through `pts` from beside box `a` to beside box `b`: its head points at `b`, and with
+    both at `a` too."""
     pts = [tuple(p) for p in pts]
     pen.stroke(pts, seed, 0.5, 0.1)
     _end(pen, pts, a, b, random.Random(seed), seed + 1, (11 * 1.08, 11 * 0.92))

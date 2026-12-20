@@ -66,38 +66,38 @@ CAPTION = 52.8  # the name and the line below a node's picture
 
 LINES = {
     "wide": [
-        ([(336, 73), (384, 88), (432, 122), (464, 164)], "viewer", "db", 310, False),
-        ([(336, 301), (384, 286), (430, 250), (460, 208)], "webui", "db", 313, False),
-        ([(648, 188), (622, 186), (594, 187), (560, 188)], "indexer", "db", 316, False),
-        ([(738, 188), (762, 186), (788, 187), (812, 188)], "indexer", "folder", 319, False),
-        ([(222, 486), (221, 470), (222, 454), (222, 438)], "tray", "webui", 301, True),
-        ([(150, 542), (82, 540), (50, 516), (42, 460), (41, 300), (42, 147), (50, 99), (76, 77), (108, 73)], "tray", "viewer", 304, True),
-        ([(294, 542), (452, 543), (612, 540), (670, 524), (690, 482), (693, 396), (692, 282)], "tray", "indexer", 307, True),
+        ("viewer", "right", "db", "left", False),
+        ("webui", "right", "db", "left", False),
+        ("indexer", "left", "db", "right", False),
+        ("indexer", "right", "folder", "left", False),
+        ("tray", "top", "webui", "bottom", True),
+        ("tray", "left", "viewer", "left", True),
+        ("tray", "right", "indexer", "bottom", True),
     ],
     "tall": [
-        ([(132, 178), (126, 166), (118, 154), (108, 142)], "tray", "viewer", 331, True),
-        ([(188, 178), (194, 166), (202, 154), (212, 142)], "tray", "webui", 334, True),
-        ([(156, 300), (144, 322), (132, 346), (122, 370), (118, 386)], "tray", "indexer", 337, True),
-        ([(110, 512), (109, 526), (110, 542), (110, 558)], "indexer", "db", 340, False),
-        ([(154, 422), (170, 421), (190, 422), (208, 422)], "indexer", "folder", 343, False),
-        ([(27, 48), (16, 60), (12, 100), (12, 320), (13, 540), (22, 584), (42, 597), (68, 597)], "viewer", "db", 346, False),
-        ([(293, 48), (304, 60), (308, 100), (308, 320), (307, 540), (294, 584), (256, 597), (154, 597)], "webui", "db", 349, False),
+        ("tray", "top", "viewer", "bottom", True),
+        ("tray", "top", "webui", "bottom", True),
+        ("tray", "bottom", "indexer", "top", True),
+        ("indexer", "bottom", "db", "top", False),
+        ("indexer", "right", "folder", "left", False),
+        ("viewer", "left", "db", "left", False),
+        ("webui", "right", "db", "right", False),
     ],
-}  # the lines of each diagram: their points (CSS px), the node they leave, the node they point at, their seed, a head at each end
+}  # the lines of each diagram: the node and side they leave, the node and side they point at, a head at each end
 
 
-def node(layout: str, name: str) -> tuple[float, float, float, float]:
-    """A node of the diagram over the map of `layout`: its picture and the name and line below it."""
+def node(layout: str, name: str, side: str | None = None) -> tuple[float, float, float, float]:
+    """A node of the diagram over the map of `layout`: its picture and the name and line below it, or only its picture
+    for a line that meets its left or right side."""
     x, y, w, h = PICTURES[layout][name]
-    return (x, y, w, h + CAPTION)
+    return (x, y, w, h) if side in ("left", "right") else (x, y, w, h + CAPTION)
 
 
 def draw_lines(p: pen.Pen, layout: str) -> None:
-    """The lines of the diagram of `layout`, each curving smoothly between its nodes and passing no other node."""
+    """The lines of the diagram of `layout`, shaped by pen.links from the sides they join, passing no other node."""
     for name in PICTURES[layout]:
         p.avoid(node(layout, name))
-    for pts, a, b, seed, both in LINES[layout]:
-        pen.link(p, pts, node(layout, a), node(layout, b), seed, both=both)
+    pen.links(p, [(node(layout, a, a_side), a_side, node(layout, b, b_side), b_side, both) for a, a_side, b, b_side, both in LINES[layout]], 300)
 
 
 def maps() -> None:

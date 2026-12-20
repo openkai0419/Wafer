@@ -33,8 +33,9 @@ def compose() -> None:
     window = popup_over(load("m_button").crop(CORNER), menu("menu_root"), *MENU_AT)
 
     def draw(note, box):
-        box(3, 34, 31, 27)
-        note(None, -30, 108, (2, 66), k=0.6)
+        ring = (3, 34, 31, 27)
+        box(*ring)
+        note(None, -50, ring[1] + ring[3] / 2 - 15.5, ring)
 
     annotate(window, "menu", 400, draw)
     a, b = menu("wmenu_1"), menu("wmenu_0")

@@ -115,15 +115,16 @@ def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[int,
 
 
 def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
-    """draw(note, box, brace, under, hooked) works in the shot's own CSS px; the same ink is laid over both themes."""
+    """draw(note, box, brace) works in the shot's own CSS px; the same ink is laid over both themes. note(n, x, y, part)
+    points at a part box (x, y, w, h), or at each of a list of them, from the number at x, y."""
     w, h = im.width / 2 + 2 * G, im.height / 2 + 2 * G
     p = pen.Pen(w, h)
     st = [seed]
 
-    def note(n, x, y, to, **k):
+    def note(n, x, y, part, **k):
         st[0] += 10
-        target = [(t[0] + G, t[1] + G) for t in to] if isinstance(to[0], (tuple, list)) else (to[0] + G, to[1] + G)
-        pen.note(p, n, x + G, y + G, target, st[0], **k)
+        boxes = [(b[0] + G, b[1] + G, b[2], b[3]) for b in part] if isinstance(part[0], (tuple, list)) else (part[0] + G, part[1] + G, part[2], part[3])
+        pen.note(p, n, x + G, y + G, boxes, st[0], **k)
 
     def box(x, y, bw, bh):
         st[0] += 10
@@ -133,15 +134,7 @@ def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
         st[0] += 10
         pen.bracket(p, n, side, edge + G, a + G, b + G, st[0], curly)
 
-    def under(x0, x1, y):
-        st[0] += 10
-        pen.underline(p, x0 + G, x1 + G, y + G, st[0])
-
-    def hooked(n, x, y, to):
-        st[0] += 10
-        pen.hook(p, n, x + G, y + G, (to[0] + G, to[1] + G), st[0])
-
-    draw(*(note, box, brace, under, hooked)[: draw.__code__.co_argcount])
+    draw(*(note, box, brace)[: draw.__code__.co_argcount])
     ink = p.ink(seed)
     for theme, (_, _, color, _) in THEMES.items():
         c = mat(im, theme)

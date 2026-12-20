@@ -10,14 +10,73 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 K = 6  # work scale per CSS px
 TYPE_FONT, TYPE_SIZE, TYPE_WEIGHT = "NotoSansJP-VF.ttf", 17, 700
-AIM = math.radians(45)  # an arrowhead may turn at most this far from the line between the arrow's start and its target
+FRONT = math.radians(45)  # a pointing arrow starts at most this far from straight in front of the side it enters
+SQUARE = math.radians(15)  # an arrowhead turns at most this far from straight into the side it enters
+REACH = 16  # an arrowhead stops at most this far (CSS px) outside the part it points at
+MIDDLE = 0.25  # and enters the side away from its ends by at least this share of the side
+GAP = 7  # how far outside the part a drawn arrowhead stops
+SIDES = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}  # each side's outward way
 
 
-def misaimed(start, to, head: float) -> bool:
-    """Whether an arrowhead at angle `head` fails to point the way `to` lies from `start`: an arrow that starts beside
-    its target arrives level, one that starts above or below it arrives upright."""
-    way = math.atan2(to[1] - start[1], to[0] - start[0])
-    return abs((head - way + math.pi) % (2 * math.pi) - math.pi) > AIM
+def entered(box, tip):
+    """The side of `box` (x, y, w, h) that `tip` stands just outside of, or None at a corner or inside."""
+    x, y, w, h = box
+    out = {"left": x - tip[0], "right": tip[0] - x - w, "top": y - tip[1], "bottom": tip[1] - y - h}
+    beyond = [side for side, d in out.items() if d > 0]
+    return beyond[0] if len(beyond) == 1 else None
+
+
+def facing(box, start):
+    """The side of `box` that faces `start`: the one it stands farthest beyond."""
+    x, y, w, h = box
+    cx, cy = x + w / 2, y + h / 2
+    ex, ey = abs(start[0] - cx) - w / 2, abs(start[1] - cy) - h / 2
+    if ex >= ey:
+        return "left" if start[0] < cx else "right"
+    return "top" if start[1] < cy else "bottom"
+
+
+def beside(box, side, at):
+    """The point GAP outside `side` of `box`, at the share `at` along it, kept in the side's middle half."""
+    x, y, w, h = box
+    ox, oy = SIDES[side]
+    at = min(1 - MIDDLE, max(MIDDLE, at))
+    if ox:
+        return (x - GAP if ox < 0 else x + w + GAP, y + h * at)
+    return (x + w * at, y - GAP if oy < 0 else y + h + GAP)
+
+
+def tip_on(box, side, start):
+    """Where an arrow from `start` stops before `side` of `box`: as near `start` as the side's middle half allows."""
+    x, y, w, h = box
+    return beside(box, side, (start[1] - y) / h if SIDES[side][0] else (start[0] - x) / w)
+
+
+def turn(a: float, b: float) -> float:
+    return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
+
+
+def faults(start, box, tip, head: float, pointing: bool) -> list[str]:
+    """What is wrong with an arrowhead at `tip`, angle `head`, that should point at `box`: it must stop just outside one
+    side, away from its ends, and enter straight; a pointing arrow (not a line of the diagrams) must also start in front
+    of that side."""
+    side = entered(box, tip)
+    if side is None:
+        return ["the head stops at a corner of the part or inside it"]
+    x, y, w, h = box
+    ox, oy = SIDES[side]
+    found = []
+    reach = (x - tip[0], tip[0] - x - w, y - tip[1], tip[1] - y - h)[list(SIDES).index(side)]
+    if reach > REACH:
+        found.append(f"the head stops {reach:.0f} px before the {side} side")
+    along, lo, length = (tip[1], y, h) if ox else (tip[0], x, w)
+    if not lo + length * MIDDLE - 0.5 <= along <= lo + length * (1 - MIDDLE) + 0.5:
+        found.append(f"the head enters the {side} side near its end")
+    if turn(head, math.atan2(-oy, -ox)) > SQUARE:
+        found.append(f"the head enters the {side} side aslant")
+    if pointing and turn(math.atan2(start[1] - tip[1], start[0] - tip[0]), math.atan2(oy, ox)) > FRONT:
+        found.append(f"the arrow starts away from the front of the {side} side")
+    return found
 
 
 def spline(pts, n=400, closed=False):
@@ -49,10 +108,10 @@ class Pen:
         self.d = ImageDraw.Draw(self.m)
         self.w = width
         self.type = []
-        self.aims = []  # (start, target, head angle) of every arrow that points at a part
+        self.aims = []  # (start, part, tip, head angle, pointing) of every arrowhead
 
-    def aim(self, start, to, back) -> None:
-        self.aims.append((tuple(start), tuple(to), math.atan2(to[1] - back[1], to[0] - back[0])))
+    def aim(self, start, box, tip, back, pointing) -> None:
+        self.aims.append((tuple(start), tuple(box), tuple(tip), math.atan2(tip[1] - back[1], tip[0] - back[0]), pointing))
 
     def stroke(self, pts, seed, drift=1.0, lift=0.45, width=None, closed=False):
         r = random.Random(seed)
@@ -82,9 +141,9 @@ class Pen:
             self.d.ellipse([(x - h) * K, (y - h * 0.9) * K, (x + h) * K, (y + h * 0.9) * K], fill=255)
 
     def ink(self, seed=1):
-        """Uneven edge: blur, add grain, cut again. Stops when an arrow points away from its target."""
-        if wrong := [(a, b) for a, b, head in self.aims if misaimed(a, b, head)]:
-            raise ValueError(f"arrows that do not point the way their target lies from their start (start, target in CSS px): {wrong}")
+        """Uneven edge: blur, add grain, cut again. Stops when an arrowhead does not point straight at its part."""
+        if wrong := [f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}" for start, box, tip, head, pointing in self.aims if (f := faults(start, box, tip, head, pointing))]:
+            raise ValueError("arrowheads that do not point straight at their part (part x, y, w, h and start in CSS px):\n" + "\n".join(wrong))
         a = np.asarray(self.m.filter(ImageFilter.GaussianBlur(K * 0.22)), float) / 255
         g = np.random.default_rng(seed)
         small = g.normal(0, 1, (a.shape[0] // 4 + 1, a.shape[1] // 4 + 1))
@@ -105,12 +164,48 @@ def number(pen, n, x, y):
         pen.type.append((str(n), x, y))
 
 
-def note(pen, n, x, y, to, seed, k=0.62, h=19, gap=6, line=24, head=11):
-    """A number and its arrow. The arrow always starts as an underline below the number, with a gap, then bends once to the target."""
-    if isinstance(to[0], (tuple, list)):
-        return rays(pen, n, x, y, to, seed, head)
-    _arrow(pen, x, y, to, seed, k, h, gap, line, head, first=n is not None)
+def note(pen, n, x, y, parts, seed, h=19, gap=6, line=24, head=11):
+    """A number and its arrows, one to each of `parts` (boxes x, y, w, h; one box or a list). One arrow starts as an
+    underline below the number; several leave the number each from its own point. Each enters the side of its part that
+    faces where it starts, straight."""
+    if isinstance(parts[0], (tuple, list)):
+        number(pen, n, x, y + 1)
+        for i, part in enumerate(parts):
+            side = facing(part, (x, y))
+            tip = tip_on(part, side, (x, y))
+            a = math.atan2(tip[1] - y, tip[0] - x)
+            s = (x + 17 * math.cos(a), y + 17 * math.sin(a) * 0.9)
+            _curve(pen, s, (math.cos(a), math.sin(a)), [], part, side, tip, seed + i * 7, head)
+        return
+    r = random.Random(seed)
+    uy = y + h / 2 + gap
+    side = facing(parts, (x, uy))
+    tip = tip_on(parts, side, (x, uy))
+    s = 1 if tip[0] >= x else -1
+    u = (x + s * line / 2, uy + r.uniform(-0.4, 0.4))
+    if (tip[0] - u[0]) * s < 0:
+        raise ValueError(
+            f"a number at {x:.0f}, {y:.0f} stands straight {'below' if side == 'bottom' else 'above'} its part {parts}: its underline runs past where the arrow enters; move the number aside by half its underline or more"
+        )
+    lead = [(x - s * line / 2, uy + r.uniform(-0.8, 0.8)), (x, uy + r.uniform(-0.3, 0.5))] if n is not None else [(x + s * line * 0.15, uy)]
+    _curve(pen, u, (s, 0), lead, parts, side, tip, seed, head)
     number(pen, n, x, y + 1)
+
+
+def _curve(pen, u, way, lead, part, side, tip, seed, head):
+    """The shaft from `u`, leaving the way `way` points, to `tip`, where it arrives straight into `side` of `part`."""
+    ox, oy = SIDES[side]
+    d = math.dist(u, tip) * 0.45
+    ahead = min(d, max(0.0, ((tip[0] - u[0]) * way[0] + (tip[1] - u[1]) * way[1]) * 0.9))  # never past the tip: no loop
+    bends = (u, (u[0] + way[0] * ahead, u[1] + way[1] * ahead), (tip[0] + ox * d, tip[1] + oy * d), tip)
+
+    def bz(t):
+        return tuple(sum(math.comb(3, i) * (1 - t) ** (3 - i) * t**i * p[a] for i, p in enumerate(bends)) for a in (0, 1))
+
+    pen.stroke([*lead, u, *(bz(t) for t in (0.3, 0.55, 0.8)), tip], seed, 0.35, 0.1)
+    back = (tip[0] + ox, tip[1] + oy)
+    _head(pen, tip, back, seed, head)
+    pen.aim(u, part, tip, back, True)
 
 
 def _head(pen, to, back, seed, head):
@@ -128,63 +223,6 @@ def _head(pen, to, back, seed, head):
 
     pen.stroke([w1, bow(w1, tip, 0.08), tip], seed + 1, 0.1, 0)
     pen.stroke([tip, bow(tip, w2, 0.08), w2], seed + 2, 0.1, 0.4)
-
-
-def rays(pen, n, x, y, tos, seed, head=11, reach=17):
-    """One number, several arrows: each leaves the number from its own point, on the side it heads to, and never meets another."""
-    number(pen, n, x, y + 1)
-    for i, to in enumerate(tos):
-        a = math.atan2(to[1] - y, to[0] - x)
-        s = (x + reach * math.cos(a), y + reach * math.sin(a) * 0.9)
-        q = (s[0] + (to[0] - s[0]) * 0.55, to[1] + (s[1] - to[1]) * 0.35)  # level out before the target
-        path = [s, ((s[0] + q[0]) / 2, (s[1] + q[1]) / 2), q, ((q[0] + to[0]) / 2, to[1] + (q[1] - to[1]) * 0.15), to]
-        pen.stroke(path, seed + i * 7, 0.3, 0.1)
-        _head(pen, to, path[-2], seed + i * 7 + 3, head)
-        pen.aim((x, y), to, path[-2])
-
-
-def hook(pen, n, x, y, to, seed, h=19, gap=6, line=24, head=11, swing=26):
-    """The return arrow: it leaves the number's underline to the right, turns down and around, and arrives level, pointing left, at to."""
-    r = random.Random(seed)
-    uy = y + h / 2 + gap
-    number(pen, n, x, y + 1)
-    e = x + line / 2
-    R = max(swing, (to[1] - uy) / 2)
-    path = [
-        (x - line / 2, uy + r.uniform(-0.8, 0.8)),
-        (x, uy + r.uniform(-0.3, 0.5)),
-        (e, uy),
-        (e + R * 0.75, uy + R * 0.12),
-        (e + R, uy + R * 0.6),
-        (e + R * 0.95, to[1] - R * 0.45),
-        (e + R * 0.55, to[1] - R * 0.05),
-        ((e + to[0]) / 2 + R * 0.1, to[1] + r.uniform(-0.4, 0.4)),
-        to,
-    ]
-    pen.stroke(path, seed, 0.35, 0.1)
-    _head(pen, to, path[-2], seed + 3, head)
-
-
-def _arrow(pen, x, y, to, seed, k, h, gap, line, head, first):
-    """From beside its target the arrow bends twice and arrives level; from above or below, it bends once and arrives upright."""
-    r = random.Random(seed)
-    s = 1 if to[0] >= x else -1
-    uy = y + h / 2 + gap
-    u = (x + s * line / 2, uy + r.uniform(-0.4, 0.4))
-    if abs(to[0] - x) >= abs(to[1] - uy):
-        m = u[0] + (to[0] - u[0]) * 0.5
-        bends = (u, (m, uy), (m, to[1]), to)
-    else:
-        bends = (u, (u[0] + (to[0] - u[0]) * k, uy), to)
-
-    def bz(t):
-        n = len(bends) - 1
-        return tuple(sum(math.comb(n, i) * (1 - t) ** (n - i) * t**i * p[a] for i, p in enumerate(bends)) for a in (0, 1))
-
-    start = [(x - s * line / 2, uy + r.uniform(-0.8, 0.8)), (x, uy + r.uniform(-0.3, 0.5))] if first else [(x + s * line * 0.15, uy)]
-    pen.stroke([*start, u, *(bz(t) for t in (0.3, 0.55, 0.8)), to], seed, 0.35, 0.1)
-    _head(pen, to, bz(0.84), seed, head)
-    pen.aim((x, uy), to, bz(0.84))
 
 
 def loop(pen, x, y, w, h, seed):
@@ -240,18 +278,23 @@ def bracket(pen, n, side, edge, a, b, seed, curly=False, gap=7, depth=9):
     number(pen, n, x, y + 1)
 
 
-def underline(pen, x0, x1, y, seed):
-    """A line under a long part such as a bar: drawn left to right, a little uneven, lifting at the end."""
-    r = random.Random(seed)
-    n = max(3, int((x1 - x0) / 90))
-    pts = [(x0 + (x1 - x0) * i / n + r.uniform(-1, 1) * (0 < i < n), y + r.uniform(-0.9, 0.9)) for i in range(n + 1)]
-    pen.stroke(pts, seed, 0.5, 0.35)
-
-
-def arrow(pen, pts, seed, head=11):
-    """A drawn line and its two-stroke head, for the diagrams."""
-    r = random.Random(seed)
+def link(pen, a, a_side, b, b_side, seed, via=(), both=False, a_at=0.5, b_at=0.5, lead=None):
+    """A line of the diagrams from `a_side` of box `a` to `b_side` of box `b`, leaving and arriving straight, through `via`
+    on the way; its head points at `b`, and with both at `a` too. a_at, b_at: where along each side, 0 to 1; lead: how
+    far the line runs straight from each end (a share of its length when None)."""
+    s, e = beside(a, a_side, a_at), beside(b, b_side, b_at)
+    d = lead or min(40, max(12, math.dist(s, e) * 0.3))
+    (ax, ay), (bx, by) = SIDES[a_side], SIDES[b_side]
+    pts = [s, (s[0] + ax * d, s[1] + ay * d), *via, (e[0] + bx * d, e[1] + by * d), e]
     pen.stroke(pts, seed, 0.5, 0.1)
+    _end(pen, pts, b, seed + 1, 11)
+    if both:
+        _end(pen, pts[::-1], a, seed + 5, 11.8)
+
+
+def _end(pen, pts, box, seed, head):
+    """The head at the end of `pts`, along the line's last stretch."""
+    r = random.Random(seed)
     to = pts[-1]
     path, L = spline(pts, 200)
     q = path[-12 if L < 150 else -5]
@@ -259,18 +302,5 @@ def arrow(pen, pts, seed, head=11):
     for k, (a, length) in enumerate(((r.uniform(0.5, 0.62), head * 1.08), (-r.uniform(0.46, 0.58), head * 0.92))):
         w = (to[0] - length * math.cos(t + a), to[1] - length * math.sin(t + a))
         m = ((w[0] + to[0]) / 2, (w[1] + to[1]) / 2 + 0.4)
-        pen.stroke([w, m, to] if k == 0 else [to, m, w], seed + 1 + k, 0.1, 0 if k == 0 else 0.4)
-
-
-def both(pen, pts, seed):
-    """An arrow with a head at each end."""
-    arrow(pen, pts, seed)
-    r = random.Random(seed + 9)
-    to = pts[0]
-    path, L = spline(pts, 200)
-    q = path[11 if L < 150 else 4]
-    t = math.atan2(to[1] - q[1], to[0] - q[0])
-    for k, (a, length) in enumerate(((r.uniform(0.5, 0.62), 11.8), (-r.uniform(0.46, 0.58), 10.2))):
-        w = (to[0] - length * math.cos(t + a), to[1] - length * math.sin(t + a))
-        m = ((w[0] + to[0]) / 2, (w[1] + to[1]) / 2 + 0.4)
-        pen.stroke([w, m, to] if k == 0 else [to, m, w], seed + 5 + k, 0.1, 0 if k == 0 else 0.4)
+        pen.stroke([w, m, to] if k == 0 else [to, m, w], seed + k, 0.1, 0 if k == 0 else 0.4)
+    pen.aim(pts[0], box, to, q, False)

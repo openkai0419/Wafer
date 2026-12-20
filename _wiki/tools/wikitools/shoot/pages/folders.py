@@ -99,10 +99,9 @@ def compose() -> None:
     bar = im.crop(BAR)
 
     def add(note, box):
-        bx, by, bw, bh = 152, 36, 27, 23
-        box(bx - 4, by - 4, bw + 8, bh + 8)
-        to = (bx + bw / 2 + 2, by + bh + 12)
-        note(None, to[0] + 28, to[1] + 24.5, to, k=0.85)
+        ring = (148, 32, 35, 31)
+        box(*ring)
+        note(None, ring[0] + ring[2] / 2 + 30, ring[1] + ring[3] + 36, ring)
 
     annotate(bar, "folder_add", 80, add)
     collecting_bar()
@@ -111,8 +110,9 @@ def compose() -> None:
     def base(note, box):
         y, h = 532 - DB_TOP, 19
         for n, (x, w, nx) in enumerate(((7, 19, -22), (31, 20, 78), (54, 151, 196)), 1):
-            box(x - 1, y - 2, w + 2, h + 4)
-            note(n, nx, 558 - DB_TOP + 30, (x + w / 2, y + h + 10), k=0.85)
+            ring = (x - 1, y - 2, w + 2, h + 4)
+            box(*ring)
+            note(n, nx, 558 - DB_TOP + 30, ring)
 
     annotate(db, "folder_db", 90, base)
     tree_menus()
@@ -122,10 +122,10 @@ def compose() -> None:
 def collecting_bar() -> None:
     """The Toolbar while collecting, its thin bar pointed at from the left: it runs in the gap between two rows of buttons,
     too narrow for a ring or an underline."""
-    x, y, _, h = record("collecting")[PROGRESS][0][:4]
+    x, y, w, h = record("collecting")[PROGRESS][0][:4]
 
     def draw(note):
-        note(None, -48, y + h / 2 - 15.5, (x - 5, y + h / 2))
+        note(None, -48, y + h / 2 - 15.5, (x, y, w, h))
 
     annotate(load("collecting").crop(BAR), "collecting", 85, draw)
 
@@ -148,9 +148,9 @@ def tree_menus() -> None:
     def draw(p):
         for n, (x, y, item_w, side) in enumerate(((left + ax, G + ay, 112, -1), (right + bx, G + by, 104, 1)), 1):
             ring_x, ring_y = x + 30, y + ITEM_Y
-            pen.loop(p, ring_x, ring_y, item_w, 22, 120 + n)
-            to = (ring_x - 8 if side < 0 else ring_x + item_w + 8, ring_y + 11)
-            pen.note(p, n, G / 2 if side < 0 else w - G / 2, to[1] - 15.5, to, 130 + n)
+            ring = (ring_x, ring_y, item_w, 22)
+            pen.loop(p, *ring, 120 + n)
+            pen.note(p, n, G / 2 if side < 0 else w - G / 2, ring_y + 11 - 15.5, ring, 130 + n)
 
     scene("folder_menus", w, h, [(a, left, G), (b, right, G)], draw, 120)
 
@@ -167,8 +167,8 @@ def manager() -> None:
             _, y, _, gh, _ = groups[title]
             brace(n, "right", w, y + 3, y + gh - 3)
         x, y, bw, bh, _ = data["save_btn"][0]
-        box(x - 3, y - 3, bw + 6, bh + 6)
-        to = (x + bw / 2, y + bh + 11)
-        note(4, to[0] - 22, h + 18, to, k=0.85)
+        ring = (x - 3, y - 3, bw + 6, bh + 6)
+        box(*ring)
+        note(4, x - 24, h + 18, ring)
 
     annotate(im, "db_manager", 150, draw)

@@ -90,27 +90,15 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 
-## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
+## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール 速さ 速度 ループ 繰り返し speed loop query_on_loop AutoScroll"}
 
-ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。メニューの **Widgets › GridViewer › AutoScroll** を選択すると、開始／停止を切り替えられます。
+ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。メニューの **Widgets › GridViewer › AutoScroll** を選択すると、開始／停止を切り替えられます。
 
-※ サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。
+※ 速さや、最後まで進んだら先頭へ戻る設定について、くわしくは「[GridViewerパネルのコマンド](commands-grid.md#grid.toggle_autoscroll)」をご覧ください。
 
 ※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
 
 ![ホイールクリックで GridViewerパネルが自動でスクロールするところ](autoscroll)
-
-## 自動スクロールの設定を変更する {#autoscroll-options data-alias="自動スクロール 速さ 速度 ループ 繰り返し speed loop query_on_loop AutoScroll"}
-
-メニューの **Widgets › GridViewer › AutoScroll** から、自動スクロールの設定を変更できます。この項目の右端のボタンをクリックすると、次の設定の画面が表示されます。**Save** をクリックすると保存され、次からその設定でスクロールします。
-
-※ 右端のボタンの使い方について、くわしくは「[メニューの使い方](menu.md#choose)」をご覧ください。
-
-| 設定 | 内容 |
-|---|---|
-| speed | 速さ（初期設定は 50）<br>数値が大きいほど速い |
-| loop | 最後まで進んだら先頭へ戻って続ける（初期設定はオフ） |
-| query_on_loop | 先頭へ戻るたびに検索をやり直す（初期設定はオフ） |
 
 ## FileViewerパネルに合わせてスクロールする {#sync data-alias="同期 追従 連動 ついてくる 自動スクロール Sync with FileViewer"}
 
@@ -147,11 +135,9 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックし、size に 4〜40 の数値を入力して **Execute** をクリックすると、サイズが変わります。**Save** をクリックすると数値が保存されます。初期設定は 8 です。
+メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#grid.set_overlay_size)」をご覧ください。
 
 ※ マークの付け方について、くわしくは「[マークのコマンド](commands-mark.md)」をご覧ください。
-
-![Widgets › GridViewer の Overlay badge size の右端のボタン](badge_menu)
 
 ## ファイルをコピー・移動する {#transfer data-alias="ドラッグ ドロップ ドラッグアンドドロップ D&D 持ち出す 取り込む コピー 移動 エクスプローラー"}
 

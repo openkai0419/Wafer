@@ -43,6 +43,14 @@ def sketch(name, w, h, seed, strokes):
     drawing(name, w, h, seed, draw)
 
 
+PICTURES = {
+    "wide": {"tray": (170, 494, 104, 48), "viewer": (117, 0, 210, 147), "webui": (117, 228, 210, 147), "db": (476, 157, 72, 60), "indexer": (656, 157, 72, 60), "folder": (821, 157, 72, 60)},
+    "tall": {"tray": (108, 186, 104, 48), "viewer": (32, 0, 116, 81.2), "webui": (172, 0, 116, 81.2), "db": (74, 566, 72, 60), "indexer": (74, 392, 72, 60), "folder": (214, 392, 72, 60)},
+}  # the pictures of the diagram's nodes over map_wide and map_tall (CSS px), as the theme lays them out on structure.html
+CAPTION = 52.8  # the name and the line below a node's picture
+DRAWN = {"db": (12, 6, 48, 49), "indexer": (12, 8, 48, 47), "folder": (6, 8, 60, 45)}  # the ink inside each drawing of sketches()
+
+
 def sketches() -> None:
     """The drawings of the diagram: a folder, the indexer's lens, the database."""
     folder = [(6, 50), (6, 30), (6, 12), (9, 8), (26, 8), (32, 15), (48, 15), (63, 15), (66, 18), (66, 34), (66, 50), (63, 53), (36, 53), (9, 53), (6, 50)]
@@ -58,26 +66,42 @@ def sketches() -> None:
     sketch("s_database", 72, 60, 51, [(oval(36, 13, 24, 7, -90, 270, 13), True), (side, False), ([(12, 30), (18, 35), (36, 37.5), (54, 35), (60, 30)], False)])
 
 
+def node(layout: str, name: str, whole: bool = False) -> tuple[float, float, float, float]:
+    """A node of the diagram over the map of `layout`: the ink of its drawing (its picture for a screen), or with whole
+    the picture and the name and line below it."""
+    x, y, w, h = PICTURES[layout][name]
+    if whole:
+        return (x, y, w, h + CAPTION)
+    ix, iy, iw, ih = DRAWN.get(name, (0, 0, w, h))
+    return (x + ix, y + iy, iw, ih)
+
+
 def maps() -> None:
-    """The arrows of the diagram, wide and tall."""
+    """The lines of the diagram, wide and tall: each leaves one node and points at another, straight into its side."""
 
     def wide(p):
-        pen.arrow(p, [(336, 73), (384, 88), (432, 122), (464, 164)], 310)
-        pen.arrow(p, [(336, 301), (384, 286), (430, 250), (460, 208)], 313)
-        pen.arrow(p, [(648, 188), (622, 186), (594, 187), (560, 188)], 316)
-        pen.arrow(p, [(738, 188), (762, 186), (788, 187), (812, 188)], 319)
-        pen.both(p, [(222, 486), (221, 470), (222, 454), (222, 438)], 301)
-        pen.both(p, [(150, 542), (82, 540), (50, 516), (42, 460), (41, 300), (42, 147), (50, 99), (76, 77), (108, 73)], 304)
-        pen.both(p, [(294, 542), (452, 543), (612, 540), (670, 524), (690, 482), (693, 396), (692, 282)], 307)
+        def n(name, whole=False):
+            return node("wide", name, whole)
+
+        pen.link(p, n("viewer"), "right", n("db"), "left", 310, a_at=0.5, b_at=0.3)
+        pen.link(p, n("webui"), "right", n("db"), "left", 313, a_at=0.5, b_at=0.7)
+        pen.link(p, n("indexer"), "left", n("db"), "right", 316)
+        pen.link(p, n("indexer"), "right", n("folder"), "left", 319)
+        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 301, both=True)
+        pen.link(p, n("tray"), "left", n("viewer"), "left", 304, via=[(50, 516), (42, 460), (41, 300), (42, 147), (60, 80)], both=True)
+        pen.link(p, n("tray"), "right", n("indexer", True), "bottom", 307, via=[(452, 518), (612, 516), (668, 500), (690, 462)], both=True)
 
     def tall(p):
-        pen.both(p, [(132, 178), (126, 166), (118, 154), (108, 142)], 331)
-        pen.both(p, [(188, 178), (194, 166), (202, 154), (212, 142)], 334)
-        pen.both(p, [(134, 344), (128, 356), (122, 370), (118, 386)], 337)
-        pen.arrow(p, [(110, 512), (109, 526), (110, 542), (110, 558)], 340)
-        pen.arrow(p, [(154, 422), (170, 421), (190, 422), (208, 422)], 343)
-        pen.arrow(p, [(27, 48), (16, 60), (12, 100), (12, 320), (13, 540), (22, 584), (42, 597), (68, 597)], 346)
-        pen.arrow(p, [(293, 48), (304, 60), (308, 100), (308, 320), (307, 540), (294, 584), (256, 597), (154, 597)], 349)
+        def n(name, whole=False):
+            return node("tall", name, whole)
+
+        pen.link(p, n("tray"), "top", n("viewer", True), "bottom", 331, a_at=0.3, b_at=0.75, both=True)
+        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 334, a_at=0.7, b_at=0.25, both=True)
+        pen.link(p, n("tray", True), "bottom", n("indexer"), "top", 337, a_at=0.27, b_at=0.73, both=True)
+        pen.link(p, n("indexer", True), "bottom", n("db"), "top", 340)
+        pen.link(p, n("indexer"), "right", n("folder"), "left", 343)
+        pen.link(p, n("viewer"), "left", n("db"), "left", 346, via=[(12, 60), (12, 320), (13, 540), (22, 584), (50, 597)], lead=12)
+        pen.link(p, n("webui"), "right", n("db"), "right", 349, via=[(308, 60), (308, 320), (307, 540), (294, 584), (170, 597)], lead=12)
 
     drawing("map_wide", 904, 597, 61, wide)
     drawing("map_tall", 320, 682, 62, tall)
@@ -100,8 +124,9 @@ def quit_all() -> None:
     def ring(p):
         by = G + b.height / 2 - 27
         bx = G + a.width / 2 + 6
-        pen.loop(p, bx + 8, by + 3, b.width / 2 - 16, 21, 210)
-        pen.note(p, None, bx + b.width / 2 + 30, by - 38, (bx + b.width / 2 - 1, by + 13), 220, k=0.5)
+        ring = (bx + 8, by + 3, b.width / 2 - 16, 21)
+        pen.loop(p, *ring, 210)
+        pen.note(p, None, ring[0] + ring[2] + 46, ring[1] + ring[3] / 2 - 15.5, ring, 220)
 
     menus_with_ring("quit", [(a, (G * 2, G * 2)), (b, (G * 2 + a.width + 12, G * 2))], (w, h), ring, 210)
 
@@ -119,7 +144,8 @@ def tray() -> None:
             lay(c, im, px * 2, py * 2, r, edge, dark)
         p = pen.Pen(w, h)
         cx, cy = G + x, by + 24
-        pen.loop(p, cx - 15, cy - 15, 30, 30, 230)
-        pen.note(p, None, cx + 33, by + 48 + 30, (cx + 3, cy + 19), 230, k=0.6)
+        ring = (cx - 15, cy - 15, 30, 30)
+        pen.loop(p, *ring, 230)
+        pen.note(p, None, cx + 33, by + 48 + 30, ring, 230)
         ink_over(c, p.ink(230), color)
         save(c, "tray" + theme)

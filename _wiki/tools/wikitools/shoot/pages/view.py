@@ -74,15 +74,16 @@ def named_panels() -> None:
     def at(name):
         return [v * k + (dy if i == 1 else 0) for i, v in enumerate(g[name][0][:4])]
 
-    def draw(note, box, brace, under, hooked):
+    def draw(note, box, brace):
         _, y, _, _ = at("WorkspaceToolbarWidget")
         _, y2, _, h2 = at("IconButtonBar")
         brace(1, "left", 0, y + 2, y2 + h2 - 1)
         _, y, _, bh = at("LazyFolderTreeView")
         brace(2, "left", 0, y + 3, y + bh - 3)
         x, y, bw, bh = at("SearchContainer")
-        under(x + 4, x + bw - 4, y + bh + 9)
-        hooked(3, x + bw - 14, -30, (x + bw + 3, y + bh + 9))
+        ring = (x - 2, y - 2, bw + 4, bh + 4)
+        box(*ring)
+        note(3, x + bw * 0.75 + 30, -36, ring)
         x, _, bw, _ = at("GridView")
         brace(4, "bottom", h, x + 3, x + bw - 3)
         _, y, _, bh = at("ContentViewerWidget")
@@ -100,8 +101,9 @@ def view_flow() -> None:
     panels = panels.resize((round(panels.width * k), round(panels.height * k)), Image.LANCZOS)
 
     def flow(note, box, brace):
-        box((216 - PANELS_X) * k, 255 * k, 206 * k, 146 * k)
-        note(1, -30, 330 * k, ((216 - PANELS_X - 6) * k, 330 * k))
+        ring = ((216 - PANELS_X) * k, 255 * k, 206 * k, 146 * k)
+        box(*ring)
+        note(1, -30, (255 + 73) * k - 15.5, ring)
         w = panels.width / 2
         brace(2, "right", w, 8 * k, 304 * k)
         brace(3, "right", w, 318 * k, 612 * k)

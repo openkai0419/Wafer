@@ -26,8 +26,8 @@ def compose() -> None:
     (x, y, w, h, _) = next(b for b in record("version")["QPushButton"] if b[4] == "Copy")
 
     def draw(note, box):
-        box(x - 3, y - 3, w + 6, h + 6)
-        to = (x + w / 2 - 2, y + h + 12)
-        note(None, to[0] - 28, im.height / 2 + 24, to, k=0.85)
+        ring = (x - 3, y - 3, w + 6, h + 6)
+        box(*ring)
+        note(None, x + w / 2 - 50, im.height / 2 + 24, ring)
 
     annotate(im, "version", 140, draw)

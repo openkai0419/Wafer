@@ -8,17 +8,14 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, click_ring, cursor, font, load, mask, mat, menu, poster, record, video
+from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, click_ring, cursor, font, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
 LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spiral")
 # media name: the command that sets the orientation
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
-SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "badge_menu"]
-# media name: (the first and last item of the rows of Widgets > GridViewer it shows, the item whose options button it rings)
-MENU_ROWS = {"badge_menu": ("Settings", "Toggle cell overlay", "Overlay badge size")}
-ROW_PAD = 6  # CSS px of the menu kept above the first row and below the last
+SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll"]
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 # the auto-scroll film: a GridViewer as wide as a film of the text column once its scroll bar is cut off
 SCROLL_WINDOW = split(scenes.H, (268, 690), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
@@ -48,7 +45,6 @@ SCROLL_BAR = 24  # 2x px left off its right: the scroll bar, which would stand s
 
 def capture(app: App) -> None:
     scenes.windows(app, "big_standard")
-    scenes.main_menu(app, "gmenu", "Widgets", "GridViewer", tall=True)
     if "zoom_00" in app.taken:
         return
     app.at_scale(2.0)
@@ -113,37 +109,6 @@ def compose() -> None:
     for theme in THEMES:
         film(theme)
         autoscroll_film(strip, theme)
-    for name, rows in MENU_ROWS.items():
-        menu_rows(name, *rows)
-
-
-def menu_rows(name: str, first: str, last: str, item: str) -> None:
-    """Some rows of Widgets > GridViewer, the options button at the right end of `item` ringed and pointed at from the right.
-    The menu is higher than the screen at 2x, so Qt lays it out in two columns; the rows are cut from the column of `item`."""
-    data = record("gmenu_0")
-    labels = {text: (x, y, w, h) for x, y, w, h, text in data["QLabel"]}
-    if item not in labels:
-        raise RuntimeError(f"{name}: the menu taken as Widgets > GridViewer has no item {item!r}")
-    def inside(box, row):
-        return row[0] <= box[0] < row[0] + row[2] and row[1] <= box[1] < row[1] + row[3]
-
-    def span(text):
-        """The top and bottom of the row of an item, or of a heading, which has no row."""
-        row = next((r for r in data["commandMenuRow"] if inside(labels[text], r)), None)
-        return (row[1], row[1] + row[3]) if row else (labels[text][1], labels[text][1] + labels[text][3])
-
-    row = next(r for r in data["commandMenuRow"] if inside(labels[item], r))
-    bx, by, bw, bh = next(b[:4] for b in data["QToolButton"] if inside(b, row))
-    rim = 2  # menu() cuts 4 px (2x) of rim off the left and top
-    top, bottom = max(rim, span(first)[0] - ROW_PAD), span(last)[1] + ROW_PAD
-    im = menu("gmenu_0").crop(((row[0] - rim) * 2, (top - rim) * 2, (row[0] - rim + row[2]) * 2, (bottom - rim) * 2))
-    x, y = bx - row[0], by - top
-
-    def draw(note, box):
-        box(x - 3, y - 3, bw + 6, bh + 6)
-        note(None, im.width / 2 + 46, y + bh / 2 + 4, (x + bw + 7, y + bh / 2))
-
-    annotate(im, name, 260, draw)
 
 
 def overview() -> None:
@@ -157,14 +122,15 @@ def overview() -> None:
     def at(name):
         return [v * k + (dy if i == 1 else 0) for i, v in enumerate(g[name][0][:4])]
 
-    def draw(note, box, brace, under, hooked):
+    def draw(note, box, brace):
         x, _, bw, _ = at("GridView")
         brace(1, "bottom", h, x + 3, x + bw - 3)
         _, y, _, bh = at("LazyFolderTreeView")
         brace(2, "left", 0, y + 3, y + bh - 3)
         x, y, bw, bh = at("SearchContainer")
-        under(x + 4, x + bw - 4, y + bh + 9)
-        hooked(3, x + bw - 14, -30, (x + bw + 3, y + bh + 9))
+        ring = (x - 2, y - 2, bw + 4, bh + 4)
+        box(*ring)
+        note(3, x + bw * 0.75 + 30, -36, ring)
         _, y, _, bh = at("ContentViewerWidget")
         brace(4, "right", w, y + 3, y + bh - 3)
         _, y, _, bh = at("MetaViewerWidget")

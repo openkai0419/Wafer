@@ -2,9 +2,9 @@ title: ViewerPlugin
 lead: FileViewerパネルでファイルを表示するプラグインです。
 alias: ビューア 表示 プラグイン
 
-## 役割 {#role data-alias="役割 グループ 標準パネル"}
+## 役割 {#role data-alias="役割 グループ Viewer 表示できる形式"}
 
-ViewerPlugin は、標準パネル（[Panel メニュー](menu.md)の Core のラベルの下にあるパネル）に乗る画面の部品の 1 つで、FileViewerパネルの中身を受け持ちます。インストールすると、FileViewerパネルで表示できるファイルの種類と、表示中にできる操作が増えます。
+ViewerPlugin は、Viewer を拡張するもののうち、表示できる形式を増やすものの 1 つで、FileViewerパネルの中身を受け持ちます。インストールすると、FileViewerパネルで表示できるファイルの種類と、表示中にできる操作が増えます。
 
 ※ ほかの種類とグループは「[種類の一覧](kinds.md)」をご覧ください。
 

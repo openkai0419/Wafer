@@ -11,7 +11,7 @@ from html import unescape
 from pathlib import Path
 
 from wikitools import lists, menus
-from wikitools.parts import PATH_SEPARATOR, Body, Node, parse
+from wikitools.parts import PATH_SEPARATOR, PLUGIN_ITEMS, Body, Node, is_item, is_plugin, parse
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 WORDS = {
@@ -64,6 +64,13 @@ RULE_OPTION_MISSING = "オプションの説明が無い・空"
 RULE_OPTION_EXTRA = "アプリに無いオプションの説明"
 RULE_LEAD_MISSING = "コマンドのページの説明文が無い・空"
 RULE_PANEL_ORDER = "パネルの並びが Panel メニューの順でない"
+RULE_PLUGIN_MISSING = "拡張機能のページに無いプラグイン"
+RULE_PLUGIN_EXTRA = "アプリに無いプラグイン"
+RULE_PLUGIN_DEFAULT = "プラグインの初期設定がアプリと違う"
+RULE_KIND_ORDER = "種類の見出しが種類の一覧の順でない"
+RULE_LOCAL_LINK = "ページ内のリンク先が無い"
+FILES_ITEM = PLUGIN_ITEMS[1]  # its text is the extensions alone, not a sentence
+DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 
 
@@ -117,8 +124,15 @@ def text_rows(body: Body) -> list[tuple[str, str]]:
         in_steps = any(a.tag == "ol" and _has_class(a, "steps") for a in above)
         in_opts = any(_has_class(a, "opts") for a in above)
         kind, drop = None, ()
+        item = next((a for a in reversed(above) if is_item(a)), None)
         if node.tag == "h2":
             kind, drop = "h2", ("em",)
+        elif node.tag == "span" and parent is not None and parent.tag == "h3":
+            kind = "label"  # a plugin's name, as the app shows it
+        elif node.tag == "li" and item is not None and parent is not None and parent.tag == "ul":
+            kind = "p"
+        elif node.tag == "p" and item is not None and item.children[0].text() == FILES_ITEM and not node.text().startswith("※ "):
+            kind = "files"
         elif node.tag == "span" and parent is not None and parent.tag == "li" and in_steps:
             kind, drop = "step", ("small",)
         elif node.tag == "small" and in_steps:
@@ -205,17 +219,21 @@ def check_links(site: Site) -> list[Finding]:
     ids = {page: _ids(body) for page, body in site.pages.items()}
     for page, body in site.pages.items():
         for node, _ in _walk(parse(body.html)):
-            match = re.fullmatch(r"([\w-]+)\.html#(.+)", node.get("href") or "") if node.tag == "a" else None
+            href = (node.get("href") or "") if node.tag == "a" else ""
+            match = re.fullmatch(r"([\w-]+)\.html#(.+)", href)
             if match and match[2] not in ids.get(match[1], set()):
                 found.append(Finding(page, RULE_BROKEN_LINK, f"{match[1]}.html#{match[2]}"))
+            if href.startswith("#") and href[1:] not in ids[page]:
+                found.append(Finding(page, RULE_LOCAL_LINK, href))
     return found
 
 
 def check_aside(page: str, body: Body) -> list[Finding]:
     """A section holds at most one picture, clip or table: they stand to the right of its text, one per heading."""
     found = []
-    for node in parse(body.html):
-        if isinstance(node, Node) and node.tag == "section":
+    for node, _ in _walk(parse(body.html)):
+        holder = node.tag == "section" or (node.tag == "div" and _has_class(node, "body"))
+        if holder:
             beside = [c for c in node.children if isinstance(c, Node) and c.tag in ("figure", "table")]
             if len(beside) > 1:
                 found.append(Finding(page, RULE_ONE_ASIDE, f"#{node.get('id')}: {len(beside)}"))
@@ -284,6 +302,46 @@ def check_menu_names(site: Site, app: lists.AppLists) -> list[Finding]:
     return found
 
 
+def page_plugins(body: Body) -> list[tuple[str, str, str]]:
+    """(kind, name, default) of the plugins an extension page shows: each ### under the ## of its kind (ViewerPlugin)."""
+    kinds = {lists.kind_title(kind): kind for kind in lists.KINDS}
+    found, kind = [], ""
+    for node in parse(body.html):
+        if not isinstance(node, Node) or node.tag != "section":
+            continue
+        heading = node.children[0]
+        if is_plugin(node):
+            name = _text(heading.children[0]).strip()
+            default = next((_text(c).split()[-1] for c in heading.children[1:] if isinstance(c, Node) and c.tag == "small"), "")
+            found.append((kind, name, default))
+        else:
+            kind = kinds.get(_text(heading).strip(), "")
+    return found
+
+
+def check_plugins(site: Site, app: lists.AppLists) -> list[Finding]:
+    """An extension page shows each plugin of the extension once, under its type's heading in the order of the types,
+    with the app's default (on or off); and none the app does not have."""
+    found: list[Finding] = []
+    for extension in app.extensions:
+        page = lists.EXTENSION_PAGE.format(extension)
+        body = site.pages.get(page)
+        if body is None or not is_written(body):
+            continue
+        shown = page_plugins(body)
+        wanted = {(p["kind"], p["name"]): DEFAULTS[p["enabled"]] for p in app.plugins if p["extension"] == extension}
+        for kind, name, default in shown:
+            if (kind, name) not in wanted:
+                found.append(Finding(page, RULE_PLUGIN_EXTRA, f"{kind} {name}"))
+            elif default != wanted[(kind, name)]:
+                found.append(Finding(page, RULE_PLUGIN_DEFAULT, f"{kind} {name}: {default or '（なし）'} → {wanted[(kind, name)]}"))
+        found += [Finding(page, RULE_PLUGIN_MISSING, f"{kind} {name}") for kind, name in wanted if (kind, name) not in {s[:2] for s in shown}]
+        ranks = [lists.KINDS.index(kind) for kind, _, _ in shown if kind in lists.KINDS]
+        if ranks != sorted(ranks):
+            found.append(Finding(page, RULE_KIND_ORDER, " → ".join(dict.fromkeys(lists.kind_title(k) for k, _, _ in shown if k))))
+    return found
+
+
 def check_lists(root: Path) -> list[Finding]:
     """What the app has and no page lists, and panels.toml out of the Panel menu's order."""
     app, panels = lists.load(root), lists.load_panels(root)
@@ -343,7 +401,7 @@ LOOK = r"""() => {
     const c = cs(e), kind = `${c.fontSize}/${c.fontWeight}`, a = lum(rgb(c.color)), b = lum(behind(e));
     if (!TYPE.includes(kind)) say(`文字の大きさ・太さが表にない ${kind}`, e);
     if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < __RATIO__) say('文字が背景に対して読みにくい', e);
-    if (c.fontWeight === '700' && !e.closest('h1,h2,button,summary,.brand,.cards a,.opts,.menu,.where')) say('文中の太字', e);
+    if (c.fontWeight === '700' && !e.closest('h1,h2,h3,h4,button,summary,.brand,.cards a,.opts,.menu,.where')) say('文中の太字', e);
   }
   const colors = (e) => [e, ...e.querySelectorAll('*')].flatMap((x) => [null, '::before', '::after'].flatMap((p) => {
     const c = cs(x, p); if (p && c.content === 'none') return [];
@@ -352,7 +410,7 @@ LOOK = r"""() => {
   all('button, summary', (e) => { if (!colors(e).includes(green)) say('操作するボタンに緑の印がない', e); });
   all('button, summary, .opts, .cards a', (e) => { const c = colors(e); if (c.includes(green) && c.includes(blue)) say('1 つの部品に青と緑が混ざっている', e); });
   all('.opts', (e) => { if ([...e.querySelectorAll('span')].filter((x) => cs(x).borderTopColor === green).length !== 1) say('1 つ選ぶ一覧の緑が 1 行でない', e); });
-  all('main a[href^="#"]', (e) => say('本文にページ内移動がある', e));
+  all('main a[href^="#"]', (e) => { if (!document.getElementById(e.getAttribute('href').slice(1))?.matches('section.plugin')) say('本文にページ内移動がある', e); });
   all('main :is(img, video)', (e) => {
     if (!e.closest('.shot')) say('画像にフチがない', e);
     if (e.closest('.map')) return;

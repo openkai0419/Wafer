@@ -17,6 +17,11 @@ PLAY_BUTTON = '<button class="play" type="button"><span class="stop">動画を�
 INLINE_NUMBER = re.compile(r"（(\d+)）")
 PATH_SEPARATOR = " › "
 PAGE_LINK = re.compile(r"([\w-]+)\.md(#[^\s#?/]+)?")
+# The fixed items of a plugin (#### under its ### name), in this order; a plugin leaves out the ones it has no use for.
+PLUGIN_ITEMS = ("概要", "対応拡張子", "追加されるもの", "できること")
+PLUGIN = "plugin"
+ITEM = "item"
+SUB = "sub"  # marks a contents entry one step in (a plugin under its kind)
 
 
 MARKDOWN_IMAGE = "data-markdown"
@@ -63,7 +68,7 @@ class Body:
     lead: str
     alias: str
     html: str
-    toc: list[tuple[str, str]]
+    toc: list[tuple[str, ...]]  # (id, text), or (id, text, SUB) for an entry one step in
 
 
 class Node:
@@ -304,14 +309,44 @@ class Converter:
         self.inline(node.children)
         return node
 
+    def heading(self, node):
+        ident = node.get("id")
+        if not ident:
+            self.fail(node.text(), f"heading '{node.text()}' has no id")
+        return ident
+
+    def plugin(self, node):
+        """### <plugin name>: a frame of its own, its name in the contents one step in under the kind's ##."""
+        ident, title, default = self.heading(node), node.text(), node.get("data-default")
+        attrs = [("id", ident), ("class", PLUGIN)] + [(k, node.get(k)) for k in ("data-alias",) if node.get(k) is not None]
+        node.attrs = []
+        self.inline(node.children)
+        node.children = [element("span", node.children)]
+        if default:
+            node.children.append(element("small", [f"初期設定 {default}"], class_="default"))
+        section = element("section", [node])
+        section.attrs = attrs
+        return section, (ident, title, SUB)
+
+    def item(self, node, plugin):
+        """#### <item> of a plugin: a row, its name on the left and its text, picture or table on the right."""
+        name = node.text()
+        if name not in PLUGIN_ITEMS:
+            self.fail(f"#### {name}", f"'{name}' is not one of the plugin items {', '.join(PLUGIN_ITEMS)}")
+        before = [PLUGIN_ITEMS.index(item.children[0].text()) for item in plugin.children if is_item(item)]
+        if before and PLUGIN_ITEMS.index(name) <= max(before):
+            self.fail(f"#### {name}", f"'{name}' must come in the order {', '.join(PLUGIN_ITEMS)}")
+        ident = self.heading(node)
+        node.attrs = []
+        return element("div", [node, element("div", [], class_="body")], class_=ITEM, id=ident)
+
     def sections(self, nodes):
         out, current = [], None
         toc = []
         for node in nodes:
-            if isinstance(node, Node) and node.tag == "h2":
-                ident = node.get("id")
-                if not ident:
-                    self.fail(node.text(), f"heading '{node.text()}' has no id")
+            tag = node.tag if isinstance(node, Node) else None
+            if tag == "h2":
+                ident = self.heading(node)
                 attrs = [(k, node.get(k)) for k in ("id", "data-alias", "class") if node.get(k) is not None]
                 node.attrs = []
                 self.inline(node.children)
@@ -319,6 +354,20 @@ class Converter:
                 current.attrs = attrs
                 out.append(current)
                 toc.append((ident, node.text()))
+            elif tag == "h3":
+                current, entry = self.plugin(node)
+                out.append(current)
+                toc.append(entry)
+            elif tag == "h4":
+                if not is_plugin(current):
+                    self.fail(f"#### {node.text()}", f"'{node.text()}' must be under a ### plugin name")
+                current.children.append(self.item(node, current))
+            elif is_plugin(current):
+                if isinstance(node, str) and not node.strip():
+                    continue
+                if not is_item(current.children[-1]):
+                    self.fail(node.text() if isinstance(node, Node) else node, "a plugin's text must be under one of its #### items")
+                current.children[-1].children[1].children.append(self.block(node))
             elif current is not None:
                 current.children.append(self.block(node))
             else:
@@ -326,7 +375,17 @@ class Converter:
         for node in out:
             if isinstance(node, Node) and node.tag == "section":
                 node.children = group_notes(node.children)
+                for item in filter(is_item, node.children):
+                    item.children[1].children = group_notes(item.children[1].children)
         return group_notes(out), toc
+
+
+def is_plugin(node) -> bool:
+    return isinstance(node, Node) and node.tag == "section" and node.get("class") == PLUGIN
+
+
+def is_item(node) -> bool:
+    return isinstance(node, Node) and node.get("class") == ITEM
 
 
 def is_note(node) -> bool:

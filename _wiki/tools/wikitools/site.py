@@ -123,7 +123,7 @@ def leaves(items, trail):
             yield item, trail
 
 
-def nav_html(groups: list[Group], current: str, toc: list[tuple[str, str]]) -> str:
+def nav_html(groups: list[Group], current: str, toc: list[tuple[str, ...]]) -> str:
     def entry(item) -> str:
         if isinstance(item, Folder):
             inside = [leaf.page for leaf, _ in leaves(item.items, [])]
@@ -133,7 +133,7 @@ def nav_html(groups: list[Group], current: str, toc: list[tuple[str, str]]) -> s
         here = item.page == current
         sub = ""
         if here and toc:
-            sub = '<ul class="toc">' + "".join(f'<li><a href="#{i}">{t}</a></li>' for i, t in toc) + "</ul>"
+            sub = '<ul class="toc">' + "".join(f'<li{" class=sub" if sub else ""}><a href="#{i}">{t}</a></li>' for i, t, *sub in toc) + "</ul>"
         return f'<li class="page{" here" if here else ""}"><a href="{item.page}.html"{" aria-current=page" if here else ""}>{bilingual(item.ja, item.en)}</a>{sub}</li>'
 
     return "".join(f"<div class=group><h2>{bilingual(g.ja, g.en)}</h2><ul>{''.join(entry(i) for i in g.items)}</ul></div>" for g in groups)
@@ -173,13 +173,13 @@ class SectionIndexer(HTMLParser):
         if not data.strip() or any(skip for _, _, skip, _ in self.stack):
             return
         tags = [t for t, *_ in self.stack]
-        if {"em", "script", "thead", "button"} & set(tags):
+        if {"em", "script", "thead", "button", "h4"} & set(tags):
             return
         if "small" in tags:
             self.current["a"] += " " + data
             return
         lang = next((lang for _, lang, _, _ in reversed(self.stack) if lang), None)
-        heading = "h2" in tags or "h1" in tags or (any(name for *_, name in self.stack) and "." in self.current["id"])
+        heading = bool({"h1", "h2", "h3"} & set(tags)) or (any(name for *_, name in self.stack) and "." in self.current["id"])
         where = "h" if heading else "t"
         for code in (lang,) if lang else ("ja", "en"):
             self.current[where][code] += data.strip() + " "

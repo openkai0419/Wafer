@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field, fields
 from html import escape
 from pathlib import Path
 
+from wafer.plugin.kinds import PLUGIN_KINDS
 from wikitools.parts import WikiError, bilingual
 
 REPO = Path(__file__).resolve().parents[3]
@@ -25,6 +26,7 @@ NORMAL = "normal"
 # Commands the app hides only in debug profiles (lists are read from one); users find them in the menus as normal.
 HIDDEN_IN_DEBUG = ("update.check",)
 KIND_PAGE = "kind-{}"
+KINDS_PAGE = ("kinds", "種類の一覧", "All plugin types")  # leads the plugin types: the groups and where each type works
 EXTENSION_PAGE = "extension-{}"
 PANEL_PAGE = "panel-{}"
 COMMAND_PAGE = "commands-{}"
@@ -65,9 +67,9 @@ SUBMENU = "/"  # ends the key of a submenu in the notes: its path below the page
 SPLIT_MENUS = ("Widgets",)
 NO_MENU = "no-menu"
 NO_MENU_TITLE = ("メニューにないコマンド", "Not in the menu")
-# Extensions and plugin kinds in the order of the contents.
+# Extensions in the order of the contents; the plugin types follow the app (PLUGIN_KINDS: grouped by where they work).
 EXTENSIONS = ("image", "video", "animated", "zip", "exiftool", "ffmpeg", "text_generation", "wd14", "florence", "color", "duplicate", "mapping", "additional_filters", "additional_layout")
-KINDS = ("viewer", "grid", "grid_overlay", "imageloader", "collector", "parser", "filter", "sort", "layout", "panel", "key_value_panel", "rename_source", "command")
+KINDS = tuple(PLUGIN_KINDS)
 
 NavItem = tuple[str, str, str] | tuple[str, str, list[tuple[str, str, str]]]
 
@@ -415,7 +417,7 @@ def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:
     """Contents of a `lists:<name>` folder: pages (page, ja, en) and, for panels, folders (ja, en, pages)."""
     if name == "kinds":
         present = {plugin["kind"] for plugin in lists.plugins}
-        return [(KIND_PAGE.format(kind), kind, kind) for kind in KINDS if kind in present]
+        return [KINDS_PAGE] + [(KIND_PAGE.format(kind), *[kind_title(kind)] * 2) for kind in KINDS if kind in present]
     if name == "extensions":
         return [(EXTENSION_PAGE.format(extension), extension, extension) for extension in EXTENSIONS if extension in lists.extensions]
     if name == "panels":
@@ -442,6 +444,11 @@ def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:
             folders[top].append((page, entry.ja, entry.en))
         return items
     raise WikiError(f"nav.toml: there is no list {name!r} (use kinds, extensions, panels or commands)")
+
+
+def kind_title(kind: str) -> str:
+    """A plugin type as the wiki writes it everywhere: the app's badge with Plugin (ViewerPlugin)."""
+    return f"{PLUGIN_KINDS[kind].label}Plugin"
 
 
 def page_aliases(panels: list[dict]) -> dict[str, str]:

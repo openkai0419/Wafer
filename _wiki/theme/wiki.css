@@ -144,6 +144,16 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 .stage { padding: var(--round); } .stage img { grid-area: 1 / 1; opacity: 0; transition: opacity .2s; } .stage img.on { opacity: 1; }
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
 details table { margin-top: var(--near); }
+/* A plugin on an extension page: ### <name> is a frame whose head row carries the heading's line and mark; its #### items are rows, the name left */
+section.plugin { display: block; margin-top: var(--col); border: 1px solid var(--edge); border-radius: 10px; } section:has(> h2:only-child) + section.plugin { margin-top: 0; }
+section.plugin > h3 { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--near); margin: 0; padding: 14px 20px 12px; border-bottom: 1px solid var(--edge); color: var(--strong); font-size: var(--button); font-weight: 700; line-height: 1.5; }
+section.plugin > h3::after { content: ""; position: absolute; left: 20px; bottom: -1px; width: 12px; height: 2px; background: var(--strong); } section.plugin > h3 .default { color: var(--muted); font-size: var(--note); font-weight: 400; }
+section.plugin .item { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--col); padding: 16px 20px; } section.plugin .item + .item { border-top: 1px solid var(--line); }
+section.plugin .item > h4 { margin: 0; color: var(--strong); font-size: var(--text); font-weight: 700; line-height: 1.8; }
+section.plugin .body > * + * { margin-top: var(--near); } section.plugin .body > :is(figure, table) { margin-top: var(--below); max-width: 792px; } section.plugin .body > :first-child { margin-top: 0; }
+section.plugin .body > ul { margin-block: 0; padding-left: var(--below); } section.plugin .body > * + ul { margin-top: var(--near); } section.plugin .body li { padding-block: 3px; }
+@media (max-width: 760px) { section.plugin .item { grid-template-columns: 1fr; } section.plugin .item > h4 { margin-bottom: var(--tight); } }
+#nav .toc li.sub a { padding-left: 39px; } #nav .toc li.sub a::before { left: 24px; width: 6px; }
 /* Menu: a command page shows the app's menu as it is, so it has a popup's look, apart from tables, cards and buttons.
    A row: name | description | options | default keys, under a row of their headings; a thin line between rows, a bright one
    from edge to edge at a separator. A submenu (its green name and bold v) opens below its row as a smaller popup in the

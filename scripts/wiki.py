@@ -99,6 +99,7 @@ def run_check(args: argparse.Namespace) -> int:
         findings = [
             *check.check_text(site, load_panels(root)),
             *check.check_menu_names(site, load(root)),
+            *check.check_plugins(site, load(root)),
             *check.check_media(site, root),
             *check.check_lists(root),
             *check.check_notes(root),

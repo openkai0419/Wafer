@@ -906,3 +906,19 @@ def test_tray_menu_opens_the_menu_of_the_tray_icon(qtbot):
 def test_tray_menu_without_a_tray_icon_raises(qtbot):
     with pytest.raises(LookupError, match="no tray icon"):
         qt_inspect.tray_menu(40, 40)
+
+
+def test_widget_tree_lists_the_rows_of_a_list_in_sight_with_their_boxes(qtbot):
+    rows = QtWidgets.QListWidget()
+    rows.setObjectName("rows")
+    qtbot.addWidget(rows)
+    rows.addItems([f"C:/Photos/{n}" for n in range(40)])
+    rows.resize(200, 120)
+    rows.show()
+    qtbot.waitExposed(rows)
+    [node] = qt_inspect.widget_tree("rows", 1)
+    items = [child for child in node["children"] if child["class"] == "QListWidgetItem"]
+    assert items and items[0]["text"] == "C:/Photos/0"
+    assert len(items) < 40
+    first = rows.visualItemRect(rows.item(0)).translated(rows.viewport().pos())
+    assert items[0]["geometry"] == [first.x(), first.y(), first.width(), first.height()]

@@ -15,9 +15,9 @@ from wikitools.shoot.photos import photo
 LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spiral")
 # media name: the command that sets the orientation
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
-SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "autoscroll_menu", "badge_menu"]
+SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "badge_menu"]
 # media name: (the first and last item of the rows of Widgets > GridViewer it shows, the item whose options button it rings)
-MENU_ROWS = {"autoscroll_menu": ("AutoScroll", "AutoScroll Speed Down", "AutoScroll"), "badge_menu": ("Settings", "Toggle cell overlay", "Overlay badge size")}
+MENU_ROWS = {"badge_menu": ("Settings", "Toggle cell overlay", "Overlay badge size")}
 ROW_PAD = 6  # CSS px of the menu kept above the first row and below the last
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 # the auto-scroll film: a GridViewer as wide as a film of the text column once its scroll bar is cut off

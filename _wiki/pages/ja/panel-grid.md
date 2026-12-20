@@ -36,7 +36,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。初期設定のサイズでは、サムネイルの高さがメインのモニターの幅の 10 分の 1 になります。
 
-※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
+※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#keep-position)」をご覧ください。
 
 ![サムネイルを拡大・縮小したところ](zoom)
 
@@ -92,23 +92,25 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
 
-ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。
-
-メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、次の設定を変更できます。**Save** をクリックすると保存され、次からその設定でスクロールします。
-
-![Widgets › GridViewer の AutoScroll の右端のボタン](autoscroll_menu)
-
-| 設定 | 内容 |
-|---|---|
-| speed | 速さ（初期設定は 50）<br>数値が大きいほど速い |
-| loop | 最後まで進んだら先頭へ戻って続ける（初期設定はオフ） |
-| query_on_loop | 先頭へ戻るたびに検索をやり直す（初期設定はオフ） |
+ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。メニューの **Widgets › GridViewer › AutoScroll** を選択すると、開始／停止を切り替えられます。
 
 ※ サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。
 
 ※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
 
 ![ホイールクリックで GridViewerパネルが自動でスクロールするところ](autoscroll)
+
+## 自動スクロールの設定を変更する {#autoscroll-options data-alias="自動スクロール 速さ 速度 ループ 繰り返し speed loop query_on_loop AutoScroll"}
+
+メニューの **Widgets › GridViewer › AutoScroll** から、自動スクロールの設定を変更できます。この項目の右端のボタンをクリックすると、次の設定の画面が表示されます。**Save** をクリックすると保存され、次からその設定でスクロールします。
+
+※ 右端のボタンの使い方について、くわしくは「[メニューの使い方](menu.md#choose)」をご覧ください。
+
+| 設定 | 内容 |
+|---|---|
+| speed | 速さ（初期設定は 50）<br>数値が大きいほど速い |
+| loop | 最後まで進んだら先頭へ戻って続ける（初期設定はオフ） |
+| query_on_loop | 先頭へ戻るたびに検索をやり直す（初期設定はオフ） |
 
 ## FileViewerパネルに合わせてスクロールする {#sync data-alias="同期 追従 連動 ついてくる 自動スクロール Sync with FileViewer"}
 
@@ -118,7 +120,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ GridViewerパネルを操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。
 
-※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
+※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md#scroll-anchor)」をご覧ください。
 
 ※ FileViewerパネルの List Mode にある Sync とは別の設定です。
 

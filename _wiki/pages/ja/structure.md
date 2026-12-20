@@ -9,7 +9,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 <div class="node n-webui"><img src="media/flow_webui.webp" srcset="media/flow_webui@2x.webp 2x" width="210" height="147" alt=""><b>WebUI</b><small>ブラウザで表示</small></div>
 <div class="node n-db"><img data-themed src="media/s_database.png" width="72" height="60" alt=""><b>データベース</b><small>ファイル情報</small></div>
 <div class="node n-indexer"><img data-themed src="media/s_indexer.png" width="72" height="60" alt=""><b>Indexer</b><small>ファイル情報を収集</small></div>
-<div class="node n-folder"><img data-themed src="media/s_folder.png" width="72" height="60" alt=""><b>フォルダ</b><small>画像・動画など</small></div>
+<div class="node n-folder"><img data-themed src="media/s_folder.png" width="72" height="60" alt=""><b>フォルダ</b><small>ファイル</small></div>
 <small class="t1">通信</small>
 <small class="t2">通信</small>
 <small class="t3">通信</small>

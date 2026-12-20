@@ -22,6 +22,7 @@ WORDS = {
     "詳しくは": "くわしくは", "下さい": "ください", "ユーザー": "（省く）", "右クリックし": "メニューの〜", "右クリックメニュー": "メニュー",
     "フォルダー": "フォルダ", "サムネール": "サムネイル", "グリッド": "GridViewerパネル", "ビューア": "FileViewerパネル", "フォルダツリー": "FolderTreeパネル", "ツールバー": "Toolbarパネル", "Viwer": "Viewer",
     "前後の": "次・前の", "パネルの一覧": "パネル名だけで指す", "一覧で前後": "次・前", "除く": "除外する", "除け": "除外でき", "使い分け": "切り替え", "表示中の": "パネル名で指す", "既定": "初期設定", "選べ": "選択でき", "選んだ": "選択した", "ホイールを押": "ホイールクリック", "事ができ": "〜できる形", "一覧で表示": "サムネイルで・パネル名で", "一覧表示": "並べて表示", "自動のスクロール": "自動スクロール",
+    "画像・動画など": "ファイル", "画像や動画など": "ファイル", "サムネイルなど": "（例を足さない）", "対応予定": "（書かない）", "将来": "（書かない）", "今後": "（書かない）",
 }  # fmt: skip
 JA = "ぁ-んァ-ヶー一-龥"
 BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
@@ -54,6 +55,7 @@ RULE_JS_ERROR = "JS エラー"
 RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
 RULE_BROKEN_LINK = "リンク切れ"
+RULE_ONE_ASIDE = "1 つの見出しの右に画像・動画・表が 2 つ以上ある"
 RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA}
@@ -198,12 +200,24 @@ def check_links(site: Site) -> list[Finding]:
     return found
 
 
+def check_aside(page: str, body: Body) -> list[Finding]:
+    """A section holds at most one picture, clip or table: they stand to the right of its text, one per heading."""
+    found = []
+    for node in parse(body.html):
+        if isinstance(node, Node) and node.tag == "section":
+            beside = [c for c in node.children if isinstance(c, Node) and c.tag in ("figure", "table")]
+            if len(beside) > 1:
+                found.append(Finding(page, RULE_ONE_ASIDE, f"#{node.get('id')}: {len(beside)}"))
+    return found
+
+
 def check_text(site: Site, panels: list[dict]) -> list[Finding]:
-    """Wording rules over every written page (`panels`: lists.load_panels), and the links to a part of a page."""
+    """Wording rules over every written page (`panels`: lists.load_panels), the links to a part of a page, and one
+    picture, clip or table beside each heading's text."""
     found = check_links(site)
     for page, body in site.pages.items():
         if is_written(body):
-            found += check_words(page, text_rows(body), panels)
+            found += check_words(page, text_rows(body), panels) + check_aside(page, body)
     return found
 
 

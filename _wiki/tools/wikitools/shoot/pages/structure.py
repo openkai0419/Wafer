@@ -120,6 +120,6 @@ def tray() -> None:
         p = pen.Pen(w, h)
         cx, cy = G + x, by + 24
         pen.loop(p, cx - 15, cy - 15, 30, 30, 230)
-        pen.note(p, None, cx + 70, by + 48 + 30, (cx + 3, cy + 19), 230, k=0.6)
+        pen.note(p, None, cx + 33, by + 48 + 30, (cx + 3, cy + 19), 230, k=0.6)
         ink_over(c, p.ink(230), color)
         save(c, "tray" + theme)

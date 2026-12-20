@@ -81,7 +81,8 @@ function revealRow() {
   for (let box = row && row.closest('.nested'); box; box = box.parentElement.closest('.nested')) {
     if (box.hidden) box.previousElementSibling.querySelector('button.nm').click();
   }
-  if (row && row.closest('.nested')) row.scrollIntoView();
+  if (row && row.matches('.sub') && row.nextElementSibling.hidden) row.querySelector('button.nm').click();
+  if (row && row.closest('.nested, .sub')) row.scrollIntoView();
 }
 addEventListener('hashchange', revealRow);
 revealRow();

@@ -15,6 +15,8 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの **Widgets › Plugin Manager** を選択すると、[PluginManagerパネル](panel-plugin-manager.md)が表示されます。
 
+右端にボタンのある項目では、ボタンをクリックすると設定の画面が表示されます。**Execute** をクリックすると、その設定で 1 回だけ実行します。設定は保存されません。**Save** をクリックすると設定が保存され、次からはその設定で実行されます。
+
 ![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}

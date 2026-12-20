@@ -153,10 +153,6 @@ def register() -> None:
         raise RuntimeError(f"could not register {PHOTOS} in {path}")
 
 
-def video(n: int) -> Path:
-    return next(PHOTOS.rglob(f"clip_{n}.mp4"))
-
-
 def photo(n: int) -> Path:
     """The photo of a scene: photo_<n>.jpg itself, or for a number of PICKS a photo of that folder, always the same one."""
     hit = next(PHOTOS.rglob(f"photo_{n:03d}.jpg"), None)

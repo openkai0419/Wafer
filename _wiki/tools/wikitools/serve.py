@@ -159,6 +159,8 @@ def load_tools() -> str:
 
 def run(root: Path, out: Path, port: int, browser: bool) -> int:
     """Serves until Ctrl+C (returns 0) or until the tools change and load (returns RESTART)."""
+    sources = Watcher([root / name for name in WATCHED])
+    tools = Watcher([TOOLS], "*.py")  # before the server answers: a change made once it answers is never missed
     state = State()
     rebuild(root, out, state)
     server = make_server(out, state, port)
@@ -168,8 +170,6 @@ def run(root: Path, out: Path, port: int, browser: bool) -> int:
     sys.stdout.flush()
     if browser:
         webbrowser.open(url)
-    sources = Watcher([root / name for name in WATCHED])
-    tools = Watcher([TOOLS], "*.py")
     try:
         while True:
             time.sleep(POLL_SECONDS)

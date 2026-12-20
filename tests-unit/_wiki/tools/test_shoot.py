@@ -538,3 +538,21 @@ def test_collecting_stops_when_the_bar_never_shows_enough(monkeypatch):
     with pytest.raises(RuntimeError, match="did not reach 30%"):
         folders.collecting(app)
     assert ("collecting", (0, 2008)) not in app.done
+
+
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        ("C:/Users/x/AppData/Local/Wafer-debug/debug-wiki/scratch/Photos", "D:/Photos"),
+        ("C:\\Users\\x\\scratch\\Photos\\2025 Mountains", "D:/Photos/2025 Mountains"),
+        ("C:/Users/x/scratch/Photos/2025 Mountains/photo_1.jpg", "D:/Photos/2025 Mountains/photo_1.jpg"),
+    ],
+)
+def test_the_photo_folder_and_the_folders_in_it_are_shown_under_the_neutral_root(path, shown):
+    assert compose.neutral(path) == shown
+
+
+def test_widgets_records_the_rows_of_a_list_that_show_the_photo_folder():
+    rows = node("QListWidget", (0, 40, 300, 80), children=[node("QListWidgetItem", (2, 2, 290, 17), "C:/Users/x/scratch/Photos")])
+    geo = shoot_app.widgets(node("FloatingWindow", (300, 300, 320, 200), "Database Manager", [rows]))
+    assert geo["paths"] == [[2, 42, 290, 17, "D:/Photos"]]

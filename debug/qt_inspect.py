@@ -669,8 +669,26 @@ def _tree_node(widget: QtWidgets.QWidget, depth: int) -> dict:
         "text": next(iter(_texts(widget)), ""),
         "visible": widget.isVisible(),
         "geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
-        "children": [_tree_node(child, depth - 1) for child in children] + (_menu_items(widget) if depth > 0 else []),
+        "children": [_tree_node(child, depth - 1) for child in children] + (_menu_items(widget) + _list_items(widget) if depth > 0 else []),
     }
+
+
+def _list_items(widget: QtWidgets.QWidget) -> list[dict]:
+    """The rows of a list in sight, which are items rather than widgets, with their boxes in the list: a picture of the
+    list can then rewrite the paths they show."""
+    if not isinstance(widget, QtWidgets.QListWidget):
+        return []
+    viewport = widget.viewport()
+    sight = viewport.rect()
+    items = []
+    for row in range(widget.count()):
+        item = widget.item(row)
+        box = widget.visualItemRect(item)
+        if item.isHidden() or not box.intersects(sight):
+            continue
+        box.translate(viewport.pos())
+        items.append({"class": "QListWidgetItem", "object_name": "", "text": item.text(), "visible": True, "geometry": [box.x(), box.y(), box.width(), box.height()], "children": []})
+    return items
 
 
 def _menu_items(widget: QtWidgets.QWidget) -> list[dict]:

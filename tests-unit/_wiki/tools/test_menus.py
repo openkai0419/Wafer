@@ -174,9 +174,9 @@ def test_a_page_with_a_menu_draws_it_in_order_with_marks_names_and_keys(wiki, tm
     assert "Ctrl + P キー" in pick and '<div class="tx"><p>選択します。' in pick and "<p>二段落目です。</p>" in pick
 
 
-def test_a_submenu_opens_below_its_row_as_a_hidden_popup(wiki, tmp_path):
+def test_a_submenu_opens_below_its_row_as_a_hidden_popup_and_its_row_can_be_linked_to(wiki, tmp_path):
     menu = menu_of(built(wiki, tmp_path))
-    sub = menu.split('<div class="mi sub">')[1]
+    sub = menu.split('<div class="mi sub" id="order">')[1]
     assert sub.startswith('<button class="nm" type="button" aria-expanded="false">Order</button><div class="ds"><div class="tx"><p>並べ替えます。</p>')
     nested = sub.split('<div class="nested" hidden>', 1)[1]
     assert f'id="{GROUP}.by_name"' in nested and "Order</div>" not in nested
@@ -278,3 +278,14 @@ def test_a_description_opens_only_when_it_has_more_than_two_lines_or_a_picture(w
     assert (out["clicked"], out["link"], out["closed"]) == ("mi can open", "mi can open", "mi can")
     assert out["short_clicked"] == "mi" and out["shut"] is True
     assert narrow == "mi"
+
+
+@pytest.mark.parametrize(("key", "ident"), [("Keep Position/", "keep-position"), ("Layout/Orientation/", "layout-orientation")])
+def test_the_id_of_a_submenu_row_is_its_path_in_plain_letters(key, ident):
+    assert menus.submenu_id(key) == ident
+
+
+def test_the_legend_leads_to_how_the_options_button_works_when_that_page_is_written(wiki, tmp_path):
+    assert 'href="menu.html#choose"' not in built(wiki, tmp_path)
+    (wiki / "nav.toml").write_text(NAV.replace('items = [{ page = "intro"', 'items = [{ page = "menu", ja = "メニューの使い方", en = "Menus" }, { page = "intro"'), "utf-8")
+    assert 'href="menu.html#choose"' in built(wiki, tmp_path)

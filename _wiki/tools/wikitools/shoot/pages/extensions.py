@@ -24,6 +24,6 @@ def compose() -> None:
             box(341, y - 5, 132, 34)
         note(2, w + 28, 190, [(479, y + 12) for y in rows])
         box(5, 686, 91, 41)
-        note(3, -22, h + 16, (48, h + 5), k=0.85)
+        note(3, 26, h + 18, (48, h + 5), k=0.85)
 
     annotate(im, "plugin_manager", 70, draw)

@@ -19,6 +19,8 @@ SUBMENU = "/"  # the key of a submenu in the notes: its path below the page's me
 CHECKED, CHOSEN = "✓", "●"
 OUTSIDE_ID = "outside"
 LEGEND = ("※ ✓ は初期設定でオン、● は初期設定で選択されている項目です。右の列は初期設定の割り当てです。", "※ ✓ and ● mark what is on by default. On the right: the default keys and mouse buttons.")
+OPTIONS_PAGE = "menu"  # the page that tells how the options button at the right end of an item works
+OPTIONS_NOTE = f'※ 右端のボタンの使い方について、くわしくは「<a href="{OPTIONS_PAGE}.html#choose">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
 OUTSIDE_TITLE = ("メニューにない操作", "Not in the menu")
 OUTSIDE_LEAD = ("メニューには表示されず、キーやマウスの割り当てで実行する操作です。", "Actions the menu does not show; keys and mouse buttons run them.")
 
@@ -30,6 +32,11 @@ class Row:
     text: str = ""
     mark: str = ""
     rows: list["Row"] = field(default_factory=list)
+
+
+def submenu_id(key: str) -> str:
+    """The id of a submenu's row, for links to it: its path below the page's menu ("Keep Position/" is keep-position)."""
+    return re.sub(r"[^a-z0-9]+", "-", key.rstrip(SUBMENU).lower()).strip("-")
 
 
 def _mark(row: dict) -> str:
@@ -172,7 +179,7 @@ class MenuPage:
             elif row.kind == "separator":
                 out.append('<hr class="ms">')
             elif row.kind == "submenu":
-                out.append(f'<div class="mi sub"><button class="nm" type="button" aria-expanded="false">{escape(row.text)}</button>{self.description(row.key)}<span class="kb"></span></div>')
+                out.append(f'<div class="mi sub" id="{submenu_id(row.key)}"><button class="nm" type="button" aria-expanded="false">{escape(row.text)}</button>{self.description(row.key)}<span class="kb"></span></div>')
                 out.append(f'<div class="nested" hidden>{self.rows(row.rows)}</div>')
             else:
                 out.append(self.command(row.key, row.mark))
@@ -185,7 +192,7 @@ class MenuPage:
             lists.command_head(self.page, self.app, card),
             f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>',
             f'<div class="menu">{self.rows(rows)}</div>',
-            f'<div class="notes"><p>{bilingual(*LEGEND)}</p></div>',
+            f'<div class="notes"><p>{bilingual(*LEGEND)}</p>{f"<p>{OPTIONS_NOTE}</p>" if OPTIONS_PAGE in self.render.pages else ""}</div>',
         ]
         outside = outside_ids(self.app, self.page, rows)
         if outside:

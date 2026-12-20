@@ -119,3 +119,19 @@ def test_link_to_a_dotted_row_id_is_checked():
     written = render_body("a", "title: A\n\n## S {#s}\n\n[良い](b.md#grid.row)です。[悪い](b.md#grid.gone)です。\n", {}, {"a", "b"})
     pages = {"a": written, "b": Body("B", "", "", '<table><tr id="grid.row"><th>x</th></tr></table>', [])}
     assert [(f.page, f.text) for f in check_links(Site(pages, []))] == [("a", "b.html#grid.gone")]
+
+
+def test_one_picture_clip_or_table_beside_a_heading():
+    def page(md: str) -> Site:
+        media = {n: Media(n, 400, 300, False, False, False) for n in "ab"}
+        return Site({"p": render_body("p", f"title: 画面\n\n## 見出し {{#s}}\n\n開きます。\n\n{md}", media, {"p"})}, [])
+
+    table = "| 種類 | 操作 |\n|---|---|\n| 画像 | 拡大 |"
+    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page(f"{table}\n\n![説明](b)"), []))
+    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" in rules(check_text(page("![説明](a)\n\n![説明](b)"), []))
+    assert "1 つの見出しの右に画像・動画・表が 2 つ以上ある" not in rules(check_text(page("![説明](a) ![説明](b)"), []))
+
+
+@pytest.mark.parametrize("text", ["画像・動画などのファイルを表示します。", "今後は音声にも対応します。", "3D は対応予定です。"])
+def test_the_whole_of_wafer_is_told_without_examples_or_plans(text):
+    assert rules(check_text(site_of(f"<p>{text}</p>"), [])) == {"words"}

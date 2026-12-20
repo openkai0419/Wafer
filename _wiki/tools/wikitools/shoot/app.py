@@ -279,22 +279,23 @@ class App:
         user32().ClientToScreen(self.window(), ctypes.byref(point))
         return point.x, point.y
 
-    def tree(self, process: str | None = None) -> list[dict]:
-        """The visible windows of the Viewer (or of `process`) as widget trees."""
-        return self.op("widget_tree", process=process, root=None, depth=TREE_DEPTH)
+    def tree(self, process: str | None = None, depth: int = TREE_DEPTH) -> list[dict]:
+        """The visible windows of the Viewer (or of `process`) as widget trees, `depth` levels deep."""
+        return self.op("widget_tree", process=process, root=None, depth=depth)
 
     def geo(self) -> dict:
         """widgets() of the main window."""
         return widgets(next(n for n in self.tree() if n["class"] == "MainWindow"))
 
-    def shot(self, name: str, target: str = "MainWindow", settle: bool = True, **extra: Any) -> Image.Image:
+    def shot(self, name: str, target: str = "MainWindow", settle: bool = True, depth: int = TREE_DEPTH, **extra: Any) -> Image.Image:
         """shots/<name>.png from the debug screenshot of the window `target` (class or objectName), and shots/<name>.json:
-        the widgets of that window (widgets()), the Viewer's title and the px per CSS px, plus `extra`. settle=False takes the
-        picture at once, for a window that never stops changing (an animation); compose then uses its positions only."""
+        the widgets of that window (widgets(), `depth` levels deep), the Viewer's title and the px per CSS px, plus `extra`.
+        settle=False takes the picture at once, for a window that never stops changing (an animation); compose then uses its
+        positions only."""
         png = self.settled(name, target) if settle else self.op("screenshot", target=target, max_side=None)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
-        window, scale = window_of(self.tree(), image.size, target)
+        window, scale = window_of(self.tree(depth=depth), image.size, target)
         self.record(name, {**widgets(window), "title": self.title(), "scale": scale, **extra})
         self.taken.add(name)
         return image

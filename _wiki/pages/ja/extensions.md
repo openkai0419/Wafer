@@ -41,7 +41,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 |---|---|
 | [exiftool](extension-exiftool.md) | 写真の撮影日時、カメラ設定などの収集 |
 | [ffmpeg](extension-ffmpeg.md) | 動画・音声の長さ、解像度などの収集 |
-| [zip](extension-zip.md) | ZIP ファイル内の画像・動画などの表示 |
+| [zip](extension-zip.md) | ZIP ファイルの中のファイルの表示 |
 | [color](extension-color.md) | 色による絞り込み |
 | [additional_filters](extension-additional_filters.md) | 日付や正規表現による絞り込み |
 | [duplicate](extension-duplicate.md) | 重複ファイルの検出 |

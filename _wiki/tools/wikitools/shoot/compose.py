@@ -22,6 +22,7 @@ KEY_INK = {"": ((243, 243, 244), "#777a81", "#1c1d1f"), "-light": ((28, 29, 32),
 PAPER = (250, 250, 250)  # the ink over a picture is always white
 NEUTRAL_ROOT = "D:/Photos"
 PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?([^\\/]+)[\\/]([^\\/]+)$")
+PHOTOS_PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?Photos((?:[\\/][^\\/]+)*)$")  # the photo folder of the shooting profile, or a path in it
 PATH_FONT, PATH_SIZE, PATH_SPACING = "segoeui.ttf", 12, 4
 CHANGED_LEVEL = 24  # a pixel counts as changed when one of its channels moves more than this (0-255)
 CHANGED_PIXELS = 100  # a picture counts as changed when more pixels than this changed; a word changing on a button changes hundreds
@@ -33,7 +34,9 @@ def font(name: str, size: float) -> ImageFont.FreeTypeFont:
 
 
 def neutral(text: str) -> str:
-    """A path on this machine as the wiki shows it: D:/Photos/<folder>/<file>."""
+    """A path on this machine as the wiki shows it: the photo folder is D:/Photos, so a photo is D:/Photos/<folder>/<file>."""
+    if match := PHOTOS_PATH.match(text.strip()):
+        return NEUTRAL_ROOT + match[1].replace("\\", "/")
     match = PATH.match(text.strip())
     return f"{NEUTRAL_ROOT}/{match[1]}/{match[2]}" if match else text
 
@@ -103,10 +106,10 @@ def save(c: Image.Image, name: str) -> None:
     c.resize((c.width // 2, c.height // 2), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=94, method=6)
 
 
-def ink_over(c: Image.Image, ink: Image.Image, color: tuple, paper: tuple[int, int, int, int] | None = None) -> None:
-    """Lays the ink in the page's color, white where it crosses the picture at `paper` (2x box)."""
+def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[int, int, int, int]) -> None:
+    """Lays the ink in the page's color, white where it crosses a picture at one of `papers` (2x boxes)."""
     layer = Image.new("RGB", c.size, color)
-    if paper:
+    for paper in papers:
         layer.paste(PAPER, paper)
     c.paste(layer, (0, 0), ink.resize(c.size, Image.LANCZOS))
 
@@ -146,12 +149,20 @@ def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
         save(c, name + theme)
 
 
-def scene(name: str, w: int, h: int, parts: list[tuple]) -> None:
-    """Several pictures on one mat: (picture, x, y[, radius]) in CSS px, the last one in front."""
-    for theme, (bg, edge, _, dark) in THEMES.items():
+def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen], None] | None = None, seed: int = 0) -> None:
+    """Several pictures on one mat: (picture, x, y[, radius]) in CSS px, the last one in front; draw(pen) inks the mat in
+    the same CSS px, white over the pictures."""
+    ink = None
+    if draw:
+        p = pen.Pen(w, h)
+        draw(p)
+        ink = p.ink(seed)
+    for theme, (bg, edge, color, dark) in THEMES.items():
         c = Image.new("RGB", (w * 2, h * 2), bg)
         for im, x, y, *r in parts:
             lay(c, im, x * 2, y * 2, r[0] if r else 12, edge, dark)
+        if ink:
+            ink_over(c, ink, color, *((x * 2, y * 2, x * 2 + im.width, y * 2 + im.height) for im, x, y, *_ in parts))
         save(c, name + theme)
 
 

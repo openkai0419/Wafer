@@ -10,6 +10,14 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 K = 6  # work scale per CSS px
 TYPE_FONT, TYPE_SIZE, TYPE_WEIGHT = "NotoSansJP-VF.ttf", 17, 700
+AIM = math.radians(45)  # an arrowhead may turn at most this far from the line between the arrow's start and its target
+
+
+def misaimed(start, to, head: float) -> bool:
+    """Whether an arrowhead at angle `head` fails to point the way `to` lies from `start`: an arrow that starts beside
+    its target arrives level, one that starts above or below it arrives upright."""
+    way = math.atan2(to[1] - start[1], to[0] - start[0])
+    return abs((head - way + math.pi) % (2 * math.pi) - math.pi) > AIM
 
 
 def spline(pts, n=400, closed=False):
@@ -41,6 +49,10 @@ class Pen:
         self.d = ImageDraw.Draw(self.m)
         self.w = width
         self.type = []
+        self.aims = []  # (start, target, head angle) of every arrow that points at a part
+
+    def aim(self, start, to, back) -> None:
+        self.aims.append((tuple(start), tuple(to), math.atan2(to[1] - back[1], to[0] - back[0])))
 
     def stroke(self, pts, seed, drift=1.0, lift=0.45, width=None, closed=False):
         r = random.Random(seed)
@@ -70,7 +82,9 @@ class Pen:
             self.d.ellipse([(x - h) * K, (y - h * 0.9) * K, (x + h) * K, (y + h * 0.9) * K], fill=255)
 
     def ink(self, seed=1):
-        """Uneven edge: blur, add grain, cut again."""
+        """Uneven edge: blur, add grain, cut again. Stops when an arrow points away from its target."""
+        if wrong := [(a, b) for a, b, head in self.aims if misaimed(a, b, head)]:
+            raise ValueError(f"arrows that do not point the way their target lies from their start (start, target in CSS px): {wrong}")
         a = np.asarray(self.m.filter(ImageFilter.GaussianBlur(K * 0.22)), float) / 255
         g = np.random.default_rng(seed)
         small = g.normal(0, 1, (a.shape[0] // 4 + 1, a.shape[1] // 4 + 1))
@@ -126,6 +140,7 @@ def rays(pen, n, x, y, tos, seed, head=11, reach=17):
         path = [s, ((s[0] + q[0]) / 2, (s[1] + q[1]) / 2), q, ((q[0] + to[0]) / 2, to[1] + (q[1] - to[1]) * 0.15), to]
         pen.stroke(path, seed + i * 7, 0.3, 0.1)
         _head(pen, to, path[-2], seed + i * 7 + 3, head)
+        pen.aim((x, y), to, path[-2])
 
 
 def hook(pen, n, x, y, to, seed, h=19, gap=6, line=24, head=11, swing=26):
@@ -151,18 +166,25 @@ def hook(pen, n, x, y, to, seed, h=19, gap=6, line=24, head=11, swing=26):
 
 
 def _arrow(pen, x, y, to, seed, k, h, gap, line, head, first):
+    """From beside its target the arrow bends twice and arrives level; from above or below, it bends once and arrives upright."""
     r = random.Random(seed)
     s = 1 if to[0] >= x else -1
     uy = y + h / 2 + gap
     u = (x + s * line / 2, uy + r.uniform(-0.4, 0.4))
-    c = (u[0] + (to[0] - u[0]) * k, uy)
+    if abs(to[0] - x) >= abs(to[1] - uy):
+        m = u[0] + (to[0] - u[0]) * 0.5
+        bends = (u, (m, uy), (m, to[1]), to)
+    else:
+        bends = (u, (u[0] + (to[0] - u[0]) * k, uy), to)
 
     def bz(t):
-        return tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * e for p, q, e in zip(u, c, to))
+        n = len(bends) - 1
+        return tuple(sum(math.comb(n, i) * (1 - t) ** (n - i) * t**i * p[a] for i, p in enumerate(bends)) for a in (0, 1))
 
     start = [(x - s * line / 2, uy + r.uniform(-0.8, 0.8)), (x, uy + r.uniform(-0.3, 0.5))] if first else [(x + s * line * 0.15, uy)]
     pen.stroke([*start, u, *(bz(t) for t in (0.3, 0.55, 0.8)), to], seed, 0.35, 0.1)
     _head(pen, to, bz(0.84), seed, head)
+    pen.aim((x, uy), to, bz(0.84))
 
 
 def loop(pen, x, y, w, h, seed):

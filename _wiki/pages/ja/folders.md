@@ -19,57 +19,33 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ![収集中に Toolbarパネルに表示されるバー](collecting)
 
-## 親フォルダを外す {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 解除 取り消す Remove from view"}
+## 親フォルダを外す・一部のフォルダを除外する {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 取り消す サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Remove from view Ignore this folder"}
 
-FolderTreeパネルのいちばん上に並ぶ親フォルダ（追加したフォルダ）を外せます。
+FolderTreeパネルで親フォルダ（追加したフォルダ）のメニューの **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダのメニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
 
-1. 親フォルダを右クリックする
+外したフォルダと除外したフォルダのファイルは GridViewerパネルに表示されなくなり、収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
 
-    メニューが表示されます。
-
-2. メニューの **Remove from view** を選択する
-
-3. 確認の画面で **Remove** をクリックする
-
-    親フォルダが FolderTreeパネルから外れます。フォルダとファイルは削除されません。
-
-※ 外した親フォルダについて収集した情報は消えます。もう一度追加すると収集し直されます。
+※ 外した親フォルダをもう一度追加すると、収集し直されます。除外の解除は DatabaseManagerパネルで行います。
 
 ※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
 
-![FolderTreeパネルで親フォルダを右クリックしたときのメニュー](folder_menu)
+![FolderTreeパネルで親フォルダを右クリックしたときのメニューと、その中のフォルダを右クリックしたときのメニュー](folder_menus)
 
-## 一部のフォルダを除外する {#ignore data-alias="サブフォルダ 子フォルダ 中のフォルダ 一部 除外 除く 無視 隠す Ignore this folder Ignored Folders"}
+## DatabaseManagerパネルで変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
-親フォルダの中にある一部のフォルダを収集の対象から除外できます。
+[メニュー](menu.md)の **Widgets › Database Manager** を選択すると、[DatabaseManagerパネル](panel-database-manager.md)が表示されます。**Databases** で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
 
-1. 除外したいフォルダを右クリックする
+**Source Folders**（1）は追加したフォルダ、**Ignored Folders**（2）は除外したフォルダの一覧です。一覧の下の ＋ をクリックするとフォルダを選択する画面が開き、選択したフォルダが一覧に加わります。一覧でフォルダを選択して － をクリックすると、一覧から消えます。
 
-    メニューが表示されます。
+**Ignore Patterns**（3）では、パスがパターンに合うファイルを除外します。＋ をクリックし、\*.tmp や \*cache\* のようなパターンを入力してください。
 
-2. メニューの **Ignore this folder** を選択する
+変更は **Save**（4）をクリックすると反映されます。Ignored Folders から消したフォルダは、もう一度収集されます。Source Folders から消したフォルダと、パターンに合うファイルについて収集した情報は消えます。
 
-3. 確認の画面で **Ignore** をクリックする
+※ Save の前に **Revert** をクリックすると、変更が取り消されます。
 
-    除外したフォルダのファイルは GridViewerパネルに表示されなくなり、収集した情報は消えます。フォルダとファイルは削除されません。
+※ 一覧の行をダブルクリックすると、フォルダやパターンを変更できます。
 
-除外を解除するときは、[DatabaseManagerパネル](panel-database-manager.md)を使います。
-
-1. [メニュー](menu.md)の **Widgets › Database Manager** を選択する
-
-    DatabaseManagerパネルが表示されます。
-
-2. **Ignored Folders** の一覧で、解除したいフォルダを選択する
-
-3. 一覧の下の － をクリックする
-
-4. **Save** をクリックする
-
-    フォルダのファイルがもう一度収集されます。
-
-※ 親フォルダのメニューには Ignore this folder はありません。
-
-![FolderTreeパネルで親フォルダの中のフォルダを右クリックしたときのメニュー](folder_ignore)
+![DatabaseManagerパネル](db_manager)
 
 ## データベースを切り替える {#database data-alias="データベース 切り替え 分ける 複数 追加 削除 組み合わせ"}
 

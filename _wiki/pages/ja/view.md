@@ -1,5 +1,5 @@
 title: ファイルの表示
-lead: バックグラウンドで収集したファイルは、Viewer でサムネイル・内容・ファイルの情報を表示できます。
+lead: バックグラウンドで収集したファイルとその情報を、Viewer で表示できます。
 
 ## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
 
@@ -37,8 +37,6 @@ FileViewerパネルはファイルの種類に合わせた拡張機能で表示�
 | アニメーション画像<br>（動く GIF・WebP、拡張子が .apng の APNG） | [animated](extension-animated.md) | 開くと自動で繰り返し再生<br>拡大・移動・一時停止はできない |
 
 ※ 拡張機能の image をインストールしていないと、画像はサムネイル用の小さいもので表示されます。video をインストールしていないと、動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
-
-![FileViewerパネルで ↓ キーを押して、画像・動画・アニメーション画像を順に表示したところ](types)
 
 ## FileViewerパネルで操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
 

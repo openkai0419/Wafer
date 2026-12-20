@@ -18,9 +18,9 @@ from wikitools.parts import Converter, ImageMarkerExtension, Media, WikiError, b
 SUBMENU = "/"  # the key of a submenu in the notes: its path below the page's menu, then this
 CHECKED, CHOSEN = "✓", "●"
 OUTSIDE_ID = "outside"
-LEGEND = ("※ ✓・● は初期設定で選択されている項目です。右の列は初期設定の割り当てです。", "※ ✓ and ● mark what is on by default. On the right: the default keys and mouse buttons.")
+LEGEND = ("※ ✓ は初期設定でオン、● は初期設定で選択されている項目です。右の列は初期設定の割り当てです。", "※ ✓ and ● mark what is on by default. On the right: the default keys and mouse buttons.")
 OUTSIDE_TITLE = ("メニューにない操作", "Not in the menu")
-OUTSIDE_LEAD = ("メニューには出ず、キーやマウスの割り当てで実行する操作です。", "Actions the menu does not show; keys and mouse buttons run them.")
+OUTSIDE_LEAD = ("メニューには表示されず、キーやマウスの割り当てで実行する操作です。", "Actions the menu does not show; keys and mouse buttons run them.")
 
 
 @dataclass
@@ -180,7 +180,7 @@ class MenuPage:
 
     def html(self, card: str) -> str:
         rows = menu_rows(self.app.menus, self.notes.menu)
-        where = '<i></i>'.join(map(escape, self.notes.menu.split("/")))
+        where = '<i></i>'.join(f"<span>{escape(name)}</span>" for name in self.notes.menu.split("/"))
         body = [
             lists.command_head(self.page, self.app, card),
             f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>',

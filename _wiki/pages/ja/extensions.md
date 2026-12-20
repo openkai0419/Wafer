@@ -26,9 +26,9 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 はじめに次の 3 つのインストールを推奨します。
 
 <ul>
-<li><a href="extension-image.md"><span class="star">★ 推奨</span><b>画像の表示</b><span>image</span><span>JPEG・PNG・WebP・BMP・GIF（静止画）</span></a></li>
+<li><a href="extension-image.md"><span class="star">★ 推奨</span><b>画像の表示</b><span>image</span><span>JPEG・PNG・BMP・静止画の GIF・WebP</span></a></li>
 <li><a href="extension-video.md"><span class="star">★ 推奨</span><b>動画の再生</b><span>video</span><span>MP4・MKV・WebM・AVI・MOV など</span></a></li>
-<li><a href="extension-animated.md"><span class="star">★ 推奨</span><b>アニメーション画像の再生</b><span>animated</span><span>GIF・WebP・APNG</span></a></li>
+<li><a href="extension-animated.md"><span class="star">★ 推奨</span><b>アニメーション画像の再生</b><span>animated</span><span>動く GIF・WebP、拡張子が .apng の APNG</span></a></li>
 </ul>
 
 ## その他の拡張機能 {#more data-alias="目的 追加 拡張 一覧"}

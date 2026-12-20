@@ -136,7 +136,7 @@ h2 em { margin-left: 10px; }
 section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, table) ~ :is(figure, table) { grid-row: auto; margin-top: var(--below); }
 section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol, .notes))), section.stack { display: block; } section.stack > figure { margin-top: var(--col); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
-.path { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }
 ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li { display: flex; gap: 10px; padding: 6px 0; } ol.steps .n { flex: none; width: 14px; } ol.steps small { display: block; } .cards > p { margin-bottom: var(--near); }
 .play { margin: 0 0 var(--near) auto; } .play::before { content: ""; width: 10px; height: 10px; margin-right: 9px; border: 1.5px solid var(--green); border-radius: 50%; background: var(--green); } .play.paused::before { background: none; }

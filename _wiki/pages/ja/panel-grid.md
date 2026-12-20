@@ -12,8 +12,8 @@ lead: FolderTreeパネルで選択したフォルダから収集したファイ�
 
 | 操作 | 選択のしかた |
 |---|---|
-| クリック | そのファイルだけを選択<br>（1 つだけ選択しているファイルなら選択を解除） |
-| Ctrl + クリック | 選択に追加／選択を解除 |
+| クリック | そのファイルだけを選択<br>（そのファイルだけを選択しているときは選択を解除） |
+| Ctrl + クリック<br>右ボタン + クリック | 選択に追加／選択を解除 |
 | Shift + クリック | 最後に選択したファイルからの範囲を選択に追加 |
 | Shift + ドラッグ | 囲んだファイルを選択 |
 | Alt + ドラッグ | 囲んだファイルを選択に追加 |
@@ -48,17 +48,17 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 <div class="opts" role="radiogroup" aria-label="レイアウト">
 <label><input type="radio" name="ly" value="justified" checked><span><b>Justified</b><small>各行の高さをそろえ、端まで詰めて表示</small></span></label>
 <label><input type="radio" name="ly" value="masonry"><span><b>Masonry</b><small>各列の幅をそろえて表示</small></span></label>
-<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比に合わせて最大 3×3 のマスに表示</small></span></label>
-<label><input type="radio" name="ly" value="multiSpanTiling"><span><b>MultiSpan Tiling</b><small>1×1・1×2・2×1 のマスで隙間なく表示</small></span></label>
 <label><input type="radio" name="ly" value="bento"><span><b>Bento</b><small>大小の枠を組み合わせて表示</small></span></label>
+<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比に合わせて最大 3×3 のマスに表示</small></span></label>
+<label><input type="radio" name="ly" value="multiSpanTiling"><span><b>MultiSpan Tiling</b><small>正方形と横長・縦長のマスで隙間なく表示</small></span></label>
 <label><input type="radio" name="ly" value="spiral"><span><b>Spiral</b><small>黄金比のらせん状に表示</small></span></label>
 </div>
 <div class="stage shot">
 <img data-ly="justified" class="on" src="media/layout_justified.webp" srcset="media/layout_justified@2x.webp 2x" width="650" height="540" alt="Justified">
 <img data-ly="masonry" src="media/layout_masonry.webp" srcset="media/layout_masonry@2x.webp 2x" width="650" height="540" alt="Masonry">
+<img data-ly="bento" src="media/layout_bento.webp" srcset="media/layout_bento@2x.webp 2x" width="650" height="540" alt="Bento">
 <img data-ly="multiSpan" src="media/layout_multiSpan.webp" srcset="media/layout_multiSpan@2x.webp 2x" width="650" height="540" alt="MultiSpan Grid">
 <img data-ly="multiSpanTiling" src="media/layout_multiSpanTiling.webp" srcset="media/layout_multiSpanTiling@2x.webp 2x" width="650" height="540" alt="MultiSpan Tiling">
-<img data-ly="bento" src="media/layout_bento.webp" srcset="media/layout_bento@2x.webp 2x" width="650" height="540" alt="Bento">
 <img data-ly="spiral" src="media/layout_spiral.webp" srcset="media/layout_spiral@2x.webp 2x" width="650" height="540" alt="Spiral">
 </div>
 </div>
@@ -84,7 +84,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ И と N では横にスクロールします。
 
-※ MultiSpan Grid・MultiSpan Tiling・Bento・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
+※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
 ※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[PluginManagerパネル](panel-plugin-manager.md)の additional_layout でオンにして **Save** をクリックし、再起動すると使えます。
 
@@ -92,19 +92,19 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール AutoScroll"}
 
-ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。最後まで進むと、自動のスクロールは終わります。
+ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。
 
-メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、設定を変更できます。
+メニューの **Widgets › GridViewer › AutoScroll** を選択すると、自動スクロールを開始／停止できます。この項目の右端のボタンをクリックすると、次の設定を変更できます。**Save** をクリックすると保存され、次からその設定でスクロールします。
 
 ![Widgets › GridViewer の AutoScroll の右端のボタン](autoscroll_menu)
 
 | 設定 | 内容 |
 |---|---|
-| speed | 速さ（初期設定は 50）<br>数字が大きいほど速い |
+| speed | 速さ（初期設定は 50）<br>数値が大きいほど速い |
 | loop | 最後まで進んだら先頭へ戻って続ける（初期設定はオフ） |
 | query_on_loop | 先頭へ戻るたびに検索をやり直す（初期設定はオフ） |
 
-※ サムネイルが小さいときは、ゆっくりスクロールします。
+※ サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。
 
 ※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
 
@@ -116,7 +116,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ 初期設定ではオフです。
 
-※ GridViewerパネルを操作してから 3 秒間と、ドラッグで選択している間はスクロールしません。
+※ GridViewerパネルを操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。
 
 ※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[GridViewerパネルのコマンド](commands-grid.md)」をご覧ください。
 
@@ -133,19 +133,19 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 | Autoplay on Select | 選択した動画を再生（初期設定はオン） |
 | Autoplay on Hover | カーソルを合わせた動画を再生（初期設定はオン） |
 | Autoplay on Appear | 表示されている動画を再生（初期設定はオフ） |
-| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ）<br>2 つあるうちの上の項目 |
+| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ） |
 | Max Playback Slots | 選択・表示で同時に再生する動画の数（初期設定は 3） |
-| Preview Volume Up<br>Preview Volume Down | 音量を 5 ずつ変更（初期設定は 20） |
+| Preview Volume Up<br>Preview Volume Down | 音量を 5 ずつ変更（音量の初期設定は 20） |
 
 ※ 動画は拡張機能 [video](extension-video.md)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
 
-※ 表の項目はメニューの上半分にあります。下半分の項目は FileViewerパネルでの再生の設定です。Pause in Background は両方にあり、いちばん下のものが FileViewerパネル用です。
+※ メニューでは、見出しの **Video Viewer** より上の項目が GridViewerパネルでの再生、下の項目が FileViewerパネルでの再生の設定です。Pause in Background は両方にあります。
 
 ## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックして、4〜40 の数字を入力してください。初期設定は 8 です。
+メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。この項目の右端のボタンをクリックし、size に 4〜40 の数値を入力して **Execute** をクリックすると、サイズが変わります。**Save** をクリックすると数値が保存されます。初期設定は 8 です。
 
 ※ マークの付け方について、くわしくは「[マークのコマンド](commands-mark.md)」をご覧ください。
 
@@ -157,11 +157,11 @@ GridViewerパネルのファイルをドラッグすると、エクスプロー�
 
 ほかのアプリから GridViewerパネルのファイルの上にドロップすると、そのファイルと同じフォルダにコピーされます。Shift キーを押しながらドロップすると移動します。ドラッグ中はコピー先・移動先のフォルダがサムネイルの上に表示されます。
 
-※ 選択していないファイルをドラッグすると、そのファイルだけを持ち出します。
+※ 選択していないファイルをドラッグすると、そのファイルだけを選択して持ち出します。
 
 ※ 同じ名前のファイルがあるときは、どうするかを確認する画面が表示されます。
 
-※ GridViewerパネルにファイルが無いときは、FolderTreeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。フォルダを複数選択しているときはコピー先を選択する画面が表示され、1 つも選択していないときはコピーされません。
+※ GridViewerパネルにファイルが無いときは、FolderTreeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。フォルダを複数選択しているときはコピー先を選択する画面が表示されます。1 つも選択していないときは、フォルダを選択するよう求める画面が表示され、コピーされません。
 
 ※ GridViewerパネルの中でドラッグ & ドロップしても、ファイルは動きません。
 

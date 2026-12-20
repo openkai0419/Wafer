@@ -32,9 +32,9 @@ FileViewerパネルはファイルの種類に合わせた拡張機能で表示�
 
 | 種類 | 表示する拡張機能 | できる操作 |
 |---|---|---|
-| 画像<br>（JPEG・PNG・WebP・BMP・GIF（静止画）） | [image](extension-image.md) | ホイールで拡大・縮小<br>ドラッグで表示位置を移動 |
+| 画像<br>（JPEG・PNG・BMP・静止画の GIF・WebP） | [image](extension-image.md) | ホイールで拡大・縮小<br>ドラッグで表示位置を移動 |
 | 動画<br>（MP4・MKV・WebM・AVI・MOV など） | [video](extension-video.md) | 開くと自動で再生<br>ホイールで音量を調整<br>ホイールクリックで再生／一時停止<br>マウスを動かすと再生ボタン・シークバー・音量ボタンを表示 |
-| アニメーション画像<br>（GIF・WebP・APNG） | [animated](extension-animated.md) | 開くと自動で繰り返し再生<br>拡大・移動・一時停止はできない |
+| アニメーション画像<br>（動く GIF・WebP、拡張子が .apng の APNG） | [animated](extension-animated.md) | 開くと自動で繰り返し再生<br>拡大・移動・一時停止はできない |
 
 ※ 拡張機能の image をインストールしていないと、画像はサムネイル用の小さいもので表示されます。video をインストールしていないと、動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 

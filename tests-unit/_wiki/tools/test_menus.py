@@ -163,7 +163,7 @@ def test_a_menu_the_app_does_not_have_stops_the_build():
 def test_a_page_with_a_menu_draws_it_in_order_with_marks_names_and_keys(wiki, tmp_path):
     html = built(wiki, tmp_path)
     assert '<table class="cmds">' not in html
-    assert '<div class="where"><span lang="ja">メニュー</span><span lang="en">Menu</span><b class="path">Widgets<i></i>Pad</b></div>' in html
+    assert '<div class="where"><span lang="ja">メニュー</span><span lang="en">Menu</span><b class="path"><span>Widgets</span><i></i><span>Pad</span></b></div>' in html
     menu = menu_of(html)
     order = re.findall(r'<div class="ml">(\w+)</div>|<b class="nm">([^<]+)</b>|(<hr class="ms">)|<button class="nm"[^>]*>([^<]+)</button>', menu)
     assert ["".join(found) for found in order] == ["Pick", "Pick", "Show File", '<hr class="ms">', "Badges", "Order", "By Name", "By Size"]

@@ -98,6 +98,51 @@ def test_failed_rebuild_keeps_previous_pages(tmp_path):
     assert state.version == 2
 
 
+def test_a_build_crash_shows_where_it_happened(tmp_path, capsys):
+    root = make_wiki(tmp_path)
+    state = State()
+    (root / "pages" / "ja" / "stray.md").write_text("title: x\n", encoding="utf-8")
+    rebuild(root, tmp_path / "site", state)
+    assert state.error == "build failed: pages/ja/stray.md is not listed in nav.toml"
+    (root / "pages" / "ja" / "stray.md").unlink()
+    (root / "pages" / "ja" / "intro.md").write_bytes(b"title: \xff\xfe\n")
+    rebuild(root, tmp_path / "site", state)
+    assert "Traceback" in state.error and "site.py" in state.error
+    assert "site.py" in capsys.readouterr().out
+
+
+def test_a_second_server_cannot_take_a_port_in_use(tmp_path):
+    first = make_server(tmp_path, State(), 0)
+    try:
+        with pytest.raises(OSError):
+            make_server(tmp_path, State(), first.server_address[1]).server_close()
+    finally:
+        first.server_close()
+
+
+@pytest.mark.timeout(120)
+def test_serve_stops_when_its_port_is_in_use(tmp_path, capfd):
+    taken = make_server(tmp_path, State(), 0)
+    try:
+        serve_module.serve(make_wiki(tmp_path), tmp_path / "site", taken.server_address[1], browser=False)
+    finally:
+        taken.server_close()
+    assert f"cannot listen on port {taken.server_address[1]}" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize(("mark", "code"), [("saved before the start", serve_module.RESTART), (None, 0)])
+def test_serve_restarts_when_the_tools_changed_before_it_started(tmp_path, monkeypatch, mark, code):
+    monkeypatch.setenv(serve_module.TOOLS_MARK, mark or Watcher([serve_module.TOOLS], "*.py").mark())
+    polls = iter([None])
+
+    def poll(_seconds):
+        if next(polls, "stop") == "stop":
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(serve_module.time, "sleep", poll)
+    assert serve_module.run(make_wiki(tmp_path), tmp_path / "site", 0, browser=False) == code
+
+
 def run_serve(tmp_path, monkeypatch, **options) -> list[str]:
     opened: list[str] = []
     monkeypatch.setattr(serve_module.webbrowser, "open", opened.append)

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import socket
@@ -5,6 +6,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import uuid
 import webbrowser
 from functools import partial
@@ -13,6 +15,7 @@ from pathlib import Path
 
 from wikitools import check
 from wikitools.lists import load, load_panels
+from wikitools.parts import WikiError
 from wikitools.site import build
 
 VERSION_PATH = "/__version"
@@ -20,6 +23,8 @@ POLL_SECONDS = 0.5
 WATCHED = ("pages", "theme", "media", "lists", "nav.toml")
 TOOLS = Path(__file__).resolve().parent
 RESTART = 3
+NO_PORT = 4
+TOOLS_MARK = "WIKI_TOOLS_MARK"
 RELOAD_SCRIPT = """<script>
 (() => {
   let seen = null;
@@ -58,6 +63,9 @@ class Watcher:
                 except OSError:
                     continue
         return files
+
+    def mark(self) -> str:
+        return hashlib.sha1(repr(sorted((str(path), stamp) for path, stamp in self.seen.items())).encode()).hexdigest()
 
     def changed(self) -> bool:
         now = self.snapshot()
@@ -118,8 +126,12 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False  # on Windows it lets a second server listen on a port already in use
+
+
 def make_server(out: Path, state: State, port: int) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=str(out), state=state))
+    return Server(("127.0.0.1", port), partial(Handler, directory=str(out), state=state))
 
 
 def rebuild(root: Path, out: Path, state: State) -> None:
@@ -128,7 +140,7 @@ def rebuild(root: Path, out: Path, state: State) -> None:
         site = build(root, out)
         findings = [*check.check_text(site, load_panels(root)), *check.check_menu_names(site, load(root)), *check.check_lists(root)]
     except Exception as exc:  # the dev server's top-level loop must survive any bad save
-        state.error = f"build failed: {exc}"
+        state.error = f"build failed: {exc}" if isinstance(exc, WikiError) else f"build failed:\n{traceback.format_exc().strip()}"
         sys.stdout.write(f"{state.error}\n")
     else:
         state.error = "\n".join(f"{f.page}: {f.rule}: {f.text}" for f in findings)
@@ -158,12 +170,19 @@ def load_tools() -> str:
 
 
 def run(root: Path, out: Path, port: int, browser: bool) -> int:
-    """Serves until Ctrl+C (returns 0) or until the tools change and load (returns RESTART)."""
+    """Serves until Ctrl+C (returns 0) or until the tools change and load (returns RESTART). Returns NO_PORT when another
+    program holds the port."""
     sources = Watcher([root / name for name in WATCHED])
     tools = Watcher([TOOLS], "*.py")  # before the server answers: a change made once it answers is never missed
+    if os.environ.get(TOOLS_MARK, tools.mark()) != tools.mark():
+        tools.seen = {}  # saved after serve recorded them, maybe after this process imported them: restart on the first poll
     state = State()
     rebuild(root, out, state)
-    server = make_server(out, state, port)
+    try:
+        server = make_server(out, state, port)
+    except OSError as exc:
+        sys.stdout.write(f"cannot listen on port {port} (in use?): {exc}\n")
+        return NO_PORT
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     sys.stdout.write(f"{url} (Ctrl+C to stop)\n")
@@ -204,7 +223,7 @@ def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None
     while True:
         tools.changed()
         command = [sys.executable, "-m", "wikitools.serve", str(root), str(out), str(port), "1" if browser else "0"]
-        child = subprocess.Popen(command, env=tools_env())
+        child = subprocess.Popen(command, env={**tools_env(), TOOLS_MARK: tools.mark()})
         try:
             code = child.wait()
         except KeyboardInterrupt:
@@ -214,7 +233,7 @@ def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None
                 child.kill()
             return
         browser = False
-        if code == 0:
+        if code in (0, NO_PORT):
             return
         if code != RESTART:
             sys.stdout.write(f"serve stopped (exit {code}); waiting for a tool change\n")

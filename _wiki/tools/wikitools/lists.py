@@ -47,6 +47,8 @@ SCOPE_PANELS = {
 INSTANCE_PANELS = {**SCOPE_PANELS, "FileViewerController": "FileViewer"}
 WINDOW_INSTANCES = ("MainWindow",)
 ANY_PANEL = ("すべてのパネル", "Every panel")
+# The labels of the app's Panel menu -> the names (ja, en) of their folders of the contents.
+PANEL_FOLDERS = {"Core": ("標準パネル", "Core"), "Builtin": ("ビルトインパネル", "Builtin"), "Plugin": ("プラグインパネル", "Plugin")}
 MOUSE_BUTTONS = {"LEFT": ("", "Left "), "RIGHT": ("右", "Right "), "MIDDLE": ("ホイール", "Middle "), "X1": ("X1 ", "X1 "), "X2": ("X2 ", "X2 ")}
 CLICKS = {
     "SINGLE": ("クリック", "click"),
@@ -422,7 +424,9 @@ def nav_items(lists: AppLists, panels: list[dict], name: str) -> list[NavItem]:
         for label, members in panel_folders(lists, panels):
             pages = [(PANEL_PAGE.format(p["page"]), *panel_name(p)) for p in members if p["app"] in present]
             if pages:
-                folders.append((label, label, pages))
+                if label not in PANEL_FOLDERS:
+                    raise WikiError(f"the Panel menu's label {label!r} has no folder name in lists.PANEL_FOLDERS")
+                folders.append((*PANEL_FOLDERS[label], pages))
         return folders
     if name == "commands":
         items: list[NavItem] = []

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from wikitools import check
+from wikitools import check, lists
 from wikitools.check import Finding, check_links, check_lists, check_media, check_private, check_text
 from wikitools.lists import AppLists, save
 from wikitools.parts import Body, Media, render_body
@@ -83,6 +83,12 @@ def test_a_menu_only_a_right_click_opens_may_say_right_click_before_the_menu():
     alone = "<p>フォルダを右クリックし、外します。</p>"
     assert check_text(site_of(menu), []) == []
     assert rules(check_text(site_of(alone), [])) == {"words"}
+
+
+def test_the_panel_folder_names_may_hold_words_of_the_word_table():
+    folder = lists.PANEL_FOLDERS["Core"][0]
+    assert check_text(site_of(f"<p>{folder}に入ります。</p>"), []) == []
+    assert rules(check_text(site_of("<p>標準の設定です。</p>"), [])) == {"words"}
 
 
 def test_menu_items_are_read_apart_by_the_gap_rule():

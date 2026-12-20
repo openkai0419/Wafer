@@ -156,6 +156,8 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
         if kind == "label":
             continue
         worded = t.replace(RIGHT_CLICK_MENU, "")
+        for folder, _ in lists.PANEL_FOLDERS.values():
+            worded = worded.replace(folder, "")
         for word, use in WORDS.items():
             if word in worded:
                 say(RULE_WORDS, f"{word} → {use}: {t}")

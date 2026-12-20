@@ -164,9 +164,16 @@ def test_panels_are_named_as_the_app_and_in_the_folders_of_the_panel_menu(tmp_pa
     panels = [{"page": "map", "app": "Map View"}, {"page": "pad", "app": "Pad View"}]
     app = app_lists(commands=[command("panel.pad", "Pad View"), command("panel.map", "Map View")], panels=[{"id": "Pad View"}, {"id": "Map View"}], menus=menus)
     assert lists.nav_items(app, panels, "panels") == [
-        ("Core", "Core", [("panel-pad", "Pad Viewパネル", "Pad View panel")]),
-        ("Plugin", "Plugin", [("panel-map", "Map Viewパネル", "Map View panel")]),
+        (*lists.PANEL_FOLDERS["Core"], [("panel-pad", "Pad Viewパネル", "Pad View panel")]),
+        (*lists.PANEL_FOLDERS["Plugin"], [("panel-map", "Map Viewパネル", "Map View panel")]),
     ]
+
+
+def test_a_panel_menu_label_without_a_folder_name_stops_the_build():
+    menus = [*MENUS, row("label", "Panel", text="Brand New"), row("command", "Panel", id="panel.map")]
+    app = app_lists(commands=[command("panel.pad", "Pad View"), command("panel.map", "Map View")], panels=[{"id": "Map View"}], menus=menus)
+    with pytest.raises(WikiError, match="Brand New"):
+        lists.nav_items(app, [{"page": "map", "app": "Map View"}], "panels")
 
 
 def test_panels_out_of_the_panel_menus_order_are_reported_in_its_order():

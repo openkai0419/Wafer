@@ -115,7 +115,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 GridViewerパネルの中でも動画とアニメーション画像を再生できます。動画はカーソルを合わせている間と、選択している間に再生されます。アニメーション画像は、表示されている間ずっと繰り返し再生されます。
 
-※ 動画は拡張機能 [video](extension-video.md)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
+※ 動画は拡張機能 [video](extension-video.md#grid-video)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
 
 ※ メニューの **Widgets › Video** から、動画を再生するタイミングや同時に再生する数、音量を変更できます。くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。
 

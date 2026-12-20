@@ -54,7 +54,7 @@ ja = """
 
 ["vgrid.toggle_pause_in_background"]
 ja = """
-オンにすると、ほかのアプリを操作している間は、GridViewerパネルで再生している動画をすべて一時停止します。Viewer に戻ると再開します。初期設定ではオフです。
+オンにすると、Wafer 以外のアプリを操作している間は、GridViewerパネルで再生している動画をすべて一時停止します。Wafer に戻ると再開します。初期設定ではオフです。
 
 FileViewerパネルの **Pause in Background** とは別の設定です。
 """
@@ -118,7 +118,7 @@ step = { ja = "1 回で下げる量です。1〜50 の数値を指定できま�
 ja = """
 オンにすると、FileViewerパネルの動画の音を消します。初期設定ではオフです。
 
-動画のコントロールバーの音量ボタンでも切り替えられます。
+動画の操作バーの音量ボタンでも切り替えられます。
 """
 
 ["vview.toggle_fit_mode"]
@@ -163,7 +163,7 @@ ja = """
 
 ["vview.toggle_pause_in_background"]
 ja = """
-オンにすると、ほかのアプリを操作している間は、FileViewerパネルの動画を一時停止します。Viewer に戻ると再開します。初期設定ではオフです。
+オンにすると、Wafer 以外のアプリを操作している間は、FileViewerパネルの動画を一時停止します。Wafer に戻ると再開します。初期設定ではオフです。
 
 **Play/Pause** などで一時停止していた動画は、戻っても止まったままです。GridViewerパネルの **Pause in Background** とは別の設定です。
 """

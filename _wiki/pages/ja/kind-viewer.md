@@ -4,25 +4,27 @@ alias: ビューア 表示 プラグイン
 
 ## 役割 {#role data-alias="役割 グループ Viewer 表示できる形式"}
 
-ViewerPlugin は、「Viewer で表示できる形式を増やすもの」のグループの 1 つで、FileViewerパネルの中身を受け持ちます。インストールすると、FileViewerパネルで表示できるファイルの種類と、表示中にできる操作が増えます。
+ViewerPlugin は、「Viewer で表示できる形式を増やすもの」のグループに入る種類で、[FileViewerパネル](panel-content-viewer.md)の中身を受け持ちます。インストールすると、FileViewerパネルで表示できるファイルの種類と、表示中にできる操作が増えます。
 
-※ ほかの種類とグループは「[種類の一覧](kinds.md)」をご覧ください。
+※ ほかの種類とグループについて、くわしくは「[種類の一覧](kinds.md)」をご覧ください。
 
 ## 使われる場所 {#where data-alias="FileViewer ダブルクリック 表示"}
 
-GridViewerパネルでファイルをダブルクリックすると、FileViewerパネルに表示されます。表示するのは、そのファイルの拡張子に対応した ViewerPlugin です。GridViewerパネルのサムネイルは、[GridPlugin](kind-grid.md) と [LoaderPlugin](kind-imageloader.md) が描きます。
+[GridViewerパネル](panel-grid.md)でファイルをダブルクリックすると、FileViewerパネルに表示されます。表示するのは、そのファイルの拡張子に対応した ViewerPlugin です。GridViewerパネルのセルの中身は [GridPlugin](kind-grid.md)、画像の読み込みは [LoaderPlugin](kind-imageloader.md) が受け持ちます。
 
 ![FileViewerパネル（囲みの中）にファイルを表示したところ](kind_viewer)
 
 ## プラグインの使われ方 {#use data-alias="Viewer Priority 優先 順番 Order 引き受ける"}
 
-1 つのファイルを表示できる ViewerPlugin が複数あるときは、Plugin Managerパネルの **Order** タブの **Viewer Priority** で上にあるものが表示します。どれも表示できないファイルは、組み込みの image が表示します。
+1 つのファイルを表示できる ViewerPlugin が複数あるときは、Plugin Managerパネルの **Order** タブの **Viewer Priority** で上にあるものが表示を受け持ちます。どれも表示できないファイルは、組み込みの image が表示します。
 
-※ **Order** タブの使い方は、「[Plugin Managerパネル](panel-plugin-manager.md)」をご覧ください。
+※ **Order** タブの使い方について、くわしくは「[Plugin Managerパネル](panel-plugin-manager.md)」をご覧ください。
+
+※ 組み込みの image が画像を元の大きさで表示するには、拡張機能 [image](extension-image.md) のインストールが必要です。
 
 ## この種類のプラグイン {#plugins data-alias="zip animated video image 組み込み"}
 
-表は、**Viewer Priority** の初期設定の順に並んでいます。上にあるものほど先に表示します。
+zip・animated・video は **Viewer Priority** の初期設定の順です。上にあるものほど優先されます。image はいつも最後です。
 
 | 名前 | 拡張機能 | 初期設定 | 概要 |
 |---|---|---|---|

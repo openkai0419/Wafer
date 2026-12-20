@@ -124,3 +124,31 @@ def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the
     assert after["seen"]
     if width <= 900:
         assert after["page"] == before["page"]
+
+
+HERE = """() => {
+  const here = document.querySelector('#nav .here > a').getBoundingClientRect();
+  const top = document.querySelector('.top').getBoundingClientRect().bottom;
+  return here.top >= top && here.bottom <= innerHeight;
+}"""
+
+
+def test_contents_opened_on_a_phone_show_the_row_of_the_page_open_every_time(site):
+    """The last page of the contents is below a phone's screen: opening them scrolls to its row, also after scrolling away."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip(f"no Chromium: {exc}")
+        page = browser.new_page(viewport={"width": 375, "height": 700})
+        page.goto((site / "feedback.html").as_uri())
+        page.evaluate("document.getElementById('menu').click()")
+        first = page.evaluate(HERE)
+        page.evaluate("document.getElementById('nav').scrollTop = 0")
+        page.evaluate("document.getElementById('menu').click()")
+        page.evaluate("document.getElementById('menu').click()")
+        again = page.evaluate(HERE)
+        browser.close()
+    assert first
+    assert again

@@ -31,11 +31,12 @@ document.getElementById('theme').addEventListener('click', () => {
 
 const nav = document.getElementById('nav');
 const menu = document.getElementById('menu');
-function openNav(open) { nav.classList.toggle('open', open); menu.setAttribute('aria-expanded', String(open)); }
+const here = nav.querySelector('.here');
+const showHere = () => { nav.scrollTop = here && here.offsetTop + 60 > nav.clientHeight ? here.offsetTop - nav.clientHeight / 3 : 0; };
+function openNav(open) { nav.classList.toggle('open', open); menu.setAttribute('aria-expanded', String(open)); if (open) showHere(); }
 menu.addEventListener('click', () => openNav(!nav.classList.contains('open')));
 nav.addEventListener('click', (e) => e.target.closest('a[href]') && openNav(false));
-const here = nav.querySelector('.here');
-if (here && here.offsetTop + 60 > nav.clientHeight) nav.scrollTop = here.offsetTop - nav.clientHeight / 3;
+showHere();
 
 $$('.opts input').forEach((input) => input.addEventListener('change', () =>
   input.closest('.picker').querySelectorAll('[data-ly]').forEach((el) => el.classList.toggle('on', el.dataset.ly === input.value))));

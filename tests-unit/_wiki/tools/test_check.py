@@ -217,6 +217,13 @@ def test_the_whole_of_wafer_is_told_without_examples_or_plans(text):
     assert rules(check_text(site_of(f"<p>{text}</p>"), [])) == {"words"}
 
 
+def chromium(playwright):
+    try:
+        return playwright.chromium.launch(args=[check.READ_STYLESHEETS])
+    except Exception as exc:
+        pytest.skip(f"no Chromium: {exc}")
+
+
 @pytest.mark.parametrize(("text", "readable"), [("#3c3f45", True), ("#d0d2d6", False)])
 def test_contrast_reads_a_background_mixed_with_color_mix(tmp_path, text, readable):
     playwright = pytest.importorskip("playwright.sync_api")
@@ -224,10 +231,7 @@ def test_contrast_reads_a_background_mixed_with_color_mix(tmp_path, text, readab
     style = f"background: color-mix(in srgb, #f1f2f4 55%, #d8dce3); color: {text}; font: 400 15px sans-serif"
     page_file.write_text(f'<!DOCTYPE html><body style="background:#fbfbfc"><div style="{style}">文字</div></body>', "utf-8")
     with playwright.sync_playwright() as p:
-        try:
-            browser = p.chromium.launch()
-        except Exception as exc:  # noqa: BLE001
-            pytest.skip(f"no Chromium: {exc}")
+        browser = chromium(p)
         page = browser.new_page()
         page.goto(page_file.as_uri())
         found = [why for why, _ in page.evaluate(check.LOOK)]
@@ -266,3 +270,100 @@ def path_page(*names: str) -> Site:
 def test_a_menu_path_starting_at_an_app_menu_names_its_items_as_the_app_shows_them(names, flagged):
     found = check.check_menu_names(path_page(*names), MENU_APP)
     assert [(f.rule, f.text) for f in found] == ([(check.RULE_MENU_NAME, " › ".join(names))] if flagged else [])
+
+
+MOUSE_HOVER = """(e) => {
+  const probe = document.createElement('i'); document.body.append(probe);
+  const tone = (v) => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
+  const wanted = tone(e.matches('.cards a, .brand, #nav .page > a') && !e.matches('.toc a') ? 'blue' : 'green'); probe.remove();
+  const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+  return [words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor];
+}"""
+HOVER_PAGE = """<!DOCTYPE html><html><head><link rel="stylesheet" href="p.css"></head><body>
+<a class="brand" href="#">Wafer</a>
+<nav id="nav"><details open><summary>フォルダ</summary><div class="page"><a href="#">ページ</a></div><div class="toc"><a href="#">見出し</a><a class="dim" href="#">暗い見出し</a></div></details></nav>
+<main>
+<div class="cards"><a href="#"><b>青い札</b><span>説明</span></a><a class="fill" href="#"><b>地が変わる札</b></a></div>
+<button>押す</button><button class="stuck">変わらない</button>
+<div class="wrap"><button class="by-parent">親で変わる</button></div>
+<div class="opts"><label><input type="radio" name="o"><span>選ぶ</span></label><label class="cover"><input type="radio" name="o"><span>上の部品</span></label></div>
+<div style="height: 1600px"></div><button class="far">遠い</button>
+</main></body></html>"""
+HOVER_CSS = """:root { --blue: rgb(0, 0, 255); --green: rgb(0, 128, 0); }
+body { color: rgb(20, 20, 20); }
+.opts label { position: relative; display: block; } .opts input { position: absolute; inset: 0; opacity: 0; }
+:is(button, summary, .opts label, #nav .toc a):hover, :is(button, summary, .opts label, #nav .toc a):hover * { color: var(--green); }
+:is(.cards a, .brand, #nav .page > a):hover, :is(.cards a, .brand, #nav .page > a):hover * { color: var(--blue); }
+@media (min-width: 1px) { #nav .toc a.dim:hover { color: rgb(90, 90, 90); } }
+.cards a.fill:hover { background: rgb(200, 0, 0); }
+button.stuck:not(:hover) { color: rgb(1, 1, 1) !important; } button.stuck:hover { color: rgb(2, 2, 2) !important; }
+.by-parent:hover { color: rgb(3, 3, 3) !important; } .wrap:hover .by-parent { color: var(--green) !important; }
+.opts label.cover input:hover + span { color: rgb(4, 4, 4) !important; }
+"""
+
+
+def test_hovering_every_part_in_one_call_finds_what_a_mouse_finds(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    (tmp_path / "p.css").write_text(HOVER_CSS, "utf-8")
+    (tmp_path / "p.html").write_text(HOVER_PAGE, "utf-8")
+    with playwright.sync_playwright() as p:
+        browser = chromium(p)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto((tmp_path / "p.html").as_uri())
+        page.mouse.move(1438, 890)
+        found = check.hover_findings(page, "p")
+        mouse = []
+        for element in page.query_selector_all(check.PRESS):
+            if element.is_visible():
+                still = element.evaluate("(e) => getComputedStyle(e).backgroundColor")
+                element.hover()
+                unchanged, ground = element.evaluate(MOUSE_HOVER)
+                mouse += [Finding("p", check.RULE_HOVER_COLOR, text.strip()[:60]) for text in unchanged]
+                mouse += [Finding("p", check.RULE_HOVER_GROUND, element.inner_text()[:40])] if ground != still else []
+        browser.close()
+    assert found == mouse
+    assert {(f.rule, f.text) for f in found} == {
+        (check.RULE_HOVER_COLOR, "暗い見出し"),
+        (check.RULE_HOVER_COLOR, "変わらない"),
+        (check.RULE_HOVER_COLOR, "上の部品"),
+        (check.RULE_HOVER_GROUND, "地が変わる札"),
+    }
+
+
+def test_the_light_theme_switched_in_place_finds_what_a_fresh_load_finds(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    theme = REPO / "_wiki" / "theme"
+    (tmp_path / "wiki.js").write_text((theme / "wiki.js").read_text("utf-8"), "utf-8")
+    light_only = '[data-theme="light"] main p { color: #eee; } [data-theme="light"] main summary:hover { color: var(--blue) !important; }'
+    (tmp_path / "wiki.css").write_text((theme / "wiki.css").read_text("utf-8") + light_only, "utf-8")
+    (tmp_path / "search-index.js").write_text("window.WIKI_INDEX=[]", "utf-8")
+    (tmp_path / "media").mkdir()
+    for icon in ("icon.png", "icon@2x.png"):
+        (tmp_path / "media" / icon).write_bytes((REPO / "_wiki" / "media" / icon).read_bytes())
+    Image.new("RGB", (40, 20)).save(tmp_path / "media" / "a.webp")
+    (tmp_path / "media" / "a-light.webp").write_bytes(b"broken")
+    main = '<section><h2>見出し</h2><p>本文です。</p><figure class="shot"><img src="media/a.webp" data-themed alt="図" width="40" height="20"></figure></section><details><summary>開く</summary><p>中です。</p></details>'
+    html = (theme / "template.html").read_text("utf-8")
+    for field, value in {"title": "p", "nav": "", "crumb": "", "main": main, "version": "test"}.items():
+        html = html.replace(f"{{{{{field}}}}}", value)
+    (tmp_path / "p.html").write_text(html, "utf-8")
+    in_place = check.check_browser(tmp_path)
+    fresh = []
+    with playwright.sync_playwright() as p:
+        browser = chromium(p)
+        page = browser.new_page()
+        for width in check.VIEWPORT_WIDTHS:
+            page.set_viewport_size({"width": width, "height": 900})
+            for name in check.THEMES:
+                page.goto((tmp_path / "p.html").as_uri())
+                page.evaluate(f"setTheme('{name}'); document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }})")
+                page.mouse.move(width - 2, 890)
+                page.wait_for_timeout(80)
+                fresh += [Finding("p", why, f"{width} {name}: {what}") for why, what in page.evaluate(check.LOOK)]
+                fresh += [Finding("p", check.RULE_BROKEN_IMAGE, f"{width} {name}: {src}") for src in page.evaluate(check.BROKEN_IMAGES)]
+                if width == check.HOVER_WIDTH:
+                    fresh += check.hover_findings(page, f"p {name}")
+        browser.close()
+    assert set(in_place) == set(fresh)
+    assert {f.rule for f in in_place if " light" in f.text or f.page.endswith("light")} >= {check.RULE_BROKEN_IMAGE, "文字が背景に対して読みにくい", check.RULE_HOVER_COLOR}
+    assert not [f for f in in_place if "dark" in f.text or f.page.endswith("dark")]

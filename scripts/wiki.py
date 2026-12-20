@@ -86,12 +86,16 @@ def use_utf8_output() -> None:
 
 def run_check(args: argparse.Namespace) -> int:
     from wikitools import check
+    from wikitools.changed import BASE, changed_pages
     from wikitools.lists import load, load_panels
 
     root = args.root.resolve()
     out = ROOT / ".temp" / "wiki-check"
     try:
         site = build(root, out)
+        only = None if args.all or root != ROOT / "_wiki" else changed_pages(ROOT, out, ROOT / ".temp" / "wiki-check-base")
+        which = "every page" if only is None else f"{len(only)} pages changed since {BASE} and the pages linking to them (--all: every page)"
+        sys.stderr.write("".join(f"{line}\n" for line in [f"browser: {which}", *(f"  {name}" for name in sorted(only or ()))]))
         findings = [
             *check.check_text(site, load_panels(root)),
             *check.check_menu_names(site, load(root)),
@@ -99,7 +103,7 @@ def run_check(args: argparse.Namespace) -> int:
             *check.check_lists(root),
             *check.check_notes(root),
             *check.check_private(root),
-            *check.check_browser(out),
+            *check.check_browser(out, only),
         ]
     except WikiError as exc:
         sys.stderr.write(f"{exc}\n")
@@ -121,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     lists_parser.set_defaults(run=run_lists)
     check_parser = commands.add_parser("check", help="check the pages against the agreed rules")
     check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    check_parser.add_argument("--all", action="store_true", help="open every page in the browser, not only the changed ones")
     check_parser.set_defaults(run=run_check)
     shoot_parser = commands.add_parser("shoot", help="shoot the debug app and compose the pictures of the pages (all when none is given)")
     shoot_parser.add_argument("pages", nargs="*")

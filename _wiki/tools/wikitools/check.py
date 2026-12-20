@@ -377,15 +377,36 @@ LOOK = r"""() => {
   return out;
 }""".replace("__RATIO__", str(CONTRAST_RATIO))
 
-HOVER = """(e) => {
+HOVER = r"""(press) => {
+  const HOVERED = 'wiki-check-hover';
+  const rules = [];
+  const collect = (list) => { for (const r of list) { if (r.selectorText?.includes(':hover')) rules.push([r, r.selectorText]); if (r.cssRules) collect(r.cssRules); } };
+  for (const sheet of document.styleSheets) collect(sheet.cssRules);
+  rules.forEach(([r, s]) => { r.selectorText = s.replaceAll(':hover', `.${HOVERED}`); });
   const probe = document.createElement('i'); document.body.append(probe);
   const tone = (v) => { probe.style.color = `var(--${v})`; return getComputedStyle(probe).color; };
-  const wanted = tone(e.matches('.cards a, .brand, #nav .page > a') && !e.matches('.toc a') ? 'blue' : 'green'); probe.remove();
-  const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
-  return [words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor];
+  const blue = tone('blue'), green = tone('green'); probe.remove();
+  const visible = (e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && getComputedStyle(e).visibility === 'visible' && r.width > 0 && r.height > 0; };
+  const out = [];
+  for (const e of [...document.querySelectorAll(press)].filter(visible)) {
+    const still = getComputedStyle(e).backgroundColor;
+    e.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const chain = [];
+    for (let x = hit && e.contains(hit) ? hit : e; x; x = x.parentElement) chain.push(x);
+    chain.forEach((x) => x.classList.add(HOVERED));
+    const wanted = e.matches('.cards a, .brand, #nav .page > a') && !e.matches('.toc a') ? blue : green;
+    const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+    out.push([words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor === still ? null : e.innerText]);
+    chain.forEach((x) => x.classList.remove(HOVERED));
+  }
+  rules.forEach(([r, s]) => { r.selectorText = s; });
+  scrollTo(0, 0);
+  return out;
 }"""
 OPEN_MENUS = "document.querySelectorAll('.mi > button.nm, .mi .ot').forEach((b) => b.click());"
 PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
+READ_STYLESHEETS = "--allow-file-access-from-files"  # HOVER rewrites the :hover rules, and a file page may not read its stylesheets otherwise
 NAV_TEXT = r"""() => [...document.querySelectorAll('#nav a, #nav summary')].map((e) => {
   const c = e.cloneNode(true); c.querySelectorAll('[lang=en],em').forEach((x) => x.remove());
   return c.textContent.replace(/\s+/g, ' ').trim();
@@ -399,16 +420,15 @@ BROKEN_IMAGES = """async () => {
 }"""
 
 
-def _hover(page, name: str, found: list[Finding]) -> None:
-    for element in page.query_selector_all(PRESS):
-        if not element.is_visible():
-            continue
-        still = element.evaluate("(e) => getComputedStyle(e).backgroundColor")
-        element.hover()
-        unchanged, ground = element.evaluate(HOVER)
+def hover_findings(page, name: str) -> list[Finding]:
+    """Hovers every visible part one presses, in one call: the :hover rules are made to follow a class for the time, which
+    is set on the element under the part's center and its ancestors, as a mouse there would hover them."""
+    found = []
+    for unchanged, ground in page.evaluate(HOVER, PRESS):
         found += [Finding(name, RULE_HOVER_COLOR, text.strip()[:60]) for text in unchanged]
-        if ground != still:
-            found.append(Finding(name, RULE_HOVER_GROUND, element.inner_text()[:40]))
+        if ground is not None:
+            found.append(Finding(name, RULE_HOVER_GROUND, ground[:40]))
+    return found
 
 
 def built_pages(out: Path) -> dict[str, Path]:
@@ -421,32 +441,35 @@ def built_pages(out: Path) -> dict[str, Path]:
     return pages
 
 
-def check_browser(out: Path) -> list[Finding]:
-    """Opens each written page in Chromium: sizes, spacing, colors (contrast 4.5), hover colors, broken images."""
+def check_browser(out: Path, only: set[str] | None = None) -> list[Finding]:
+    """Opens each written page in Chromium, or those of `only`: sizes, spacing, colors (contrast 4.5), hover colors,
+    broken images. A page opens once per width and is measured dark, then switched to light in place."""
     from playwright.sync_api import sync_playwright
 
     found: list[Finding] = []
-    pages = built_pages(out)
-    if not pages:
+    written = built_pages(out)
+    if not written:
         return found
+    pages = written if only is None else {name: path for name, path in written.items() if name in only}
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=[READ_STYLESHEETS])
         page = browser.new_page()
         page.on("pageerror", lambda error: found.append(Finding("browser", RULE_JS_ERROR, str(error)[:60])))
-        page.goto(next(iter(pages.values())).as_uri())
+        page.goto(next(iter(written.values())).as_uri())
         found += check_words("nav", [("nav", text) for text in page.evaluate(NAV_TEXT)])
         for width in VIEWPORT_WIDTHS:
             page.set_viewport_size({"width": width, "height": 900})
-            for theme in THEMES:
-                for name, path in pages.items():
-                    page.goto(path.as_uri())
-                    page.evaluate(f"window.setTheme && setTheme('{theme}'); document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }}); {OPEN_MENUS}")
-                    page.mouse.move(width - 2, 890)
+            for name, path in pages.items():
+                page.goto(path.as_uri())
+                page.evaluate(f"document.querySelectorAll('main details').forEach((d) => {{ d.open = true; }}); {OPEN_MENUS}")
+                page.mouse.move(width - 2, 890)
+                for theme in THEMES:
+                    page.evaluate(f"window.setTheme && setTheme('{theme}')")
                     page.wait_for_timeout(80)
                     where = f"{width} {theme}"
                     found += [Finding(name, why, f"{where}: {what}") for why, what in page.evaluate(LOOK)]
                     found += [Finding(name, RULE_BROKEN_IMAGE, f"{where}: {src}") for src in page.evaluate(BROKEN_IMAGES)]
                     if width == HOVER_WIDTH and not name.startswith(NO_HOVER_PREFIX):
-                        _hover(page, f"{name} {theme}", found)
+                        found += hover_findings(page, f"{name} {theme}")
         browser.close()
     return list(dict.fromkeys(found))

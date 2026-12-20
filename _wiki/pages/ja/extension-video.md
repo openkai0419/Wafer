@@ -12,7 +12,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 |---|---|
 | [GridPlugin](kind-grid.md) | [video](#grid-video) |
 | [ViewerPlugin](kind-viewer.md) | [video](#viewer-video) |
-| [CommandPlugin](kind-command.md) | [Video Grid](#command-video-grid)<br>[Video Viewer](#command-video-viewer) |
+| [CommandPlugin](kind-command.md) | [Widgets/Video/Video Grid](#command-widgets-video-video-grid)<br>[Widgets/Video/Video Viewer](#command-widgets-video-video-viewer) |
 
 ## インストールするもの {#install data-alias="mpv libmpv python-mpv ダウンロード ライセンス"}
 
@@ -33,7 +33,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 [GridViewerパネル](panel-grid.md)のセルの中で、動画を再生できるようにします。動画のセルには Windows のサムネイルを表示し、カーソルを合わせるか選択すると、そのセルの中で再生が始まります。
 
-<!-- SHOT ![GridViewerパネルで、カーソルを合わせた動画のセルが再生しているところ](ext_video_grid) -->
+![GridViewerパネルで、写真と並んだ動画のセル](ext_video_grid)
 
 #### 対応拡張子 {#grid-video-files}
 
@@ -50,7 +50,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - 音も再生します。音量は [Preview Volume Up](commands-widgets-video.md#vgrid.volume_up)・[Preview Volume Down](commands-widgets-video.md#vgrid.volume_down) で変更でき、[FileViewerパネル](panel-content-viewer.md)の動画とは別です。
 - 自動で再生する条件・音量・同時に再生する数は、次に起動したときも残ります。
 
-※ 条件と数を変更するメニューの項目は「[Video Grid](#command-video-grid)」をご覧ください。
+※ 条件と数を変更するメニューの項目は「[Widgets/Video/Video Grid](#command-widgets-video-video-grid)」をご覧ください。
 
 ## ViewerPlugin {#viewer data-alias="ビューア 再生"}
 
@@ -60,7 +60,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 [FileViewerパネル](panel-content-viewer.md)で、動画を再生できるようにします。動画を開くと先頭から再生が始まり、動画の上でマウスを動かすと、下に再生／一時停止・シークバー・時間・音量の操作バーを表示します。
 
-<!-- SHOT ![FileViewerパネルで動画を再生し、操作バーを表示したところ](ext_video_viewer) -->
+![FileViewerパネルで動画を再生しているところ](ext_video_viewer)
 
 #### 対応拡張子 {#viewer-video-files}
 
@@ -74,7 +74,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - ホイールクリックで、再生／一時停止を切り替えられます。割り当てられたコマンドは [Play/Pause](commands-widgets-video.md#vview.toggle_pause) です。
 - 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。割り当てられたコマンドは [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) です。
 - 操作バーは、マウスを 3 秒動かさないと消えます。
-- シーク・コマ送り・消音・再生速度は、[Video Viewer](#command-video-viewer) のコマンドで操作できます。
+- シーク・コマ送り・消音・再生速度は、[Widgets/Video/Video Viewer](#command-widgets-video-video-viewer) のコマンドで操作できます。
 - メニューの [**Widgets › Video › Loop**](commands-widgets-video.md#vview.toggle_loop) をオンにすると、繰り返し再生します。初期設定ではオフです。
 - メニューの [**Widgets › Video › Pause in Background**](commands-widgets-video.md#vview.toggle_pause_in_background) をオンにすると、Wafer 以外のアプリを操作している間は再生を止めます。初期設定ではオフです。
 
@@ -82,15 +82,15 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 ## CommandPlugin {#command data-alias="コマンド メニュー"}
 
-### Video Grid {#command-video-grid data-default="オン" data-alias="Widgets/Video Autoplay"}
+### Widgets/Video/Video Grid {#command-widgets-video-video-grid data-default="オン" data-alias="Widgets/Video Autoplay"}
 
-#### 概要 {#command-video-grid-summary}
+#### 概要 {#command-widgets-video-video-grid-summary}
 
 [GridViewerパネル](panel-grid.md)の動画の音量と自動で再生する条件を、メニューから変更できるようにします。項目は Video Grid と Autoplay のラベルの下に並び、GridViewerパネルの動画にだけ効きます。
 
-<!-- SHOT ![Widgets › Video のメニューの、Video Grid と Autoplay の部分](ext_video_menu_grid) -->
+![Widgets › Video のメニューの、Video Grid と Autoplay の部分](ext_video_menu_grid)
 
-#### 追加されるもの {#command-video-grid-adds}
+#### 追加されるもの {#command-widgets-video-video-grid-adds}
 
 [メニュー](menu.md)の **Widgets › Video** から、次の 7 つの項目を選択できます。
 
@@ -99,7 +99,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 | Video Grid | [Preview Volume Up](commands-widgets-video.md#vgrid.volume_up)<br>[Preview Volume Down](commands-widgets-video.md#vgrid.volume_down)<br>[Max Playback Slots](commands-widgets-video.md#vgrid.set_max_playback_slots) |
 | Autoplay | [Autoplay on Select](commands-widgets-video.md#vgrid.toggle_select_autoplay)<br>[Autoplay on Hover](commands-widgets-video.md#vgrid.toggle_hover_autoplay)<br>[Autoplay on Appear](commands-widgets-video.md#vgrid.toggle_appear_autoplay)<br>[Pause in Background](commands-widgets-video.md#vgrid.toggle_pause_in_background) |
 
-#### できること {#command-video-grid-actions}
+#### できること {#command-widgets-video-video-grid-actions}
 
 - [Preview Volume Up](commands-widgets-video.md#vgrid.volume_up)・[Preview Volume Down](commands-widgets-video.md#vgrid.volume_down) で、音量を 5 ずつ上げ下げできます。
 - [Max Playback Slots](commands-widgets-video.md#vgrid.set_max_playback_slots) で、同時に再生する数を 1〜50 に変更できます。
@@ -108,15 +108,15 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 ※ くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。
 
-### Video Viewer {#command-video-viewer data-default="オン" data-alias="Widgets/Video シーク コマ送り"}
+### Widgets/Video/Video Viewer {#command-widgets-video-video-viewer data-default="オン" data-alias="Widgets/Video シーク コマ送り"}
 
-#### 概要 {#command-video-viewer-summary}
+#### 概要 {#command-widgets-video-video-viewer-summary}
 
 [FileViewerパネル](panel-content-viewer.md)の動画を、メニューから操作できるようにします。項目は Video Viewer のラベルの下に並び、FileViewerパネルの動画にだけ効きます。
 
-<!-- SHOT ![Widgets › Video のメニューの、Video Viewer の部分](ext_video_menu_viewer) -->
+![Widgets › Video のメニューの、Video Viewer の部分](ext_video_menu_viewer)
 
-#### 追加されるもの {#command-video-viewer-adds}
+#### 追加されるもの {#command-widgets-video-video-viewer-adds}
 
 [メニュー](menu.md)の **Widgets › Video** から、次の 14 の項目を選択できます。
 
@@ -124,7 +124,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 |---|---|
 | Video Viewer | [Play/Pause](commands-widgets-video.md#vview.toggle_pause)<br>[Seek Forward](commands-widgets-video.md#vview.seek_forward)<br>[Seek Backward](commands-widgets-video.md#vview.seek_backward)<br>[Next Frame](commands-widgets-video.md#vview.frame_step)<br>[Previous Frame](commands-widgets-video.md#vview.frame_back_step)<br>[Volume Up](commands-widgets-video.md#vview.volume_up)<br>[Volume Down](commands-widgets-video.md#vview.volume_down)<br>[Mute](commands-widgets-video.md#vview.toggle_mute)<br>[Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode)<br>[Speed Up](commands-widgets-video.md#vview.speed_up)<br>[Speed Down](commands-widgets-video.md#vview.speed_down)<br>[Set Speed](commands-widgets-video.md#vview.set_speed)<br>[Loop](commands-widgets-video.md#vview.toggle_loop)<br>[Pause in Background](commands-widgets-video.md#vview.toggle_pause_in_background) |
 
-#### できること {#command-video-viewer-actions}
+#### できること {#command-widgets-video-video-viewer-actions}
 
 - [Seek Forward](commands-widgets-video.md#vview.seek_forward)・[Seek Backward](commands-widgets-video.md#vview.seek_backward) で、10 秒ずつ先や前へ移動できます。
 - [Next Frame](commands-widgets-video.md#vview.frame_step)・[Previous Frame](commands-widgets-video.md#vview.frame_back_step) で、1 コマずつ先や前へ送れます。

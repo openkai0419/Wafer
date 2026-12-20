@@ -412,3 +412,13 @@ def test_a_plugins_bullets_are_sentences_and_its_extensions_row_is_not():
 def test_a_link_within_the_page_needs_its_target():
     site = site_of('<section id="here"><h2>H</h2><p><a href="#here">こちら</a>と<a href="#gone">そちら</a>です。</p></section>')
     assert [(f.rule, f.text) for f in check_links(site)] == [(check.RULE_LOCAL_LINK, "#gone")]
+
+
+def test_each_part_of_a_plugins_name_is_the_apps_word():
+    site = plugin_page(
+        '## CommandPlugin {#command}\n\n### Widgets/Clip/Clip Grid {#command-widgets-clip-clip-grid data-default="オン"}\n\n'
+        "#### 概要 {#a}\n\n項目は Clip Grid のラベルの下に並びます。\n\n"
+        '### Widgets/Clip/Clip Viewer {#command-widgets-clip-clip-viewer data-default="オン"}\n\n'
+        "#### 概要 {#b}\n\n項目は Grid の下に並びます。\n"
+    )
+    assert [(f.rule, f.text) for f in check_text(site, [])] == [(check.RULE_PANEL_FORM, "項目は Grid の下に並びます。")]

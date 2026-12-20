@@ -29,11 +29,11 @@ alias: プラグイン 種類 グループ 分類
 | プログラム | 場所 | 種類 |
 |---|---|---|
 | Indexer | 収集 | CollectorPlugin・ParserPlugin |
-| | サムネイル・画像の読み込み | LoaderPlugin |
+| | 収集する画像の読み込み | LoaderPlugin |
 | Viewer | [メニュー](menu.md) | CommandPlugin |
 | | [Searchパネル](panel-search.md)・Query メニュー | FilterPlugin・SortPlugin |
 | | [GridViewerパネル](panel-grid.md) | GridPlugin・OverlayPlugin・LayoutPlugin・LoaderPlugin |
-| | [FileViewerパネル](panel-content-viewer.md) | ViewerPlugin |
+| | [FileViewerパネル](panel-content-viewer.md) | ViewerPlugin・LoaderPlugin |
 | | [MetaViewerパネル](panel-meta-viewer.md) | DataPlugin |
 | | [Batch Renamerパネル](panel-batch-renamer.md) | RenamePlugin |
 | | 独自のパネル | PanelPlugin |

@@ -160,8 +160,8 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
     found: list[Finding] = []
     known = panel_names(panels) if panels is not None else None
     bare = "|".join(sorted({*BARE_PANEL_NAMES, *(known or ())}, key=len, reverse=True))
-    labels = {m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)} | {t for kind, t in rows if kind == "label"}
-    labels = sorted(labels, key=len, reverse=True)  # menu items are the app's own labels
+    labels = {m for kind, t in rows if kind == "path" for m in re.findall(r"§(.+?)§", t)} | {p for kind, t in rows if kind == "label" for p in (t, *t.split("/"))}
+    labels = sorted(labels, key=len, reverse=True)  # menu items and plugin names (each part of Widgets/Video/Video Grid) are the app's own words
 
     def say(rule: str, text: str) -> None:
         found.append(Finding(page, rule, text[:60]))

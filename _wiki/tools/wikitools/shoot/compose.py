@@ -107,6 +107,13 @@ def save(c: Image.Image, name: str) -> None:
     c.resize((c.width // 2, c.height // 2), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=94, method=6)
 
 
+def save_within(c: Image.Image, name: str, width: int) -> None:
+    """save() a 2x picture, first scaled down when it is wider than `width` CSS px."""
+    if c.width > width * 2:
+        c = c.resize((width * 2, round(c.height * width * 2 / c.width)), Image.LANCZOS)
+    save(c, name)
+
+
 def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[int, int, int, int]) -> None:
     """Lays the ink in the page's color, white where it crosses a picture at one of `papers` (2x boxes)."""
     layer = Image.new("RGB", c.size, color)

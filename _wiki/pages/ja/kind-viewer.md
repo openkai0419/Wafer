@@ -10,15 +10,13 @@ ViewerPlugin は、標準パネル（[Panel メニュー](menu.md)の Core の�
 
 ## 使われる場所 {#where data-alias="FileViewer ダブルクリック 表示"}
 
-GridViewerパネルでファイルをダブルクリックすると、FileViewerパネルに表示されます。表示するのは、そのファイルの拡張子に対応した ViewerPlugin です。GridViewerパネルのサムネイルは ViewerPlugin では変わらず、[GridPlugin](kind-grid.md) と [LoaderPlugin](kind-imageloader.md) が描きます。WebUI では使われません。
+GridViewerパネルでファイルをダブルクリックすると、FileViewerパネルに表示されます。表示するのは、そのファイルの拡張子に対応した ViewerPlugin です。GridViewerパネルのサムネイルは、[GridPlugin](kind-grid.md) と [LoaderPlugin](kind-imageloader.md) が描きます。
 
-<!-- SHOT ![FileViewerパネルにファイルを表示したところ](kind_viewer) -->
+![FileViewerパネル（囲みの中）にファイルを表示したところ](kind_viewer)
 
 ## プラグインの使われ方 {#use data-alias="Viewer Priority 優先 順番 Order 引き受ける"}
 
 1 つのファイルに対応する ViewerPlugin が複数あるときは、順に試し、最初に引き受けた ViewerPlugin だけが表示します。順は Plugin Managerパネルの **Order** タブの **Viewer Priority** で並べ替えられます。どれも引き受けないファイルは、組み込みの ViewerPlugin が表示します。
-
-※ 組み込みの ViewerPlugin は Plugin Managerパネルに表示されず、オフにも並べ替えもできません。
 
 ※ **Order** タブの使い方は、「[Plugin Managerパネル](panel-plugin-manager.md)」をご覧ください。
 

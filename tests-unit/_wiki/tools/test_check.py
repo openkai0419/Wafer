@@ -367,3 +367,48 @@ def test_the_light_theme_switched_in_place_finds_what_a_fresh_load_finds(tmp_pat
     assert set(in_place) == set(fresh)
     assert {f.rule for f in in_place if " light" in f.text or f.page.endswith("light")} >= {check.RULE_BROKEN_IMAGE, "文字が背景に対して読みにくい", check.RULE_HOVER_COLOR}
     assert not [f for f in in_place if "dark" in f.text or f.page.endswith("dark")]
+
+
+def plugin_page(text: str) -> Site:
+    body = render_body("extension-pack", "title: pack\n\n" + text, {}, {"extension-pack"})
+    return Site({"extension-pack": body}, [])
+
+
+def app_of(plugins: list[dict]) -> AppLists:
+    return AppLists(commands=[], panels=[], plugins=plugins, extensions=["pack"], menus=[])
+
+
+def test_an_extension_page_shows_the_apps_plugins_with_their_defaults_in_the_order_of_the_types():
+    site = plugin_page(
+        '## ViewerPlugin {#viewer}\n\n### shown {#viewer-shown data-default="オン"}\n\n#### 概要 {#a}\n\n加えます。\n\n'
+        '## GridPlugin {#grid}\n\n### clip {#grid-clip data-default="オン"}\n\n#### 概要 {#b}\n\n加えます。\n\n'
+        '### gone {#grid-gone data-default="オン"}\n\n#### 概要 {#c}\n\n加えます。\n'
+    )
+    app = app_of(
+        [
+            {"kind": "viewer", "name": "shown", "extension": "pack", "enabled": True},
+            {"kind": "grid", "name": "clip", "extension": "pack", "enabled": False},
+            {"kind": "grid", "name": "left", "extension": "pack", "enabled": True},
+        ]
+    )
+    found = {(f.rule, f.text) for f in check.check_plugins(site, app)}
+    assert found == {
+        (check.RULE_PLUGIN_DEFAULT, "grid clip: オン → オフ"),
+        (check.RULE_PLUGIN_EXTRA, "grid gone"),
+        (check.RULE_PLUGIN_MISSING, "grid left"),
+        (check.RULE_KIND_ORDER, "ViewerPlugin → GridPlugin"),
+    }
+
+
+def test_a_plugins_bullets_are_sentences_and_its_extensions_row_is_not():
+    site = plugin_page(
+        '## GridPlugin {#grid}\n\n### clip {#grid-clip data-default="オン"}\n\n'
+        "#### 対応拡張子 {#a}\n\n.mp4 .mkv\n\n#### できること {#b}\n\n- 再生する\n"
+    )
+    found = check_text(site, [])
+    assert [(f.rule, f.text) for f in found] == [(check.RULE_SENTENCE_END, "再生する")]
+
+
+def test_a_link_within_the_page_needs_its_target():
+    site = site_of('<section id="here"><h2>H</h2><p><a href="#here">こちら</a>と<a href="#gone">そちら</a>です。</p></section>')
+    assert [(f.rule, f.text) for f in check_links(site)] == [(check.RULE_LOCAL_LINK, "#gone")]

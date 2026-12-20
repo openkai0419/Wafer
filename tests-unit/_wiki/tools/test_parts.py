@@ -217,3 +217,28 @@ def test_raw_html_image_passes_through_unchanged():
 def test_image_with_title_reports_its_line():
     with pytest.raises(WikiError, match=r"^intro:7: .*'typo'"):
         render('## S {#s}\n\n![x](typo "t")\n')
+
+
+PLUGIN = "## GridPlugin {#grid}\n\n### clip {#grid-clip data-default=\"オン\"}\n\n"
+
+
+def test_a_plugin_is_a_frame_with_its_default_and_one_step_in_in_the_contents():
+    body = render(PLUGIN + "#### 概要 {#grid-clip-summary}\n\n加えます。\n\n#### できること {#grid-clip-actions}\n\n- 再生します。\n")
+    assert '<section id="grid-clip" class="plugin"><h3><span>clip</span><small class="default">初期設定 オン</small></h3>' in body.html
+    assert '<div class="item" id="grid-clip-summary"><h4>概要</h4><div class="body"><p>加えます。</p></div></div>' in body.html
+    assert body.toc == [("grid", "GridPlugin"), ("grid-clip", "clip", "sub")]
+
+
+def test_plugin_items_come_in_the_fixed_order():
+    with pytest.raises(WikiError, match="order"):
+        render(PLUGIN + "#### できること {#a}\n\nx\n\n#### 概要 {#b}\n\ny\n")
+
+
+def test_a_plugin_item_must_be_one_of_the_fixed_names():
+    with pytest.raises(WikiError, match="plugin items"):
+        render(PLUGIN + "#### 内容 {#a}\n\nx\n")
+
+
+def test_a_plugins_text_must_be_under_an_item():
+    with pytest.raises(WikiError, match="under one of its"):
+        render(PLUGIN + "加えます。\n")

@@ -1259,7 +1259,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
     def _do_rename(self, renames: list[tuple[Path, Path]]):
         results = rename_files_with_ui(renames, parent=self)
         renamed: dict[str, Path] = {}
-        failures: list[str] = []
+        failed = 0
         skipped = 0
         for (src, dst), result in zip(renames, results):
             if result.status == "ok":
@@ -1267,16 +1267,16 @@ class BatchRenameWidget(QtWidgets.QWidget):
             elif result.status == "skipped":
                 skipped += 1
             else:
-                failures.append(f"{src.name}: {result.error}")
+                failed += 1
         self._apply_renamed(renamed)
         if len(results) < len(renames) or any(r.error == CANCELLED for r in results):
             return
-        counts = [(len(renamed), "renamed"), (len(failures), "failed"), (skipped, "skipped")]
+        counts = [(len(renamed), "renamed"), (failed, "failed"), (skipped, "skipped")]
         text = ", ".join(t(f"{{count}} file(s) {label}", count=n) for n, label in counts if n)
         if not text:
             return
-        if failures:
-            Notifier.warning(text, source=self, detail="; ".join(failures))
+        if failed:
+            Notifier.warning(text, source=self)
         else:
             Notifier.info(text, source=self)
 

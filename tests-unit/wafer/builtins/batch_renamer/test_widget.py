@@ -2060,16 +2060,16 @@ def text_files(tmp_path):
 
 class TestRenameOutcomeNotice:
     @patch.object(BatchRenameWidget, "_load_metadata")
-    def test_a_failed_rename_is_logged_once_with_its_name_and_error(self, mock_init, qtbot, text_files, logged):
+    def test_a_failed_rename_names_the_file_in_the_log_once(self, mock_init, qtbot, text_files, logged):
         dlg = BatchRenameWidget()
         qtbot.addWidget(dlg)
         dlg.set_files(text_files)
         logged.clear()
-        with patch(RENAME, return_value=[_err_result(text_files[0], "PermissionError(13)")]):
+        with patch("wafer.core.platform.file_operations._move_any", side_effect=PermissionError(13, "in use")):
             dlg._do_rename([(text_files[0], text_files[0].parent / "x.txt")])
-        assert len(logged) == 1
-        assert "1 file(s) failed" in logged[0]
-        assert "a.txt" in logged[0] and "PermissionError(13)" in logged[0]
+        assert text_files[0].exists()
+        assert [line for line in logged if "a.txt" in line] == [f"copy/move failed: {text_files[0]} -> {text_files[0].parent / 'x.txt'}"]
+        assert [line for line in logged if "1 file(s) failed" in line] == ["1 file(s) failed"]
         dlg.close()
 
     @pytest.mark.parametrize("cancelled_item", [False, True])

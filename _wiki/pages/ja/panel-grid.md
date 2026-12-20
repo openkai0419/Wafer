@@ -15,14 +15,11 @@ lead: Folder Treeパネルで選択したフォルダから収集したファイ
 | クリック | そのファイルだけを選択<br>（そのファイルだけを選択しているときは選択を解除） |
 | Ctrl + クリック<br>右ボタン + クリック | 選択に追加／選択を解除 |
 | Shift + クリック | 最後に選択したファイルからの範囲を選択に追加 |
-| Shift + ドラッグ | 囲んだファイルを選択 |
-| Alt + ドラッグ | 囲んだファイルを選択に追加 |
-| Ctrl + ドラッグ | 囲んだファイルの選択を解除 |
 | Ctrl + A キー | すべてのファイルを選択 |
 
 ※ 選択しただけでは FileViewerパネルに表示されません。
 
-※ キーを押さずにドラッグすると、ファイルをほかのアプリへ持ち出す操作になります。
+※ Shift キーなどを押しながらドラッグすると、囲んだファイルを選択できます。くわしくは「[メニューにないコマンド](commands-no-menu.md#gridviewer)」をご覧ください。
 
 ## ファイルを表示する {#open data-alias="開く 表示 ダブルクリック 関連付け アプリで開く Open File"}
 
@@ -34,7 +31,7 @@ lead: Folder Treeパネルで選択したフォルダから収集したファイ
 
 Ctrl キーを押しながらホイールを回すと、サムネイルのサイズを変更できます。上に回すと拡大、下に回すと縮小します。1 目盛りで 1.1 倍ずつ変わります。右ボタンを押したままホイールを回しても、同じように変更できます。
 
-メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。初期設定のサイズでは、サムネイルの高さがメインのモニターの幅の 10 分の 1 になります。
+サムネイルサイズは、Justified では行の高さ、Masonry では列の幅の目安です。GridViewerパネルの幅に合わせて変わり、パネルの幅を変えても 1 行に並ぶ数はおおよそ同じです。メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.scale_reset)」をご覧ください。
 
 ※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#keep-position)」をご覧ください。
 
@@ -88,7 +85,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
-※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[Plugin Managerパネル](panel-plugin-manager.md)の additional_layout でオンにして **Save** をクリックし、再起動すると使えます。
+※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[Plugin Managerパネル](panel-plugin-manager.md)で additional_layout の **optimizedJustified**・**ratioPartition** をオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
 
 ※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 
@@ -98,7 +95,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ 速さや、最後まで進んだら先頭へ戻るオプションについて、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
-※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
+※ スクロール中の速さは、同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** で変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.autoscroll_speed_up)」をご覧ください。
 
 ![ホイールクリックで GridViewerパネルが自動でスクロールするところ](autoscroll)
 
@@ -118,42 +115,23 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 GridViewerパネルの中でも動画とアニメーション画像を再生できます。動画はカーソルを合わせている間と、選択している間に再生されます。アニメーション画像は、表示されている間ずっと繰り返し再生されます。
 
-メニューの **Widgets › Video** から、動画の再生のしかたを変更できます。
-
-| 項目 | 内容 |
-|---|---|
-| Autoplay on Select | 選択した動画を再生（初期設定はオン） |
-| Autoplay on Hover | カーソルを合わせた動画を再生（初期設定はオン） |
-| Autoplay on Appear | 表示されている動画を再生（初期設定はオフ） |
-| Pause in Background | ほかのアプリを操作している間は一時停止（初期設定はオフ） |
-| Max Playback Slots | 選択・表示で同時に再生する動画の数（初期設定は 3） |
-| Preview Volume Up<br>Preview Volume Down | 音量を 5 ずつ変更（音量の初期設定は 20） |
-
 ※ 動画は拡張機能 [video](extension-video.md)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
 
-※ メニューでは、見出しの **Video Viewer** より上の項目が GridViewerパネルでの再生、下の項目が FileViewerパネルでの再生の設定です。Pause in Background は両方にあります。
+※ メニューの **Widgets › Video** から、動画を再生するタイミングや同時に再生する数、音量を変更できます。くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。
 
 ## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** から、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
+メニューの **Widgets › GridViewer › Overlay badge size** の右端のボタンで、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
 
 ※ マークの付け方について、くわしくは「[Selection のコマンド](commands-selection.md#mark)」をご覧ください。
 
 ## ファイルをコピー・移動する {#transfer data-alias="ドラッグ ドロップ ドラッグアンドドロップ D&D 持ち出す 取り込む コピー 移動 エクスプローラー"}
 
-GridViewerパネルのファイルをドラッグすると、エクスプローラーなどほかのアプリへ持ち出せます。選択しているファイルはまとめて持ち出されます。コピーか移動かはドロップした先のアプリで決まります。
+GridViewerパネルのファイルをドラッグしてエクスプローラーなどほかのアプリへ持ち出したり、ほかのアプリからドロップしてコピー・移動したりできます。
 
-ほかのアプリから GridViewerパネルのファイルの上にドロップすると、そのファイルと同じフォルダにコピーされます。Shift キーを押しながらドロップすると移動します。ドラッグ中はコピー先・移動先のフォルダがサムネイルの上に表示されます。
-
-※ 選択していないファイルをドラッグすると、そのファイルだけを選択して持ち出します。
-
-※ 同じ名前のファイルがあるときは、どうするかを確認する画面が表示されます。
-
-※ GridViewerパネルにファイルが無いときは、Folder Treeパネルで選択しているフォルダにコピーします。コピーする前に確認する画面が表示されます。フォルダを複数選択しているときはコピー先を選択する画面が表示されます。1 つも選択していないときは、フォルダを選択するよう求める画面が表示され、コピーされません。
-
-※ GridViewerパネルの中でドラッグ & ドロップしても、ファイルは動きません。
+※ コピー先・移動先の決まり方や、同じ名前のファイルがあるときの扱いについて、くわしくは「[メニューにないコマンド](commands-no-menu.md#gridviewer)」をご覧ください。
 
 ## マウスとキーボードの操作 {#keys data-alias="ショートカット そうさ 標準の操作 マウス キーボード 選択 割り当て shortcut"}
 

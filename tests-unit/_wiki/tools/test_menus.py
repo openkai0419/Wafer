@@ -72,7 +72,9 @@ COMMANDS = [
     command("panel.pad", "Pad"),
     command("panel.other", "Other View"),
 ]
+LEAD = 'lead = { ja = "選択と並べ替えのコマンドです。" }\n'
 NOTES = '''complete = true
+''' + LEAD + '''
 
 ["pad.pick"]
 ja = """
@@ -131,6 +133,8 @@ def wiki(tmp_path):
     (root / "media" / "shot.webp").write_bytes((REPO / "_wiki" / "media" / "layout_justified.webp").read_bytes())
     save(root, app_lists())
     write_notes(root, NOTES)
+    write_notes(root, 'lead = { ja = "パネルを表示します。" }\n', "commands-panel")
+    write_notes(root, 'lead = { ja = "メニューには表示されない操作です。" }\n', NO_MENU_PAGE)
     for kind, items in (("key", [{"key": {"modifier": "Control", "key": "P"}, "scopes": {"*": {"id": "pad.pick", "args": {}}}}]), ("mouse", [])):
         folder = tmp_path / "_resources" / f"{kind}_bindings"
         folder.mkdir(parents=True)
@@ -212,7 +216,7 @@ def test_a_picture_of_a_description_is_a_framed_figure(wiki, tmp_path):
 def test_the_commands_no_menu_shows_have_a_page_of_their_own(wiki, tmp_path):
     html = built(wiki, tmp_path, NO_MENU_PAGE)
     assert re.findall(r'<b class="nm">([^<]+)</b>', menu_of(html)) == ["Drag Out"]
-    assert '<div class="where">' not in html and "メニューには表示されず" in html
+    assert '<div class="where">' not in html and '<p class="lead">メニューには表示されない操作です。</p>' in html
     assert "Secret" not in html
 
 
@@ -275,7 +279,7 @@ def test_a_complete_page_is_checked_for_missing_empty_and_extra_descriptions_and
 
 
 def test_a_page_not_yet_complete_needs_no_description_for_every_row_but_takes_none_it_does_not_show(wiki):
-    write_notes(wiki, '"pad.pick" = { ja = "選択します。" }\n"pad.drag" = { ja = "持ち出します。" }\n')
+    write_notes(wiki, LEAD + '"pad.pick" = { ja = "選択します。" }\n"pad.drag" = { ja = "持ち出します。" }\n')
     assert [(f.rule, f.text) for f in check.check_notes(wiki)] == [(check.RULE_NOTE_EXTRA, "pad.drag")]
 
 
@@ -339,7 +343,31 @@ def test_the_id_of_a_submenu_row_is_its_path_in_plain_letters(key, ident):
     assert lists.slug(key) == ident
 
 
-def test_the_notes_lead_to_how_the_options_button_works_when_that_page_is_written(wiki, tmp_path):
+def test_a_menu_with_options_leads_to_how_the_options_button_works_when_that_page_is_written(wiki, tmp_path):
     assert 'href="menu.html#options"' not in built(wiki, tmp_path)
     (wiki / "nav.toml").write_text(NAV.replace('items = [{ page = "intro"', 'items = [{ page = "menu", ja = "メニューの使い方", en = "Menus" }, { page = "intro"'), "utf-8")
     assert 'href="menu.html#options"' in built(wiki, tmp_path)
+    assert 'href="menu.html#options"' not in built(wiki, tmp_path, "commands-panel")
+    assert 'href="menu.html#options"' not in built(wiki, tmp_path, NO_MENU_PAGE)
+
+
+def test_a_page_has_its_own_sentence_under_its_title_and_one_without_it_is_reported(wiki, tmp_path):
+    assert '<p class="lead">選択と並べ替えのコマンドです。</p>' in built(wiki, tmp_path)
+    write_notes(wiki, NOTES.replace(LEAD, ""))
+    assert [(f.page, f.rule) for f in check.check_notes(wiki)] == [(PAGE, check.RULE_LEAD_MISSING)]
+    assert '<p class="lead">' not in built(wiki, tmp_path)
+
+
+def test_the_widgets_page_has_each_submenu_with_a_page_where_the_menu_has_it_as_a_link_to_that_page(wiki, tmp_path):
+    top = [
+        row("label", menu="Widgets", text="Tools"),
+        row("command", menu="Widgets", id="pad.pick"),
+        row("separator", menu="Widgets"),
+        row("submenu", menu="Widgets", name="Empty"),
+        row("command", menu="Widgets/Empty", id="pad.secret"),
+    ]
+    save(wiki, app_lists(menus=[MENU_ROWS[0], *top, *MENU_ROWS[1:]]))
+    menu = menu_of(built(wiki, tmp_path, "commands-widgets"))
+    order = re.findall(r'<div class="ml">(\w+)</div>|<b class="nm">([^<]+)</b>|(<hr class="ms">)|<a class="nm" href="([^"]+)">([^<]+)</a>', menu)
+    assert ["".join(found) for found in order] == ["Tools", "Pick", '<hr class="ms">', "commands-widgets-pad.htmlPad"]
+    assert "<button" not in menu

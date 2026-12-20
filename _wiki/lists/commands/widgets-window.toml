@@ -1,0 +1,2 @@
+# Widgets › Window のページ（commands-widgets-window）の説明。キーはコマンドの id、サブメニューは「名前/」。
+lead = { ja = "Viewer のウィンドウを全画面にしたり、いちばん手前に表示したりするコマンドです。" }

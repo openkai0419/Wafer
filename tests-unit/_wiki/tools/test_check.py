@@ -64,6 +64,18 @@ def test_menu_phrase_may_turn_an_item_off():
     assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(off), []))
 
 
+def test_menu_phrase_may_point_at_the_options_button_of_an_item():
+    button = '<p>メニューの <b class="path">A<i></i>B</b> の右端のボタンで、サイズを変更できます。</p>'
+    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(button), []))
+
+
+def test_a_menu_only_a_right_click_opens_may_say_right_click_before_the_menu():
+    menu = "<p>フォルダを右クリックし、メニューの <b>Remove</b> を選択すると、外せます。</p>"
+    alone = "<p>フォルダを右クリックし、外します。</p>"
+    assert check_text(site_of(menu), []) == []
+    assert rules(check_text(site_of(alone), [])) == {"words"}
+
+
 def test_menu_items_are_read_apart_by_the_gap_rule():
     path = '<p>メニューの <b class="path">圧縮先<i></i>ZIP ファイル</b> を選択すると、まとまります。</p>'
     joined = "<p>圧縮先ZIP ファイルにまとまります。</p>"

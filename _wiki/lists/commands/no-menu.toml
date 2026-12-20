@@ -1,4 +1,5 @@
 # メニューにないコマンドのページ（commands-no-menu）の説明。キーはコマンドの id。
+lead = { ja = "メニューには表示されず、キーやマウスの割り当てで実行する操作の一覧です。" }
 
 ["grid.rect_select_replace"]
 ja = """

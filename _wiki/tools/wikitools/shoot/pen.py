@@ -16,6 +16,9 @@ EDGE = 48  # a picture has an edge where its light changes by more than this (0-
 EDGE_REACH = 2
 FILL = 0.6  # it holds text or a part where edges fill more than this share of the CSS px within FILL_REACH around; a
 FILL_REACH = 4  # lone line, such as a border or a scroll bar, fills less
+LIGHT = 185  # the ink over a picture is white: it vanishes where the picture is lighter than this (0-255) on average
+LIGHT_REACH = 3  # within this many CSS px around (thin light text is not a light area)
+LIGHT_RUN = 20  # an arrow may run over a light area for at most this many CSS px
 REACH = 16  # an arrowhead stops at most this far (CSS px) outside the part it points at
 MIDDLE = 0.25  # and enters the side away from its ends by at least this share of the side
 GAP = 7  # how far outside the part a drawn arrowhead stops
@@ -82,17 +85,20 @@ def off_aim(start, box, head: float) -> float:
     return max(0.0, at - max(ways), min(ways) - at)
 
 
-def faults(start, box, tip, head: float, pointing: bool, path=(), busy=None, avoided=()) -> list[str]:
+def faults(start, box, tip, head: float, pointing: bool, path=(), busy=None, avoided=(), light=None) -> list[str]:
     """What is wrong with an arrowhead at `tip`, angle `head`, that should point at `box`: a pointing arrow must stop just
     outside one side, away from its ends, enter it at most SLANT from square and head the way its number (`start`, a
     point) sees the part; a line of the diagrams, from the node `start` (a box), must stop near its node, heading into
     it. The arrow's `path` must not run over what `busy` marks (a bool array, CSS px) nor over an `avoided` box, except
-    a box that holds its part or its start."""
+    a box that holds its part or its start, nor for more than LIGHT_RUN over what `light` marks, where its white ink
+    would vanish."""
     found = aimed(start, box, tip, head) if pointing else reached(box, tip, head)
     origin = tuple(start) if len(start) == 4 else (*start, 0, 0)
     others = [b for b in avoided if not (inside(box, b) or inside(origin, b))]
     if over := crossed(path, box, busy, others):
         found.append(f"the arrow runs over something else in the picture at {over[0]:.0f}, {over[1]:.0f}")
+    if (run := lit_run(path, box, light))[0] > LIGHT_RUN:
+        found.append(f"the arrow runs {run[0]:.0f} px over a light part of the picture from {run[1][0]:.0f}, {run[1][1]:.0f}, where its white ink vanishes")
     return found
 
 
@@ -199,6 +205,36 @@ def crossed(path, box, busy, avoided) -> tuple[float, float] | None:
     return None
 
 
+def lit_run(path, box, light) -> tuple[float, tuple[float, float]]:
+    """The longest stretch of `path`, outside the gap before `box`, over what `light` marks, and where it starts."""
+    x, y, w, h = box
+    best, run, begun = 0.0, 0.0, (0.0, 0.0)
+    start = begun
+    for a, b in itertools.pairwise(path):
+        i, j = round(b[1]), round(b[0])
+        near = x - GAP - 1 <= b[0] <= x + w + GAP + 1 and y - GAP - 1 <= b[1] <= y + h + GAP + 1
+        if light is not None and not near and 0 <= i < light.shape[0] and 0 <= j < light.shape[1] and light[i, j]:
+            if run == 0:
+                start = a
+            run += math.dist(a, b)
+            if run > best:
+                best, begun = run, start
+        else:
+            run = 0.0
+    return best, begun
+
+
+def light_in(im: Image.Image) -> np.ndarray:
+    """Where a picture (2x px) is light, per CSS px: lighter than LIGHT on average within LIGHT_REACH around."""
+    gray = np.asarray(im.convert("L"), float)
+    h, w = gray.shape[0] // 2, gray.shape[1] // 2
+    px = gray[: h * 2, : w * 2].reshape(h, 2, w, 2).mean(axis=(1, 3))
+    k = 2 * LIGHT_REACH + 1
+    total = np.pad(np.pad(px, LIGHT_REACH, mode="edge").cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    mean = (total[k:, k:] - total[:-k, k:] - total[k:, :-k] + total[:-k, :-k]) / (k * k)
+    return mean > LIGHT
+
+
 def busy_in(im: Image.Image) -> np.ndarray:
     """Where a picture (2x px) holds text or a part, per CSS px: where its edges fill more than FILL of the area around."""
     light = im.convert("L")
@@ -243,6 +279,7 @@ class Pen:
         self.type = []
         self.aims = []  # (start, part, tip, head angle, pointing, path) of every arrowhead
         self.busy = np.zeros((int(math.ceil(h)), int(math.ceil(w))), bool)  # where the pictures under the ink hold something
+        self.light = np.zeros_like(self.busy)  # and where they are light
         self.avoided = []
         self.lines = []  # the points of every line of a diagram
 
@@ -252,12 +289,14 @@ class Pen:
         self.aims.append((tuple(start), tuple(box), tuple(tip), math.atan2(tip[1] - back[1], tip[0] - back[0]), pointing, [tuple(q) for q in path]))
 
     def over(self, im: Image.Image, x: float, y: float) -> None:
-        """Marks what the picture `im` (2x px) holds where it lies, its top left at x, y (CSS px): no arrow may run over it."""
-        marked = busy_in(im)
+        """Marks what the picture `im` (2x px) holds where it lies, its top left at x, y (CSS px): no arrow may run over it;
+        and where it is light, which an arrow may cross but not run along. A picture laid later lies in front."""
         x, y = round(x), round(y)
         h, w = self.busy.shape
-        sub = marked[max(0, -y) : max(0, h - y), max(0, -x) : max(0, w - x)]
-        self.busy[max(0, y) : max(0, y) + sub.shape[0], max(0, x) : max(0, x) + sub.shape[1]] |= sub
+        for marks, found, ahead in ((self.busy, busy_in(im), False), (self.light, light_in(im), True)):
+            sub = found[max(0, -y) : max(0, h - y), max(0, -x) : max(0, w - x)]
+            area = (slice(max(0, y), max(0, y) + sub.shape[0]), slice(max(0, x), max(0, x) + sub.shape[1]))
+            marks[area] = sub if ahead else marks[area] | sub
 
     def avoid(self, box) -> None:
         """Marks a box (x, y, w, h, CSS px), such as a node of a diagram, that only the arrows leaving it or pointing into
@@ -297,7 +336,7 @@ class Pen:
         if wrong := [
             f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}"
             for start, box, tip, head, pointing, path in self.aims
-            if (f := faults(start, box, tip, head, pointing, path, self.busy, self.avoided))
+            if (f := faults(start, box, tip, head, pointing, path, self.busy, self.avoided, self.light))
         ]:
             raise ValueError("arrows that do not point at their part (part x, y, w, h and start in CSS px):\n" + "\n".join(wrong))
         if odd := uneven(self.lines):

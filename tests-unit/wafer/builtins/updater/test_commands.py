@@ -13,9 +13,9 @@ def test_check_for_updates_is_shown_without_a_profile():
         assert _check_command().visibility is CommandVisibility.NORMAL
 
 
-def test_check_for_updates_is_private_in_a_profile():
+def test_check_for_updates_is_hidden_in_a_profile():
     with patch.object(update_commands, "current_profile", return_value="debug-x"):
-        assert _check_command().visibility is CommandVisibility.PRIVATE
+        assert _check_command().visibility is CommandVisibility.HIDDEN
 
 
 def test_check_for_updates_does_nothing_in_a_profile():

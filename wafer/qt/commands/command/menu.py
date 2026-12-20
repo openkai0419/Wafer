@@ -1,5 +1,6 @@
 from __future__ import annotations
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from ....core.profiling import profiler
 from .core import register_command_defs, CommandMeta, CommandVisibility
@@ -246,6 +247,19 @@ class MenuHub:
             return items
         hidden = self._hidden_paths.get(menu_cls, frozenset())
         return [s for s in items if s not in hidden]
+
+    @contextmanager
+    def showing(self, command_ids: Iterable[str]) -> Iterator[None]:
+        """Menus built inside show the hidden commands `command_ids` where they are placed, as if they were not hidden."""
+        paths = {self._all_paths[command_id] for command_id in command_ids if command_id in self._all_paths}
+        saved = self._hidden_paths
+        self._hidden_paths = {cls: hidden - paths for cls, hidden in saved.items()}
+        self._index_dirty = True
+        try:
+            yield
+        finally:
+            self._hidden_paths = saved
+            self._index_dirty = True
 
     def ensure_index(self) -> None:
         if not self._index_dirty:

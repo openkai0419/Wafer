@@ -763,6 +763,9 @@
     {"menu": "Setting", "kind": "command", "id": "setting.mousebind", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "setting.openbindingfolder", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "separator"},
+    {"menu": "Setting", "kind": "label", "text": "Update"},
+    {"menu": "Setting", "kind": "command", "id": "update.check", "checked": null, "radio": false},
+    {"menu": "Setting", "kind": "separator"},
     {"menu": "Setting", "kind": "label", "text": "Help"},
     {"menu": "Setting", "kind": "command", "id": "help.readme", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.about", "checked": null, "radio": false}

@@ -3,7 +3,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 ## 拡張機能をインストールする {#install data-alias="インストール 入れ方 導入 plugin manager プラグイン"}
 
-[メニュー](menu.md)の **Widgets › Plugin Manager** を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
+[メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
 
 1. インストールする拡張機能を探す
 
@@ -11,7 +11,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 2. **Install** をクリックする
 
-    ボタンが **Restart Required** に変わります。
+    ボタンが **Restart Required** に変わり、押せなくなります。インストールは次の再起動で行われます。
 
 3. Plugin Managerパネルの **Restart** をクリックする
 
@@ -35,7 +35,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 用途に合わせてインストールしてください。
 
-※ Install ボタンの無い拡張機能はインストール不要です。
+※ **Install** の代わりに **No Dependencies** と表示される拡張機能は、インストールしなくても使えます。
 
 | 拡張機能 | 追加される機能 |
 |---|---|

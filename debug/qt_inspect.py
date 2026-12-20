@@ -131,15 +131,17 @@ def _shown_default(param) -> Any:
     return _plain(param.default)
 
 
-def list_menus() -> list[dict]:
+def list_menus(shown: list[str] | tuple[str, ...] = ()) -> list[dict]:
     """Every row of the menus as the app builds them, in order: {menu, kind, ...} with `menu` the "/"-path of the menu it is in.
     kind is "command" (id, checked: None when it has no check mark, radio: one of a group), "action" (a plain action: text,
-    checked, radio), "label", "separator" or "submenu" (name; its rows follow under menu + "/" + name)."""
+    checked, radio), "label", "separator" or "submenu" (name; its rows follow under menu + "/" + name). The hidden commands
+    `shown` are in the menus where they are placed, as a released app shows those a debug profile hides."""
     from wafer.qt.commands.command.maker import MenuMaker
-    from wafer.qt.commands.command.menu import section_parts
+    from wafer.qt.commands.command.menu import MenuHub, section_parts
     from wafer.qt.commands.command.menu_builder import MenuTree
 
-    entries = MenuTree.layout(MenuMaker().all_roots().items)
+    with MenuHub.instance().showing(shown):
+        entries = MenuTree.layout(MenuMaker().all_roots().items)
     registry = CommandRegistry.instance()
     rows: list[dict] = []
 

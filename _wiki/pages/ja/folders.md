@@ -5,7 +5,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 [Toolbarパネル](panel-toolbar.md)の **Add Folder** ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Treeパネル](panel-folder-tree.md)のいちばん上の階層に並びます。Folder Treeパネルでフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewerパネル](panel-grid.md)に表示されます。
 
-※ [メニュー](menu.md)の **Widgets › FolderTree › Add Folder** を選択すると、同じように追加できます。
+※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択すると、同じように追加できます。
 
 ![Toolbarパネルの Add Folder ボタン](folder_add)
 
@@ -21,7 +21,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## 親フォルダを外す・一部のフォルダを除外する {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 取り消す サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Remove from view Ignore this folder"}
 
-Folder Treeパネルで親フォルダ（追加したフォルダ）の[メニュー](menu.md#open)の **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダのメニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
+Folder Treeパネルで親フォルダ（追加したフォルダ）を右クリックし、メニューの **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダを右クリックし、メニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
 
 外したフォルダと除外したフォルダのファイルは GridViewerパネルに表示されなくなり、収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
 
@@ -33,7 +33,7 @@ Folder Treeパネルで親フォルダ（追加したフォルダ）の[メニ�
 
 ## Database Managerパネルで変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
-[メニュー](menu.md)の **Widgets › Database Manager** を選択すると、[Database Managerパネル](panel-database-manager.md)が表示されます。**Databases** の一覧で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
+[メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択すると、[Database Managerパネル](panel-database-manager.md)が表示されます。**Databases** の一覧で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
 
 **Source Folders**（1）は追加したフォルダ、**Ignored Folders**（2）は除外したフォルダの一覧です。一覧の下の ＋ をクリックするとフォルダを選択する画面が開き、選択したフォルダが一覧に加わります。一覧でフォルダを選択して － をクリックすると、一覧から外れます。
 

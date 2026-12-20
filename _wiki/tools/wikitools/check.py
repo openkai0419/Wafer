@@ -26,7 +26,8 @@ WORDS = {
 }  # fmt: skip
 JA = "ぁ-んァ-ヶー一-龥"
 BARE_PANEL_NAMES = ("Grid", "GridView", "GridViewer", "FileViewer", "FolderTree", "MetaInfo", "MetaViewer")
-MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|をオフにすると|から、)"
+MENU = r"メニューの ?§.+?§ ?(（\d）)?(を選択すると|をオンにすると|をオフにすると|から、|の右端のボタンで、)"
+RIGHT_CLICK_MENU = "右クリックし、メニューの"  # a menu that only a right click opens: "〜を右クリックし、メニューの A を選択すると"
 CONTRAST_RATIO = 4.5
 NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
@@ -60,7 +61,9 @@ RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 RULE_OPTION_MISSING = "オプションの説明が無い・空"
 RULE_OPTION_EXTRA = "アプリに無いオプションの説明"
-NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA}
+RULE_LEAD_MISSING = "コマンドのページの説明文が無い・空"
+RULE_PANEL_ORDER = "パネルの並びが Panel メニューの順でない"
+NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 
 
 @dataclass(frozen=True)
@@ -151,8 +154,9 @@ def check_words(page: str, rows: list[tuple[str, str]], panels: list[dict] | Non
     for kind, t in rows:
         if kind == "label":
             continue
+        worded = t.replace(RIGHT_CLICK_MENU, "")
         for word, use in WORDS.items():
-            if word in t:
+            if word in worded:
                 say(RULE_WORDS, f"{word} → {use}: {t}")
         if known is not None:
             rest = t
@@ -270,7 +274,12 @@ def check_menu_names(site: Site, app: lists.AppLists) -> list[Finding]:
 
 
 def check_lists(root: Path) -> list[Finding]:
-    return [Finding("lists", RULE_MISSING, name) for name in lists.missing(lists.load(root), load_nav(root), lists.load_panels(root))]
+    """What the app has and no page lists, and panels.toml out of the Panel menu's order."""
+    app, panels = lists.load(root), lists.load_panels(root)
+    found = [Finding("lists", RULE_MISSING, name) for name in lists.missing(app, load_nav(root), panels)]
+    if order := lists.panel_order(app, panels):
+        found.append(Finding("lists", RULE_PANEL_ORDER, " → ".join(order)))
+    return found
 
 
 def check_notes(root: Path) -> list[Finding]:

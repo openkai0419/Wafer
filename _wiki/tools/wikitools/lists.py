@@ -17,12 +17,13 @@ PANELS_FILE = "lists/panels.toml"
 PANEL_MENU = "Panel"
 NOTES_DIR = "lists/commands"
 COMPLETE_KEY = "complete"
+LEAD_KEY = "lead"
 OPTIONS_KEY = "options"
 COMMAND_FIELDS = ("id", "display", "visibility", "widgets", "requires")
 PRIVATE = "private"
 NORMAL = "normal"
-# Commands the app makes private only in debug profiles (lists are read from one); users see them as normal.
-PRIVATE_ONLY_IN_DEBUG = ("update.check",)
+# Commands the app hides only in debug profiles (lists are read from one); users find them in the menus as normal.
+HIDDEN_IN_DEBUG = ("update.check",)
 KIND_PAGE = "kind-{}"
 EXTENSION_PAGE = "extension-{}"
 PANEL_PAGE = "panel-{}"
@@ -62,8 +63,6 @@ SUBMENU = "/"  # ends the key of a submenu in the notes: its path below the page
 SPLIT_MENUS = ("Widgets",)
 NO_MENU = "no-menu"
 NO_MENU_TITLE = ("メニューにないコマンド", "Not in the menu")
-RECOLLECT_PREFIX = "file.recollect."
-RECOLLECT_TARGETS = {"all_db": "すべてのデータベース", "db": "データベース", "files": "ファイル", "folder": "フォルダ"}
 # Extensions and plugin kinds in the order of the contents.
 EXTENSIONS = ("image", "video", "animated", "zip", "exiftool", "ffmpeg", "text_generation", "wd14", "florence", "color", "duplicate", "mapping", "additional_filters", "additional_layout")
 KINDS = ("viewer", "grid", "grid_overlay", "imageloader", "collector", "parser", "filter", "sort", "layout", "panel", "key_value_panel", "rename_source", "command")
@@ -95,11 +94,13 @@ class CommandPage:
 @dataclass(frozen=True)
 class PageNotes:
     """The descriptions of one command page (lists/commands/<page>.toml): (ja, en) by command id or submenu
-    ("<path>/"), and by command id those of its options by name. `complete`: every row and option must have one."""
+    ("<path>/"), and by command id those of its options by name; `lead`, the page's own sentence under its title.
+    `complete`: every row and option must have one."""
 
     complete: bool
     notes: dict[str, tuple[str, str]]
     options: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)
+    lead: tuple[str, str] | None = None
 
 
 @dataclass
@@ -121,7 +122,7 @@ def extension_folders(repo: Path) -> list[str]:
 def _as_released(entry: dict) -> dict:
     command = {key: entry[key] for key in COMMAND_FIELDS}
     command["params"] = [{"name": param["shown"], "default": param["default"]} for param in entry["params"]]
-    if command["id"] in PRIVATE_ONLY_IN_DEBUG:
+    if command["id"] in HIDDEN_IN_DEBUG:
         command["visibility"] = NORMAL
     return command
 
@@ -129,7 +130,8 @@ def _as_released(entry: dict) -> dict:
 def dump(app, repo: Path = REPO) -> AppLists:
     """Reads the lists from the running debug app (`App`); the extensions from the extensions folder."""
     commands = [_as_released(entry) for entry in app.op("list_commands")]
-    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo), app.op("list_menus"))
+    menus = app.op("list_menus", shown=list(HIDDEN_IN_DEBUG))
+    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo), menus)
 
 
 def _json_items(items: list) -> str:
@@ -175,18 +177,31 @@ def panel_name(panel: dict) -> tuple[str, str]:
     return f"{panel['app']}パネル", f"{panel['app']} panel"
 
 
-def panel_folders(app: "AppLists", panels: list[dict]) -> list[tuple[str, list[dict]]]:
-    """The panels by the label above their item in the app's Panel menu, in the menu's order. A panel the menu does not
-    show is left out."""
+def menu_panels(app: "AppLists") -> dict[str, str]:
+    """The name of each item of the app's Panel menu -> the label above it, in the menu's order."""
     display = {entry["id"]: entry["display"] for entry in app.commands}
-    label, folder_of = "", {}
+    label, found = "", {}
     for row in app.menus:
         if row["menu"] == PANEL_MENU and row["kind"] == "label":
             label = row["text"]
         elif row["menu"] == PANEL_MENU and row["kind"] == "command":
-            folder_of.setdefault(display.get(row["id"]), label)
+            found.setdefault(display.get(row["id"]), label)
+    return found
+
+
+def panel_folders(app: "AppLists", panels: list[dict]) -> list[tuple[str, list[dict]]]:
+    """The panels by the label above their item in the app's Panel menu, in the menu's order. A panel the menu does not
+    show is left out."""
+    folder_of = menu_panels(app)
     folders = [(label, [p for p in panels if folder_of.get(p["app"]) == label]) for label in dict.fromkeys(folder_of.values())]
     return [(label, members) for label, members in folders if members]
+
+
+def panel_order(app: "AppLists", panels: list[dict]) -> list[str] | None:
+    """The panels of panels.toml that the Panel menu shows, in the menu's order, when panels.toml has them in another."""
+    listed = [p["app"] for p in panels if p["app"] in menu_panels(app)]
+    wanted = [name for name in menu_panels(app) if name in listed]
+    return wanted if listed != wanted else None
 
 
 def _note(entry: object, where: str) -> tuple[str, str]:
@@ -196,8 +211,8 @@ def _note(entry: object, where: str) -> tuple[str, str]:
 
 
 def load_notes(root: Path, lists: AppLists) -> dict[str, PageNotes]:
-    """Command page id -> its notes, from lists/commands/<name>.toml (the page commands-<name>): `complete` and, by
-    command id ("<submenu>/" for a submenu), {ja, en, options = {<name> = {ja, en}}}; en is ja until it is translated."""
+    """Command page id -> its notes, from lists/commands/<name>.toml (the page commands-<name>): `complete`, `lead` = {ja, en}
+    and, by command id ("<submenu>/" for a submenu), {ja, en, options = {<name> = {ja, en}}}; en is ja until it is translated."""
     folder = root / NOTES_DIR
     pages = command_pages(lists)
     found: dict[str, PageNotes] = {}
@@ -213,6 +228,7 @@ def load_notes(root: Path, lists: AppLists) -> dict[str, PageNotes]:
         complete = entries.pop(COMPLETE_KEY, False)
         if not isinstance(complete, bool):
             raise WikiError(f"{where}: {COMPLETE_KEY} must be true or false")
+        lead = _note(entries.pop(LEAD_KEY), f"{where}: {LEAD_KEY}") if LEAD_KEY in entries else None
         notes = {key: _note(entry, f"{where}: {key}") for key, entry in entries.items()}
         options = {}
         for key, entry in entries.items():
@@ -221,7 +237,7 @@ def load_notes(root: Path, lists: AppLists) -> dict[str, PageNotes]:
                 raise WikiError(f"{where}: {key}.{OPTIONS_KEY} must hold the options by name")
             if raw:
                 options[key] = {name: _note(option, f"{where}: {key} option {name}") for name, option in raw.items()}
-        found[page] = PageNotes(complete, notes, options)
+        found[page] = PageNotes(complete, notes, options, lead)
     return found
 
 
@@ -374,14 +390,6 @@ def link_title(entry: CommandPage) -> tuple[str, str]:
         return entry.ja, entry.en
     path = " › ".join(entry.menu.split("/"))
     return f"{path} のコマンド", f"{path} commands"
-
-
-def command_name(entry: dict) -> str:
-    name = escape(entry["display"])
-    if entry["id"].startswith(RECOLLECT_PREFIX):
-        target = entry["id"].split(".")[2]
-        name += f"（{RECOLLECT_TARGETS.get(target, target)}）"
-    return name
 
 
 def _where(binding: Binding, own: str) -> tuple[str, str]:

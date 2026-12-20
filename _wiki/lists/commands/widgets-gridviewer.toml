@@ -1,6 +1,7 @@
 # Widgets › GridViewer のページ（commands-widgets-gridviewer）の説明。キーはコマンドの id、サブメニューは「名前/」。
 # コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
 complete = true
+lead = { ja = "GridViewerパネルでファイルを選択し、スクロール・レイアウト・バッジの表示を変更するコマンドです。" }
 
 ["grid.click_select_at_pos"]
 ja = """
@@ -67,14 +68,14 @@ multiplier = { ja = "ホイールの 1 目盛り（メニューから選択し�
 ja = """
 1 行下へスクロールします。
 
-画面の中央にあるファイルのすぐ下の行が、画面の中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を上端に合わせます。И・N では次の列へスクロールします。
+GridViewerパネルの中央にあるファイルのすぐ下の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を上端に合わせます。И・N では次の列へスクロールします。
 """
 
 ["grid.move_to_prev_row"]
 ja = """
 1 行上へスクロールします。
 
-画面の中央にあるファイルのすぐ上の行が、画面の中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を下端に合わせます。И・N では前の列へスクロールします。
+GridViewerパネルの中央にあるファイルのすぐ上の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を下端に合わせます。И・N では前の列へスクロールします。
 """
 
 ["grid.toggle_overlay"]
@@ -94,9 +95,9 @@ size = { ja = "バッジのサイズです。4〜40 の数値を指定でき、�
 
 ["grid.toggle_cell_overlay"]
 ja = """
-[grid_overlay](kind-grid_overlay.md) プラグインがサムネイルに重ねて描く表示を、プラグインごとに表示／非表示にします。
+拡張機能に入っている [grid_overlay](kind-grid_overlay.md) の種類のプラグインがサムネイルに重ねて描く表示を、プラグインごとに表示／非表示にします。
 
-マークのバッジは **Show overlay badges** で切り替えます。Wafer の拡張機能には、この表示を描くプラグインはありません。
+マークのバッジは **Show overlay badges** で切り替えます。Wafer の拡張機能には、この種類のプラグインはありません。
 """
 
 ["grid.toggle_cell_overlay".options]
@@ -113,7 +114,7 @@ FileViewerパネルの List Mode にある Sync とは別の設定です。サ�
 
 ["Keep Position/"]
 ja = """
-サムネイルサイズやレイアウトを変更したときや、検索・並べ替えでファイルが変わったときに、どのファイルを画面に残すかを選択します。
+サムネイルサイズやレイアウトを変更したときや、検索・並べ替えでファイルが変わったときに、どのファイルを GridViewerパネルに見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
 
 GridViewerパネルのサイズを変更したときも同じです。Folder Treeパネルでフォルダを切り替えたときは、この設定によらず、最後に選択したファイルまでスクロールします。そのファイルが無ければ先頭を表示します。
 
@@ -122,49 +123,49 @@ FileViewerパネルのファイルに合わせてスクロールする **Sync wi
 
 ["grid.keep_center_index"]
 ja = """
-画面の中央にあったファイルと、先頭から数えて同じ順番のファイルを、画面の同じ位置に表示します。
+GridViewerパネルの中央にあったファイルと、先頭から数えて同じ順番のファイルを、同じ位置に表示します。
 
 並べ替えたあとは別のファイルがその位置に来ます。
 """
 
 ["grid.keep_center_path"]
 ja = """
-画面の中央にあったファイルを、画面の同じ位置に表示します。
+GridViewerパネルの中央にあったファイルを、同じ位置に表示します。
 
 そのファイルが無くなったとき（検索で外れたときなど）は、**Center Item (Index)** と同じように動きます。
 """
 
 ["grid.keep_selection"]
 ja = """
-最後に選択したファイルを、画面の同じ位置に表示します。
+最後に選択したファイルを、GridViewerパネルの同じ位置に表示します。
 
-そのファイルが画面の外にあったときは、そのファイルまでスクロールします。合わせる位置は **Scroll Anchor** で選択できます。ファイルを選択していないときや、そのファイルが無くなったときは、**Center Item (Index)** と同じように動きます。
+そのファイルが見えていなかったときは、そのファイルまでスクロールします。合わせる位置は **Scroll Anchor** で選択できます。ファイルを選択していないときや、そのファイルが無くなったときは、**Center Item (Index)** と同じように動きます。
 """
 
 ["Scroll Anchor/"]
 ja = """
-ファイルの位置まで自動でスクロールするとき、そのファイルを画面のどこに合わせるかを選択します。
+ファイルの位置まで自動でスクロールするとき、そのファイルを GridViewerパネルのどこに合わせるかを選択します。初期設定は **Center** です。
 
 **Sync with FileViewer**・**Keep Position** の **Selection**・**Next Row**・**Prev Row** と、Folder Treeパネルでフォルダを切り替えたときに使われます。メニューの **Selection › Scroll to GridViewer** を選択すると、GridViewerパネルはファイルの位置までスクロールし、ここで選択した位置に合わせます。
 """
 
 ["grid.scroll_anchor_top"]
 ja = """
-ファイルを画面の上端に合わせます。
+ファイルを GridViewerパネルの上端に合わせます。
 
 И では左端、N では右端に合わせます。**Prev Row** では前の行を下端に合わせます。
 """
 
 ["grid.scroll_anchor_center"]
 ja = """
-ファイルを画面の中央に合わせます。
+ファイルを GridViewerパネルの中央に合わせます。
 """
 
 ["Layout/"]
 ja = """
 GridViewerパネルのレイアウトと、ファイルの並ぶ向きを選択します。
 
-上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout の Justified (Optimized)・Partition (Aspect) は初期設定で無効です。くわしくは「[GridViewerパネル](panel-grid.md#layout)」をご覧ください。
+上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout の Justified (Optimized)・Partition (Aspect) は初期設定で無効です。くわしくは「[GridViewerパネル](panel-grid.md#layout)」をご覧ください。
 """
 
 ["grid.layout_justified"]
@@ -216,7 +217,7 @@ ja = """
 ja = """
 黄金比のらせんの形にファイルを並べます。
 
-1 つ目のファイルが左にいちばん大きく表示され、残りは上・右・下と内側へ小さくなります。1 つのらせんの高さはパネルの幅の約 0.6 倍で、パネルの高さより高くはなりません。次のらせんは左右を反転して下に続きます。サムネイルサイズを小さくすると、1 つのらせんに並ぶファイルが増えます。ファイルの縦横比によらず並べるので、はみ出した部分は切れて表示されます。
+1 つ目のファイルが左にいちばん大きく表示され、残りは上・右・下と内側へ小さくなります。1 つのらせんの高さはパネルの幅の約 0.6 倍です。次のらせんは左右を反転して下に続きます。サムネイルサイズを小さくすると、1 つのらせんに並ぶファイルが増えます。ファイルの縦横比によらず並べるので、はみ出した部分は切れて表示されます。
 
 ![Spiral のレイアウト](layout_spiral)
 """
@@ -309,19 +310,19 @@ ratio = { ja = "1 回で縮小する倍率です。サイズをこの数値で�
 
 ["grid.set_scale"]
 ja = """
-サムネイルサイズを、指定した数値に変更します。
+サムネイルサイズを、指定したピクセル数に変更します。
 
 Justified では行の高さ、Masonry では列の幅の目安になります。サムネイルサイズは GridViewerパネルの幅に対する割合で保たれるので、パネルの幅を変えると同じ割合でサイズが変わります。
 """
 
 ["grid.set_scale".options]
-height = { ja = "サムネイルサイズの数値です。メインのモニターの幅の 30 分の 1 より小さい数値はその値に、モニターの幅より大きい数値はモニターの幅になります。" }
+height = { ja = "サムネイルサイズのピクセル数です。メインのモニターの幅の 30 分の 1 より小さい数値はその値に、モニターの幅より大きい数値はモニターの幅になります。" }
 
 ["grid.scale_reset"]
 ja = """
 サムネイルサイズを初期設定に戻します。
 
-初期設定のサイズでは、サムネイルの高さがメインのモニターの幅の 10 分の 1 になります。
+初期設定のサイズは、メインのモニターの幅の 10 分の 1 のピクセル数です。Justified では行の高さ、Masonry では列の幅の目安になります。
 """
 
 ["grid.toggle_autoscroll"]

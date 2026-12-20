@@ -45,7 +45,7 @@ FileViewerパネルでは次の操作ができます。
 | 操作 | 動作 |
 |---|---|
 | Space キー | FileViewerパネルだけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
-| [メニュー](menu.md)の **Widgets › FileViewer › Slideshow** を選択 | スライドショーを開始<br>もう一度選択すると止まる |
+| [メニュー](menu.md)の [**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を選択 | スライドショーを開始<br>もう一度選択すると止まる |
 
 ※ キーの操作はカーソルのあるパネルに効きます。
 

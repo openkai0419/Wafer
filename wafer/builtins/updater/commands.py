@@ -25,5 +25,5 @@ class UpdateCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":Update",
-            ActionKit.Command(path="update.check", display=t("Check for Updates"), func=check_for_updates, visibility=ActionKit.Visibility.NORMAL if current_profile() is None else ActionKit.Visibility.PRIVATE),
+            ActionKit.Command(path="update.check", display=t("Check for Updates"), func=check_for_updates, visibility=ActionKit.Visibility.NORMAL if current_profile() is None else ActionKit.Visibility.HIDDEN),
         ]

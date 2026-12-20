@@ -19,8 +19,6 @@ from wikitools.parts import Converter, ImageMarkerExtension, Media, WikiError, b
 OPTIONS_PAGE = "menu"  # the page that tells how the options button at the right end of an item works
 OPTIONS_HEADING = "options"  # the heading of that page about it
 OPTIONS_NOTE = f'※ 右端のボタンの使い方について、くわしくは「<a href="{OPTIONS_PAGE}.html#{OPTIONS_HEADING}">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
-LEAD = ("メニュー・キーボード・マウスで実行できる操作（{} 件）の一覧です。", "Every action you can run from the menu, a key or the mouse ({}).")
-NO_MENU_LEAD = ("メニューには表示されず、キーやマウスの割り当てで実行する操作（{} 件）の一覧です。", "Actions the menu does not show; keys and mouse buttons run them ({}).")
 PLACE_LEAD = ("{}で動くコマンドです。", "Commands that work in the {}.")
 ANY_PLACE_LEAD = ("どのパネルでも動くコマンドです。", "Commands that work in every panel.")
 ANY_PLACE_ID = "any-panel"
@@ -32,8 +30,8 @@ NOTHING = ("空欄", "Empty")
 
 @dataclass
 class Row:
-    kind: str  # "command", "label", "separator" or "submenu"
-    key: str = ""  # the command id, or the submenu's key (lists.SUBMENU)
+    kind: str  # "command", "label", "separator", "submenu" or "page" (a submenu with a page of its own)
+    key: str = ""  # the command id, the submenu's key (lists.SUBMENU), or the page id of a "page" row
     text: str = ""
     rows: list["Row"] = field(default_factory=list)
 
@@ -82,13 +80,17 @@ def menu_rows(menus: list[dict], folder: str) -> list[Row]:
 
 
 def page_rows(app: lists.AppLists, page: str) -> list[Row]:
-    """The rows a command page shows: its menu (without the submenus that have pages of their own), or its commands."""
-    entry = lists.command_pages(app)[page]
+    """The rows a command page shows: its menu, where a submenu with a page of its own is a row that leads to that page; or
+    its commands."""
+    pages = lists.command_pages(app)
+    entry = pages[page]
     if not entry.menu:
         return [Row("command", command_id) for command_id in entry.ids]
     rows = menu_rows(app.menus, entry.menu)
     if entry.menu in lists.SPLIT_MENUS:
-        rows = _tidy([row for row in rows if row.kind != "submenu"], entry.menu)
+        leads = {row.key: lists.COMMAND_PAGE.format(lists.slug(f"{entry.menu}/{row.key}")) for row in rows if row.kind == "submenu"}
+        rows = [Row("page", leads[row.key], row.text) if row.kind == "submenu" else row for row in rows]
+        rows = _tidy([row for row in rows if row.kind != "page" or row.key in pages], entry.menu)
     return rows
 
 
@@ -96,6 +98,12 @@ def _walk(rows: list[Row]) -> Iterator[Row]:
     for row in rows:
         yield row
         yield from _walk(row.rows)
+
+
+def has_options(app: lists.AppLists, rows: list[Row]) -> bool:
+    """Whether a command of the rows, its submenus' included, has options: the menu shows the options button for it."""
+    params = {entry["id"] for entry in app.commands if entry.get("params")}
+    return any(row.kind == "command" and row.key in params for row in _walk(rows))
 
 
 def wanted_keys(app: lists.AppLists, page: str) -> list[str]:
@@ -184,7 +192,7 @@ class MenuPage:
 
     def command(self, key: str) -> str:
         entry = next((e for e in self.app.commands if e["id"] == key), None)
-        name = lists.command_name(entry) if entry else escape(key)
+        name = escape(entry["display"] if entry else key)
         ident = f' id="{escape(key)}"' if entry else ""
         options = self.options(key, entry.get("params", []) if entry else [])
         return f'<div class="mi"{ident}><b class="nm">{name}</b>{self.description(key)}{options}<span class="kb">{self.keys(key)}</span></div>'
@@ -200,6 +208,9 @@ class MenuPage:
                 name = f'<button class="nm" type="button" aria-expanded="false">{escape(row.text)}</button>'
                 out.append(f'<div class="mi sub" id="{lists.slug(row.key)}">{name}{self.description(row.key)}<span class="op"></span><span class="kb"></span></div>')
                 out.append(f'<div class="nested" hidden>{self.rows(row.rows)}</div>')
+            elif row.kind == "page":
+                name = f'<a class="nm" href="{row.key}.html">{escape(row.text)}</a>' if row.key in self.render.pages else f'<b class="nm">{escape(row.text)}</b>'
+                out.append(f'<div class="mi sub">{name}<span class="ds"></span><span class="op"></span><span class="kb"></span></div>')
             else:
                 out.append(self.command(row.key))
         return "\n".join(out)
@@ -223,23 +234,23 @@ class MenuPage:
         return f'<section id="{ident}"><h2>{title}</h2>\n<p>{lead}</p>\n{box}\n</section>', (ident, title)
 
     def html(self, card: str) -> tuple[str, list[tuple[str, str]]]:
-        """The main of the page and its contents."""
+        """The main of the page and its contents. Under a menu with options, the way to the page about the options button."""
         entry = lists.command_pages(self.app)[self.page]
-        count = len(entry.ids)
-        ja, en = NO_MENU_LEAD if not entry.menu else LEAD
-        body = [f'<h1>{bilingual(entry.ja, entry.en)}</h1>\n<p class="lead">{bilingual(ja.format(count), en.format(count))}</p>\n{card}']
+        lead = f'\n<p class="lead">{bilingual(*map(escape, self.notes.lead))}</p>' if self.notes.lead else ""
+        body = [f"<h1>{bilingual(entry.ja, entry.en)}</h1>{lead}\n{card}"]
         toc = []
         if entry.menu:
             where = "<i></i>".join(f"<span>{escape(name)}</span>" for name in entry.menu.split("/"))
+            rows = page_rows(self.app, self.page)
             body.append(f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>')
-            body.append(self.box(page_rows(self.app, self.page)))
+            body.append(self.box(rows))
+            if OPTIONS_PAGE in self.render.pages and has_options(self.app, rows):
+                body.append(f'<div class="notes"><p>{OPTIONS_NOTE}</p></div>')
         else:
             for place, ids in lists.places(self.app, entry.ids, self.panels):
                 section, line = self.place(place, ids)
                 body.append(section)
                 toc.append(line)
-        if OPTIONS_PAGE in self.render.pages:
-            body.append(f'<div class="notes"><p>{OPTIONS_NOTE}</p></div>')
         return "\n".join(body), toc
 
 
@@ -260,9 +271,13 @@ def menu_page(
 
 
 def note_problems(app: lists.AppLists, notes: Mapping[str, lists.PageNotes]) -> Iterator[tuple[str, str, str]]:
-    """(page, problem, key): a description of a row or an option that a complete page lacks, an empty one, and one of a
-    row or an option the page does not show."""
+    """(page, problem, key): a page without its sentence under the title (lead) or with an empty one; a description of a
+    row or an option that a complete page lacks, an empty one, and one of a row or an option the page does not show."""
     params = {entry["id"]: [p["name"] for p in entry.get("params", [])] for entry in app.commands}
+    for page in lists.command_pages(app):
+        lead = notes[page].lead if page in notes else None
+        if lead is None or not lead[0]:
+            yield page, "lead missing", lists.LEAD_KEY
     for page, page_notes in notes.items():
         wanted = wanted_keys(app, page)
         for key in wanted:

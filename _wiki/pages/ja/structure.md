@@ -22,7 +22,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ## Viewer {#viewer data-alias="ビューワ ビューアー ウィンドウ 複数 開く Open Viewer"}
 
-ファイルを表示・検索するウィンドウです。複数のウィンドウを同時に表示できます。[メニュー](menu.md)の **Process › Open Viewer** を選択すると、ウィンドウが追加されます。
+ファイルを表示・検索するウィンドウです。複数のウィンドウを同時に表示できます。[メニュー](menu.md)の [**Process › Open Viewer**](commands-process.md#ws.open_viewer) を選択すると、ウィンドウが追加されます。
 
 ※ Viewer の画面について、くわしくは「[ファイルの表示](view.md#panels)」をご覧ください。
 
@@ -30,7 +30,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ## WebUI {#webui data-alias="ウェブ ブラウザ スマホ スマートフォン 携帯 タブレット Open WebUI"}
 
-ブラウザでファイルを表示・検索できます。メニューの **Process › Open WebUI** を選択すると、ブラウザに表示されます。
+ブラウザでファイルを表示・検索できます。メニューの [**Process › Open WebUI**](commands-process.md#webui.open) を選択すると、ブラウザに表示されます。
 
 ※ 初期設定では Wafer を起動しているパソコンだけで表示できます。スマートフォンなどで表示するには設定の変更が必要です。くわしくは「[スマートフォンでの表示](webui-mobile.md)」をご覧ください。
 
@@ -54,7 +54,7 @@ Wafer のアイコンはタスクバー右端の通知領域にあります。�
 
 ## Wafer を終了する {#quit data-alias="終了 閉じる 止める やめる Quit All 再起動 Restart"}
 
-メニューの **Process › Quit All** を選択すると、すべてのプログラムが終了します。
+メニューの [**Process › Quit All**](commands-process.md#win.close_all) を選択すると、すべてのプログラムが終了します。
 
 ※ Viewer の閉じるボタンをクリックした場合は、その Viewer だけが終了します。
 

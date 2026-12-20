@@ -1,4 +1,5 @@
 import itertools
+from dataclasses import replace
 
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -127,6 +128,24 @@ def test_ordinary_menus_look_as_if_hidden_and_private_commands_were_not_there(qt
     register_group("OnlyHidden", [meta("v.only", HIDDEN)])
 
     assert (paths(Menu.session(parent).all_roots().build()), paths(Menu.session(parent).from_folder("Mixed").build())) == expected
+
+
+def test_menus_built_while_showing_hidden_commands_have_them_where_they_are_placed(qtbot, monkeypatch):
+    parent = QtWidgets.QWidget()
+    qtbot.addWidget(parent)
+    released = [replace(entry, visibility=NORMAL) if not isinstance(entry, str) and entry.path == "v.alone" else entry for entry in mixed_entries()]
+    register_group("Mixed", released)
+    expected = paths(Menu.session(parent).all_roots().build())
+
+    monkeypatch.setattr(MenuHub, "_instance", None)
+    register_group("Mixed", mixed_entries())
+    hidden = paths(Menu.session(parent).all_roots().build())
+    with MenuHub.instance().showing(["v.alone"]):
+        shown = paths(Menu.session(parent).all_roots().build())
+
+    assert "Mixed/v.alone" in expected and "Mixed/v.alone" not in hidden
+    assert shown == expected
+    assert paths(Menu.session(parent).all_roots().build()) == hidden
 
 
 def test_a_menu_that_names_a_hidden_command_shows_it(qtbot):

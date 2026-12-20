@@ -1,0 +1,2 @@
+# Widgets › FileViewer のページ（commands-widgets-fileviewer）の説明。キーはコマンドの id、サブメニューは「名前/」。
+lead = { ja = "FileViewerパネルで表示するファイルの切り替え、スライドショー、拡大・縮小などのコマンドです。" }

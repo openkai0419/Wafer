@@ -17,6 +17,7 @@ PROGRESS = "ThinProgressBar"
 SHOWN = 0.3  # the share of the collection done when the bar is taken: enough of the bar to see
 COLLECT_TIMEOUT = 120.0
 MENUS_GAP = 28  # CSS px between the two windows of the Folder Tree's menus
+FOOD_ROW = 71  # the CSS y of 2024 Food in the Folder Tree: its photos lie dark beside the menu, under the white arrow 2
 DB_MANAGER = (1000, 1400)  # the Database Manager's floating window on the screen, frame included
 PATTERN = "*.tmp"  # typed into the Ignore Patterns of the Database Manager for its picture, never saved
 GROUPS = ("Source Folders", "Ignored Folders", "Ignore Patterns")
@@ -27,7 +28,7 @@ POLL = 0.3  # s between looks at the bar; the collection moves on in steps sever
 def capture(app: App) -> None:
     scenes.view_main(app)
     scenes.tree_menu(app, "fmenu", 50, 11)
-    scenes.tree_menu(app, "smenu", 80, 31)
+    scenes.tree_menu(app, "smenu", 80, FOOD_ROW)
     database_manager(app)
     collecting(app)
 
@@ -141,7 +142,7 @@ def with_menu(shot: str, corner: tuple[int, int, int, int]) -> tuple[Image.Image
 def tree_menus() -> None:
     """The menus of a parent folder (1, Remove from view) and of a folder in it (2, Ignore this folder) side by side, each
     item ringed and pointed at from the outer side."""
-    (a, ax, ay), (b, bx, by) = with_menu("fmenu", (0, 0, 560, 1000)), with_menu("smenu", (0, 0, 600, 1060))
+    (a, ax, ay), (b, bx, by) = with_menu("fmenu", (0, 0, 560, 1000)), with_menu("smenu", (0, 0, 600, 1140))
     left, right = G, G + a.width // 2 + MENUS_GAP
     w, h = right + b.width // 2 + G, G + max(a.height, b.height) // 2 + G
 

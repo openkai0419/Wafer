@@ -10,7 +10,7 @@ UP, DOWN, LEFT, RIGHT = -math.pi / 2, math.pi / 2, math.pi, 0.0
 
 
 def faults_of(p: pen.Pen) -> list[list[str]]:
-    return [pen.faults(start, box, tip, head, pointing, path, p.busy, p.avoided) for start, box, tip, head, pointing, path in p.aims]
+    return [pen.faults(start, box, tip, head, pointing, path, p.busy, p.avoided, p.light) for start, box, tip, head, pointing, path in p.aims]
 
 
 def entered_sides(p: pen.Pen) -> list[str]:
@@ -163,6 +163,44 @@ def test_facing_sides_off_line_make_an_even_arc_that_leaves_leaning_toward_squar
     assert 0 < leave < arrive < math.radians(70)
     assert not pen.uneven(p.lines)
     p.ink()
+
+
+def dark_picture_with_light_block(w: int, h: int, block: tuple[int, int, int, int]) -> Image.Image:
+    """A flat dark picture (2x px) of w x h CSS px with a white block x, y, w, h (CSS px), such as a white photo."""
+    im = Image.new("RGB", (w * 2, h * 2), (40, 40, 40))
+    x, y, bw, bh = block
+    ImageDraw.Draw(im).rectangle([x * 2, y * 2, (x + bw) * 2, (y + bh) * 2], fill=(245, 245, 245))
+    return im
+
+
+def test_an_arrow_running_along_a_light_part_of_the_picture_stops_the_ink():
+    """Its white ink would vanish over a white photo, cutting the arrow in two."""
+    p = pen.Pen(400, 300)
+    p.over(dark_picture_with_light_block(400, 300, (60, 60, 200, 200)), 0, 0)
+    pen.note(p, 1, 40, 280, (300, 40, 60, 30), 1)
+    assert any("light part" in f for found in faults_of(p) for f in found)
+    with pytest.raises(ValueError, match="light part"):
+        p.ink()
+
+
+def test_an_arrow_may_cross_a_narrow_light_part_and_thin_light_text():
+    """A light bar narrower than LIGHT_RUN, and light text on a dark picture, which is no light area."""
+    im = picture_with_text(400, 300, "Frame-by-frame playback for animated image formats.", 20, 200)
+    ImageDraw.Draw(im).rectangle([200, 0, 220, 600], fill=(245, 245, 245))
+    p = pen.Pen(400, 300)
+    p.over(im, 0, 0)
+    pen.note(p, 1, 20, 140, (300, 120, 60, 30), 1)
+    assert entered_sides(p) == ["left"]
+    p.ink()
+
+
+def test_a_dark_picture_laid_over_a_light_one_is_not_light():
+    """A menu laid over a white photo: the arrow runs over the menu, in front."""
+    p = pen.Pen(400, 300)
+    p.over(dark_picture_with_light_block(400, 300, (60, 60, 200, 200)), 0, 0)
+    p.over(Image.new("RGB", (400, 400), (40, 40, 40)), 40, 40)
+    pen.note(p, 1, 40, 220, (300, 40, 60, 30), 1)
+    assert not any("light part" in f for found in faults_of(p) for f in found)
 
 
 def test_facing_sides_level_make_a_straight_line():

@@ -1,0 +1,2 @@
+# Widgets › Folder Manager のページ（commands-widgets-folder-manager）の説明。キーはコマンドの id、サブメニューは「名前/」。
+lead = { ja = "Folder Managerパネルでフォルダを絞り込み・選択するコマンドです。" }

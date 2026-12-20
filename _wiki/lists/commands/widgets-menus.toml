@@ -1,0 +1,2 @@
+# Widgets › Menus のページ（commands-widgets-menus）の説明。キーはコマンドの id、サブメニューは「名前/」。
+lead = { ja = "パネルごとのメニューを表示するコマンドです。" }

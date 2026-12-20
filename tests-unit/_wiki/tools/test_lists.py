@@ -169,6 +169,14 @@ def test_panels_are_named_as_the_app_and_in_the_folders_of_the_panel_menu(tmp_pa
     ]
 
 
+def test_panels_out_of_the_panel_menus_order_are_reported_in_its_order():
+    menus = [*MENUS, row("command", "Panel", id="panel.map"), row("label", "Panel", text="Plugin"), row("command", "Panel", id="panel.ext")]
+    app = app_lists(commands=[command("panel.pad", "Pad View"), command("panel.map", "Map View"), command("panel.ext", "Ext View")], menus=menus)
+    listed = [{"page": "ext", "app": "Ext View"}, {"page": "pad", "app": "Pad View"}, {"page": "lone", "app": "Lone"}, {"page": "map", "app": "Map View"}]
+    assert lists.panel_order(app, listed) == ["Pad View", "Map View", "Ext View"]
+    assert lists.panel_order(app, [listed[1], listed[3], listed[2], listed[0]]) is None
+
+
 def test_private_commands_are_left_out():
     ids = [command_id for entry in command_pages(app_lists()).values() for command_id in entry.ids]
     assert "file.open" in ids and "file.secret" not in ids
@@ -205,16 +213,16 @@ def test_no_lists_file_means_empty_lists(tmp_path):
     assert load(tmp_path) == AppLists([], [], [], [])
 
 
-def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
+def test_dump_reads_the_app_with_the_menus_a_released_app_shows_and_the_extension_folders(tmp_path):
     options = [{"name": "size", "required": False, "description": "Badge size", "shown": "Badge size", "default": 8}]
 
     class FakeApp:
         def op(self, name, **args):
             return {
-                "list_commands": [{**command("a.b"), "params": options}, {**command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "private"), "params": []}],
+                "list_commands": [{**command("a.b"), "params": options}, {**command(lists.HIDDEN_IN_DEBUG[0], "Check", "hidden"), "params": []}],
                 "list_panels": [{"id": "Pad", "title": "Pad"}],
                 "list_plugins": [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}],
-                "list_menus": [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}],
+                "list_menus": [{"menu": "Pad", "kind": "command", "id": command_id, "checked": None, "radio": False} for command_id in ["a.b", *args.get("shown", [])]],
             }[name]
 
     for name, package in (("padext", True), ("loose", False)):
@@ -222,8 +230,8 @@ def test_dump_reads_the_app_and_the_extension_folders(tmp_path):
         if package:
             (tmp_path / "extensions" / name / "__init__.py").write_text("", encoding="utf-8")
     dumped = lists.dump(FakeApp(), tmp_path)
-    released = command(lists.PRIVATE_ONLY_IN_DEBUG[0], "Check", "normal")
-    menus = [{"menu": "Pad", "kind": "command", "id": "a.b", "checked": None, "radio": False}]
+    released = command(lists.HIDDEN_IN_DEBUG[0], "Check", "normal")
+    menus = [{"menu": "Pad", "kind": "command", "id": command_id, "checked": None, "radio": False} for command_id in ("a.b", lists.HIDDEN_IN_DEBUG[0])]
     with_options = {**command("a.b"), "params": [{"name": "Badge size", "default": 8}]}
     assert dumped == AppLists([with_options, released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus)
 
@@ -265,6 +273,8 @@ def with_command_panel(wiki: Path) -> None:
     menus = [*MENUS, row("command", "Panel", id="panel.own"), row("submenu", "", name="Widgets"), row("submenu", "Widgets", name="OwnView"), row("command", "Widgets/OwnView", id="own.open")]
     commands = [command("file.open", "Open"), command("panel.pad", "Pad View"), command("panel.own", "Own View"), command("own.open", "Open")]
     save(wiki, app_lists(commands=commands, panels=[{"id": "Pad View", "title": "Pad View"}, {"id": "Own View", "title": "Own View"}], menus=menus))
+    (wiki / "lists" / "commands").mkdir(parents=True, exist_ok=True)
+    (wiki / "lists" / "commands" / "widgets-ownview.toml").write_text('lead = { ja = "Own View のコマンドです。" }\n', encoding="utf-8")
 
 
 def card_of(html: str) -> tuple[str, str] | None:

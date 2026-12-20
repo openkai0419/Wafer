@@ -16,13 +16,13 @@ GridViewerパネルでファイルをダブルクリックすると、FileViewer
 
 ## プラグインの使われ方 {#use data-alias="Viewer Priority 優先 順番 Order 引き受ける"}
 
-1 つのファイルに対応する ViewerPlugin が複数あるときは、順に試し、最初に引き受けた ViewerPlugin だけが表示します。順は Plugin Managerパネルの **Order** タブの **Viewer Priority** で並べ替えられます。どれも引き受けないファイルは、組み込みの ViewerPlugin が表示します。
+1 つのファイルを表示できる ViewerPlugin が複数あるときは、Plugin Managerパネルの **Order** タブの **Viewer Priority** で上にあるものが表示します。どれも表示できないファイルは、組み込みの image が表示します。
 
 ※ **Order** タブの使い方は、「[Plugin Managerパネル](panel-plugin-manager.md)」をご覧ください。
 
 ## この種類のプラグイン {#plugins data-alias="zip animated video image 組み込み"}
 
-表は、初期設定で試す順です。
+表は、**Viewer Priority** の初期設定の順に並んでいます。上にあるものほど先に表示します。
 
 | 名前 | 拡張機能 | 初期設定 | 概要 |
 |---|---|---|---|

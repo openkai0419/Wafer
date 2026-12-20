@@ -14,7 +14,7 @@ from ...core.common.paths import get_plugin_dir
 from ...plugin.loader import PluginLoader, qualify_plugin_name
 from ...plugin.settings import PluginSettings
 from ...qt.widgets.eliding import ElidingLabel
-from ...plugin.kinds import PLUGIN_KIND_COLLECTOR, PLUGIN_KIND_PANEL, PLUGIN_KIND_PARSER, plugin_kind_color, plugin_kind_label
+from ...plugin.kinds import PLUGIN_KIND_COLLECTOR, PLUGIN_KIND_PANEL, PLUGIN_KIND_PARSER, plugin_kind_color, plugin_kind_label, plugin_kind_rank
 from ...plugin.installer import (
     InstallState,
     RestartScope,
@@ -357,8 +357,8 @@ class _ExtensionCard(QtWidgets.QFrame):
     ):
         self._clear_plugin_area()
         self._rows.clear()
-        self._plugins = list(plugins)
-        for registry_key, plugin_cls in plugins:
+        self._plugins = sorted(plugins, key=lambda plugin: plugin_kind_rank(plugin[0]))
+        for registry_key, plugin_cls in self._plugins:
             qualified = qualify_plugin_name(registry_key, plugin_cls)
             checked = PluginSettings.resolve_enabled(qualified, plugin_cls, enabled_overrides)
             row = _PluginRow(registry_key, plugin_cls, checked)

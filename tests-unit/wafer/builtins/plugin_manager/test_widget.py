@@ -229,6 +229,29 @@ class TestExtensionsTab:
         assert len(viewers) == 1
         assert len(grids) == 1
 
+    def test_card_groups_rows_by_kind_keeping_discovery_order_within_a_kind(self, qtbot, tmp_path, monkeypatch):
+        ext_dir = tmp_path / "extensions"
+        (ext_dir / "ext1").mkdir(parents=True)
+        (ext_dir / "ext1" / "__init__.py").write_text("")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
+        from wafer.plugin.kinds import PLUGIN_KINDS
+
+        first_kind, last_kind = list(PLUGIN_KINDS)[0], list(PLUGIN_KINDS)[-1]
+        made = {}
+        for name in ("LastA", "First", "LastB", "Unknown"):
+            made[name] = type(name, (BasePlugin,), {"NAME": name.lower()})
+        discovered = [(last_kind, made["LastA"]), ("not_a_kind", made["Unknown"]), (first_kind, made["First"]), (last_kind, made["LastB"])]
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.PluginLoader.discover_extension", staticmethod(lambda folder: discovered))
+        from wafer.qt.common.dispatcher import Dispatcher
+        from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
+
+        tab = ExtensionsTab({}, Dispatcher())
+        qtbot.waitUntil(lambda: "ext1" in tab._cards and len(tab._cards["ext1"]._rows) == 4, timeout=3000)
+
+        shown = [cls for _row, _name, cls in tab._cards["ext1"]._rows]
+        assert shown == [made["First"], made["LastA"], made["LastB"], made["Unknown"]]
+
     def test_discover_shows_installed_when_setup_complete(self, qtbot, tmp_path, monkeypatch):
         ext_dir = tmp_path / "extensions"
         (ext_dir / "ext1").mkdir(parents=True)

@@ -28,7 +28,7 @@ lead: Folder Treeパネルで選択したフォルダから収集したファイ
 
 ファイルをダブルクリックすると、[FileViewerパネル](panel-content-viewer.md)に表示されます。右ボタンを押したままダブルクリックすると、Windows でその種類のファイルに関連付けたアプリで開きます。
 
-※ FileViewerパネルでの操作について、くわしくは「[ファイルの表示](view.md)」をご覧ください。
+※ FileViewerパネルでの操作について、くわしくは「[ファイルの表示](view.md#controls)」をご覧ください。
 
 ## サムネイルサイズを変更する {#size data-alias="サイズ おおきさ 大きさを変える 拡大 縮小 ズーム zoom scale Reset Scale"}
 
@@ -82,6 +82,8 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 右ボタンを押したままホイールクリックすると、レイアウトと並ぶ向きが順に切り替わります。
 
+※ 切り替わる順について、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.cycle_orientation)」をご覧ください。
+
 ※ И と N では横にスクロールします。
 
 ※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
@@ -94,7 +96,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ホイールクリックすると、GridViewerパネルが自動でスクロールを始めます。もう一度ホイールクリックするか、ホイールを回すと止まります。メニューの **Widgets › GridViewer › AutoScroll** を選択すると、開始／停止を切り替えられます。
 
-※ 速さや、最後まで進んだら先頭へ戻る設定について、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+※ 速さや、最後まで進んだら先頭へ戻るオプションについて、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
 ※ スクロール中に同じメニューの **AutoScroll Speed Up**・**AutoScroll Speed Down** を選択すると、速さが 10 ずつ変わります。
 

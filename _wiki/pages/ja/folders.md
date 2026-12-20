@@ -3,11 +3,11 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## フォルダを追加する {#add data-alias="追加 登録 フォルダを開く 読み込み Add Folder"}
 
-[Toolbarパネル](panel-toolbar.md)のフォルダ追加ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Treeパネル](panel-folder-tree.md)のいちばん上の階層に並びます。Folder Treeパネルでフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewerパネル](panel-grid.md)に表示されます。
+[Toolbarパネル](panel-toolbar.md)の **Add Folder** ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Treeパネル](panel-folder-tree.md)のいちばん上の階層に並びます。Folder Treeパネルでフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewerパネル](panel-grid.md)に表示されます。
 
 ※ [メニュー](menu.md)の **Widgets › FolderTree › Add Folder** を選択すると、同じように追加できます。
 
-![Toolbarパネルのフォルダ追加ボタン](folder_add)
+![Toolbarパネルの Add Folder ボタン](folder_add)
 
 ## 収集の進み具合を確認する {#progress data-alias="収集 バックグラウンド 進み具合 進捗 スキャン インデックス 状況 バー 反映 監視"}
 
@@ -21,7 +21,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## 親フォルダを外す・一部のフォルダを除外する {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 取り消す サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Remove from view Ignore this folder"}
 
-Folder Treeパネルで親フォルダ（追加したフォルダ）のメニューの **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダのメニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
+Folder Treeパネルで親フォルダ（追加したフォルダ）の[メニュー](menu.md#open)の **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダのメニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
 
 外したフォルダと除外したフォルダのファイルは GridViewerパネルに表示されなくなり、収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
 
@@ -33,13 +33,13 @@ Folder Treeパネルで親フォルダ（追加したフォルダ）のメニュ
 
 ## Database Managerパネルで変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
-[メニュー](menu.md)の **Widgets › Database Manager** を選択すると、[Database Managerパネル](panel-database-manager.md)が表示されます。**Databases** で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
+[メニュー](menu.md)の **Widgets › Database Manager** を選択すると、[Database Managerパネル](panel-database-manager.md)が表示されます。**Databases** の一覧で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
 
-**Source Folders**（1）は追加したフォルダ、**Ignored Folders**（2）は除外したフォルダの一覧です。一覧の下の ＋ をクリックするとフォルダを選択する画面が開き、選択したフォルダが一覧に加わります。一覧でフォルダを選択して － をクリックすると、一覧から消えます。
+**Source Folders**（1）は追加したフォルダ、**Ignored Folders**（2）は除外したフォルダの一覧です。一覧の下の ＋ をクリックするとフォルダを選択する画面が開き、選択したフォルダが一覧に加わります。一覧でフォルダを選択して － をクリックすると、一覧から外れます。
 
-**Ignore Patterns**（3）では、パスがパターンに合うファイルを除外します。＋ をクリックし、\*.tmp や \*cache\* のようなパターンを入力してください。
+**Ignore Patterns**（3）では パスがパターンに合うファイルを除外します。＋ をクリックし、\*.tmp や \*cache\* のようなパターンを入力してください。
 
-変更は **Save**（4）をクリックすると反映されます。Ignored Folders から消したフォルダは、もう一度収集されます。Source Folders から消したフォルダと、パターンに合うファイルについて収集した情報は消えます。
+変更は **Save**（4）をクリックすると反映されます。Ignored Folders から外したフォルダは、もう一度収集されます。Source Folders から外したフォルダと、パターンに合うファイルについて収集した情報は消えます。
 
 ※ Save の前に **Revert** をクリックすると、変更が取り消されます。
 

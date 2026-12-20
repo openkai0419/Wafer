@@ -206,7 +206,8 @@ footer { margin-top: var(--apart); text-align: right; }
 @media (max-width: 900px) {
   body { display: block; } .top { height: 56px; padding: 0 12px; gap: 6px; } #menu { display: flex; } .tools { gap: 6px; } button { padding: 0 11px; } #menu::after { margin-left: 4px; }
   .brand { display: none; } #search { flex: 1; min-width: 0; margin: 0; } #search > kbd { display: none; } #q { padding-right: 6px; } #hits { position: fixed; top: 56px; left: 8px; right: 8px; }
-  #nav { display: none; position: fixed; inset: 56px 0 0; height: auto; z-index: 4; } #nav.open { display: block; }
+  #nav { display: none; position: fixed; inset: 56px 0 0; height: auto; align-self: stretch; overscroll-behavior: contain; z-index: 4; } #nav.open { display: block; }
+  html:has(#nav.open) { overflow: hidden; scrollbar-gutter: stable; }
   main { padding: 20px 18px 32px; } :root { --apart: 48px; } .stage { padding: 20px; }
   .feats { grid-template-columns: 1fr; } :is(th, td) { overflow-wrap: anywhere; }
   .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: 50%; }

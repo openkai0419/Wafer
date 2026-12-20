@@ -1,3 +1,4 @@
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -66,3 +67,54 @@ def test_every_command_page_fits_from_1920_to_320_pixels_with_every_submenu_and_
         browser.close()
     assert pages
     assert faults == {}
+
+
+CONTENTS = """() => {
+  const nav = document.getElementById('nav');
+  const last = [...nav.querySelectorAll('a')].pop().getBoundingClientRect();
+  const top = document.querySelector('.top').getBoundingClientRect().bottom;
+  return { seen: last.top >= top && last.bottom <= innerHeight, page: scrollY, height: nav.scrollHeight };
+}"""
+AT_END = "() => { const nav = document.getElementById('nav'); return nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 1; }"
+
+
+def swipe_up(cdp, x, height):
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": height - 100}]})
+    for step in range(1, 13):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": height - 100 - (height - 250) * step / 12}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+
+@pytest.mark.parametrize(("width", "height", "touch"), [(375, 812, True), (375, 812, False), (800, 1200, True), (800, 1200, False), (1440, 600, False)])
+def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the_page_behind_still(tmp_path, width, height, touch):
+    """A tall phone or window opens the contents over the page: they scroll on their own to the last page, by wheel and by touch."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    build(WIKI, tmp_path / "site", version="1.0")
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip(f"no Chromium: {exc}")
+        context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=touch and width < 768, has_touch=touch)
+        page = context.new_page()
+        page.goto((tmp_path / "site" / "intro.html").as_uri())
+        page.evaluate("scrollTo(0, 500)")
+        if page.is_visible("#menu"):
+            page.evaluate("document.getElementById('menu').click()")
+        page.evaluate("document.querySelectorAll('#nav details').forEach((d) => { d.open = true; })")
+        before = page.evaluate(CONTENTS)
+        if touch:
+            cdp = context.new_cdp_session(page)
+            for _ in range(before["height"] // (height - 250) + 2):
+                swipe_up(cdp, width / 2, height)
+        else:
+            page.mouse.move(min(width / 2, 140), height / 2)
+            for _ in range(before["height"] // 400 + 2):
+                page.mouse.wheel(0, 400)
+        with contextlib.suppress(playwright.TimeoutError):
+            page.wait_for_function(AT_END, timeout=3000)
+        after = page.evaluate(CONTENTS)
+        browser.close()
+    assert after["seen"]
+    if width <= 900:
+        assert after["page"] == before["page"]

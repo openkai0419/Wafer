@@ -1,3 +1,4 @@
+import os
 from unittest.mock import MagicMock
 from PySide6 import QtCore, QtWidgets
 
@@ -421,6 +422,39 @@ class TestPluginRowPanelButton:
             assert badge.maximumWidth() == dpix(_PLUGIN_KIND_BADGE_WIDTH)
             widths.add(badge.minimumWidth())
         assert len(widths) == 1
+
+    def test_row_names_the_plugin_by_its_title_or_else_its_name(self, qtbot):
+        from wafer.builtins.plugin_manager.extensions_tab import _PluginRow
+
+        class Grouped(PluginBase):
+            NAME = "Widgets/Clip"
+            TITLE = "Widgets/Clip/Grid"
+
+        class Plain(PluginBase):
+            NAME = "Widgets/Clip"
+
+        texts = []
+        for cls in (Grouped, Plain):
+            row = _PluginRow("command", cls, True)
+            qtbot.addWidget(row)
+            texts.append({label.text() for label in row.findChildren(QtWidgets.QLabel)})
+        assert "Widgets/Clip/Grid" in texts[0] and "Widgets/Clip" not in texts[0]
+        assert "Widgets/Clip" in texts[1]
+
+    def test_every_extension_names_its_plugins_of_one_kind_apart(self):
+        from wafer.core.common.paths import get_plugin_dir
+        from wafer.plugin.loader import PluginLoader
+        from wafer.plugin.registry import plugin_title
+
+        root = get_plugin_dir()
+        twins = {}
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            if not os.path.isfile(os.path.join(folder, "__init__.py")):
+                continue
+            rows = [(kind, plugin_title(cls)) for kind, cls in PluginLoader.discover_extension(folder)]
+            twins.update({(name, *row): rows.count(row) for row in rows if rows.count(row) > 1})
+        assert twins == {}
 
     def test_panel_row_uses_name_when_no_display_name(self, qtbot):
         from wafer.builtins.plugin_manager.extensions_tab import _PluginRow

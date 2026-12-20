@@ -13,6 +13,7 @@ from wafer.core.common.paths import get_plugin_dir
 from wafer.core.logs import AppLogger
 from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
 from wafer.plugin.loader import PluginLoader, get_command_registry, plugin_registries
+from wafer.plugin.registry import plugin_title
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import Command
 from wafer.qt.commands.command.core import CommandRegistry
@@ -209,7 +210,7 @@ def list_plugins() -> list[dict]:
     loaded = {cls for _, cls in registered}
     entries: dict[tuple, dict] = {}
     for kind, cls in registered + _extension_plugins():
-        entry = {"kind": kind, "name": cls.NAME, "extension": _extension_of(cls), "enabled": cls in loaded}
+        entry = {"kind": kind, "name": plugin_title(cls), "extension": _extension_of(cls), "enabled": cls in loaded}
         entries.setdefault((kind, entry["name"], entry["extension"]), entry)
     return list(entries.values())
 

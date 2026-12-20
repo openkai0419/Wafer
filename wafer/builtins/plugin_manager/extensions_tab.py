@@ -12,6 +12,7 @@ from ...core.lang.manager import t
 from ...qt.common.color_utils import mix_colors
 from ...core.common.paths import get_plugin_dir
 from ...plugin.loader import PluginLoader, qualify_plugin_name
+from ...plugin.registry import plugin_title
 from ...plugin.settings import PluginSettings
 from ...qt.widgets.eliding import ElidingLabel
 from ...plugin.kinds import PLUGIN_KIND_COLLECTOR, PLUGIN_KIND_PANEL, PLUGIN_KIND_PARSER, plugin_kind_color, plugin_kind_label, plugin_kind_rank
@@ -80,7 +81,7 @@ class _PluginRow(QtWidgets.QWidget):
         tag.setFixedWidth(dpix(_PLUGIN_KIND_BADGE_WIDTH))
         tag.setAlignment(QtCore.Qt.AlignCenter)
 
-        name_label = QtWidgets.QLabel(plugin_cls.NAME)
+        name_label = QtWidgets.QLabel(plugin_title(plugin_cls))
 
         trigger_keys = getattr(plugin_cls, "TRIGGER_KEYS", ())
         if trigger_keys:

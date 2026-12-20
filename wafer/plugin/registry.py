@@ -9,6 +9,9 @@ from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
 class PluginBase:
     NAME: str = ""
+    # The name of the plugin's row in the Plugin Manager, when NAME is not enough to tell it from the other plugins of its kind in
+    # its extension: two menu groups share their NAME, the menu path they fill (plugin_title)
+    TITLE: str = ""
     PRIORITY: int = 0
     SCOPE: str = "viewer"
     DEFAULT_ENABLED: bool = False
@@ -25,6 +28,11 @@ class PluginBase:
 
     def shutdown(self):
         pass
+
+
+def plugin_title(cls: type[PluginBase]) -> str:
+    """The plugin as the Plugin Manager names it."""
+    return cls.TITLE or cls.NAME
 
 
 class BasePlugin(PluginBase, ABC):

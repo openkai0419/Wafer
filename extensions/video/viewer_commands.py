@@ -78,6 +78,7 @@ def toggle_pause_in_background(ctx, vw):
 
 class VideoViewerCommands(MenuGroup):
     NAME = f"{MenuPath.WIDGETS}/Video"
+    TITLE = f"{NAME}/Video Viewer"
     DEFAULT_ENABLED = True
 
     @classmethod

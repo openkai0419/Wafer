@@ -1,5 +1,5 @@
 title: video
-lead: GridViewerパネルと FileViewerパネルで動画を再生できます。GridViewerパネルではセルに並べたまま何本も同時に再生できるので、似た動画を見比べて目当てのものを探せます。
+lead: GridViewerパネルと FileViewerパネルで動画を再生できます。GridViewerパネルではセルに並べたまま何本も同時に再生できるので、動画を見比べながら探せます。
 alias: 動画 再生 mpv ムービー おすすめ 使いどころ
 
 ## 含まれているプラグイン {#plugins data-alias="プラグイン 種類 一覧"}
@@ -31,9 +31,9 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### 概要 {#grid-video-summary}
 
-[GridViewerパネル](panel-grid.md)のセルの中で、動画を再生できるようにします。動画のセルには Windows のサムネイルを表示し、カーソルを合わせるか選択すると、そのセルの中で再生が始まります。
+[GridViewerパネル](panel-grid.md)のセルの中で、動画を再生できるようにします。動画のセルには Windows のサムネイルを表示し、カーソルを合わせるか選択すると、そのセルの中で再生が始まります。選択した動画は再生を続けるので、いくつも並べて同時に見比べられます。
 
-![GridViewerパネルで、写真と並んだ動画のセル](ext_video_grid)
+![GridViewerパネルで、動画のセルを順に選択し、同時に再生しているところ](ext_video_grid)
 
 #### 対応拡張子 {#grid-video-files}
 
@@ -60,7 +60,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 [FileViewerパネル](panel-content-viewer.md)で、動画を再生できるようにします。動画を開くと先頭から再生が始まり、動画の上でマウスを動かすと、下に再生／一時停止・シークバー・時間・音量の操作バーを表示します。
 
-![FileViewerパネルで動画を再生しているところ](ext_video_viewer)
+![FileViewerパネルで動画を再生し、マウスを動かして操作バーを表示しているところ](ext_video_viewer)
 
 #### 対応拡張子 {#viewer-video-files}
 
@@ -75,7 +75,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。割り当てられたコマンドは [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) です。
 - 操作バーは、マウスを 3 秒動かさないと消えます。
 - シーク・コマ送り・消音・再生速度は、[Widgets › Video (Viewer)](#command-widgets-video-viewer) のコマンドで操作できます。
-- メニューの [**Widgets › Video › Loop**](commands-widgets-video.md#vview.toggle_loop) をオンにすると、繰り返し再生します。初期設定ではオフです。
+- 初期設定では繰り返し再生します。メニューの [**Widgets › Video › Loop**](commands-widgets-video.md#vview.toggle_loop) をオフにすると、最後のコマで止まります。
 - メニューの [**Widgets › Video › Pause in Background**](commands-widgets-video.md#vview.toggle_pause_in_background) をオンにすると、Wafer 以外のアプリを操作している間は再生を止めます。初期設定ではオフです。
 
 ※ マウスの操作は「[操作の割り当て](bindings.md)」で変更できます。
@@ -131,7 +131,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - [Volume Up](commands-widgets-video.md#vview.volume_up)・[Volume Down](commands-widgets-video.md#vview.volume_down)・[Mute](commands-widgets-video.md#vview.toggle_mute) で、音量を 5 ずつ上げ下げし、消音を切り替えられます。
 - [Speed Up](commands-widgets-video.md#vview.speed_up)・[Speed Down](commands-widgets-video.md#vview.speed_down)・[Set Speed](commands-widgets-video.md#vview.set_speed) で、再生速度を 0.25 倍ずつ変更するか、倍率を指定できます。
 - [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) で、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。
-- [Loop](commands-widgets-video.md#vview.toggle_loop) で、繰り返し再生するか切り替えられます。初期設定ではオフです。
+- [Loop](commands-widgets-video.md#vview.toggle_loop) で、繰り返し再生するか切り替えられます。初期設定ではオンです。
 - [Pause in Background](commands-widgets-video.md#vview.toggle_pause_in_background) で、Wafer 以外のアプリを操作している間、再生を止めるか切り替えられます。初期設定ではオフです。
 
 ※ くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。

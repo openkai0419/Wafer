@@ -939,3 +939,8 @@ def test_status_counts_coco_images_beside_the_manifest(tmp_path, monkeypatch, ca
     out = capsys.readouterr().out
     assert "Total       : 2 files (0 managed + 2 COCO)" in out
     assert "coco/val2017: 2 files (manual)" in out
+
+
+@pytest.mark.parametrize(("duration", "start"), [(None, 20), (88.0, 20), (40.96, 20), (14.0, 8), (3.8, 0)])
+def test_clip_is_cut_as_far_in_as_the_video_allows(duration, start):
+    assert dd.clip_start(duration) == start

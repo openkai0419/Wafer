@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, click_ring, cursor, font, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -152,8 +152,7 @@ def chip(lit: int, on: tuple, idle: str, key: str) -> Image.Image:
     face = font("segoeui.ttf", 13 * 8)
     layer = Image.new("RGBA", (190 * 8, 30 * 8))
     q = ImageDraw.Draw(layer)
-    q.rounded_rectangle((4, 16, 44 * 8, 28 * 8), 40, outline=on if lit else idle, width=10, fill=on if lit else None)
-    q.text((22 * 8 + 2, 15 * 8), "Ctrl", font=face, fill=key if lit else on, anchor="mm")
+    draw_key(q, "Ctrl", bool(lit), on, idle, key)
     q.text((56 * 8, 15 * 8), "+", font=face, fill=idle, anchor="mm")
     mouse(q, on, 8 - lit)
     for s, pts in ((1, [(96, 13), (104, 13), (100, 7)]), (-1, [(96, 18), (104, 18), (100, 24)])):

@@ -556,9 +556,15 @@ def transcode_url(original: str) -> str:
     return f"{head}/wikipedia/commons/transcoded/{tail}/{PurePosixPath(tail).name}.{VIDEO_TRANSCODE}"
 
 
-def clip_args(ffmpeg: str, source: Path, out: Path) -> list[str]:
+def clip_start(duration: float | None) -> float:
+    """Where the clip is cut from: CLIP_START_SECONDS in, earlier in a video too short for that (from its start when it is
+    shorter than a clip)."""
+    return CLIP_START_SECONDS if duration is None else max(0, min(CLIP_START_SECONDS, duration - CLIP_SECONDS))
+
+
+def clip_args(ffmpeg: str, source: Path, out: Path, start: float = CLIP_START_SECONDS) -> list[str]:
     return [
-        ffmpeg, "-v", "error", "-y", "-ss", str(CLIP_START_SECONDS), "-i", str(source), "-t", str(CLIP_SECONDS), "-an",
+        ffmpeg, "-v", "error", "-y", "-ss", f"{start:g}", "-i", str(source), "-t", str(CLIP_SECONDS), "-an",
         "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-movflags", "+faststart", str(out),
     ]  # fmt: skip
 
@@ -571,7 +577,7 @@ def _fetch_video(path: Path, info: dict) -> None:
     with tempfile.TemporaryDirectory(prefix="wafer-sample-") as work:
         source, clip = Path(work) / "source.webm", Path(work) / path.name
         retry_rate_limited(path.name, lambda: _download_file(transcode_url(info["url"]), source, max_bytes=VIDEO_MAX_BYTES))
-        run_external(clip_args(ffmpeg, source, clip), timeout=600, capture_output=True, check=True)
+        run_external(clip_args(ffmpeg, source, clip, clip_start(info.get("duration"))), timeout=600, capture_output=True, check=True)
         shutil.move(clip, path)
 
 

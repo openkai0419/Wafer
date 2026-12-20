@@ -335,3 +335,32 @@ def test_an_extension_page_shows_the_apps_plugins_with_their_defaults_in_the_ord
 def test_a_link_within_the_page_needs_its_target():
     site = site_of('<section id="here"><h2>H</h2><p><a href="#here">こちら</a>と<a href="#gone">そちら</a>です。</p></section>')
     assert [(f.rule, f.text) for f in check_links(site)] == [(check.RULE_LOCAL_LINK, "#gone")]
+
+
+STILL = '<figure class="shot"><img src="media/a.webp" alt="図" width="40" height="20"></figure>'
+CLIP = '<figure class="shot"><video src="media/a.mp4" poster="media/a.webp" width="40" height="20"></video></figure>'
+
+
+@pytest.mark.parametrize("text", ["カーソルを合わせると、そのセルの中で再生が始まります。", "ホイールクリックで自動スクロールします。", "アニメーションが繰り返されます。"])
+def test_a_still_beside_a_text_of_motion_is_found(text):
+    found = check_text(site_of(f'<section id="s"><h2>見出し</h2><p>{text}</p>{STILL}</section>'), [])
+    assert [(f.rule, f.text.split(":")[0]) for f in found] == [("動きを説明する見出しの横が静止画", "#s")]
+
+
+def test_a_plugin_item_is_read_by_its_own_text_and_named_by_its_item():
+    item = f'<div class="item" id="grid-video-summary"><h4>概要</h4><div class="body"><p>選択すると再生が始まります。</p>{STILL}</div></div>'
+    found = check_text(site_of(f'<section class="plugin" id="grid-video"><h3>video</h3>{item}</section>'), [])
+    assert [f.text for f in found] == ["#grid-video-summary: 再生が始ま"]
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [
+        ("カーソルを合わせると、そのセルの中で再生が始まります。", CLIP),
+        ("自動で再生する条件を変更できます。", STILL),
+        ("アニメーション画像を表示します。", STILL),
+        ("新しいデータベースが追加され、切り替わります。", STILL),
+    ],
+)
+def test_a_clip_or_a_text_without_motion_passes(text, shown):
+    assert check_text(site_of(f'<section id="s"><h2>見出し</h2><p>{text}</p>{shown}</section>'), []) == []

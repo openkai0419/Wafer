@@ -16,6 +16,8 @@ from wikitools.parts import PATH_SEPARATOR, Body, Node, is_plugin, parse
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 TEXT_TAGS = ("h1", "h2", "h3", "h4", "p", "li", "th", "td", "summary", "small")
+# words that tell of something moving on the screen (playing, scrolling, animating, switching over), which a still cannot show
+MOTION = re.compile(r"再生が始ま|再生され|再生中|再生してい|スクロールし|スクロールさ|スクロールが|自動スクロール|アニメーション(?!画像)|表示が切り替わ|画面が切り替わ|動いて|動き出")
 CONTRAST_RATIO = 4.5
 NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
@@ -35,6 +37,7 @@ RULE_HOVER_COLOR = "ホバーしても色が変わらない文字"
 RULE_HOVER_GROUND = "ホバーで背景色が変わる"
 RULE_BROKEN_LINK = "リンク切れ"
 RULE_ONE_ASIDE = "文章の右に画像・動画が 2 つ以上並ぶ"
+RULE_STILL_MOTION = "動きを説明する見出しの横が静止画"
 RULE_NOTE_MISSING = "コマンドの説明が無い・空"
 RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 RULE_OPTION_MISSING = "オプションの説明が無い・空"
@@ -145,13 +148,30 @@ def check_aside(page: str, body: Body) -> list[Finding]:
     return found
 
 
+def check_motion(page: str, body: Body) -> list[Finding]:
+    """A heading whose text tells of something moving holds a clip, not a still: a still cannot show the motion."""
+    found = []
+    for node, above in _walk(parse(body.html)):
+        if not (node.tag == "section" or (node.tag == "div" and _has_class(node, "body"))):
+            continue
+        kids = [c for c in node.children if isinstance(c, Node)]
+        shown = [n.tag for c in kids if c.tag == "figure" for n, _ in _walk(c.children) if n.tag in ("img", "video")]
+        if not shown or "video" in shown:
+            continue
+        text = " ".join(_text(c) for c in kids if c.tag in ("p", "ul", "ol") or _has_class(c, "notes"))
+        if words := sorted(set(MOTION.findall(text))):
+            where = next((a.get("id") for a in (node, *reversed(above)) if a.get("id")), "")
+            found.append(Finding(page, RULE_STILL_MOTION, f"#{where}: {'・'.join(words)}"))
+    return found
+
+
 def check_text(site: Site, panels: list[dict]) -> list[Finding]:
     """The links to a part of a page, and on every written page the panel names, and one picture, clip or table beside
-    each heading's text."""
+    each heading's text, a clip beside a text that tells of motion."""
     found = check_links(site)
     for page, body in site.pages.items():
         if is_written(body):
-            found += check_panel_names(page, body, panels) + check_aside(page, body)
+            found += check_panel_names(page, body, panels) + check_aside(page, body) + check_motion(page, body)
     return found
 
 

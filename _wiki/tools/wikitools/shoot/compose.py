@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from wikitools.shoot import pen
 
@@ -244,6 +244,42 @@ def video(name: str, size: tuple[int, int], crf: int = 20, fps: int = 30) -> Ite
         partial.unlink(missing_ok=True)
 
 
+def clip_frames(path: Path, size: tuple[int, int], fps: int = 30, cover: bool = False) -> Iterator[Image.Image]:
+    """The frames of a video file at `fps`, fitted to `size` (2x px) as a player draws them: whole on black (contain), or
+    filling it and cut (cover); after the last frame the first again, as a looping player shows them."""
+    w, h = size
+    fit = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}" if cover else f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:-1:-1:black"
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"fps={fps},{fit}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    while True:
+        out = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+        count = 0
+        try:
+            while len(data := out.stdout.read(w * h * 3)) == w * h * 3:
+                count += 1
+                yield Image.frombytes("RGB", size, data)
+        finally:
+            out.kill()
+            out.wait()
+        if not count:
+            raise RuntimeError(f"ffmpeg read no frame of {path.name}")
+
+
+def animation_frames(path: Path, size: tuple[int, int], fps: int = 30) -> Iterator[Image.Image]:
+    """The frames of an animated picture `fps` times a second by its own frame times, filling `size` (2x px, cover, as the
+    GridViewer's cells draw it), looping."""
+    frames, ends = [], []
+    with Image.open(path) as image:
+        for k in range(image.n_frames):
+            image.seek(k)
+            frames.append(ImageOps.fit(image.convert("RGB"), size, Image.LANCZOS))
+            ends.append((ends[-1] if ends else 0) + image.info.get("duration", 100))
+    n = 0
+    while True:
+        t = n * 1000 / fps % ends[-1]
+        yield frames[next(k for k, end in enumerate(ends) if t < end)]
+        n += 1
+
+
 def poster(frame: Image.Image, name: str) -> None:
     frame.save(MEDIA / f"{name}.webp", quality=88)
 
@@ -256,6 +292,19 @@ def cursor() -> Image.Image:
     d.polygon(pts, fill="white")
     d.line(pts + pts[:2], fill=(20, 20, 20), width=9, joint="curve")
     return a.resize((26, 36), Image.LANCZOS)
+
+
+def draw_key(q: ImageDraw.ImageDraw, text: str, lit: bool, on: tuple, idle: str, letter: str) -> None:
+    """A key of the key pictures at 8x, at their left, filled while it is held (KEY_INK gives on, idle and letter)."""
+    q.rounded_rectangle((4, 16, 44 * 8, 28 * 8), 40, outline=on if lit else idle, width=10, fill=on if lit else None)
+    q.text((22 * 8 + 2, 15 * 8), text, font=font("segoeui.ttf", 13 * 8), fill=letter if lit else on, anchor="mm")
+
+
+def key_cap(text: str, lit: bool, on: tuple, idle: str, letter: str) -> Image.Image:
+    """The key alone (2x px), to lay below a film."""
+    layer = Image.new("RGBA", (46 * 8, 30 * 8))
+    draw_key(ImageDraw.Draw(layer), text, lit, on, idle, letter)
+    return layer.resize((92, 60), Image.LANCZOS)
 
 
 def click_ring(r: float) -> Image.Image:

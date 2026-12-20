@@ -21,10 +21,10 @@ def compose() -> None:
         states = [(341, y - 5, 132, 34) for y in rows]
         for ring in names + states:
             box(*ring)
-        note(1, -30, 190, names)
-        note(2, w + 28, 190, states)
+        note(1, -30, 190, names, side="left", bend=0.55)
+        note(2, w + 28, 190, states, side="right", bend=0.55)
         restart = (5, 686, 91, 41)
         box(*restart)
-        note(3, restart[0] + restart[2] + 4, h + 18, restart)
+        note(3, -22, h + 16, restart, bend=0.85)
 
     annotate(im, "plugin_manager", 70, draw)

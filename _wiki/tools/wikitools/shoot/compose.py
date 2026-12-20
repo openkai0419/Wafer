@@ -119,6 +119,7 @@ def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
     points at a part box (x, y, w, h), or at each of a list of them, from the number at x, y."""
     w, h = im.width / 2 + 2 * G, im.height / 2 + 2 * G
     p = pen.Pen(w, h)
+    p.over(im, G, G)
     st = [seed]
 
     def note(n, x, y, part, **k):
@@ -148,6 +149,8 @@ def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen
     ink = None
     if draw:
         p = pen.Pen(w, h)
+        for im, x, y, *_ in parts:
+            p.over(im, x, y)
         draw(p)
         ink = p.ink(seed)
     for theme, (bg, edge, color, dark) in THEMES.items():
@@ -193,6 +196,8 @@ def menus_with_ring(name: str, parts: list[tuple[Image.Image, tuple[int, int]]],
             c.paste(Image.new("RGB", (im.width + 2, im.height + 2), edge), (x - 1, y - 1), mask(im.width + 2, im.height + 2, 25))
             c.paste(im, (x, y), mask(im.width, im.height, 24))
         p = pen.Pen(w, h)
+        for im, (x, y) in parts:
+            p.over(im, x / 2, y / 2)
         ring(p)
         last, (lx, ly) = parts[-1]
         ink_over(c, p.ink(seed), color, (lx, ly, lx + last.width, ly + last.height))

@@ -10,8 +10,12 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 K = 6  # work scale per CSS px
 TYPE_FONT, TYPE_SIZE, TYPE_WEIGHT = "NotoSansJP-VF.ttf", 17, 700
-FRONT = math.radians(45)  # a pointing arrow starts at most this far from straight in front of the side it enters
-SQUARE = math.radians(15)  # an arrowhead turns at most this far from straight into the side it enters
+SLANT = math.radians(45)  # an arrowhead enters its side at most this far from square: aslant, never sliding along it
+AIM = math.radians(45)  # a pointing arrowhead turns at most this far from the ways that lead from its number into the part
+EDGE = 48  # a picture has an edge where its light changes by more than this (0-255) within EDGE_REACH px (2x)
+EDGE_REACH = 2
+FILL = 0.6  # it holds text or a part where edges fill more than this share of the CSS px within FILL_REACH around; a
+FILL_REACH = 4  # lone line, such as a border or a scroll bar, fills less
 REACH = 16  # an arrowhead stops at most this far (CSS px) outside the part it points at
 MIDDLE = 0.25  # and enters the side away from its ends by at least this share of the side
 GAP = 7  # how far outside the part a drawn arrowhead stops
@@ -56,10 +60,20 @@ def turn(a: float, b: float) -> float:
     return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
 
 
-def faults(start, box, tip, head: float, pointing: bool) -> list[str]:
+def off_aim(start, box, head: float) -> float:
+    """How far `head` turns away from every way that leads from `start` into `box`: 0 when it points into the box."""
+    x, y, w, h = box
+    middle = math.atan2(y + h / 2 - start[1], x + w / 2 - start[0])
+    ways = [(math.atan2(cy - start[1], cx - start[0]) - middle + math.pi) % (2 * math.pi) - math.pi for cx in (x, x + w) for cy in (y, y + h)]
+    at = (head - middle + math.pi) % (2 * math.pi) - math.pi
+    return max(0.0, at - max(ways), min(ways) - at)
+
+
+def faults(start, box, tip, head: float, pointing: bool, path=(), busy=None, avoided=()) -> list[str]:
     """What is wrong with an arrowhead at `tip`, angle `head`, that should point at `box`: it must stop just outside one
-    side, away from its ends, and enter straight; a pointing arrow (not a line of the diagrams) must also start in front
-    of that side."""
+    side, away from its ends, and enter it at most SLANT from square; a pointing arrow (not a line of the diagrams) must
+    also head the way its number (`start`) sees the part. The arrow's `path` must not run over what `busy` marks (a bool
+    array, CSS px) nor over an `avoided` box, except a box that holds its part or its start (the node it leaves)."""
     side = entered(box, tip)
     if side is None:
         return ["the head stops at a corner of the part or inside it"]
@@ -72,11 +86,47 @@ def faults(start, box, tip, head: float, pointing: bool) -> list[str]:
     along, lo, length = (tip[1], y, h) if ox else (tip[0], x, w)
     if not lo + length * MIDDLE - 0.5 <= along <= lo + length * (1 - MIDDLE) + 0.5:
         found.append(f"the head enters the {side} side near its end")
-    if turn(head, math.atan2(-oy, -ox)) > SQUARE:
-        found.append(f"the head enters the {side} side aslant")
-    if pointing and turn(math.atan2(start[1] - tip[1], start[0] - tip[0]), math.atan2(oy, ox)) > FRONT:
-        found.append(f"the arrow starts away from the front of the {side} side")
+    if turn(head, math.atan2(-oy, -ox)) > SLANT:
+        found.append(f"the head slides along the {side} side")
+    if pointing and off_aim(start, box, head) > AIM:
+        found.append("the head turns away from the way its number sees the part")
+    others = [b for b in avoided if not (inside(box, b) or inside((*start, 0, 0), b))]
+    if over := crossed(path, box, busy, others):
+        found.append(f"the arrow runs over something else in the picture at {over[0]:.0f}, {over[1]:.0f}")
     return found
+
+
+def inside(box, around) -> bool:
+    x, y, w, h = box
+    ax, ay, aw, ah = around
+    return ax <= x and ay <= y and x + w <= ax + aw and y + h <= ay + ah
+
+
+def crossed(path, box, busy, avoided) -> tuple[float, float] | None:
+    """The first point of `path`, outside the gap before `box`, that lies over something `busy` marks or in an `avoided` box."""
+    x, y, w, h = box
+    for px, py in path:
+        if x - GAP - 1 <= px <= x + w + GAP + 1 and y - GAP - 1 <= py <= y + h + GAP + 1:
+            continue
+        i, j = round(py), round(px)
+        if busy is not None and 0 <= i < busy.shape[0] and 0 <= j < busy.shape[1] and busy[i, j]:
+            return (px, py)
+        if any(ax <= px <= ax + aw and ay <= py <= ay + ah for ax, ay, aw, ah in avoided):
+            return (px, py)
+    return None
+
+
+def busy_in(im: Image.Image) -> np.ndarray:
+    """Where a picture (2x px) holds text or a part, per CSS px: where its edges fill more than FILL of the area around."""
+    light = im.convert("L")
+    size = EDGE_REACH * 2 + 1
+    spread = np.asarray(light.filter(ImageFilter.MaxFilter(size)), int) - np.asarray(light.filter(ImageFilter.MinFilter(size)), int)
+    h, w = spread.shape[0] // 2, spread.shape[1] // 2
+    edges = (spread[: h * 2, : w * 2] > EDGE).reshape(h, 2, w, 2).any(axis=(1, 3))
+    k = 2 * FILL_REACH + 1
+    total = np.pad(np.pad(edges.astype(int), FILL_REACH).cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    filled = (total[k:, k:] - total[:-k, k:] - total[k:, :-k] + total[:-k, :-k]) / (k * k)
+    return filled > FILL
 
 
 def spline(pts, n=400, closed=False):
@@ -108,10 +158,27 @@ class Pen:
         self.d = ImageDraw.Draw(self.m)
         self.w = width
         self.type = []
-        self.aims = []  # (start, part, tip, head angle, pointing) of every arrowhead
+        self.aims = []  # (start, part, tip, head angle, pointing, path) of every arrowhead
+        self.busy = np.zeros((int(math.ceil(h)), int(math.ceil(w))), bool)  # where the pictures under the ink hold something
+        self.avoided = []
 
-    def aim(self, start, box, tip, back, pointing) -> None:
-        self.aims.append((tuple(start), tuple(box), tuple(tip), math.atan2(tip[1] - back[1], tip[0] - back[0]), pointing))
+    def aim(self, start, box, tip, back, pointing, pts) -> None:
+        path, length = spline(pts, 64)
+        path, _ = spline(pts, max(64, int(length)))
+        self.aims.append((tuple(start), tuple(box), tuple(tip), math.atan2(tip[1] - back[1], tip[0] - back[0]), pointing, [tuple(q) for q in path]))
+
+    def over(self, im: Image.Image, x: float, y: float) -> None:
+        """Marks what the picture `im` (2x px) holds where it lies, its top left at x, y (CSS px): no arrow may run over it."""
+        marked = busy_in(im)
+        x, y = round(x), round(y)
+        h, w = self.busy.shape
+        sub = marked[max(0, -y) : max(0, h - y), max(0, -x) : max(0, w - x)]
+        self.busy[max(0, y) : max(0, y) + sub.shape[0], max(0, x) : max(0, x) + sub.shape[1]] |= sub
+
+    def avoid(self, box) -> None:
+        """Marks a box (x, y, w, h, CSS px), such as a node of a diagram, that only the arrows leaving it or pointing into
+        it may run over."""
+        self.avoided.append(tuple(box))
 
     def stroke(self, pts, seed, drift=1.0, lift=0.45, width=None, closed=False):
         r = random.Random(seed)
@@ -141,9 +208,9 @@ class Pen:
             self.d.ellipse([(x - h) * K, (y - h * 0.9) * K, (x + h) * K, (y + h * 0.9) * K], fill=255)
 
     def ink(self, seed=1):
-        """Uneven edge: blur, add grain, cut again. Stops when an arrowhead does not point straight at its part."""
-        if wrong := [f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}" for start, box, tip, head, pointing in self.aims if (f := faults(start, box, tip, head, pointing))]:
-            raise ValueError("arrowheads that do not point straight at their part (part x, y, w, h and start in CSS px):\n" + "\n".join(wrong))
+        """Uneven edge: blur, add grain, cut again. Stops when an arrow does not point at its part (faults)."""
+        if wrong := [f"{[round(v) for v in box]} from {[round(v) for v in start]}: {', '.join(f)}" for start, box, tip, head, pointing, path in self.aims if (f := faults(start, box, tip, head, pointing, path, self.busy, self.avoided))]:
+            raise ValueError("arrows that do not point at their part (part x, y, w, h and start in CSS px):\n" + "\n".join(wrong))
         a = np.asarray(self.m.filter(ImageFilter.GaussianBlur(K * 0.22)), float) / 255
         g = np.random.default_rng(seed)
         small = g.normal(0, 1, (a.shape[0] // 4 + 1, a.shape[1] // 4 + 1))
@@ -164,23 +231,32 @@ def number(pen, n, x, y):
         pen.type.append((str(n), x, y))
 
 
-def note(pen, n, x, y, parts, seed, h=19, gap=6, line=24, head=11):
+def note(pen, n, x, y, parts, seed, side=None, bend=None, h=19, gap=6, line=24, head=11):
     """A number and its arrows, one to each of `parts` (boxes x, y, w, h; one box or a list). One arrow starts as an
-    underline below the number; several leave the number each from its own point. Each enters the side of its part that
-    faces where it starts, straight."""
-    if isinstance(parts[0], (tuple, list)):
+    underline below the number; several leave the number each from its own point. Each enters `side` of its part, the
+    side that faces the number when None: square by default, or with `bend` (0 to 1) aslant into the side's middle,
+    bending once at that share of the way across."""
+    many = isinstance(parts[0], (tuple, list))
+    if many:
         number(pen, n, x, y + 1)
         for i, part in enumerate(parts):
-            side = facing(part, (x, y))
-            tip = tip_on(part, side, (x, y))
+            sd = side or facing(part, (x, y))
+            tip = beside(part, sd, 0.5) if bend is not None else tip_on(part, sd, (x, y))
             a = math.atan2(tip[1] - y, tip[0] - x)
             s = (x + 17 * math.cos(a), y + 17 * math.sin(a) * 0.9)
-            _curve(pen, s, (math.cos(a), math.sin(a)), [], part, side, tip, seed + i * 7, head)
+            if bend is None:
+                _curve(pen, (x, y), s, (math.cos(a), math.sin(a)), [], part, sd, tip, seed + i * 7, head)
+            else:
+                q = (s[0] + (tip[0] - s[0]) * bend, tip[1] + (s[1] - tip[1]) * 0.35)  # level out before the part
+                path = [s, ((s[0] + q[0]) / 2, (s[1] + q[1]) / 2), q, ((q[0] + tip[0]) / 2, tip[1] + (q[1] - tip[1]) * 0.15), tip]
+                pen.stroke(path, seed + i * 7, 0.3, 0.1)
+                _head(pen, tip, path[-2], seed + i * 7 + 3, head)
+                pen.aim((x, y), part, tip, path[-2], True, path)
         return
     r = random.Random(seed)
     uy = y + h / 2 + gap
-    side = facing(parts, (x, uy))
-    tip = tip_on(parts, side, (x, uy))
+    side = side or facing(parts, (x, uy))
+    tip = beside(parts, side, 0.5) if bend is not None else tip_on(parts, side, (x, uy))
     s = 1 if tip[0] >= x else -1
     u = (x + s * line / 2, uy + r.uniform(-0.4, 0.4))
     if (tip[0] - u[0]) * s < 0:
@@ -188,12 +264,24 @@ def note(pen, n, x, y, parts, seed, h=19, gap=6, line=24, head=11):
             f"a number at {x:.0f}, {y:.0f} stands straight {'below' if side == 'bottom' else 'above'} its part {parts}: its underline runs past where the arrow enters; move the number aside by half its underline or more"
         )
     lead = [(x - s * line / 2, uy + r.uniform(-0.8, 0.8)), (x, uy + r.uniform(-0.3, 0.5))] if n is not None else [(x + s * line * 0.15, uy)]
-    _curve(pen, u, (s, 0), lead, parts, side, tip, seed, head)
+    if bend is None:
+        _curve(pen, (x, uy), u, (s, 0), lead, parts, side, tip, seed, head)
+    else:
+        c = (u[0] + (tip[0] - u[0]) * bend, uy)
+
+        def bz(t):
+            return tuple((1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * e for p, q, e in zip(u, c, tip))
+
+        path = [*lead, u, *(bz(t) for t in (0.3, 0.55, 0.8)), tip]
+        pen.stroke(path, seed, 0.35, 0.1)
+        _head(pen, tip, bz(0.84), seed, head)
+        pen.aim((x, uy), parts, tip, bz(0.84), True, path)
     number(pen, n, x, y + 1)
 
 
-def _curve(pen, u, way, lead, part, side, tip, seed, head):
-    """The shaft from `u`, leaving the way `way` points, to `tip`, where it arrives straight into `side` of `part`."""
+def _curve(pen, start, u, way, lead, part, side, tip, seed, head):
+    """The shaft from `u`, leaving the way `way` points, to `tip`, where it arrives straight into `side` of `part`; `start`
+    is where its number stands."""
     ox, oy = SIDES[side]
     d = math.dist(u, tip) * 0.45
     ahead = min(d, max(0.0, ((tip[0] - u[0]) * way[0] + (tip[1] - u[1]) * way[1]) * 0.9))  # never past the tip: no loop
@@ -202,10 +290,11 @@ def _curve(pen, u, way, lead, part, side, tip, seed, head):
     def bz(t):
         return tuple(sum(math.comb(3, i) * (1 - t) ** (3 - i) * t**i * p[a] for i, p in enumerate(bends)) for a in (0, 1))
 
-    pen.stroke([*lead, u, *(bz(t) for t in (0.3, 0.55, 0.8)), tip], seed, 0.35, 0.1)
+    path = [*lead, u, *(bz(t) for t in (0.3, 0.55, 0.8)), tip]
+    pen.stroke(path, seed, 0.35, 0.1)
     back = (tip[0] + ox, tip[1] + oy)
     _head(pen, tip, back, seed, head)
-    pen.aim(u, part, tip, back, True)
+    pen.aim(start, part, tip, back, True, path)
 
 
 def _head(pen, to, back, seed, head):
@@ -278,14 +367,18 @@ def bracket(pen, n, side, edge, a, b, seed, curly=False, gap=7, depth=9):
     number(pen, n, x, y + 1)
 
 
-def link(pen, a, a_side, b, b_side, seed, via=(), both=False, a_at=0.5, b_at=0.5, lead=None):
-    """A line of the diagrams from `a_side` of box `a` to `b_side` of box `b`, leaving and arriving straight, through `via`
-    on the way; its head points at `b`, and with both at `a` too. a_at, b_at: where along each side, 0 to 1; lead: how
-    far the line runs straight from each end (a share of its length when None)."""
+def link(pen, a, a_side, b, b_side, seed, via=(), both=False, a_at=0.5, b_at=0.5, square=True):
+    """A line of the diagrams from `a_side` of box `a` to `b_side` of box `b`, through `via` on the way; its head points at
+    `b`, and with both at `a` too. It leaves and arrives square, running straight for a share of its length from each end;
+    with square False it curves smoothly from end to end and may leave and arrive aslant. a_at, b_at:
+    where along each side, 0 to 1."""
     s, e = beside(a, a_side, a_at), beside(b, b_side, b_at)
-    d = lead or min(40, max(12, math.dist(s, e) * 0.3))
-    (ax, ay), (bx, by) = SIDES[a_side], SIDES[b_side]
-    pts = [s, (s[0] + ax * d, s[1] + ay * d), *via, (e[0] + bx * d, e[1] + by * d), e]
+    if square:
+        d = min(40, max(12, math.dist(s, e) * 0.3))
+        (ax, ay), (bx, by) = SIDES[a_side], SIDES[b_side]
+        pts = [s, (s[0] + ax * d, s[1] + ay * d), *via, (e[0] + bx * d, e[1] + by * d), e]
+    else:
+        pts = [s, *via, e]
     pen.stroke(pts, seed, 0.5, 0.1)
     _end(pen, pts, b, seed + 1, 11)
     if both:
@@ -303,4 +396,4 @@ def _end(pen, pts, box, seed, head):
         w = (to[0] - length * math.cos(t + a), to[1] - length * math.sin(t + a))
         m = ((w[0] + to[0]) / 2, (w[1] + to[1]) / 2 + 0.4)
         pen.stroke([w, m, to] if k == 0 else [to, m, w], seed + k, 0.1, 0 if k == 0 else 0.4)
-    pen.aim(pts[0], box, to, q, False)
+    pen.aim(pts[0], box, to, q, False, pts)

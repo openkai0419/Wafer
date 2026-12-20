@@ -77,14 +77,17 @@ def node(layout: str, name: str, whole: bool = False) -> tuple[float, float, flo
 
 
 def maps() -> None:
-    """The lines of the diagram, wide and tall: each leaves one node and points at another, straight into its side."""
+    """The lines of the diagram, wide and tall: each leaves one node and points at another, curving smoothly into its side
+    and passing no other node."""
 
     def wide(p):
         def n(name, whole=False):
             return node("wide", name, whole)
 
-        pen.link(p, n("viewer"), "right", n("db"), "left", 310, a_at=0.5, b_at=0.3)
-        pen.link(p, n("webui"), "right", n("db"), "left", 313, a_at=0.5, b_at=0.7)
+        for name in PICTURES["wide"]:
+            p.avoid(n(name, True))
+        pen.link(p, n("viewer"), "right", n("db"), "left", 310, via=[(360, 84), (393, 105.5), (433, 136.5)], b_at=0.3, square=False)
+        pen.link(p, n("webui"), "right", n("db"), "left", 313, via=[(360, 291), (393, 269.5), (433, 238.5)], b_at=0.7, square=False)
         pen.link(p, n("indexer"), "left", n("db"), "right", 316)
         pen.link(p, n("indexer"), "right", n("folder"), "left", 319)
         pen.link(p, n("tray"), "top", n("webui", True), "bottom", 301, both=True)
@@ -95,13 +98,15 @@ def maps() -> None:
         def n(name, whole=False):
             return node("tall", name, whole)
 
-        pen.link(p, n("tray"), "top", n("viewer", True), "bottom", 331, a_at=0.3, b_at=0.75, both=True)
-        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 334, a_at=0.7, b_at=0.25, both=True)
-        pen.link(p, n("tray", True), "bottom", n("indexer"), "top", 337, a_at=0.27, b_at=0.73, both=True)
+        for name in PICTURES["tall"]:
+            p.avoid(n(name, True))
+        pen.link(p, n("tray"), "top", n("viewer", True), "bottom", 331, a_at=0.27, b_at=0.66, both=True, square=False)
+        pen.link(p, n("tray"), "top", n("webui", True), "bottom", 334, a_at=0.73, b_at=0.34, both=True, square=False)
+        pen.link(p, n("tray", True), "bottom", n("indexer"), "top", 337, a_at=0.27, b_at=0.73, both=True, square=False)
         pen.link(p, n("indexer", True), "bottom", n("db"), "top", 340)
         pen.link(p, n("indexer"), "right", n("folder"), "left", 343)
-        pen.link(p, n("viewer"), "left", n("db"), "left", 346, via=[(12, 60), (12, 320), (13, 540), (22, 584), (50, 597)], lead=12)
-        pen.link(p, n("webui"), "right", n("db"), "right", 349, via=[(308, 60), (308, 320), (307, 540), (294, 584), (170, 597)], lead=12)
+        pen.link(p, n("viewer"), "left", n("db"), "left", 346, via=[(16, 62), (12, 100), (12, 320), (13, 540), (22, 584), (48, 597)], a_at=0.6, square=False)
+        pen.link(p, n("webui"), "right", n("db"), "right", 349, via=[(304, 62), (308, 100), (308, 320), (307, 540), (294, 584), (256, 597)], a_at=0.6, square=False)
 
     drawing("map_wide", 904, 597, 61, wide)
     drawing("map_tall", 320, 682, 62, tall)
@@ -143,6 +148,8 @@ def tray() -> None:
         for im, px, py, r in parts:
             lay(c, im, px * 2, py * 2, r, edge, dark)
         p = pen.Pen(w, h)
+        for im, px, py, _ in parts:
+            p.over(im, px, py)
         cx, cy = G + x, by + 24
         ring = (cx - 15, cy - 15, 30, 30)
         pen.loop(p, *ring, 230)

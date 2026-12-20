@@ -980,14 +980,32 @@ def test_show_not_installed_shows_the_card_the_plugin_manager_builds_before_an_i
     pool.pool.waitForDone(5000)
 
 
-def test_rescan_extensions_builds_the_cards_again_from_the_disk(qtbot, monkeypatch):
+def test_rescan_extensions_builds_the_cards_again_from_the_disk(qtbot, tmp_path, monkeypatch):
     from wafer.builtins.plugin_manager import extensions_tab
+    from wafer.plugin.installer import InstallState
+    from wafer.plugin.registry import BasePlugin
+    from wafer.qt.common.dispatcher import Dispatcher
 
-    scans = []
-    monkeypatch.setattr(extensions_tab.ExtensionsTab, "_scan_extensions", lambda self: scans.append(self))
-    tab = extensions_tab.ExtensionsTab.__new__(extensions_tab.ExtensionsTab)
-    QtWidgets.QWidget.__init__(tab)
+    class FakePlugin(BasePlugin):
+        NAME = "fake"
+        EXTENSIONS = (".fake",)
+        PRIORITY = 1
+
+    (tmp_path / "image").mkdir()
+    monkeypatch.setattr(extensions_tab, "get_plugin_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(extensions_tab, "resolve_install_state", lambda folder: InstallState.INSTALLED)
+    monkeypatch.setattr(extensions_tab.PluginLoader, "discover_extension", staticmethod(lambda folder: [("grid", FakePlugin)]))
+    tab = extensions_tab.ExtensionsTab({}, Dispatcher())
     qtbot.addWidget(tab)
 
+    def shown():
+        return [(card._status_btn.text(), [name for name, _, _ in card.iter_plugin_states()]) for card in tab.findChildren(extensions_tab._ExtensionCard)]
+
+    real = [("Installed", ["grid:FakePlugin"])]
+    qtbot.waitUntil(lambda: shown() == real)
+    qt_inspect.show_not_installed(["image"])
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+    assert shown() == [("Install", [])]
+
     assert qt_inspect.rescan_extensions() == 1
-    assert scans == [tab]
+    qtbot.waitUntil(lambda: shown() == real)

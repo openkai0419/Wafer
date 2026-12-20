@@ -123,7 +123,7 @@ GridViewerパネルの中でも動画とアニメーション画像を再生で�
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** の右端のボタンで、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
+メニューの **Widgets › GridViewer › Overlay badge size** のオプションで、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
 
 ※ マークの付け方について、くわしくは「[Selection のコマンド](commands-selection.md#mark)」をご覧ください。
 

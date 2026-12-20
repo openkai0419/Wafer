@@ -236,13 +236,13 @@ def test_the_commands_no_menu_shows_sit_under_the_panel_they_work_in_then_under_
     sections = re.findall(r'<section id="([^"]+)"><h2><span lang="ja">([^<]+)</span>.*?</h2>\n<p><span lang="ja">(.*?)</span>.*?</p>(.*?)</section>', html, re.S)
     found = [(ident, name, lead, re.findall(r'<b class="nm">([^<]+)</b>', box)) for ident, name, lead, box in sections]
     assert found == [
+        ("any-panel", "すべてのパネル", "どのパネルでも動くコマンドです。", ["New", "All"]),
         ("pad", "Padパネル", '<a href="panel-pad.html">Padパネル</a>で動くコマンドです。', ["Drag Out"]),
         ("other-view", "Other Viewパネル", '<a href="panel-other.html">Other Viewパネル</a>で動くコマンドです。', ["Flip"]),
-        ("any-panel", "すべてのパネル", "どのパネルでも動くコマンドです。", ["New", "All"]),
     ]
     assert "D キー" in html and "（Padパネル）" not in html  # noqa: RUF001
     toc = html.split('<ul class="toc">', 1)[1].split("</ul>", 1)[0]
-    assert re.findall(r'href="#([^"]+)"', toc) == ["pad", "other-view", "any-panel"]
+    assert re.findall(r'href="#([^"]+)"', toc) == ["any-panel", "pad", "other-view"]
 
 
 def test_a_command_is_placed_by_what_it_needs_and_a_need_of_no_known_panel_or_of_two_stops_the_build():

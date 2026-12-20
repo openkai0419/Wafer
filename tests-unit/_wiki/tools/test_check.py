@@ -64,9 +64,14 @@ def test_menu_phrase_may_turn_an_item_off():
     assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(off), []))
 
 
-def test_menu_phrase_may_point_at_the_options_button_of_an_item():
-    button = '<p>メニューの <b class="path">A<i></i>B</b> の右端のボタンで、サイズを変更できます。</p>'
-    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(button), []))
+def test_menu_phrase_may_point_at_the_options_of_an_item():
+    options = '<p>メニューの <b class="path">A<i></i>B</b> のオプションで、サイズを変更できます。</p>'
+    assert "メニューの案内が決まった形でない" not in rules(check_text(site_of(options), []))
+
+
+def test_the_options_are_not_called_after_where_their_button_sits():
+    button = "<p>項目の右端のボタンで変更できます。</p>"
+    assert rules(check_text(site_of(button), [])) == {"words"}
 
 
 def test_a_menu_only_a_right_click_opens_may_say_right_click_before_the_menu():

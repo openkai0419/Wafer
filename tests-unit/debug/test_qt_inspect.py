@@ -948,3 +948,46 @@ def test_widget_tree_lists_the_rows_of_a_list_in_sight_with_their_boxes(qtbot):
     assert len(items) < 40
     first = rows.visualItemRect(rows.item(0)).translated(rows.viewport().pos())
     assert items[0]["geometry"] == [first.x(), first.y(), first.width(), first.height()]
+
+
+def test_show_not_installed_shows_the_card_the_plugin_manager_builds_before_an_install(qtbot, tmp_path):
+    from wafer.builtins.plugin_manager.extensions_tab import CardStatus, _ExtensionCard
+    from wafer.qt.common.dispatcher import Dispatcher
+    from wafer.qt.common.thread import SimpleThreadPool
+
+    pool = SimpleThreadPool("test")
+    dispatcher = Dispatcher(pool)
+    cards = {}
+    for name in ("image", "zip"):
+        card = _ExtensionCard(name, str(tmp_path / name), dispatcher, md_files=[])
+        qtbot.addWidget(card)
+        card.set_status(CardStatus.INSTALLED)
+        card._plugin_area.addWidget(QtWidgets.QLabel("a plugin row"))
+        cards[name] = card
+    expected = _ExtensionCard("built_before_install", str(tmp_path / "other"), dispatcher, md_files=[])
+    qtbot.addWidget(expected)
+    expected.set_status(CardStatus.NOT_INSTALLED)
+
+    assert qt_inspect.show_not_installed(["image"]) == ["image"]
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
+
+    shown, other = cards["image"], cards["zip"]
+    button = shown._status_btn
+    assert (button.text(), button.isEnabled(), button.property("status")) == (expected._status_btn.text(), True, expected._status_btn.property("status"))
+    assert button.text() == "Install"
+    assert shown._plugin_area.count() == 0
+    assert (other._status_btn.text(), other._plugin_area.count()) == ("Installed", 1)
+    pool.pool.waitForDone(5000)
+
+
+def test_rescan_extensions_builds_the_cards_again_from_the_disk(qtbot, monkeypatch):
+    from wafer.builtins.plugin_manager import extensions_tab
+
+    scans = []
+    monkeypatch.setattr(extensions_tab.ExtensionsTab, "_scan_extensions", lambda self: scans.append(self))
+    tab = extensions_tab.ExtensionsTab.__new__(extensions_tab.ExtensionsTab)
+    QtWidgets.QWidget.__init__(tab)
+    qtbot.addWidget(tab)
+
+    assert qt_inspect.rescan_extensions() == 1
+    assert scans == [tab]

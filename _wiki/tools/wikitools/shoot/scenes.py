@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 from wafer.core.logs import AppLogger
 
-from wikitools.shoot.app import ORDER, App, split
+from wikitools.shoot.app import ORDER, App, split, widgets
 from wikitools.shoot.compose import SHOTS, neutral
 from wikitools.shoot.photos import photo
 
@@ -54,6 +54,8 @@ WEB = {
 }
 STANDARD = split(H, (201, 454, 303), split(V, (54, 556), "Toolbar", "Folder Tree"), split(V, (24, 580), "Search", "GridViewer"), split(V, (303, 301), "FileViewer", "MetaViewer"))
 PLUGIN_MANAGER = (1040, 1500)  # its floating window on the screen, frame included
+RECOMMENDED = ("image", "video", "animated")  # the extensions the page shows before they are installed
+PLUGIN_DEPTH = 20  # deep enough for the buttons and names inside the Plugin Manager's cards
 
 
 def scope(app: App, tree: dict, n: int, every_folder: bool) -> None:
@@ -174,17 +176,38 @@ def view_main(app: App) -> None:
 
 
 def plugin_manager(app: App) -> None:
-    """The Plugin Manager in its own window."""
-    if "plugin_manager" in app.taken:
+    """The Plugin Manager in its own window as it is (shots/plugin_manager.png), then with the RECOMMENDED extensions shown
+    as before they are installed, their Install buttons (shots/plugin_install.png; the debug op changes the display only).
+    Then the cards are built again from the disk (shutting the window keeps them); the shot stops when they do not show
+    the real state."""
+    if "plugin_install" in app.taken:
         return
     app.at_scale(2.0)
     app.go("setting.plugin_manager")
     time.sleep(3)
     app.idle()
     app.size_window("Plugin Manager", *PLUGIN_MANAGER)
-    app.shot("plugin_manager", "FloatingWindow")
+    real = plugin_states(app)
+    app.shot("plugin_manager", "FloatingWindow", depth=PLUGIN_DEPTH)
+    shown = app.op("show_not_installed", extensions=list(RECOMMENDED))
+    if shown != sorted(RECOMMENDED):
+        raise RuntimeError(f"the Plugin Manager has no cards of {sorted(set(RECOMMENDED) - set(shown))}")
+    time.sleep(0.5)
+    app.shot("plugin_install", "FloatingWindow", depth=PLUGIN_DEPTH)
+    app.op("rescan_extensions")
+    time.sleep(3)
+    app.idle()
+    again = plugin_states(app)
     app.go("setting.plugin_manager")
     time.sleep(1)
+    if again != real:
+        raise RuntimeError(f"the Plugin Manager opened again shows {again}, not its real state {real}")
+
+
+def plugin_states(app: App) -> list[str]:
+    """The words on the status buttons of the open Plugin Manager's cards, top to bottom."""
+    window = next(n for n in app.tree(depth=PLUGIN_DEPTH) if n["class"] == "FloatingWindow" and n["text"] == "Plugin Manager")
+    return [box[4] for box in sorted(widgets(window).get("status_btn", []), key=lambda box: box[1])]
 
 
 MENU_TRIES = 3

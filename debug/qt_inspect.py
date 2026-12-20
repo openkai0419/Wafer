@@ -131,6 +131,31 @@ def _shown_default(param) -> Any:
     return _plain(param.default)
 
 
+def show_not_installed(extensions: list[str]) -> list[str]:
+    """Shows the Plugin Manager's cards of `extensions` as the Plugin Manager builds the card of an extension that is not
+    installed: the Install button (CardStatus.NOT_INSTALLED) and no plugin rows, which it finds only once installed. Only
+    the display changes, nothing on disk: rescan_extensions shows the real state again (the cards outlive a shut window).
+    Returns the cards changed."""
+    from wafer.builtins.plugin_manager.extensions_tab import CardStatus, _ExtensionCard
+
+    cards = [w for w in QtWidgets.QApplication.allWidgets() if isinstance(w, _ExtensionCard) and w.folder_name in extensions]
+    for card in cards:
+        card.set_plugins([], None)
+        card.set_status(CardStatus.NOT_INSTALLED)
+    return sorted(card.folder_name for card in cards)
+
+
+def rescan_extensions() -> int:
+    """Has every Plugin Manager build its cards again from the extensions on disk, as it does when it opens the first time.
+    Returns how many Plugin Managers began."""
+    from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
+
+    tabs = [w for w in QtWidgets.QApplication.allWidgets() if isinstance(w, ExtensionsTab)]
+    for tab in tabs:
+        tab._scan_extensions()
+    return len(tabs)
+
+
 def list_menus(shown: list[str] | tuple[str, ...] = ()) -> list[dict]:
     """Every row of the menus as the app builds them, in order: {menu, kind, ...} with `menu` the "/"-path of the menu it is in.
     kind is "command" (id, checked: None when it has no check mark, radio: one of a group), "action" (a plain action: text,

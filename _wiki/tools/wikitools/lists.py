@@ -360,13 +360,13 @@ def command_place(entry: dict) -> str:
 
 
 def places(lists: AppLists, ids: Iterable[str], panels: list[dict]) -> list[tuple[str, list[str]]]:
-    """The commands `ids` by the panel they work in (command_place): the panels in the order of the contents, then those
-    that work in any ("")."""
+    """The commands `ids` by the panel they work in (command_place): those that work in any ("") first, then the panels in
+    the order of the contents."""
     entries = {entry["id"]: entry for entry in lists.commands}
     found: dict[str, list[str]] = {}
     for command_id in ids:
         found.setdefault(command_place(entries[command_id]), []).append(command_id)
-    order = [p["app"] for p in panels] + [""]
+    order = ["", *(p["app"] for p in panels)]
     unknown = [place for place in found if place not in order]
     if unknown:
         raise WikiError(f"{PANELS_FILE}: there is no panel {unknown[0]}, which {found[unknown[0]][0]} works in")

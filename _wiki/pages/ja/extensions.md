@@ -17,8 +17,6 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
     再起動後にインストールが始まります。完了まで数分かかる場合があります。
 
-※ 画像はインストールして再起動したあとの画面です。
-
 ![Plugin Managerパネル](plugin_manager)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}

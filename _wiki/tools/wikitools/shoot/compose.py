@@ -2,6 +2,7 @@
 Every size is in CSS px of the page; shots are taken at 2x, so a picture is written as <name>@2x.webp and <name>.webp."""
 
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable, Iterator
@@ -217,16 +218,23 @@ def drawing(name: str, w: int, h: int, seed: int, draw: Callable[[pen.Pen], None
 
 @contextmanager
 def video(name: str, size: tuple[int, int], crf: int = 20, fps: int = 30) -> Iterator[Callable[[Image.Image], None]]:
-    """Writes the frames given to the yielded function as media/<name>.mp4 (H.264, 2x)."""
+    """Writes the frames given to the yielded function as media/<name>.mp4 (H.264, 2x); the last film stays until the new one
+    is whole."""
+    partial = MEDIA / f"{name}.partial.mp4"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-", *VIDEO_COLOR]
-    cmd += ["-c:v", "libx264", "-crf", str(crf), "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(MEDIA / f"{name}.mp4")]
+    cmd += ["-c:v", "libx264", "-crf", str(crf), "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(partial)]
     out = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
         yield lambda frame: out.stdin.write(frame.tobytes())
-    finally:
         out.stdin.close()
         if out.wait():
             raise RuntimeError(f"ffmpeg could not write {name}.mp4 (exit {out.returncode})")
+        os.replace(partial, MEDIA / f"{name}.mp4")
+    finally:
+        out.stdin.close()
+        out.kill()
+        out.wait()
+        partial.unlink(missing_ok=True)
 
 
 def poster(frame: Image.Image, name: str) -> None:

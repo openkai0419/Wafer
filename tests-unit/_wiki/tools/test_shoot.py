@@ -1,5 +1,6 @@
 import io
 import json
+import shutil
 from types import SimpleNamespace
 
 import numpy as np
@@ -196,6 +197,29 @@ def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
     monkeypatch.setattr(shoot, "load_page", lambda name: page)
 
     assert shoot.run(["page"], capture=False) == ["window"]
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")
+def test_video_that_fails_halfway_keeps_the_last_film(tmp_path, monkeypatch):
+    monkeypatch.setattr(compose, "MEDIA", tmp_path)
+    (tmp_path / "film.mp4").write_bytes(b"the last film")
+    with pytest.raises(RuntimeError, match="frame 3"), compose.video("film", (16, 16)) as write:
+        for k in range(3):
+            write(Image.new("RGB", (16, 16), (k * 80, 0, 0)))
+        raise RuntimeError("frame 3 could not be drawn")
+    assert [p.name for p in tmp_path.iterdir()] == ["film.mp4"]
+    assert (tmp_path / "film.mp4").read_bytes() == b"the last film"
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")
+def test_video_that_ends_replaces_the_last_film(tmp_path, monkeypatch):
+    monkeypatch.setattr(compose, "MEDIA", tmp_path)
+    (tmp_path / "film.mp4").write_bytes(b"the last film")
+    with compose.video("film", (16, 16)) as write:
+        for k in range(3):
+            write(Image.new("RGB", (16, 16), (k * 80, 0, 0)))
+    assert [p.name for p in tmp_path.iterdir()] == ["film.mp4"]
+    assert (tmp_path / "film.mp4").read_bytes()[4:8] == b"ftyp"
 
 
 def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkeypatch, tmp_path):

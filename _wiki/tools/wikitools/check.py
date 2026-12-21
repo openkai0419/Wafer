@@ -12,7 +12,7 @@ from html import unescape
 from pathlib import Path
 
 from wikitools import lists, menus
-from wikitools.parts import PATH_SEPARATOR, Body, Node, is_plugin, parse
+from wikitools.parts import PATH_SEPARATOR, RELATED, Body, Node, is_plugin, parse
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 TEXT_TAGS = ("h1", "h2", "h3", "h4", "p", "li", "th", "td", "summary", "small")
@@ -50,6 +50,8 @@ RULE_PLUGIN_DEFAULT = "プラグインの初期設定がアプリと違う"
 RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Managerパネルのカードの行の順）でない"
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
 RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
+RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
+RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*><ul>(.*?)</ul></div>', re.S)
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 
@@ -434,6 +436,20 @@ def built_pages(out: Path) -> dict[str, Path]:
         if path.name != "index.html" and STUB_TEXT[0] not in html:
             pages[path.stem] = path
     return pages
+
+
+def related_links(html: str) -> set[str]:
+    """The pages the related cards of a built page lead to (a plugin's frames included)."""
+    return {href.split("#")[0].removesuffix(".html") for block in RELATED_CARDS.findall(html) for href in re.findall(r'href="([^"]+)"', block)}
+
+
+def check_related(out: Path) -> list[Finding]:
+    """A related card leads both ways: the page it leads to has one back. A page not written yet is passed over as a
+    target (an extension's frames are not there yet)."""
+    pages = {path.stem: path.read_text("utf-8") for path in sorted(out.glob("*.html")) if path.name != "index.html"}
+    links = {page: related_links(html) for page, html in pages.items()}
+    written = built_pages(out).keys()
+    return [Finding(page, RULE_RELATED_ONE_WAY, f"→ {target}") for page in sorted(links) for target in sorted(links[page]) if target in written and page not in links.get(target, ())]
 
 
 def check_browser(out: Path, only: set[str] | None = None) -> list[Finding]:

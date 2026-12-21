@@ -374,3 +374,17 @@ def test_a_table_of_extensions_follows_the_contents():
     assert check.check_extension_order("p", Body("t", "", "", table("zip", "exiftool", "additional_layout"), [])) == []
     found = check.check_extension_order("p", Body("t", "", "", table("exiftool", "zip"), []))
     assert found == [Finding("p", check.RULE_EXTENSION_ORDER, "exiftool → zip")]
+
+
+def test_a_related_card_needs_one_back_unless_the_page_is_not_written(tmp_path):
+    def page(name: str, links: list[str], stub: bool = False) -> None:
+        cards = "".join(f'<li><a href="{link}.html"><b>x</b></a></li>' for link in links)
+        lead = "このページは準備中です。" if stub else "書いた"
+        (tmp_path / f"{name}.html").write_text(f'<main><p class="lead">{lead}</p><div class="cards related" data-noindex><ul>{cards}</ul></div></main>', encoding="utf-8")
+
+    page("panel-a", ["commands-a", "extension-x"])
+    page("commands-a", ["panel-a"])
+    page("extension-x", [], stub=True)
+    page("panel-b", ["commands-b"])
+    page("commands-b", [])
+    assert check.check_related(tmp_path) == [Finding("panel-b", check.RULE_RELATED_ONE_WAY, "→ commands-b")]

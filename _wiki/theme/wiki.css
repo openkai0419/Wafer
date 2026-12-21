@@ -151,6 +151,7 @@ section.plugin { display: block; margin-top: var(--col); border: 1px solid var(-
 section.plugin > h3 { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--near); margin: 0; padding: 14px 20px 12px; border-bottom: 1px solid var(--edge); color: var(--strong); font-size: var(--button); font-weight: 700; line-height: 1.5; }
 section.plugin > h3::after { content: ""; position: absolute; left: 20px; bottom: -1px; width: 12px; height: 2px; background: var(--strong); } section.plugin > h3 .default { color: var(--muted); font-size: var(--note); font-weight: 400; }
 section.plugin .item { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--col); padding: 16px 20px; } section.plugin .item + .item { border-top: 1px solid var(--line); }
+section.plugin > .cards { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 section.plugin .item > h4 { margin: 0; color: var(--strong); font-size: var(--text); font-weight: 700; line-height: 1.8; }
 section.plugin .body > * + * { margin-top: var(--near); } section.plugin .body > :is(figure, table) { margin-top: var(--below); max-width: 792px; } section.plugin .body > :first-child { margin-top: 0; }
 section > ul, section.plugin .body > ul { margin-block: 0; padding-left: var(--below); } section > ul > li, section.plugin .body > ul > li { padding-block: 3px; } section.plugin .body > * + ul { margin-top: var(--near); }

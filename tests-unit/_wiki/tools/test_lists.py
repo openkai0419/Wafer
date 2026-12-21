@@ -285,7 +285,7 @@ def test_a_written_command_page_stops_the_build(wiki, tmp_path):
         build(wiki, tmp_path / "site", version="1.0")
 
 
-LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards"[^>]*><ul><li><a href="([\w-]+)\.html">(.*?)</a>')
+LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards related"[^>]*><ul><li><a href="([\w-]+)\.html">(.*?)</a>')
 
 
 def with_command_panel(wiki: Path) -> None:
@@ -325,4 +325,66 @@ def test_a_panel_without_commands_gets_no_card(wiki, tmp_path):
     with_command_panel(wiki)
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
-    assert 'class="cards"' not in (out / "panel-pad.html").read_text("utf-8")
+    assert 'class="cards' not in (out / "panel-pad.html").read_text("utf-8")
+
+
+def with_extension_plugins(wiki: Path) -> None:
+    """Own View has a command page; the extension adds the Pad View panel and fills Widgets/OwnView with two plugins."""
+    with_command_panel(wiki)
+    app = load(wiki)
+    app.panels = [{"id": "Pad View", "title": "Pad View", "plugin": "Pad View"}, {"id": "Own View", "title": "Own View", "plugin": ""}]
+    app.plugins = [
+        {"kind": "panel", "name": "Pad View", "extension": EXTENSION, "enabled": True},
+        {"kind": "command", "name": "Widgets › OwnView (Grid)", "extension": EXTENSION, "enabled": True},
+        {"kind": "command", "name": "Widgets › OwnView (Viewer)", "extension": EXTENSION, "enabled": True},
+        {"kind": "command", "name": "File", "extension": "", "enabled": True},
+    ]
+    save(wiki, app)
+
+
+def test_related_pages_tie_panels_command_pages_and_the_extensions_whose_plugins_add_them(wiki):
+    with_extension_plugins(wiki)
+    related = lists.related_pages(load(wiki), load_panels(wiki))
+    page = f"extension-{EXTENSION}"
+    assert related.pages == {
+        "panel-own": ["commands-widgets-ownview", page],
+        "commands-widgets-ownview": ["panel-own", page],
+        "panel-pad": [page],
+    }
+    assert related.frames == {
+        page: {
+            ("panel", "Pad View"): ["panel-pad"],
+            ("command", "Widgets › OwnView (Grid)"): ["panel-own", "commands-widgets-ownview"],
+            ("command", "Widgets › OwnView (Viewer)"): ["panel-own", "commands-widgets-ownview"],
+        }
+    }
+
+
+def test_a_plugin_whose_menu_has_no_page_stops_the_build(wiki, tmp_path):
+    with_extension_plugins(wiki)
+    app = load(wiki)
+    app.plugins.append({"kind": "command", "name": "Widgets › Gone", "extension": EXTENSION, "enabled": True})
+    save(wiki, app)
+    with pytest.raises(WikiError, match="Widgets/Gone"):
+        build(wiki, tmp_path / "site", version="1.0")
+
+
+def test_the_cards_lead_to_each_related_page_once_and_a_plugin_frame_shows_its_own(wiki, tmp_path):
+    with_extension_plugins(wiki)
+    (wiki / "pages" / "ja").mkdir(parents=True)
+    frame = "#### 概要 {{#{0}-a}}\n\n加えます。\n\n"
+    (wiki / "pages" / "ja" / f"extension-{EXTENSION}.md").write_text(
+        f"title: {EXTENSION}\n\n## PanelPlugin {{#panel}}\n\n### Pad View {{#panel-pad}}\n\n" + frame.format("pad")
+        + "## CommandPlugin {#command}\n\n### Widgets › OwnView (Grid) {#command-grid}\n\n" + frame.format("grid"),
+        encoding="utf-8",
+    )
+    out = tmp_path / "site"
+    build(wiki, out, version="1.0")
+    command_cards = re.findall(r'<a href="([\w-]+)\.html"><b>', (out / "commands-widgets-ownview.html").read_text("utf-8").split('<div class="menu">')[0])
+    assert command_cards == ["panel-own", f"extension-{EXTENSION}"]
+    extension = (out / f"extension-{EXTENSION}.html").read_text("utf-8")
+    grid = extension.split('id="command-grid"')[1].split('<div class="item"')[0]
+    assert re.findall(r'href="([\w-]+)\.html"', grid) == ["panel-own", "commands-widgets-ownview"]
+    pad = extension.split('id="panel-pad"')[1].split('<div class="item"')[0]
+    assert re.findall(r'href="([\w-]+)\.html"', pad) == ["panel-pad"]
+    assert "拡張機能" in (out / "panel-pad.html").read_text("utf-8").split("<footer>")[0]

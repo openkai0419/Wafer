@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from wikitools import lists, menus
-from wikitools.parts import Body, Media, WikiError, bilingual, card, render_body
+from wikitools.parts import Body, Media, WikiError, bilingual, cards, render_body
 
 MEDIA_FILE = re.compile(r"(?P<name>.+?)(?P<light>-light)?(?P<retina>@2x)?\.(?P<ext>webp|mp4)")
 BUILD_MARKER = ".wiki-build"
@@ -209,17 +209,33 @@ def page_main(body: Body, stub: Leaf | None, card: str = "") -> str:
     return f"<h1>{escape(body.title)}</h1>{lead}\n{card}{body.html}"
 
 
-def panel_command_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, Leaf]) -> dict[str, str]:
-    """Page id -> the card to its counterpart: a panel page leads to its command page, and back."""
+EXTENSION_NOTE = ("拡張機能", "Extension")
+
+
+def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, Leaf]) -> tuple[dict[str, str], dict[str, dict[tuple[str, str], str]]]:
+    """The cards to the related pages (lists.related_pages), one for each page: by panel or command page id, those under
+    its lead; by extension page, by (kind heading, plugin name), those of a plugin's frame. Pages not in the contents are
+    left out. A panel card shows the page's name, a command card its menu and count, an extension card its name."""
     pages = lists.command_pages(app_lists)
-    cards: dict[str, str] = {}
-    for panel, commands in lists.panel_command_pages(app_lists, panels).items():
-        if panel not in nav or commands not in nav:
-            continue
-        count = len(pages[commands].ids)
-        cards[panel] = card(commands, bilingual(*lists.link_title(pages[commands])), bilingual(f"{count} 件", f"{count} commands"))
-        cards[commands] = card(panel, bilingual(nav[panel].ja, nav[panel].en))
-    return cards
+
+    def link(page: str) -> tuple[str, str, str]:
+        if page in pages:
+            count = len(pages[page].ids)
+            return page, bilingual(*lists.link_title(pages[page])), bilingual(f"{count} 件", f"{count} commands")
+        note = bilingual(*EXTENSION_NOTE) if page.startswith(lists.EXTENSION_PAGE.format("")) else ""
+        return page, bilingual(nav[page].ja, nav[page].en), note
+
+    def block(targets: list[str]) -> str:
+        shown = [link(page) for page in targets if page in nav]
+        return cards(shown) if shown else ""
+
+    related = lists.related_pages(app_lists, panels)
+    page_cards = {page: html for page, targets in related.pages.items() if page in nav and (html := block(targets))}
+    frame_cards = {
+        page: {(lists.kind_title(kind), name): html for (kind, name), targets in frames.items() if (html := block(targets))}
+        for page, frames in related.frames.items()
+    }
+    return page_cards, frame_cards
 
 
 def pagers(order: list[str], stubs: set[str], names: dict[str, tuple[str, str]]) -> dict[str, str]:
@@ -333,7 +349,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     command_pages = lists.command_pages(app_lists)
     inputs = lists.default_inputs(root.parent) if command_pages.keys() & page_ids else {}
     panels = lists.load_panels(root)
-    cards = panel_command_cards(app_lists, panels, {leaf.page: leaf for leaf, _ in entries})
+    cards, frame_cards = related_cards(app_lists, panels, {leaf.page: leaf for leaf, _ in entries})
     notes = lists.load_notes(root, app_lists)
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
@@ -348,7 +364,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, toc)
             generated.add(leaf.page)
         elif source.is_file():
-            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8-sig"), media, page_ids)
+            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8-sig"), media, page_ids, frame_cards.get(leaf.page))
         else:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)

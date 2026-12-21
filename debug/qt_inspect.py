@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 
 from wafer.core.common.paths import get_plugin_dir
 from wafer.core.logs import AppLogger
-from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
+from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_PANEL
 from wafer.plugin.loader import PluginLoader, get_command_registry, plugin_registries
 from wafer.plugin.registry import plugin_title
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
@@ -198,10 +198,12 @@ def list_menus(shown: list[str] | tuple[str, ...] = ()) -> list[dict]:
 
 
 def list_panels() -> list[dict]:
+    """The Viewer's panels in the Panel menu's order, each with the PanelPlugin that adds it ("" for the window's own)."""
     window = _main_window()
     if window is None:
         raise LookupError("no Viewer window is open, so there are no panels to list")
-    return [{"id": name, "title": name} for name in window.layout_manager.panel_names()]
+    plugins = {cls.display_name(): plugin_title(cls) for cls in plugin_registries()[PLUGIN_KIND_PANEL].list_all()}
+    return [{"id": name, "title": name, "plugin": plugins.get(name, "")} for name in window.layout_manager.panel_names()]
 
 
 def list_plugins() -> list[dict]:

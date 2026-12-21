@@ -104,6 +104,7 @@ def run_check(args: argparse.Namespace) -> int:
             *check.check_lists(root),
             *check.check_notes(root),
             *check.check_private(root),
+            *check.check_related(out),
             *check.check_browser(out, only),
         ]
     except WikiError as exc:

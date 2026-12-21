@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, field, fields
 from html import escape
 from pathlib import Path
 
-from wafer.plugin.kinds import PLUGIN_KINDS
+from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_PANEL, PLUGIN_KINDS
 from wikitools.parts import WikiError, bilingual
 
 REPO = Path(__file__).resolve().parents[3]
@@ -386,6 +386,52 @@ def panel_command_pages(lists: AppLists, panels: list[dict]) -> dict[str, str]:
     spaces and case aside ("Widgets/FolderTree" is the Folder Tree panel's)."""
     by_name = {_plain_name(entry.menu.split("/", 1)[1]): page for page, entry in command_pages(lists).items() if "/" in entry.menu}
     return {PANEL_PAGE.format(p["page"]): by_name[_plain_name(p["app"])] for p in panels if _plain_name(p["app"]) in by_name}
+
+
+@dataclass(frozen=True)
+class Related:
+    """The related pages: by panel or command page id, the pages it leads to (its counterpart, then the extensions whose
+    plugins add the panel or the menu, in the order of the contents); by extension page, by (kind, plugin name) of its
+    CommandPlugins and PanelPlugins, the panel and command page of what the plugin adds."""
+
+    pages: dict[str, list[str]]
+    frames: dict[str, dict[tuple[str, str], list[str]]]
+
+
+def plugin_menu(name: str) -> str:
+    """The menu a CommandPlugin fills, from its Plugin Manager name: "Widgets › Video (Grid)" fills Widgets/Video."""
+    return re.sub(r" \([^)]*\)$", "", name).replace(" › ", "/")
+
+
+def related_pages(lists: AppLists, panels: list[dict]) -> Related:
+    """Ties a panel page and its command page (panel_command_pages), an extension's CommandPlugin and the command page of
+    the menu it fills, an extension's PanelPlugin and the page of the panel it adds. A plugin of an extension whose menu
+    or panel has no page stops the build."""
+    units: dict[str, list[str]] = {}
+    for panel, commands in panel_command_pages(lists, panels).items():
+        units[panel] = units[commands] = [panel, commands]
+    by_menu = {entry.menu: page for page, entry in command_pages(lists).items() if entry.menu}
+    panel_pages = {p["app"]: PANEL_PAGE.format(p["page"]) for p in panels}
+    by_plugin = {entry["plugin"]: panel_pages.get(entry["id"]) for entry in lists.panels if entry.get("plugin")}
+    extensions: dict[str, set[str]] = {}
+    frames: dict[str, dict[tuple[str, str], list[str]]] = {}
+    for plugin in lists.plugins:
+        kind, name, extension = plugin["kind"], plugin["name"], plugin["extension"]
+        if not extension or kind not in (PLUGIN_KIND_COMMAND, PLUGIN_KIND_PANEL):
+            continue
+        page = by_menu.get(plugin_menu(name)) if kind == PLUGIN_KIND_COMMAND else by_plugin.get(name)
+        if page is None:
+            what = f"the menu {plugin_menu(name)}" if kind == PLUGIN_KIND_COMMAND else "its panel"
+            raise WikiError(f"{LISTS_FILE}: the {kind_title(kind)} {name} of {extension} adds {what}, which has no page")
+        unit = units.setdefault(page, [page])
+        frames.setdefault(EXTENSION_PAGE.format(extension), {})[(kind, name)] = unit
+        for member in unit:
+            extensions.setdefault(member, set()).add(extension)
+    pages: dict[str, list[str]] = {}
+    for page, unit in units.items():
+        found = [EXTENSION_PAGE.format(e) for e in EXTENSIONS if e in extensions.get(page, ())]
+        pages[page] = [member for member in unit if member != page] + found
+    return Related(pages, frames)
 
 
 def link_title(entry: CommandPage) -> tuple[str, str]:

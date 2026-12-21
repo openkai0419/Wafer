@@ -881,9 +881,15 @@ def test_list_panels_names_every_panel_of_the_viewer(qtbot, monkeypatch):
     monkeypatch.setitem(sys.modules, "wafer.app.viewer.mainwindow", types.SimpleNamespace(MainWindow=MainWindow))
     main = MainWindow()
     qtbot.addWidget(main)
+    from wafer.plugin.kinds import PLUGIN_KIND_PANEL
+    from wafer.plugin.registry import PluginBase, PluginRegistry
+
+    panels = PluginRegistry(PLUGIN_KIND_PANEL)
+    panels.register_builtin(type("BetaPanel", (PluginBase,), {"NAME": "beta_panel", "DISPLAY_NAME": "Beta", "TITLE": "Tools"}))
+    monkeypatch.setattr(qt_inspect, "plugin_registries", lambda: {PLUGIN_KIND_PANEL: panels})
     for name in ("Alpha Panel", "Beta"):
         main.layout_manager.register(name, QtWidgets.QWidget)
-    assert qt_inspect.list_panels() == [{"id": "Alpha Panel", "title": "Alpha Panel"}, {"id": "Beta", "title": "Beta"}]
+    assert qt_inspect.list_panels() == [{"id": "Alpha Panel", "title": "Alpha Panel", "plugin": ""}, {"id": "Beta", "title": "Beta", "plugin": "Beta (Tools)"}]
 
 
 def test_list_panels_outside_a_viewer_raises(qtbot):

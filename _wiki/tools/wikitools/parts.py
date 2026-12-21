@@ -56,10 +56,13 @@ def bilingual(ja: str, en: str) -> str:
     return f'<span lang="ja">{ja}</span><span lang="en">{en}</span>' if ja != en else ja
 
 
-def card(page: str, title: str, note: str = "") -> str:
-    """One card to another page, kept out of the search (it only leads on)."""
-    note = f"<span>{note}</span>" if note else ""
-    return f'<div class="cards" data-noindex><ul><li><a href="{page}.html"><b>{title}</b>{note}</a></li></ul></div>\n'
+RELATED = "related"
+
+
+def cards(links: list[tuple[str, str, str]]) -> str:
+    """Cards (page, title, note) to the related pages, one for each page, kept out of the search (they only lead on)."""
+    items = "".join(f'<li><a href="{page}.html"><b>{title}</b>{f"<span>{note}</span>" if note else ""}</a></li>' for page, title, note in links)
+    return f'<div class="cards {RELATED}" data-noindex><ul>{items}</ul></div>\n'
 
 
 @dataclass
@@ -152,11 +155,13 @@ def element(tag, children, **attrs):
 
 
 class Converter:
-    def __init__(self, page, source, media, pages):
+    def __init__(self, page, source, media, pages, frames=None):
         self.page = page
         self.lines = source.splitlines()
         self.media = media
         self.pages = pages
+        self.frames = frames or {}
+        self.kind = ""
 
     def fail(self, needle, reason):
         line = next((n for n, text in enumerate(self.lines, 1) if needle in text), 1)
@@ -326,6 +331,8 @@ class Converter:
             node.children.append(element("small", [f"初期設定 {default}"], class_="default"))
         section = element("section", [node])
         section.attrs = attrs
+        if related := self.frames.get((self.kind, title)):
+            section.children.append(related)
         return section, (ident, title, SUB)
 
     def item(self, node, plugin):
@@ -354,6 +361,7 @@ class Converter:
                 current.attrs = attrs
                 out.append(current)
                 toc.append((ident, node.text()))
+                self.kind = node.text()
             elif tag == "h3":
                 current, entry = self.plugin(node)
                 out.append(current)
@@ -439,11 +447,12 @@ def section_html(node):
     return f"{open_tag(node)}{inner}\n</section>"
 
 
-def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str]) -> Body:
+def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str], frames: Mapping[tuple[str, str], str] | None = None) -> Body:
+    """`frames`: by (kind heading, plugin name), the cards a plugin's frame shows under its name."""
     md = markdown.Markdown(extensions=["meta", "attr_list", "tables", "md_in_html", ImageMarkerExtension()])
     html = md.convert(text)
     meta = {key: " ".join(values) for key, values in md.Meta.items()}
-    converter = Converter(page, text, media, pages)
+    converter = Converter(page, text, media, pages, frames)
     if "title" not in meta:
         raise WikiError(f"{page}:1: missing title")
     nodes, toc = converter.sections(parse(html))

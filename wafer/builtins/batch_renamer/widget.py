@@ -1115,7 +1115,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         uid = f"{id(self):x}"
         items = [":Add Column"]
         items.extend(
-            ActionKit.Action(path=f"inline.renamer.{uid}.add_column.{src_cls.NAME}", display=src_cls.DISPLAY_NAME, func=lambda ctx, c=src_cls: self._add_column(c))
+            ActionKit.Action(path=f"inline.renamer.{uid}.add_column.{src_cls.NAME}", display=src_cls.display_name(), func=lambda ctx, c=src_cls: self._add_column(c))
             for src_cls in rename_source_registry.list_all()
         )
         spec = Menu.session(self).menu(items)
@@ -1209,7 +1209,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
             return (lambda r: r.new_name), PreviewModel.HEADERS[1]
         if table is self._seg_table and clicked_index.column() < len(self._columns):
             col = clicked_index.column()
-            return self._segment_text(col), self._columns[col].source.DISPLAY_NAME
+            return self._segment_text(col), self._columns[col].source.display_name()
         return None
 
     def _sort_menu_items(self, table, clicked_index):

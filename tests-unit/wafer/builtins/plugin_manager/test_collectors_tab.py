@@ -444,6 +444,22 @@ class TestCollectorsTab:
         assert all(tab._matrix[("tagger", db)].isChecked() for db in ("db1", "db2", "db3"))
         assert len(warnings) == 1
 
+    def test_rows_show_the_titles_and_keep_names_as_keys(self, qtbot, _patch_paths):
+        setup, _ = _patch_paths
+        setup({"db1": ["exif"]})
+
+        from wafer.builtins.plugin_manager.collectors_tab import CollectorsTab, _ClickableLabel
+
+        tab = CollectorsTab(collector_names=["exif"], parser_names=[], titles={"exif": "EXIF"})
+        qtbot.addWidget(tab)
+
+        assert [label.text() for label in tab.findChildren(_ClickableLabel)] == ["EXIF"]
+        assert tab._default_checks["exif"].text() == "EXIF"
+        assert tab._matrix[("exif", "db1")].isChecked()
+
+        tab.refresh(["exif"], [], titles={"exif": "Exif Data"})
+        assert tab._default_checks["exif"].text() == "Exif Data"
+
 
 class TestParserRequirement:
     def _tab(self, qtbot, collector_names, parser_names):

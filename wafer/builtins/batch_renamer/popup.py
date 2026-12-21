@@ -45,7 +45,7 @@ class ColumnSettingsPopup(PopupBase):
         accent_bar.setStyleSheet(f"background: {p.accent};")
         lay.addWidget(accent_bar)
 
-        title = QtWidgets.QLabel(column.source.DISPLAY_NAME)
+        title = QtWidgets.QLabel(column.source.display_name())
         title.setStyleSheet(f"color: {p.text_accent}; font-size: {dpix(13)}px; font-weight: bold;")
         lay.addWidget(title)
 

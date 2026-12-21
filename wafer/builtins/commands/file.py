@@ -287,12 +287,12 @@ def _send_to_batch_renamer(ctx, w, send, *, show=True):
         return
     from ..batch_renamer.widget import BatchRenamerPlugin, BatchRenameWidget
 
-    widget = w._layout_manager.panel_widget(BatchRenamerPlugin.DISPLAY_NAME)
+    widget = w._layout_manager.panel_widget(BatchRenamerPlugin.display_name())
     if not isinstance(widget, BatchRenameWidget):
         return
     send(widget, [Path(p) for p in sources])
     if show:
-        w._layout_manager.ensure_panel_visible(BatchRenamerPlugin.DISPLAY_NAME)
+        w._layout_manager.ensure_panel_visible(BatchRenamerPlugin.display_name())
 
 
 @require(w="MainWindow")

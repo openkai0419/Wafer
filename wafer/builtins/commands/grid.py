@@ -57,9 +57,9 @@ def _get_layout_modes():
     layouts = layout_registry.list_all()
     if not layouts:
         return [], {}, {}, {}, {}
-    labels = [cls.DISPLAY_NAME for cls in layouts]
-    values = {cls.DISPLAY_NAME: cls.NAME for cls in layouts}
-    cmds = {cls.DISPLAY_NAME: f"grid.layout_{cls.NAME}" for cls in layouts}
+    labels = [cls.display_name() for cls in layouts]
+    values = {cls.display_name(): cls.NAME for cls in layouts}
+    cmds = {cls.display_name(): f"grid.layout_{cls.NAME}" for cls in layouts}
     cmd_to_label = {v: k for k, v in cmds.items()}
     value_to_cmd = {v: cmds[k] for k, v in values.items()}
     return labels, values, cmds, cmd_to_label, value_to_cmd
@@ -406,7 +406,7 @@ class GridViewCommands(ActionKit.MenuBase):
         cmds = []
         for layout_cls in layout_registry.list_all():
             name = layout_cls.NAME
-            display = layout_cls.DISPLAY_NAME
+            display = layout_cls.display_name()
             cmds.append(
                 ActionKit.Command(
                     path=f"Layout/grid.layout_{name}",

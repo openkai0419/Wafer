@@ -23,7 +23,6 @@ class _HideWatcher(QtCore.QObject):
 
 
 class BasePanelPlugin(PluginBase, ABC):
-    DISPLAY_NAME: str = ""
     CLOSABLE: bool = True
     SHOWS_NOTICES: bool = True
     SOURCE: str = "Plugin"

@@ -66,7 +66,6 @@ class RenameConfigWidget(QtWidgets.QWidget):
 class BaseRenameSourcePlugin(PluginBase, ABC):
     """One column of the Batch Renamer: turns a file into a piece of its new name."""
 
-    DISPLAY_NAME: str = ""
     FOLLOWS_ROW_ORDER: bool = False
 
     @abstractmethod

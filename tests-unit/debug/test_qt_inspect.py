@@ -880,6 +880,7 @@ def test_list_panels_outside_a_viewer_raises(qtbot):
 def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_path, request):
     from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_FILTER, PLUGIN_KIND_SORT
     from wafer.plugin.registry import CommandGroupRegistry, PluginBase, PluginRegistry
+    from wafer.qt.commands.command.menu import MenuGroup
 
     extension = tmp_path / "wikitest_sorts"
     extension.mkdir()
@@ -895,9 +896,9 @@ def test_list_plugins_names_every_plugin_enabled_or_not(qtbot, monkeypatch, tmp_
     found = dict((cls.NAME, (kind, cls)) for kind, cls in qt_inspect.PluginLoader.discover_extension(str(extension)))
 
     builtin = type("BuiltinFilter", (PluginBase,), {"NAME": "plain"})
-    group = type("HelloCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
-    twin = type("HelloMoreCommands", (PluginBase,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
-    titled = type("HelloViewerCommands", (PluginBase,), {"NAME": "Widgets/hello", "TITLE": "Viewer", "__module__": "_plugins_hello.commands"})
+    group = type("HelloCommands", (MenuGroup,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
+    twin = type("HelloMoreCommands", (MenuGroup,), {"NAME": "Widgets/hello", "__module__": "_plugins_hello.commands"})
+    titled = type("HelloViewerCommands", (MenuGroup,), {"NAME": "Widgets/hello", "TITLE": "Viewer", "__module__": "_plugins_hello.commands"})
     filters, sorts, commands = PluginRegistry(PLUGIN_KIND_FILTER), PluginRegistry(PLUGIN_KIND_SORT), CommandGroupRegistry()
     filters.register_builtin(builtin)
     sorts.register(found["wikitest_on"][1])

@@ -267,3 +267,24 @@ def test_display_order_accepts_classes_without_name():
     builtin = _plugin("builtin")
     result = order_plugins([nameless, saved, builtin], ["saved"], display_order=True, is_builtin=lambda cls: cls is builtin)
     assert result == [builtin, saved, nameless]
+
+
+def test_display_name_is_display_name_or_name():
+    from wafer.plugin.registry import plugin_title
+
+    named = type("Named", (PluginBase,), {"NAME": "named", "DISPLAY_NAME": "Named One"})
+    bare = type("Bare", (PluginBase,), {"NAME": "bare"})
+    titled = type("Titled", (PluginBase,), {"NAME": "bare", "TITLE": "Grid"})
+    assert [named.display_name(), bare.display_name()] == ["Named One", "bare"]
+    assert [plugin_title(named), plugin_title(titled)] == ["Named One", "bare (Grid)"]
+
+
+def test_menu_group_is_named_by_the_menu_it_fills():
+    from wafer.plugin.registry import plugin_title
+    from wafer.qt.commands.command.menu import MenuGroup
+
+    group = type("ClipCommands", (MenuGroup,), {"NAME": "Widgets/Clip", "TITLE": "Grid"})
+    renamed = type("RenamedCommands", (MenuGroup,), {"NAME": "Widgets/Clip", "DISPLAY_NAME": "Clip"})
+    assert group.display_name() == "Widgets \u203a Clip"
+    assert plugin_title(group) == "Widgets \u203a Clip (Grid)"
+    assert renamed.display_name() == "Clip"

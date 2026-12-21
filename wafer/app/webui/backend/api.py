@@ -190,7 +190,7 @@ async def get_keys(request: web.Request):
 
 @routes.get("/api/filters")
 async def get_filters(request: web.Request):
-    filters = [{"name": cls.NAME, "display_name": cls.DISPLAY_NAME or cls.NAME} for cls in filter_registry.list_all() if not cls.INTERNAL_FILTER]
+    filters = [{"name": cls.NAME, "display_name": cls.display_name()} for cls in filter_registry.list_all() if not cls.INTERNAL_FILTER]
     return web.json_response({"filters": filters})
 
 

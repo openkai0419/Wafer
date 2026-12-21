@@ -42,7 +42,7 @@ def _find_standalone_panel(name: str):
 
     lowered = name.lower()
     for cls in panel_registry.list_all():
-        display = (getattr(cls, "DISPLAY_NAME", "") or cls.NAME).lower()
+        display = cls.display_name().lower()
         if display == lowered and getattr(cls, "STANDALONE_AVAILABLE", False):
             return cls
     return None
@@ -168,7 +168,7 @@ class PanelCommands(ActionKit.MenuBase):
         builtins = []
         plugins = []
         for plugin_cls in panel_registry.list_all():
-            name = plugin_cls.DISPLAY_NAME or plugin_cls.NAME
+            name = plugin_cls.display_name()
             cmd_id = LayoutManager._command_id(name)
             if getattr(plugin_cls, "SOURCE", "Plugin") == "Builtin":
                 builtins.append(cmd_id)

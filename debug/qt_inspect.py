@@ -210,7 +210,7 @@ def list_plugins() -> list[dict]:
     loaded = {cls for _, cls in registered}
     entries: dict[tuple, dict] = {}
     for kind, cls in registered + _extension_plugins():
-        entry = {"kind": kind, "name": plugin_title(kind, cls), "extension": _extension_of(cls), "enabled": cls in loaded}
+        entry = {"kind": kind, "name": plugin_title(cls), "extension": _extension_of(cls), "enabled": cls in loaded}
         entries.setdefault((kind, entry["name"], entry["extension"]), entry)
     return list(entries.values())
 

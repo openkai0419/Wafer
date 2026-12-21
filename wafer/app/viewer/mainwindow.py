@@ -926,7 +926,7 @@ class MainWindow(QtWidgets.QMainWindow):
             plugin = panel_registry.instance(cls.NAME)
             if plugin is None:
                 continue
-            name = plugin.DISPLAY_NAME or plugin.NAME
+            name = plugin.display_name()
             self._layout_manager.register(
                 name,
                 plugin.create_widget,

@@ -9,6 +9,8 @@ from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
 class PluginBase:
     NAME: str = ""
+    # The name the screens show (display_name); empty shows NAME
+    DISPLAY_NAME: str = ""
     # What tells the plugin's Plugin Manager row from another of its kind in its extension under the same NAME (two menu groups
     # filling one menu), shown in brackets after the name (plugin_title)
     TITLE: str = ""
@@ -26,16 +28,18 @@ class PluginBase:
     def configure(cls):
         pass
 
+    @classmethod
+    def display_name(cls) -> str:
+        """The plugin's name on every screen."""
+        return cls.DISPLAY_NAME or cls.NAME
+
     def shutdown(self):
         pass
 
 
-MENU_SEPARATOR = " › "
-
-
-def plugin_title(kind: str, cls: type[PluginBase]) -> str:
-    """The plugin as the Plugin Manager names it: a command group by the menu it fills (Widgets › Video)."""
-    name = MENU_SEPARATOR.join(cls.NAME.split("/")) if kind == PLUGIN_KIND_COMMAND else cls.NAME
+def plugin_title(cls: type[PluginBase]) -> str:
+    """The plugin's Plugin Manager row: its name, with TITLE in brackets to tell it from a row of the same name."""
+    name = cls.display_name()
     return f"{name} ({cls.TITLE})" if cls.TITLE else name
 
 

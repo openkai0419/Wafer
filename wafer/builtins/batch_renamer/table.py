@@ -97,7 +97,7 @@ class SegmentModel(QtCore.QAbstractTableModel):
         self._ext_column = ext_column
         self._add_section = len(columns)
         self._ext_section = len(columns) + 1
-        self._headers = [col.source.DISPLAY_NAME if col.enabled else f"\u25cc {col.source.DISPLAY_NAME}" for col in columns] + [self.ADD_LABEL, ext_column.source.DISPLAY_NAME]
+        self._headers = [col.source.display_name() if col.enabled else f"\u25cc {col.source.display_name()}" for col in columns] + [self.ADD_LABEL, ext_column.source.display_name()]
         self.endResetModel()
 
     def set_results(self, results: list[RenameResult], keys: list[str], *, reset: bool):

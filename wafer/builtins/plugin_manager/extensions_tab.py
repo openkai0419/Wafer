@@ -81,7 +81,7 @@ class _PluginRow(QtWidgets.QWidget):
         tag.setFixedWidth(dpix(_PLUGIN_KIND_BADGE_WIDTH))
         tag.setAlignment(QtCore.Qt.AlignCenter)
 
-        name_label = QtWidgets.QLabel(plugin_title(registry_key, plugin_cls))
+        name_label = QtWidgets.QLabel(plugin_title(plugin_cls))
 
         trigger_keys = getattr(plugin_cls, "TRIGGER_KEYS", ())
         if trigger_keys:
@@ -109,7 +109,7 @@ class _PluginRow(QtWidgets.QWidget):
         row_layout.addWidget(ext_label)
 
         if registry_key == PLUGIN_KIND_PANEL:
-            display = getattr(plugin_cls, "DISPLAY_NAME", "") or plugin_cls.NAME
+            display = plugin_cls.display_name()
             btn = QtWidgets.QPushButton(t("Open"))
             btn.setObjectName("open_panel_btn")
             btn.setAutoDefault(False)

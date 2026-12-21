@@ -11,7 +11,7 @@ def open_panel(ctx):
     widget = ctx.get_instance(INSTANCE_NAME)
     if widget is not None and widget.isVisible():
         return widget
-    return show_panel(name=FolderManagerPlugin.DISPLAY_NAME, toggle=False)
+    return show_panel(name=FolderManagerPlugin.display_name(), toggle=False)
 
 
 def select_matches(ctx):

@@ -24,7 +24,7 @@ def describe_query(bars: Sequence[dict]) -> str:
         if not bar.get("enabled", True):
             continue
         filter_cls = filter_registry.get(bar.get("filter", ""))
-        name = t(filter_cls.DISPLAY_NAME or filter_cls.NAME) if filter_cls is not None else str(bar.get("filter", ""))
+        name = t(filter_cls.display_name()) if filter_cls is not None else str(bar.get("filter", ""))
         params = bar.get("params", {})
         value = params.get("keywords") or next((v for v in params.values() if isinstance(v, str) and v), "")
         text = f'{name} "{value}"' if value else name

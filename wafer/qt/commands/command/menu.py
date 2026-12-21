@@ -8,6 +8,7 @@ from ....core.logs import AppLogger
 from ....plugin.registry import PluginBase
 
 MENU_SEPARATOR = "-"
+MENU_PATH_DISPLAY_SEPARATOR = " › "
 MENU_SECTION_PREFIX = ":"
 
 
@@ -102,6 +103,11 @@ def normalize_command_meta(base_parts: list[str], meta: CommandMeta) -> CommandM
 class MenuGroup(PluginBase):
     SCOPE: str = "viewer"
     _flags: dict[type, bool] = {}
+
+    @classmethod
+    def display_name(cls) -> str:
+        """The menu the group fills, as the wiki writes menu paths (Widgets › Video)."""
+        return cls.DISPLAY_NAME or MENU_PATH_DISPLAY_SEPARATOR.join(split_menu_path(cls.NAME))
 
     @classmethod
     def commands(cls) -> list:

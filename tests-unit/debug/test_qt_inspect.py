@@ -6,6 +6,7 @@ import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from debug import qt_inspect
+from wafer.qt.commands.binding.manager import BindingManager
 from wafer.qt.commands.binding.mouse.manager import MouseStateManager
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, RegisteredCommand
@@ -466,16 +467,16 @@ def test_mouse_click_opens_a_menu_at_the_cursor_where_it_clicked(qtbot, window):
 
 
 def test_mouse_input_reaches_its_widget_under_a_window_that_covers_it(monkeypatch, window, pad):
-    """The app finds the widget under a click by QApplication.widgetAt, which sees the windows on the screen: while the
-    input is handled, the point answers the widget it went to, as a real mouse could only click a widget it can see."""
+    """The mouse bindings find the widget under a click by QApplication.widgetAt, which sees the windows on the screen: while
+    the input is handled, its point answers the widget it went to, as a real mouse could only click a widget it can see."""
     monkeypatch.setattr(QtWidgets.QApplication, "widgetAt", staticmethod(lambda *at: window))
+    monkeypatch.setattr(BindingManager, "find_registered_ancestor", lambda manager, widget: widget)
+    manager = BindingManager.instance()
     spot = pad.mapToGlobal(QtCore.QPoint(10, 10))
     seen = []
-    qt_inspect._with_cursor_at(
-        spot, pad, lambda: seen.extend([QtWidgets.QApplication.widgetAt(spot), QtWidgets.QApplication.widgetAt(spot.x(), spot.y()), QtWidgets.QApplication.widgetAt(spot + QtCore.QPoint(1, 0))])
-    )
-    assert seen == [pad, pad, window]
-    assert QtWidgets.QApplication.widgetAt(spot) is window
+    qt_inspect._with_cursor_at(spot, pad, lambda: seen.extend([manager.find_binding_widget_at(spot), manager.find_binding_widget_at(spot + QtCore.QPoint(1, 0))]))
+    assert seen == [pad, window]
+    assert manager.find_binding_widget_at(spot) is window
 
 
 @pytest.mark.parametrize("button, qt_button", [("x1", QtCore.Qt.XButton1), ("x2", QtCore.Qt.XButton2)])

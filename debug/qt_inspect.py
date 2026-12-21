@@ -15,6 +15,7 @@ from wafer.plugin.kinds import PLUGIN_KIND_COMMAND
 from wafer.plugin.loader import PluginLoader, get_command_registry, plugin_registries
 from wafer.plugin.registry import plugin_title
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+from wafer.qt.commands.binding.manager import BindingManager
 from wafer.qt.commands.bridge import Command
 from wafer.qt.commands.command.core import CommandRegistry
 
@@ -346,17 +347,17 @@ def mouse(target: str, kind: str = "click", button: str = "left", x: int | None 
 
 
 def _with_cursor_at(spot: QtCore.QPoint, under: QtWidgets.QWidget, action: Callable[[], Any]) -> None:
-    """QCursor.pos() answers `spot` and QApplication.widgetAt(spot) answers `under`, the widget the input went to, while the
+    """QCursor.pos() answers `spot`, and the mouse bindings find `under`, the widget the input went to, at `spot`, while the
     synthetic input is handled (and the menus it opens stay open), as they would under a real mouse: a menu opened at the
-    cursor opens where the input went, and a window that covers `under` on the screen does not take the input. The real cursor
-    never moves."""
-    real_pos, real_at = vars(QtGui.QCursor)["pos"], vars(QtWidgets.QApplication)["widgetAt"]
+    cursor opens where the input went, and a window that covers `under` on the screen (the bindings ask the screen through
+    QApplication.widgetAt) does not take the input. The real cursor never moves."""
+    real_pos, real_find = vars(QtGui.QCursor)["pos"], BindingManager.find_binding_widget_at
     QtGui.QCursor.pos = staticmethod(lambda *screen: real_pos(*screen) if screen else QtCore.QPoint(spot))
-    QtWidgets.QApplication.widgetAt = staticmethod(lambda *at: under if (at[0] if len(at) == 1 else QtCore.QPoint(*at)) == spot else real_at(*at))
+    BindingManager.find_binding_widget_at = lambda manager, at: manager.find_registered_ancestor(under) if at == spot else real_find(manager, at)
     try:
         action()
     finally:
-        QtGui.QCursor.pos, QtWidgets.QApplication.widgetAt = real_pos, real_at
+        QtGui.QCursor.pos, BindingManager.find_binding_widget_at = real_pos, real_find
 
 
 def wheel(target: str, dy: int = 0, dx: int = 0, x: int | None = None, y: int | None = None, modifiers: str = "") -> dict:

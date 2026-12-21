@@ -202,7 +202,7 @@ WATERFALL_URL = "https://upload.wikimedia.org/wikipedia/commons/d/da/Fall_2020.w
 
 
 def test_video_is_cut_from_the_1080p_version_of_its_original(tmp_path, commons, monkeypatch):
-    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL)}
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL, width=3840)}
     transcode = "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Fall_2020.webm/Fall_2020.webm.1080p.vp9.webm"
     commons.bodies = commons.bodies | {transcode: b"webm"}
     cuts = []
@@ -219,6 +219,18 @@ def test_video_is_cut_from_the_1080p_version_of_its_original(tmp_path, commons, 
     assert (tmp_path / WATERFALL.name).read_bytes() == b"webm cut"
     assert {e["path"]: e["type"] for e in new}[WATERFALL.name] == "video"
     assert cuts[0][cuts[0].index("-t") + 1] == str(dd.CLIP_SECONDS)
+
+
+def test_video_of_1080p_or_less_is_cut_from_its_original(tmp_path, commons, monkeypatch):
+    """Commons makes no 1080p version of a video that is no larger."""
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL, width=1920)}
+    commons.bodies = commons.bodies | {WATERFALL_URL: b"original"}
+    monkeypatch.setattr(dd, "load_photo_list", lambda: [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(dd, "run_external", lambda args, **kwargs: Path(args[-1]).write_bytes(Path(args[args.index("-i") + 1]).read_bytes() + b" cut"))
+    dd.download_photos(tmp_path, [])
+    assert commons.downloads == [WATERFALL_URL]
+    assert (tmp_path / WATERFALL.name).read_bytes() == b"original cut"
 
 
 def test_video_is_not_fetched_without_ffmpeg(tmp_path, commons, monkeypatch, capsys):
@@ -944,8 +956,3 @@ def test_status_counts_coco_images_beside_the_manifest(tmp_path, monkeypatch, ca
 @pytest.mark.parametrize(("duration", "start"), [(None, 20), (88.0, 20), (40.96, 20), (14.0, 8), (3.8, 0)])
 def test_clip_is_cut_as_far_in_as_the_video_allows(duration, start):
     assert dd.clip_start(duration) == start
-
-
-@pytest.mark.parametrize(("width", "url"), [(1920, "https://upload.wikimedia.org/wikipedia/commons/0/08/A.ogv"), (3840, "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/08/A.ogv/A.ogv.1080p.vp9.webm")])
-def test_video_is_fetched_as_the_original_up_to_1080p(width, url):
-    assert dd.video_url({"url": "https://upload.wikimedia.org/wikipedia/commons/0/08/A.ogv?utm_source=x", "width": width}).split("?")[0] == url

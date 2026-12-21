@@ -23,6 +23,8 @@ SWAP_TRIES = 20
 SWAP_WAIT = 0.1
 TEMPLATE_FIELD = re.compile(r"\{\{(\w+)\}\}")
 STUB_TEXT = ("このページは準備中です。", "Not written yet.")
+PREV = ("前のページ", "Previous")
+NEXT = ("次のページ", "Next")
 
 
 @dataclass(frozen=True)
@@ -220,6 +222,21 @@ def panel_command_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict
     return cards
 
 
+def pagers(order: list[str], stubs: set[str], names: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """Page id -> the links to the pages before and after it in the contents, so that Next alone reads every page.
+    Unwritten pages are passed over (a reader would stop on an empty page), but carry the links themselves."""
+    written = [page for page in order if page not in stubs]
+    place = {page: i for i, page in enumerate(order)}
+    out: dict[str, str] = {}
+    for page in order:
+        before = [p for p in written if place[p] < place[page]]
+        after = [p for p in written if place[p] > place[page]]
+        links = [(rel, words, near) for rel, words, near in (("prev", PREV, before[-1:]), ("next", NEXT, after[:1])) if near]
+        items = "".join(f'<li class="{rel}"><a href="{near[0]}.html" rel="{rel}"><span>{bilingual(*words)}</span><b>{bilingual(*names[near[0]])}</b></a></li>' for rel, words, near in links)
+        out[page] = f'<nav class="pager cards" data-noindex><ul>{items}</ul></nav>' if items else ""
+    return out
+
+
 def fill(template: str, fields: dict[str, str]) -> str:
     def field(match: re.Match) -> str:
         if match[1] not in fields:
@@ -336,10 +353,12 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)
 
+    names = {leaf.page: lists.link_title(command_pages[leaf.page]) if leaf.page in command_pages else (leaf.ja, leaf.en) for leaf, _ in entries}
+    feet = pagers(ids, stubs, names)
     root, out = root.resolve(), out.resolve()
     new = stage(root, out)
     try:
-        index = write_site(root, new, groups, entries, bodies, stubs, generated, cards, version or app_version())
+        index = write_site(root, new, groups, entries, bodies, stubs, generated, cards, feet, version or app_version())
     except BaseException:
         tidy(new)
         raise
@@ -347,7 +366,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     return Site(bodies, index)
 
 
-def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, cards: dict[str, str], version: str) -> list[dict]:
+def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, cards: dict[str, str], feet: dict[str, str], version: str) -> list[dict]:
     template = (root / "theme" / "template.html").read_text("utf-8")
     aliases = lists.page_aliases(lists.load_panels(root))
     index: list[dict] = []
@@ -363,6 +382,7 @@ def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated,
                 "nav": nav_html(groups, leaf.page, body.toc),
                 "crumb": crumb,
                 "main": main,
+                "pager": feet[leaf.page],
                 "version": escape(version),
             },
         )

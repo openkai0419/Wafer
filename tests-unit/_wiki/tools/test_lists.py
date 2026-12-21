@@ -257,6 +257,19 @@ def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):
     assert row["p"] == ["コマンド / File", "Commands / File"]
 
 
+def test_pager_reaches_the_list_pages_and_names_a_command_page_like_its_cards(wiki, tmp_path):
+    (wiki / "pages" / "ja").mkdir(parents=True)
+    (wiki / "pages" / "ja" / "intro.md").write_text("title: はじめに\n", encoding="utf-8")
+    (wiki / "pages" / "ja" / f"extension-{EXTENSION}.md").write_text(f"title: {EXTENSION}\n", encoding="utf-8")
+    out = tmp_path / "site"
+    build(wiki, out, version="1.0")
+    assert 'href="extension-' + EXTENSION + '.html" rel="next"' in (out / "intro.html").read_text("utf-8")
+    pad = (out / "panel-pad.html").read_text("utf-8")
+    assert f'href="extension-{EXTENSION}.html" rel="prev"' in pad
+    assert '<a href="commands-file.html" rel="next"><span><span lang="ja">次のページ</span><span lang="en">Next</span></span><b><span lang="ja">File のコマンド</span>' in pad
+    assert 'rel="next"' not in (out / "commands-no-menu.html").read_text("utf-8")
+
+
 def test_panel_alias_is_searchable_on_a_written_panel_page(wiki, tmp_path):
     (wiki / "pages" / "ja").mkdir(parents=True)
     (wiki / "pages" / "ja" / "panel-pad.md").write_text("title: Pad Viewパネル\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")

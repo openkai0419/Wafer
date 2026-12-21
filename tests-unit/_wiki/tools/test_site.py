@@ -1,6 +1,7 @@
 import codecs
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -161,6 +162,41 @@ def test_unwritten_page_is_a_stub_and_not_indexed(wiki, tmp_path):
     html = (tmp_path / "site" / "later.html").read_text("utf-8")
     assert "このページは準備中です。" in html and '<h1><span lang="ja">あとで</span>' in html
     assert not [r for r in site.index if r["u"].startswith("later.html")]
+
+
+PAGER_LINK = re.compile(r'<a href="([\w-]+)\.html" rel="(prev|next)">')
+
+
+def pager_of(out: Path, page: str) -> dict[str, str]:
+    """rel -> the page the pager at the foot of `page` leads to."""
+    return {rel: target for target, rel in PAGER_LINK.findall((out / f"{page}.html").read_text("utf-8"))}
+
+
+def test_pager_follows_the_contents_across_folders(wiki, tmp_path):
+    (wiki / "pages" / "ja" / "later.md").write_text("title: あとで\n", encoding="utf-8")
+    out = tmp_path / "site"
+    build(wiki, out)
+    assert pager_of(out, "intro") == {"next": "view"}
+    assert pager_of(out, "view") == {"prev": "intro", "next": "later"}
+    assert pager_of(out, "later") == {"prev": "view"}
+
+
+def test_pager_passes_over_unwritten_pages_and_still_shows_on_them(wiki, tmp_path):
+    (wiki / "pages" / "ja" / "view.md").unlink()
+    (wiki / "pages" / "ja" / "later.md").write_text("title: あとで\n", encoding="utf-8")
+    out = tmp_path / "site"
+    build(wiki, out)
+    assert pager_of(out, "intro") == {"next": "later"}
+    assert pager_of(out, "later") == {"prev": "intro"}
+    assert pager_of(out, "view") == {"prev": "intro", "next": "later"}
+
+
+def test_pager_names_the_page_and_stays_out_of_the_search(wiki, tmp_path):
+    out = tmp_path / "site"
+    site = build(wiki, out)
+    html = (out / "view.html").read_text("utf-8")
+    assert '<a href="intro.html" rel="prev"><span><span lang="ja">前のページ</span><span lang="en">Previous</span></span><b><span lang="ja">はじめに</span>' in html
+    assert not [r for r in site.index if "前のページ" in r["t"][0] or "次のページ" in r["t"][0]]
 
 
 def test_unknown_link_target_stops_the_build(wiki, tmp_path):

@@ -9,7 +9,7 @@ from scripts import worktree
 
 
 def run_git(root, *args):
-    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True, encoding="utf-8")
 
 
 @pytest.fixture()
@@ -45,6 +45,12 @@ def test_new_links_shared_folders_and_copies_settings_read_only(root):
     settings = tree / ".claude" / "settings.json"
     assert settings.read_text(encoding="utf-8") == "{}" and not settings.stat().st_mode & stat.S_IWRITE
     assert not (tree / ".claude" / "rules").exists() and not (tree / ".claude" / "structure.md").exists()
+    assert worktree.missing_links(root, tree) == []
+
+
+def test_new_finishes_when_the_base_commit_message_is_not_ascii(root):
+    run_git(root, "commit", "--allow-empty", "-m", "Widgets \u203a Video \u2014 \u65e5\u672c\u8a9e")
+    tree = worktree.new(root, "task")
     assert worktree.missing_links(root, tree) == []
 
 

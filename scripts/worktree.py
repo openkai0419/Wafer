@@ -31,7 +31,7 @@ class GitError(Exception):
 
 
 def git(*args: str, cwd: Path) -> str:
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise GitError(f"git {' '.join(args)} failed:\n{(result.stderr or result.stdout).strip()}")
     return result.stdout.strip()

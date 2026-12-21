@@ -210,8 +210,8 @@ footer { margin-top: var(--apart); text-align: right; }
   #nav { display: none; position: fixed; inset: 56px 0 0; height: auto; align-self: stretch; overscroll-behavior: contain; z-index: 4; } #nav.open { display: block; }
   html:has(#nav.open) { overflow: hidden; scrollbar-gutter: stable; }
   main { padding: 20px 18px 32px; } :root { --apart: 48px; } .stage { padding: 20px; }
-  .feats { grid-template-columns: 1fr; } :is(th, td) { overflow-wrap: anywhere; }
-  .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: 50%; }
+  .feats { grid-template-columns: 1fr; } :is(th, td) { min-width: 5em; overflow-wrap: break-word; }
+  .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: auto; } table :is(th, td):first-child:nth-last-child(2) { width: 50%; }
 }
 @media (prefers-reduced-motion: reduce) { .stage img { transition: none; } }
 /* Notes inside something pressable use the text gray */

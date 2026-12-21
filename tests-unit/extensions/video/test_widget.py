@@ -259,6 +259,28 @@ class TestMpvCellWidget:
         assert not sm.is_appeared(w) and not sm.is_selected(w)
         w.cleanup()
 
+    @pytest.mark.parametrize("hover_autoplay", [True, False])
+    def test_cell_moved_under_the_cursor_follows_hover_autoplay(self, qtbot, monkeypatch, hover_autoplay):
+        """Scrolling a cell under a still cursor plays it only while Autoplay on Hover is on."""
+        import extensions.video.widget as widget_module
+        from extensions.video.widget import MpvCellWidget
+
+        parent = QtWidgets.QWidget()
+        parent.resize(400, 300)
+        w = MpvCellWidget(parent)
+        w.load("/test.mp4")
+        w.setGeometry(0, 0, 200, 150)
+        parent.show()
+        qtbot.waitExposed(parent)
+        sm = MpvCellWidget._slot_manager
+        sm.hover_autoplay = hover_autoplay
+        cursor = w.mapToGlobal(QtCore.QPoint(100, 75))
+        monkeypatch.setattr(widget_module, "QCursor", MagicMock(pos=MagicMock(return_value=cursor)))
+        w.move(10, 10)
+        assert sm.is_hovering(w) is hover_autoplay
+        w.cleanup()
+        parent.close()
+
     def test_lowering_the_playback_limit_stops_the_oldest_selection(self, qtbot):
         from extensions.video.widget import MpvCellWidget
 

@@ -449,6 +449,8 @@ class PlaybackSlotManager:
 
     @profiler.profile
     def activate_hover(self, cell, path):
+        if not self.hover_autoplay:
+            return
         if cell in self._selected or cell in self._appeared_cells:
             return
         if self._hover_cell is cell:
@@ -713,7 +715,7 @@ class MpvCellWidget(QWidget):
     @profiler.profile
     def enterEvent(self, event):
         super().enterEvent(event)
-        if self._path and self._slot_manager and self._slot_manager.hover_autoplay:
+        if self._path and self._slot_manager:
             self._slot_manager.activate_hover(self, self._path)
 
     @profiler.profile

@@ -608,12 +608,3 @@ def test_widgets_records_the_rows_of_a_list_that_show_the_photo_folder():
     rows = node("QListWidget", (0, 40, 300, 80), children=[node("QListWidgetItem", (2, 2, 290, 17), "C:/Users/x/scratch/Photos")])
     geo = shoot_app.widgets(node("FloatingWindow", (300, 300, 320, 200), "Database Manager", [rows]))
     assert geo["paths"] == [[2, 42, 290, 17, "D:/Photos"]]
-
-
-def test_animation_frames_follow_the_pictures_own_frame_times_and_loop(tmp_path):
-    """Frames of 100 ms and 200 ms at 10 fps: one tick of the first, two of the second, then the first again."""
-    red, blue = Image.new("RGB", (8, 4), (250, 0, 0)), Image.new("RGB", (8, 4), (0, 0, 250))
-    red.save(tmp_path / "a.webp", save_all=True, append_images=[blue], duration=[100, 200], loop=0, lossless=True)
-    frames = compose.animation_frames(tmp_path / "a.webp", (4, 4), fps=10)
-    shown = [next(frames).getpixel((2, 2)) for _ in range(6)]
-    assert [max(range(3), key=p.__getitem__) for p in shown] == [0, 2, 2, 0, 2, 2]

@@ -119,6 +119,7 @@ PHOTO_WIDTH = 1920
 PHOTO_MAX_BYTES = 8 * 1024 * 1024
 VIDEO_SUFFIX = ".mp4"
 VIDEO_TRANSCODE = "1080p.vp9.webm"
+VIDEO_WIDTH = 1920
 VIDEO_MAX_BYTES = 200 * 1024 * 1024
 CLIP_START_SECONDS = 20
 CLIP_SECONDS = 6
@@ -556,6 +557,11 @@ def transcode_url(original: str) -> str:
     return f"{head}/wikipedia/commons/transcoded/{tail}/{PurePosixPath(tail).name}.{VIDEO_TRANSCODE}"
 
 
+def video_url(info: dict) -> str:
+    """The original when it is no larger than 1080p (Commons makes no 1080p version of it), else the 1080p version."""
+    return info["url"] if info["width"] <= VIDEO_WIDTH else transcode_url(info["url"])
+
+
 def clip_start(duration: float | None) -> float:
     """Where the clip is cut from: CLIP_START_SECONDS in, earlier in a video too short for that (from its start when it is
     shorter than a clip)."""
@@ -575,8 +581,8 @@ def _fetch_video(path: Path, info: dict) -> None:
         raise RuntimeError("ffmpeg not found (install the ffmpeg extension)")
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="wafer-sample-") as work:
-        source, clip = Path(work) / "source.webm", Path(work) / path.name
-        retry_rate_limited(path.name, lambda: _download_file(transcode_url(info["url"]), source, max_bytes=VIDEO_MAX_BYTES))
+        source, clip = Path(work) / "source", Path(work) / path.name
+        retry_rate_limited(path.name, lambda: _download_file(video_url(info), source, max_bytes=VIDEO_MAX_BYTES))
         run_external(clip_args(ffmpeg, source, clip, clip_start(info.get("duration"))), timeout=600, capture_output=True, check=True)
         shutil.move(clip, path)
 

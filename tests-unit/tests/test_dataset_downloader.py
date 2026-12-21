@@ -944,3 +944,8 @@ def test_status_counts_coco_images_beside_the_manifest(tmp_path, monkeypatch, ca
 @pytest.mark.parametrize(("duration", "start"), [(None, 20), (88.0, 20), (40.96, 20), (14.0, 8), (3.8, 0)])
 def test_clip_is_cut_as_far_in_as_the_video_allows(duration, start):
     assert dd.clip_start(duration) == start
+
+
+@pytest.mark.parametrize(("width", "url"), [(1920, "https://upload.wikimedia.org/wikipedia/commons/0/08/A.ogv"), (3840, "https://upload.wikimedia.org/wikipedia/commons/transcoded/0/08/A.ogv/A.ogv.1080p.vp9.webm")])
+def test_video_is_fetched_as_the_original_up_to_1080p(width, url):
+    assert dd.video_url({"url": "https://upload.wikimedia.org/wikipedia/commons/0/08/A.ogv?utm_source=x", "width": width}).split("?")[0] == url

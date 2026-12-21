@@ -340,20 +340,23 @@ def mouse(target: str, kind: str = "click", button: str = "left", x: int | None 
     qt_modifiers = _modifiers(modifiers)
     widget, point, receiver, local = _pointer_target(target, x, y)
     receiver, local = _follow_press(kind, widget, point, receiver, local)
-    _later(receiver, lambda: _with_cursor_at(receiver.mapToGlobal(local), lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
+    _later(receiver, lambda: _with_cursor_at(receiver.mapToGlobal(local), receiver, lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
     in_window = widget.mapTo(widget.window(), point)
     return {**_describe(widget), "position": [point.x(), point.y()], "window_position": [in_window.x(), in_window.y()], "deferred": True}
 
 
-def _with_cursor_at(spot: QtCore.QPoint, action: Callable[[], Any]) -> None:
-    """QCursor.pos() answers `spot` while the synthetic input is handled (and the menus it opens stay open), as it would under a
-    real mouse, so a menu opened at the cursor opens where the input went; the real cursor never moves."""
-    real = vars(QtGui.QCursor)["pos"]
-    QtGui.QCursor.pos = staticmethod(lambda *screen: real(*screen) if screen else QtCore.QPoint(spot))
+def _with_cursor_at(spot: QtCore.QPoint, under: QtWidgets.QWidget, action: Callable[[], Any]) -> None:
+    """QCursor.pos() answers `spot` and QApplication.widgetAt(spot) answers `under`, the widget the input went to, while the
+    synthetic input is handled (and the menus it opens stay open), as they would under a real mouse: a menu opened at the
+    cursor opens where the input went, and a window that covers `under` on the screen does not take the input. The real cursor
+    never moves."""
+    real_pos, real_at = vars(QtGui.QCursor)["pos"], vars(QtWidgets.QApplication)["widgetAt"]
+    QtGui.QCursor.pos = staticmethod(lambda *screen: real_pos(*screen) if screen else QtCore.QPoint(spot))
+    QtWidgets.QApplication.widgetAt = staticmethod(lambda *at: under if (at[0] if len(at) == 1 else QtCore.QPoint(*at)) == spot else real_at(*at))
     try:
         action()
     finally:
-        QtGui.QCursor.pos = real
+        QtGui.QCursor.pos, QtWidgets.QApplication.widgetAt = real_pos, real_at
 
 
 def wheel(target: str, dy: int = 0, dx: int = 0, x: int | None = None, y: int | None = None, modifiers: str = "") -> dict:

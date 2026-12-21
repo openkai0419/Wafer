@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from wikitools.shoot import pen
 
@@ -262,22 +262,6 @@ def clip_frames(path: Path, size: tuple[int, int], fps: int = 30, cover: bool = 
             out.wait()
         if not count:
             raise RuntimeError(f"ffmpeg read no frame of {path.name}")
-
-
-def animation_frames(path: Path, size: tuple[int, int], fps: int = 30) -> Iterator[Image.Image]:
-    """The frames of an animated picture `fps` times a second by its own frame times, filling `size` (2x px, cover, as the
-    GridViewer's cells draw it), looping."""
-    frames, ends = [], []
-    with Image.open(path) as image:
-        for k in range(image.n_frames):
-            image.seek(k)
-            frames.append(ImageOps.fit(image.convert("RGB"), size, Image.LANCZOS))
-            ends.append((ends[-1] if ends else 0) + image.info.get("duration", 100))
-    n = 0
-    while True:
-        t = n * 1000 / fps % ends[-1]
-        yield frames[next(k for k, end in enumerate(ends) if t < end)]
-        n += 1
 
 
 def poster(frame: Image.Image, name: str) -> None:

@@ -11,9 +11,9 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, leaf, print_window, window_rect
-from wikitools.shoot.compose import G, KEY_INK, THEMES, animation_frames, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, save_within, video
+from wikitools.shoot.compose import G, KEY_INK, THEMES, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, save_within, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
-from wikitools.shoot.photos import PHOTOS, animation
+from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video_menu_viewer"]
 WIDTH = 560  # the widest picture a plugin's item holds, CSS px
@@ -26,7 +26,6 @@ GRID_LABELS = ("Video Grid", "Autoplay")
 VIEWER_LABEL = "Video Viewer"
 PLAYER = "VideoViewerWidget"
 CELL = "MpvCellWidget"
-ANIMATED = "AnimatedCellWidget"  # the animated picture after the videos, which plays all the time
 VIEWER_CLIP = "clip_1.mp4"
 # the FileViewer's options the menu shows, put back to their defaults: the widget's attribute, its default and the command that turns it
 VIEWER_DEFAULTS = {"looping": (True, "vview.toggle_loop"), "pause_in_background": (False, "vview.toggle_pause_in_background")}
@@ -41,10 +40,11 @@ FRAME_STEP_WAIT = 0.04  # s for mpv to step a frame and report its position
 
 # the GridViewer film: the mouse plays each video in turn by pointing at it and keeps it playing by selecting it
 GRID_HEIGHT = 130  # row height, CSS px
+PICKED = 3  # the videos the mouse selects: as many as play at once by default (Max Playback Slots), so none stops
 STEP = (0.6, 0.4, 0.4)  # s: moving to a video, pointing at it before the click, after the click
 START = 0.6  # s before the mouse first moves
 CLICK_RING = 0.18  # s the ring of a click spreads
-ABOVE = 60  # CSS px above the videos' row where the mouse rests, in the photos of the row above
+ABOVE = 28  # CSS px above the GridViewer where the mouse rests, off the videos so that none plays
 KEY_LIT = 0.24  # s the Ctrl key stays lit round a Ctrl + click
 
 
@@ -76,12 +76,14 @@ def fit(app: App, target: str) -> tuple[int, int, int, int]:
 
 
 def grid_shots(app: App) -> None:
-    """The GridViewer at its end, where the videos follow every photo, as it stands before any click and after each one:
-    vgrid_0 (none selected), vgrid_1 (the first video), vgrid_2 (and the second, Ctrl + click)... The videos then play in
-    the shots, but the film lays its own frames over them."""
+    """The GridViewer showing the videos and nothing else (a search for their type), so that no picture of another plugin
+    is in the film, as it stands before any click and after each one: vgrid_0 (none selected), vgrid_1 (the first video),
+    vgrid_2 (and the second, Ctrl + click)... up to PICKED. The videos then play in the shots, but the film lays its own frames
+    over them."""
     app.at_scale(2.0)
     app.size(*GUESS)
     scenes.scope(app, leaf("GridViewer"), 1, every_folder=True)
+    app.query([{"filter": "text", "params": {"keywords": " ".join(VIDEO_TYPES)}}])
     app.layout(leaf("GridViewer"), "justified", GRID_HEIGHT)
     fit(app, "GridView")
     app.open(clips()[0], select_folder=False, scroll_grid=True, show_viewer=False)
@@ -91,12 +93,12 @@ def grid_shots(app: App) -> None:
     app.go("grid.clear_selection")
     time.sleep(3)
     app.idle()
-    app.shot("vgrid_0", settle=False)  # the animated picture after the videos never stops
+    app.shot("vgrid_0", settle=False)  # a video under the mouse would never stop
     cells = sorted(record("vgrid_0")[CELL], key=lambda b: (b[1], b[0]))
     if len(cells) != len(clips()):
-        raise RuntimeError(f"ext_video: the GridViewer's end shows {len(cells)} videos, not the {len(clips())} of the photo folder")
+        raise RuntimeError(f"ext_video: the GridViewer shows {len(cells)} videos, not the {len(clips())} of the photo folder")
     gx, gy = record("vgrid_0")["GridView"][0][:2]
-    for k, (x, y, w, h, _) in enumerate(cells, 1):
+    for k, (x, y, w, h, _) in enumerate(cells[:PICKED], 1):
         app.mouse("GridView", x - gx + w // 2, y - gy + h // 2, modifiers="Ctrl" if k > 1 else "")
         time.sleep(1.5)
         app.shot(f"vgrid_{k}", settle=False)
@@ -104,6 +106,7 @@ def grid_shots(app: App) -> None:
         if selected != k:
             raise RuntimeError(f"ext_video: {selected} files are selected after clicking {k} videos")
     app.go("grid.clear_selection")
+    app.clear_query()
 
 
 def viewer_shots(app: App) -> None:
@@ -240,9 +243,9 @@ def viewer_film() -> None:
 
 def grid_plan(cells: list, gx: int, gy: int) -> tuple[list, list, list]:
     """When each video starts (s), the mouse's path [(t, x, y)] in CSS px of the GridViewer, and the clicks [(t, ctrl)]:
-    from the row above the first video, onto each video in turn, then up off them."""
-    first = cells[0]
-    rest = (first[0] - gx + first[2] * 0.4, first[1] - gy - ABOVE)
+    from above the GridViewer, onto each video in turn, then up off them."""
+    first, top = cells[0], -ABOVE
+    rest = (first[0] - gx + first[2] * 0.4, top)
     path, starts, clicks = [(0.0, *rest)], [], []
     t = START
     for k, (x, y, w, h, _) in enumerate(cells):
@@ -255,7 +258,7 @@ def grid_plan(cells: list, gx: int, gy: int) -> tuple[list, list, list]:
         clicks.append((t, k > 0))
         t += STEP[2]
     last = cells[-1]
-    away = (last[0] - gx + last[2] * 0.6, last[1] - gy - ABOVE)
+    away = (last[0] - gx + last[2] * 0.6, top)
     path += [(t, *path[-1][1:]), (t + STEP[0], *away)]
     return starts, path, clicks
 
@@ -269,16 +272,15 @@ def at(path: list, t: float) -> tuple[float, float]:
 
 
 def grid_film() -> None:
-    """The GridViewer at its videos: the mouse points at each video, which starts playing in its cell, and selects it (the
-    first by a click, the others by Ctrl + click), so that they all keep playing side by side. The Ctrl key below lights
+    """The GridViewer of videos: the mouse points at each of the first PICKED, which starts playing in its cell, and selects
+    it (the first by a click, the others by Ctrl + click), so that they all keep playing side by side. The Ctrl key below lights
     while it is held."""
     data = record("vgrid_0")
     gx, gy = data["GridView"][0][:2]
-    cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))
+    cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
     starts, path, clicks = grid_plan(cells, gx, gy)
     shots = [load(f"vgrid_{k}").crop((gx * 2, gy * 2, (gx + BOX[0]) * 2, (gy + BOX[1]) * 2)) for k in range(len(cells) + 1)]
-    players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips(), cells, strict=True)]
-    loops = [((x, y), animation_frames(animation(), (w * 2, h * 2), FPS)) for x, y, w, h, _ in data.get(ANIMATED, [])]
+    players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]
     arrow = cursor()
     keys = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
     stack, writers = films("ext_video_grid", (BOX[0] * 2 + G * 4, BOX[1] * 2 + G * 4))
@@ -289,8 +291,6 @@ def grid_film() -> None:
             for (x, y, _, _, _), start, player in zip(cells, starts, players, strict=True):
                 if t >= start:
                     picture.paste(next(player), ((x - gx) * 2, (y - gy) * 2))
-            for (x, y), loop in loops:
-                picture.paste(next(loop), ((x - gx) * 2, (y - gy) * 2))
             mx, my = at(path, t)
             spot = (int((G + mx) * 2), int((G + my) * 2))
             since = next((t - c for c, _ in clicks if 0 <= t - c < CLICK_RING), None)

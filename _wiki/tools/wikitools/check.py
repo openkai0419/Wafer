@@ -54,7 +54,7 @@ RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Manager P
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
 RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
 RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
-RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*><ul>(.*?)</ul></div>', re.S)
+RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*>.*?<ul>(.*?)</ul></div>', re.S)
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 

@@ -285,7 +285,7 @@ def test_a_written_command_page_stops_the_build(wiki, tmp_path):
         build(wiki, tmp_path / "site", version="1.0")
 
 
-LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards related"[^>]*><ul><li><a href="([\w-]+)\.html">(.*?)</a>')
+LEAD_THEN_CARD = re.compile(r'<p class="lead"[^>]*>.*?</p>\s*<div class="cards related"[^>]*><p><small>.*?</small></p><ul><li><a href="([\w-]+)\.html">(.*?)</a>')
 
 
 def with_command_panel(wiki: Path) -> None:

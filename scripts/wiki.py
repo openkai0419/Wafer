@@ -74,7 +74,7 @@ def run_serve(args: argparse.Namespace) -> int:
     from wikitools.serve import serve
 
     root = args.root.resolve()
-    serve(root, ROOT / ".temp" / "wiki-serve", args.port, browser=not args.no_browser)
+    serve(root, ROOT / ".temp" / "wiki-serve", args.port, browser=not args.no_browser, host=args.host)
     return 0
 
 
@@ -134,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     shoot_parser.set_defaults(run=run_shoot)
     serve_parser = commands.add_parser("serve", help="preview the site and reload the browser when the sources change")
     serve_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    serve_parser.add_argument("--host", default="0.0.0.0", help="127.0.0.1: this PC only")
     serve_parser.add_argument("--port", type=int, default=8765)
     serve_parser.add_argument("--no-browser", action="store_true", help="only print the address")
     serve_parser.set_defaults(run=run_serve)

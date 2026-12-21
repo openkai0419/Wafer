@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import json
 import os
 import socket
@@ -13,6 +14,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from wafer.app.webui.backend.server import is_rebinding_safe_host, loopback_host_headers
+from wafer.app.webui.settings import browse_url
 from wikitools import check
 from wikitools.lists import load, load_panels
 from wikitools.parts import WikiError
@@ -122,16 +125,47 @@ class Handler(SimpleHTTPRequestHandler):
         except ConnectionError:
             pass
 
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        if self.server.host_allowed(self.headers.get("Host", "")):
+            return True
+        self.send_error(403, "host is not allowed")
+        return False
+
     def log_message(self, format, *args) -> None:
         pass
 
 
 class Server(ThreadingHTTPServer):
+    """Checks the Host header as the WebUI does, so a page on another site cannot read the wiki through DNS rebinding."""
+
     allow_reuse_address = False  # on Windows it lets a second server listen on a port already in use
 
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):  # else Windows lets 0.0.0.0 and 127.0.0.1 share one port
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+        self.loopback = loopback_host_headers(self.server_address[0], self.server_address[1])
 
-def make_server(out: Path, state: State, port: int) -> ThreadingHTTPServer:
-    return Server(("127.0.0.1", port), partial(Handler, directory=str(out), state=state))
+    def host_allowed(self, host_header: str) -> bool:
+        return host_header in self.loopback if self.loopback is not None else is_rebinding_safe_host(host_header)
+
+
+def make_server(out: Path, state: State, port: int, host: str) -> ThreadingHTTPServer:
+    return Server((host, port), partial(Handler, directory=str(out), state=state))
+
+
+def addresses(host: str, port: int) -> list[str]:
+    """The address to open on this PC, then, when listening on every interface, the ones a phone opens."""
+    lines = [f"{browse_url(host, port)}/ (this PC)"]
+    if host == "0.0.0.0":
+        for ip in sorted({info[4][0] for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}):
+            address = ipaddress.ip_address(ip)
+            if not address.is_loopback and not address.is_link_local:
+                tailscale = address in ipaddress.ip_network("100.64.0.0/10")
+                lines.append(f"http://{ip}:{port}/ ({'Tailscale' if tailscale else 'LAN'})")
+    return lines
 
 
 def rebuild(root: Path, out: Path, state: State) -> None:
@@ -169,7 +203,7 @@ def load_tools() -> str:
     return "" if result.returncode == 0 else f"tools failed to load, still serving the previous tools:\n{result.stderr.strip()}"
 
 
-def run(root: Path, out: Path, port: int, browser: bool) -> int:
+def run(root: Path, out: Path, port: int, browser: bool, host: str = "127.0.0.1") -> int:
     """Serves until Ctrl+C (returns 0) or until the tools change and load (returns RESTART). Returns NO_PORT when another
     program holds the port."""
     sources = Watcher([root / name for name in WATCHED])
@@ -179,13 +213,13 @@ def run(root: Path, out: Path, port: int, browser: bool) -> int:
     state = State()
     rebuild(root, out, state)
     try:
-        server = make_server(out, state, port)
+        server = make_server(out, state, port, host)
     except OSError as exc:
         sys.stdout.write(f"cannot listen on port {port} (in use?): {exc}\n")
         return NO_PORT
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
-    sys.stdout.write(f"{url} (Ctrl+C to stop)\n")
+    url = f"{browse_url(host, server.server_address[1])}/"
+    sys.stdout.write("".join(f"{line}\n" for line in addresses(host, server.server_address[1])) + "Ctrl+C to stop\n")
     sys.stdout.flush()
     if browser:
         webbrowser.open(url)
@@ -216,13 +250,13 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None:
+def serve(root: Path, out: Path, port: int = 8765, browser: bool = True, host: str = "0.0.0.0") -> None:
     """Runs the server in a child process and starts a new one on the same port when the tools change."""
     port = port or free_port()
     tools = Watcher([TOOLS], "*.py")
     while True:
         tools.changed()
-        command = [sys.executable, "-m", "wikitools.serve", str(root), str(out), str(port), "1" if browser else "0"]
+        command = [sys.executable, "-m", "wikitools.serve", str(root), str(out), str(port), "1" if browser else "0", host]
         child = subprocess.Popen(command, env={**tools_env(), TOOLS_MARK: tools.mark()})
         try:
             code = child.wait()
@@ -248,9 +282,9 @@ def serve(root: Path, out: Path, port: int = 8765, browser: bool = True) -> None
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    root, out, port, browser = argv
+    root, out, port, browser, host = argv
     try:
-        return run(Path(root), Path(out), int(port), browser == "1")
+        return run(Path(root), Path(out), int(port), browser == "1", host)
     except KeyboardInterrupt:
         return 0
 

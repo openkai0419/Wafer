@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def test_reload_script_only_in_served_pages(tmp_path):
     out = tmp_path / "site"
     build(root, out)
     assert "__version" not in (out / "intro.html").read_text("utf-8")
-    server = make_server(out, State(), 0)
+    server = make_server(out, State(), 0, "127.0.0.1")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         base = f"http://127.0.0.1:{server.server_address[1]}"
@@ -112,17 +113,17 @@ def test_a_build_crash_shows_where_it_happened(tmp_path, capsys):
 
 
 def test_a_second_server_cannot_take_a_port_in_use(tmp_path):
-    first = make_server(tmp_path, State(), 0)
+    first = make_server(tmp_path, State(), 0, "127.0.0.1")
     try:
         with pytest.raises(OSError):
-            make_server(tmp_path, State(), first.server_address[1]).server_close()
+            make_server(tmp_path, State(), first.server_address[1], "0.0.0.0").server_close()
     finally:
         first.server_close()
 
 
 @pytest.mark.timeout(120)
 def test_serve_stops_when_its_port_is_in_use(tmp_path, capfd):
-    taken = make_server(tmp_path, State(), 0)
+    taken = make_server(tmp_path, State(), 0, "127.0.0.1")
     try:
         serve_module.serve(make_wiki(tmp_path), tmp_path / "site", taken.server_address[1], browser=False)
     finally:
@@ -216,7 +217,7 @@ def test_serve_restarts_on_the_same_port_when_the_tools_change(tmp_path):
     port = free_port()
     browser, opened = browser_recorder(tmp_path)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tools), *sys.path]), "BROWSER": browser}
-    script = "import sys; from pathlib import Path; from wikitools.serve import serve; serve(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]))"
+    script = "import sys; from pathlib import Path; from wikitools.serve import serve; serve(Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3]), host='127.0.0.1')"
     log = (tmp_path / "serve.log").open("wb")
     process = subprocess.Popen([sys.executable, "-c", script, str(root), str(tmp_path / "site"), str(port)], env=env, stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
@@ -251,3 +252,41 @@ def test_serve_restarts_on_the_same_port_when_the_tools_change(tmp_path):
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
         process.wait(timeout=10)
         log.close()
+
+
+@pytest.mark.parametrize(
+    ("host", "header", "allowed"),
+    [
+        ("127.0.0.1", "127.0.0.1:{port}", True),
+        ("127.0.0.1", "localhost:{port}", True),
+        ("127.0.0.1", "192.168.1.5:{port}", False),
+        ("127.0.0.1", "evil.example.com:{port}", False),
+        ("0.0.0.0", "192.168.1.5:{port}", True),
+        ("0.0.0.0", "100.110.1.2:{port}", True),
+        ("0.0.0.0", "mypc:{port}", True),
+        ("0.0.0.0", "mypc.tail1234.ts.net:{port}", True),
+        ("0.0.0.0", "evil.example.com:{port}", False),
+    ],
+)
+def test_host_header_is_checked_as_the_webui_does(tmp_path, host, header, allowed):
+    server = make_server(tmp_path, State(), 0, "127.0.0.1")
+    server.loopback = serve_module.loopback_host_headers(host, server.server_address[1])
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        port = server.server_address[1]
+        request = urllib.request.Request(f"http://127.0.0.1:{port}{VERSION_PATH}", headers={"Host": header.format(port=port)})
+        try:
+            status = urllib.request.urlopen(request, timeout=5).status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert status == (200 if allowed else 403)
+
+
+def test_addresses_list_the_phone_addresses_only_on_every_interface():
+    assert serve_module.addresses("127.0.0.1", 8765) == ["http://127.0.0.1:8765/ (this PC)"]
+    lines = serve_module.addresses("0.0.0.0", 8765)
+    assert lines[0] == "http://127.0.0.1:8765/ (this PC)"
+    assert all(line.endswith(("(LAN)", "(Tailscale)")) for line in lines[1:])

@@ -242,7 +242,8 @@ class MenuPage:
         body = [f"<h1>{bilingual(entry.ja, entry.en)}</h1>{lead}\n{card}"]
         toc = []
         if entry.menu:
-            where = "<i></i>".join(f"<span>{escape(name)}</span>" for name in entry.menu.split("/"))
+            where = "<i></i></span><span>".join(map(escape, entry.menu.split("/")))
+            where = f"<span>{where}</span>"
             rows = page_rows(self.app, self.page)
             body.append(f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>')
             body.append(self.box(rows))

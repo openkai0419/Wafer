@@ -191,11 +191,8 @@ class Converter:
         if PATH_SEPARATOR not in text:
             return
         names = [name.strip() for name in text.split(PATH_SEPARATOR)]
-        children = [element("span", [names[0]])]
-        for name in names[1:]:
-            children += [element("i", []), element("span", [name])]
         node.attrs = [("class", "path")]
-        node.children = children
+        node.children = [element("span", [name, element("i", [])]) for name in names[:-1]] + [element("span", [names[-1]])]
 
     def link(self, node):
         href = node.get("href") or ""

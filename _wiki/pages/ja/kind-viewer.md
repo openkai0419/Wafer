@@ -33,4 +33,4 @@ zip Plugin・animated Plugin・video Plugin は **Viewer Priority** の初期設
 | zip | [zip](extension-zip.md) | オン | ZIP ファイルの中のファイルの表示 |
 | animated | [animated](extension-animated.md) | オン | アニメーション画像の繰り返し再生 |
 | [video](extension-video.md#viewer-video) | [video](extension-video.md) | オン | 動画の再生 |
-| image | 組み込み | いつもオン | ほかの ViewerPlugin が引き受けないファイルの表示 |
+| image | 組み込み | いつもオン | ほかのプラグインが引き受けないファイルの表示 |

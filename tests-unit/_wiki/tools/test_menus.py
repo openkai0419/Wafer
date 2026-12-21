@@ -175,7 +175,7 @@ def test_a_menu_the_app_does_not_have_stops_the_build():
 
 def test_a_page_draws_its_menu_in_order_under_a_row_of_headings_without_check_marks(wiki, tmp_path):
     html = built(wiki, tmp_path)
-    assert '<div class="where"><span lang="ja">メニュー</span><span lang="en">Menu</span><b class="path"><span>Widgets</span><i></i><span>Pad</span></b></div>' in html
+    assert '<div class="where"><span lang="ja">メニュー</span><span lang="en">Menu</span><b class="path"><span>Widgets<i></i></span><span>Pad</span></b></div>' in html
     menu = menu_of(html)
     assert menu.startswith('<div class="mi hd" data-noindex><span class="nm"><span lang="ja">名前</span>')
     order = re.findall(r'<div class="ml">(\w+)</div>|<b class="nm">([^<]+)</b>|(<hr class="ms">)|<button class="nm"[^>]*>([^<]+)</button>', menu)

@@ -31,7 +31,9 @@ lead: Folder Tree Panel で選択したフォルダから収集したファイ�
 
 Ctrl キーを押しながらホイールを回すと、サムネイルのサイズを変更できます。上に回すと拡大、下に回すと縮小します。1 目盛りで 1.1 倍ずつ変わります。右ボタンを押したままホイールを回しても、同じように変更できます。
 
-サムネイルサイズは、Justified では行の高さ、Masonry では列の幅の目安です。GridViewer Panel の幅に合わせて変わり、パネルの幅を変えても 1 行に並ぶ数はおおよそ同じです。メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.scale_reset)」をご覧ください。
+サムネイルサイズは、Justified では行の高さ、Masonry では列の幅の目安です。GridViewer Panel の幅に合わせて変わり、パネルの幅を変えても 1 行に並ぶ数はおおよそ同じです。メニューの **Widgets › GridViewer › Reset Scale** を選択すると、初期設定のサイズに戻ります。
+
+※ **Reset Scale** について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.scale_reset)」をご覧ください。
 
 ※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#keep-position)」をご覧ください。
 
@@ -79,13 +81,15 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 右ボタンを押したままホイールクリックすると、レイアウトと並ぶ向きが順に切り替わります。
 
+※ **Layout** について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#layout)」をご覧ください。
+
 ※ 切り替わる順について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.cycle_orientation)」をご覧ください。
 
 ※ И と N では横にスクロールします。
 
 ※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
-※ additional_layout の Justified (Optimized) Plugin と Partition (Aspect) Plugin は初期設定で無効です。[Plugin Manager Panel](panel-plugin-manager.md) でこの 2 つをオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
+※ additional_layout のレイアウトのうち、Justified (Optimized)・Partition (Aspect) は初期設定では使えません。[Plugin Manager Panel](panel-plugin-manager.md) で Justified (Optimized) Plugin・Partition (Aspect) Plugin をオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
 
 ※ ファイルの並べ替えは Search Panel で行います。くわしくは「[Search Panel](panel-search.md)」をご覧ください。
 
@@ -105,11 +109,13 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ 初期設定ではオフです。
 
+※ **Sync with FileViewer** について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.sync_file_viewer)」をご覧ください。
+
 ※ GridViewer Panel を操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。
 
 ※ メニューの **Widgets › GridViewer › Scroll Anchor** から、ファイルを合わせる位置（中央か上端か）を選択できます。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#scroll-anchor)」をご覧ください。
 
-※ FileViewer Panel の List Mode にある Sync とは別の設定です。
+※ FileViewer Panel の **List Mode** にある **Sync** とは別の設定です。
 
 ## 動画・アニメーション画像を再生する {#play data-alias="動画 再生 プレビュー 自動再生 音量 GIF アニメーション video animated Autoplay"}
 
@@ -123,7 +129,11 @@ GridViewer Panel の中でも動画とアニメーション画像を再生でき
 
 ファイルにマークを付けると、サムネイルの上にバッジが表示されます。メニューの **Widgets › GridViewer › Show overlay badges** をオフにすると、バッジが表示されなくなります。
 
-メニューの **Widgets › GridViewer › Overlay badge size** のオプションで、バッジのサイズを変更できます。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
+メニューの **Widgets › GridViewer › Overlay badge size** のオプションで、バッジのサイズを変更できます。
+
+※ **Show overlay badges** について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_overlay)」をご覧ください。
+
+※ **Overlay badge size** のオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.set_overlay_size)」をご覧ください。
 
 ※ マークの付け方について、くわしくは「[Selection Commands](commands-selection.md#mark)」をご覧ください。
 

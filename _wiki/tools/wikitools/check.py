@@ -85,7 +85,7 @@ def _text(node: Node | str) -> str:
     if node.get("lang") == "en":
         return ""
     if "path" in (node.get("class") or "").split():
-        return PATH_SEPARATOR.join(_text(c).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i"))
+        return PATH_SEPARATOR.join(_text(c).strip() for c in node.children)
     return "".join(_text(c) for c in node.children)
 
 
@@ -244,7 +244,7 @@ def check_menu_names(site: Site, app: lists.AppLists) -> list[Finding]:
         for node, _ in _walk(parse(body.html)):
             if not _has_class(node, "path"):
                 continue
-            names = tuple(_text(c).strip() for c in node.children if not (isinstance(c, Node) and c.tag == "i"))
+            names = tuple(_text(c).strip() for c in node.children)
             if names[0] in tops and names not in paths:
                 found.append(Finding(page, RULE_MENU_NAME, PATH_SEPARATOR.join(names)))
     return found

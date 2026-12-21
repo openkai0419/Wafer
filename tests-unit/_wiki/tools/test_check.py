@@ -192,7 +192,7 @@ MENU_APP = AppLists(
 
 
 def path_page(*names: str) -> Site:
-    inner = "<i></i>".join(f"<span>{name}</span>" for name in names)
+    inner = "".join(f"<span>{name}<i></i></span>" for name in names[:-1]) + f"<span>{names[-1]}</span>"
     return site_of(f'<p>メニューの <b class="path">{inner}</b> を選択すると戻ります。</p>')
 
 

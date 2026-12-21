@@ -113,7 +113,7 @@ def test_inline_number():
 
 def test_menu_path():
     html = render("## S {#s}\n\n**Widgets › FolderTree › Add Folder**\n").html
-    assert '<b class="path"><span>Widgets</span><i></i><span>FolderTree</span><i></i><span>Add Folder</span></b>' in html
+    assert '<b class="path"><span>Widgets<i></i></span><span>FolderTree<i></i></span><span>Add Folder</span></b>' in html
 
 
 def test_plain_bold():
@@ -178,7 +178,7 @@ def squash(html):
 def test_table_headers_and_row_headers():
     html = squash(render("## S {#s}\n\n| 操作 | 動作 |\n|---|---|\n| **A › B** | z |\n").html)
     assert '<th scope="col">操作</th><th scope="col">動作</th>' in html
-    assert '<th scope="row"><b class="path"><span>A</span><i></i><span>B</span></b></th><td>z</td>' in html
+    assert '<th scope="row"><b class="path"><span>A<i></i></span><span>B</span></b></th><td>z</td>' in html
 
 
 def test_table_inside_details():

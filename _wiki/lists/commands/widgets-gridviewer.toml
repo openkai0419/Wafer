@@ -95,7 +95,7 @@ size = { ja = "バッジのサイズです。4〜40 の数値を指定でき、�
 
 ["grid.toggle_cell_overlay"]
 ja = """
-拡張機能に入っている [grid_overlay](kind-grid_overlay.md) の種類のプラグインがサムネイルに重ねて描く表示を、プラグインごとに表示／非表示にします。
+拡張機能に入っている [OverlayPlugin](kind-grid_overlay.md) のうち、サムネイルに重ねて描くものの表示を、プラグインごとに表示／非表示にします。
 
 マークのバッジは **Show overlay badges** で切り替えます。Wafer の拡張機能には、この種類のプラグインはありません。
 """
@@ -165,7 +165,7 @@ ja = """
 ja = """
 GridViewer Panel のレイアウトと、ファイルの並ぶ向きを選択します。
 
-上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout の Justified (Optimized)・Partition (Aspect) は初期設定で無効です。くわしくは「[GridViewer Panel](panel-grid.md#layout)」をご覧ください。
+上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout のレイアウトのうち、Justified (Optimized)・Partition (Aspect) は初期設定では使えません。くわしくは「[GridViewer Panel](panel-grid.md#layout)」をご覧ください。
 """
 
 ["grid.layout_justified"]

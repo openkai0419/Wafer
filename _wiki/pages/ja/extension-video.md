@@ -70,15 +70,15 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### できること {#viewer-video-actions}
 
-- ホイールで音量を変更できます。ホイールに割り当てられたコマンドは [Volume Up](commands-widgets-video.md#vview.volume_up)・[Volume Down](commands-widgets-video.md#vview.volume_down) で、音量は [GridViewer Panel](panel-grid.md) の動画とは別です。
-- ホイールクリックで、再生／一時停止を切り替えられます。ホイールクリックに割り当てられたコマンドは [Play/Pause](commands-widgets-video.md#vview.toggle_pause) です。
-- 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。右ボタンを押したままのクリックに割り当てられたコマンドは [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) です。
+- ホイールで音量を変更できます。ホイールには [Volume Up Command](commands-widgets-video.md#vview.volume_up)・[Volume Down Command](commands-widgets-video.md#vview.volume_down) が割り当てられています。音量は [GridViewer Panel](panel-grid.md) の動画とは別です。
+- ホイールクリックで、再生／一時停止を切り替えられます。ホイールクリックには [Play/Pause Command](commands-widgets-video.md#vview.toggle_pause) が割り当てられています。
+- 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。右ボタンを押したままのクリックには [Contain/Cover Command](commands-widgets-video.md#vview.toggle_fit_mode) が割り当てられています。
 - 操作バーは、マウスを 3 秒動かさないと消えます。
 - シーク・コマ送り・消音・再生速度は、[Widgets › Video (Viewer) Plugin](#command-widgets-video-viewer) のコマンドで操作できます。
 - 初期設定では繰り返し再生します。メニューの [**Widgets › Video › Loop**](commands-widgets-video.md#vview.toggle_loop) をオフにすると、最後のコマで止まります。
 - メニューの [**Widgets › Video › Pause in Background**](commands-widgets-video.md#vview.toggle_pause_in_background) をオンにすると、Wafer 以外のアプリを操作している間は一時停止し、Wafer に戻ると再開します。初期設定ではオフです。
 
-※ マウスの操作は「[操作の割り当て](bindings.md)」で変更できます。
+※ マウスの操作は変更できます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
 ## CommandPlugin {#command data-alias="コマンド メニュー"}
 

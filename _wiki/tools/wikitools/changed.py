@@ -17,6 +17,7 @@ BUILD_INPUTS = ("_wiki", "_resources/key_bindings/standard.json", "_resources/mo
 MEDIA = re.compile(r"media/[^\"'\s,)]+")
 LINK = re.compile(r"href=\"([\w-]+)\.html")
 MAIN = re.compile(r"<main\b.*</main>", re.S)
+PAGER = re.compile(r"<nav class=\"pager\b.*?</nav>", re.S)  # names its neighbours from the contents only, which their text does not change
 
 
 def git(repo: Path, *args: str) -> bytes:
@@ -67,5 +68,5 @@ def changed_pages(repo: Path, out: Path, work: Path, base: str = BASE) -> set[st
     pages = {name for name, html in now.items() if name not in before or before[name].read_text("utf-8") != html}
     media = {name.removeprefix("_wiki/") for name in files if name.startswith("_wiki/media/")}
     pages |= {name for name, html in now.items() if loads(html) & media}
-    linking = {name for name, html in now.items() if set(LINK.findall(MAIN.search(html)[0])) & pages}
+    linking = {name for name, html in now.items() if set(LINK.findall(PAGER.sub("", MAIN.search(html)[0]))) & pages}
     return pages | linking

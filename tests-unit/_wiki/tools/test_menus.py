@@ -78,7 +78,7 @@ NOTES = '''complete = true
 
 ["pad.pick"]
 ja = """
-選択します。Padパネルと Other Viewパネルで使います。
+選択します。Pad Panel と Other View Panel で使います。
 
 二段落目です。
 """
@@ -235,8 +235,8 @@ def test_a_command_with_options_gets_a_button_and_a_box_of_each_option_its_initi
 
 def test_names_of_other_panels_link_to_their_pages_but_not_the_pages_own(wiki, tmp_path):
     pick = row_of(built(wiki, tmp_path), "pad.pick")
-    assert '<a href="panel-other.html">Other Viewパネル</a>' in pick
-    assert "Padパネルと" in pick and "panel-pad.html" not in pick
+    assert '<a href="panel-other.html">Other View Panel</a>' in pick
+    assert "Pad Panel と" in pick and "panel-pad.html" not in pick
 
 
 def test_a_picture_of_a_description_is_a_framed_figure(wiki, tmp_path):
@@ -264,14 +264,14 @@ def test_the_commands_no_menu_shows_sit_under_the_panel_they_work_in_then_under_
     keys = tmp_path / "_resources" / "key_bindings" / "standard.json"
     keys.write_text(json.dumps({"items": [{"key": {"key": "D"}, "scopes": {"PadView": {"id": "pad.drag", "args": {}}}}]}), encoding="utf-8")
     html = built(wiki, tmp_path, NO_MENU_PAGE)
-    sections = re.findall(r'<section id="([^"]+)"><h2><span lang="ja">([^<]+)</span>.*?</h2>\n<p><span lang="ja">(.*?)</span>.*?</p>(.*?)</section>', html, re.S)
+    sections = re.findall(r'<section id="([^"]+)"><h2>(?:<span lang="ja">)?([^<]+).*?</h2>\n<p><span lang="ja">(.*?)</span>.*?</p>(.*?)</section>', html, re.S)
     found = [(ident, name, lead, re.findall(r'<b class="nm">([^<]+)</b>', box)) for ident, name, lead, box in sections]
     assert found == [
         ("any-panel", "すべてのパネル", "どのパネルでも動くコマンドです。", ["New", "All"]),
-        ("pad", "Padパネル", '<a href="panel-pad.html">Padパネル</a>で動くコマンドです。', ["Drag Out"]),
-        ("other-view", "Other Viewパネル", '<a href="panel-other.html">Other Viewパネル</a>で動くコマンドです。', ["Flip"]),
+        ("pad", "Pad Panel", '<a href="panel-pad.html">Pad Panel</a> で動くコマンドです。', ["Drag Out"]),
+        ("other-view", "Other View Panel", '<a href="panel-other.html">Other View Panel</a> で動くコマンドです。', ["Flip"]),
     ]
-    assert "D キー" in html and "（Padパネル）" not in html  # noqa: RUF001
+    assert "D キー" in html and "（Pad Panel）" not in html  # noqa: RUF001
     toc = html.split('<ul class="toc">', 1)[1].split("</ul>", 1)[0]
     assert re.findall(r'href="#([^"]+)"', toc) == ["any-panel", "pad", "other-view"]
 
@@ -330,7 +330,7 @@ def test_a_note_or_option_without_ja_stops_the_build(wiki, tmp_path):
 
 
 def test_the_panel_names_of_descriptions_are_checked_like_written_text(wiki, tmp_path):
-    write_notes(wiki, NOTES.replace("大きさの順です。", "OtherViewパネルで大きさの順です。"))
+    write_notes(wiki, NOTES.replace("大きさの順です。", "OtherView Panel で大きさの順です。"))
     site = build(wiki, tmp_path / "site", version="1.0")
     found = check.check_text(site, lists.load_panels(wiki))
     assert [(f.page, f.rule) for f in found] == [(PAGE, check.RULE_UNKNOWN_PANEL)]

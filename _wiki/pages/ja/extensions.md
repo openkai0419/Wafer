@@ -3,7 +3,7 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 ## 拡張機能をインストールする {#install data-alias="インストール 入れ方 導入 plugin manager プラグイン"}
 
-[メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
+[メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
 
 1. インストールする拡張機能を探す
 
@@ -13,27 +13,27 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
     ボタンが **Restart Required** に変わり、押せなくなります。インストールは次の再起動で行われます。
 
-3. Plugin Managerパネルの **Restart** をクリックする
+3. Plugin Manager Panel の **Restart** をクリックする
 
     再起動後にインストールが始まります。完了まで数分かかる場合があります。
 
-![Plugin Managerパネル](plugin_manager)
+![Plugin Manager Panel](plugin_manager)
 
 ## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Collector Parser 収集 Collectors Default for New Databases Per-Database Assignment Delete data Save Revert Restart"}
 
-[Plugin Managerパネル](panel-plugin-manager.md)で、インストールした拡張機能のプラグインと、データベースごとに使う [CollectorPlugin](kind-collector.md)・[ParserPlugin](kind-parser.md) を有効にできます。
+[Plugin Manager Panel](panel-plugin-manager.md) で、インストールした拡張機能のプラグインと、データベースごとに使う [CollectorPlugin](kind-collector.md)・[ParserPlugin](kind-parser.md) を有効にできます。
 
-拡張機能のカードには、プラグインの行（1）が並びます。チェックを付けたプラグインが Wafer で使われます。**Collectors** タブの **Default for New Databases**（2）は、新しく追加するデータベースで使う CollectorPlugin・ParserPlugin の初期設定です。**Per-Database Assignment**（3）では、データベースごとに使う CollectorPlugin・ParserPlugin を選択します。
+拡張機能のカードには、プラグインの行（1）が並びます。チェックを付けたプラグインが Wafer で使われます。**Collectors** Tab の **Default for New Databases**（2）は、新しく追加するデータベースで使う CollectorPlugin・ParserPlugin の初期設定です。**Per-Database Assignment**（3）では、データベースごとに使う CollectorPlugin・ParserPlugin を選択します。
 
 **Save**（4）をクリックすると変更が保存され、再起動の確認の画面が表示されます。**Restart** をクリックすると Wafer が再起動し、変更が反映されます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
-※ 再起動の確認で **Not Now** をクリックしたときは、あとで Plugin Managerパネルの **Restart** をクリックすると反映されます。
+※ 再起動の確認で **Not Now** をクリックしたときは、あとで Plugin Manager Panel の **Restart** をクリックすると反映されます。
 
 ※ **Per-Database Assignment** で CollectorPlugin・ParserPlugin のチェックを外して保存するときは、確認の画面が表示されます。**Delete data** をオンにすると収集した情報が消え、そのプラグインをもう一度有効にしたときに収集し直されます。**Delete data** がオフなら情報は残り、もう一度有効にするとそのまま使えます。
 
-![Plugin Managerパネルのプラグインの行と Collectors タブ](plugin_settings)
+![Plugin Manager Panel のプラグインの行と Collectors Tab](plugin_settings)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 
@@ -63,4 +63,4 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 | [duplicate](extension-duplicate.md) | 重複ファイルの検出 |
 | [mapping](extension-mapping.md) | 似ているファイルをまとめたマップ表示 |
 | [additional_filters](extension-additional_filters.md) | 日付や正規表現による絞り込み |
-| [additional_layout](extension-additional_layout.md) | [GridViewerパネル](panel-grid.md)のレイアウトの追加 |
+| [additional_layout](extension-additional_layout.md) | [GridViewer Panel](panel-grid.md) のレイアウトの追加 |

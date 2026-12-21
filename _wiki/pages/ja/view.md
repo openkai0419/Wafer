@@ -7,28 +7,28 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ※ パネルの配置は変更できます。くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
 
-<figure><div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" loading="lazy" alt="Viewer の画面。1 Toolbarパネル、2 Folder Treeパネル、3 Searchパネル、4 GridViewerパネル、5 FileViewerパネル、6 MetaViewerパネル"></div>
-<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbarパネル</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">Folder Treeパネル</a></span><span><i class="n">3</i><a href="panel-search.md">Searchパネル</a></span><span><i class="n">4</i><a href="panel-grid.md">GridViewerパネル</a></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewerパネル</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewerパネル</a></span></figcaption></figure>
+<figure><div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" loading="lazy" alt="Viewer の画面。1 Toolbar Panel、2 Folder Tree Panel、3 Search Panel、4 GridViewer Panel、5 FileViewer Panel、6 MetaViewer Panel"></div>
+<figcaption><span><i class="n">1</i><a href="panel-toolbar.md">Toolbar Panel</a></span><span><i class="n">2</i><a href="panel-folder-tree.md">Folder Tree Panel</a></span><span><i class="n">3</i><a href="panel-search.md">Search Panel</a></span><span><i class="n">4</i><a href="panel-grid.md">GridViewer Panel</a></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewer Panel</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewer Panel</a></span></figcaption></figure>
 
 ## ファイルを表示する {#show data-alias="開く 表示 ダブルクリック 情報 プレビュー GridViewer FileViewer MetaViewer"}
 
-[GridViewerパネル](panel-grid.md)のファイル（1）をダブルクリックすると、FileViewerパネル（2）に表示されます。そのファイルの情報は MetaViewerパネル（3）に表示されます。
+[GridViewer Panel](panel-grid.md) のファイル（1）をダブルクリックすると、FileViewer Panel（2）に表示されます。そのファイルの情報は MetaViewer Panel（3）に表示されます。
 
-※ 1 回クリックするとファイルが選択されます。FileViewerパネルには表示されません。
+※ 1 回クリックするとファイルが選択されます。FileViewer Panel には表示されません。
 
-※ 表示される情報について、くわしくは「[MetaViewerパネル](panel-meta-viewer.md)」をご覧ください。
+※ 表示される情報について、くわしくは「[MetaViewer Panel](panel-meta-viewer.md)」をご覧ください。
 
-![GridViewerパネルでダブルクリックしたファイルが FileViewerパネルに表示され、その情報が MetaViewerパネルに表示されたところ](view_flow)
+![GridViewer Panel でダブルクリックしたファイルが FileViewer Panel に表示され、その情報が MetaViewer Panel に表示されたところ](view_flow)
 
 ## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
 
-初期設定では GridViewerパネルに並んでいる順に FileViewerパネルで次・前のファイルを表示できます。FileViewerパネルにカーソルを合わせて ↓ キーを押すと次のファイル、↑ キーを押すと前のファイルを表示します。FileViewerパネルの右半分をクリックすると次のファイル、左半分をクリックすると前のファイルに切り替わります。
+初期設定では GridViewer Panel に並んでいる順に FileViewer Panel で次・前のファイルを表示できます。FileViewer Panel にカーソルを合わせて ↓ キーを押すと次のファイル、↑ キーを押すと前のファイルを表示します。FileViewer Panel の右半分をクリックすると次のファイル、左半分をクリックすると前のファイルに切り替わります。
 
-![FileViewerパネルの右半分と左半分をクリックして次・前のファイルを表示したところ](next)
+![FileViewer Panel の右半分と左半分をクリックして次・前のファイルを表示したところ](next)
 
 ## ファイルの種類ごとの表示 {#types data-alias="種類 形式 拡張子 対応 画像 動画 アニメーション GIF APNG 再生 音量 シークバー 拡大 縮小 ズーム image video animated"}
 
-FileViewerパネルはファイルの種類に合わせた拡張機能で表示します。種類ごとにできる操作が違います。
+FileViewer Panel はファイルの種類に合わせた拡張機能で表示します。種類ごとにできる操作が違います。
 
 | 種類 | 表示する拡張機能 | できる操作 |
 |---|---|---|
@@ -38,15 +38,15 @@ FileViewerパネルはファイルの種類に合わせた拡張機能で表示�
 
 ※ 拡張機能の image をインストールしていないと、画像はサムネイル用の小さいもので表示されます。video をインストールしていないと、動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
-## FileViewerパネルで操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
+## FileViewer Panel で操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
 
-FileViewerパネルでは次の操作ができます。
+FileViewer Panel では次の操作ができます。
 
 | 操作 | 動作 |
 |---|---|
-| Space キー | FileViewerパネルだけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
+| Space キー | FileViewer Panel だけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
 | [メニュー](menu.md)の [**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を選択 | スライドショーを開始<br>もう一度選択すると止まる |
 
 ※ キーの操作はカーソルのあるパネルに効きます。
 
-※ くわしくは「[FileViewerパネル](panel-content-viewer.md)」をご覧ください。
+※ くわしくは「[FileViewer Panel](panel-content-viewer.md)」をご覧ください。

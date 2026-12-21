@@ -176,9 +176,15 @@ def load_panels(root: Path) -> list[dict]:
     return panels
 
 
+PANEL_WORD = "Panel"  # after a panel's name, in both languages, as Plugin is after a plugin's
+COMMANDS_WORD = "Commands"  # after a menu's place, naming its command page
+OLD_PANEL_WORD = "パネル"  # the Japanese name the search still finds a panel by
+
+
 def panel_name(panel: dict) -> tuple[str, str]:
-    """A panel's name in the wiki, (ja, en): its name in the app, then パネル."""
-    return f"{panel['app']}パネル", f"{panel['app']} panel"
+    """A panel's name in the wiki, (ja, en): its name in the app, then Panel."""
+    name = f"{panel['app']} {PANEL_WORD}"
+    return name, name
 
 
 def menu_panels(app: "AppLists") -> dict[str, str]:
@@ -435,21 +441,21 @@ def related_pages(lists: AppLists, panels: list[dict]) -> Related:
 
 
 def link_title(entry: CommandPage) -> tuple[str, str]:
-    """The words of a link or card to a command page, (ja, en): its menu, then のコマンド."""
+    """The words of a link or card to a command page, (ja, en): its menu, then Commands."""
     if not entry.menu:
         return entry.ja, entry.en
     path = " › ".join(entry.menu.split("/"))
-    return f"{path} のコマンド", f"{path} commands"
+    return f"{path} {COMMANDS_WORD}", f"{path} {COMMANDS_WORD}"
 
 
 def _where(binding: Binding, own: str) -> tuple[str, str]:
     """Where a binding works, (ja, en); nothing when it works everywhere or only in `own`, the panel the page is about."""
     if binding.outside:
         names = binding.outside
-        return "（" + "・".join(f"{name}パネル" for name in names) + "以外）", " (not in the " + ", ".join(names) + " panel)"
+        return "（" + "・".join(f"{name} {PANEL_WORD}" for name in names) + " 以外）", " (not in the " + ", ".join(f"{name} {PANEL_WORD}" for name in names) + ")"
     if binding.only and binding.only != (own,):
         names = binding.only
-        return "（" + "・".join(f"{name}パネル" for name in names) + "）", " (" + ", ".join(names) + " panel)"
+        return "（" + "・".join(f"{name} {PANEL_WORD}" for name in names) + "）", " (" + ", ".join(f"{name} {PANEL_WORD}" for name in names) + ")"
     return "", ""
 
 
@@ -498,8 +504,9 @@ def kind_title(kind: str) -> str:
 
 
 def page_aliases(panels: list[dict]) -> dict[str, str]:
-    """Page id -> the words the search also finds a panel page by."""
-    return {PANEL_PAGE.format(p["page"]): f"{p['app']} {p.get('alias', '')}".strip() for p in panels}
+    """Page id -> the words the search also finds a panel page by: its name in the app, its Japanese name (〇〇パネル) and
+    the aliases of panels.toml."""
+    return {PANEL_PAGE.format(p["page"]): f"{p['app']} {p['app']}{OLD_PANEL_WORD} {p.get('alias', '')}".strip() for p in panels}
 
 
 def _nav_pages(items: Iterable) -> Iterator[str]:

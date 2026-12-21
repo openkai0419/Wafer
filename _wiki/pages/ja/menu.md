@@ -3,9 +3,9 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## メニューを表示する {#open data-alias="メニューを開く 出す 右クリック 右クリックメニュー ハンバーガー 三本線 All Menu menu"}
 
-[Toolbarパネル](panel-toolbar.md)のメニューボタンをクリックすると、メニューが表示されます。[GridViewerパネル](panel-grid.md)と [FileViewerパネル](panel-content-viewer.md)では右クリックでも同じメニューを表示できます。
+[Toolbar Panel](panel-toolbar.md) のメニューボタンをクリックすると、メニューが表示されます。[GridViewer Panel](panel-grid.md) と [FileViewer Panel](panel-content-viewer.md) では右クリックでも同じメニューを表示できます。
 
-※ [Folder Treeパネル](panel-folder-tree.md)では右クリックでフォルダ用のメニューが表示されます。
+※ [Folder Tree Panel](panel-folder-tree.md) では右クリックでフォルダ用のメニューが表示されます。
 
 ※ メニューの呼び出しはほかのボタンやキーにも割り当てられます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
@@ -13,7 +13,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## 項目を選択する {#choose data-alias="サブメニュー 選択 たどる 矢印 表記 見方"}
 
-項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Managerパネル](panel-plugin-manager.md)が表示されます。
+項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
 
 ![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
 
@@ -23,7 +23,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ※ **Save** では実行されません。**Reset** をクリックすると、画面のオプションが初期値に戻ります。
 
-※ 画像は GridViewerパネルの **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer のコマンド](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+※ 画像は GridViewer Panel の **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
 ![Widgets › GridViewer の AutoScroll の項目の右にあるボタンと、クリックすると表示されるオプションの画面](menu_options)
 
@@ -34,7 +34,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 | [File](commands-file.md) | ファイルの表示、コピー、名前の変更など |
 | [Selection](commands-selection.md) | 選択したファイルの表示、マーク、名前の一括変更、ファイル情報の再収集 |
 | [Query](commands-query.md) | 検索・絞り込み・並べ替え |
-| [Widgets](commands-widgets.md) | パネルごとの機能、Plugin Managerパネルなど管理用のパネルの表示 |
+| [Widgets](commands-widgets.md) | パネルごとの機能、Plugin Manager Panel など管理用のパネルの表示 |
 | [Panel](commands-panel.md) | パネルの表示／非表示、画面レイアウトの変更 |
 | [Workspace](commands-workspace.md) | ウィンドウの画面レイアウト・データベースとフォルダ・検索の保存と切り替え |
 | [Process](commands-process.md) | Viewer・WebUI の起動、Wafer の再起動と終了 |

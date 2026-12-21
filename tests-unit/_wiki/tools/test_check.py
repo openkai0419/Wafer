@@ -27,17 +27,24 @@ def test_stub_pages_are_not_checked():
 
 
 def test_panel_name_must_be_in_the_list():
-    assert "一覧にないパネル名" in rules(check_text(site_of("<p>OtherViewerパネルに表示します。</p>"), PANELS))
-    assert "一覧にないパネル名" not in rules(check_text(site_of("<p>GridViewerパネルに表示します。</p>"), PANELS))
+    assert "一覧にないパネル名" in rules(check_text(site_of("<p>OtherViewer Panel に表示します。</p>"), PANELS))
+    assert "一覧にないパネル名" not in rules(check_text(site_of("<p>GridViewer Panel に表示します。</p>"), PANELS))
 
 
 def test_a_panel_name_is_written_as_the_app_writes_it_spaces_and_all():
-    assert check_text(site_of("<p>Folder Managerパネルに表示します。</p>"), PANELS) == []
-    assert "一覧にないパネル名" in rules(check_text(site_of("<p>FolderManagerパネルに表示します。</p>"), PANELS))
+    assert check_text(site_of("<p>Folder Manager Panel に表示します。</p>"), PANELS) == []
+    assert "一覧にないパネル名" in rules(check_text(site_of("<p>FolderManager Panel に表示します。</p>"), PANELS))
+
+
+def test_a_name_with_the_japanese_word_after_it_is_stopped():
+    for old in ("GridViewerパネルに表示します。", "「Widgets › GridViewer のコマンド」をご覧ください。", "Panel メニューの順です。", "**Order** タブで選択します。", "AutoScroll コマンドを実行します。"):
+        assert rules(check_text(site_of(f"<p>{old}</p>"), PANELS)) == {check.RULE_JAPANESE_SUFFIX}, old
+    for plain in ("Widgets › Video (Viewer) Plugin のコマンドで操作できます。", "3. メニューの項目を選択します。", "パネルを開きます。"):
+        assert check_text(site_of(f"<p>{plain}</p>"), PANELS) == [], plain
 
 
 def test_english_spans_are_left_out():
-    html = '<p><span lang="ja">GridViewerパネルで開きます。</span><span lang="en">Opens in the GridViewパネル.</span></p>'
+    html = '<p><span lang="ja">GridViewer Panel で開きます。</span><span lang="en">Opens in the GridView Panel.</span></p>'
     assert check_text(site_of(html), PANELS) == []
 
 

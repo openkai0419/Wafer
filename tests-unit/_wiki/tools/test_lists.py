@@ -108,9 +108,9 @@ def test_a_binding_scope_without_a_panel_stops_the_lists(tmp_path):
 
 def test_the_panels_of_a_binding_follow_it_unless_the_page_is_that_panels():
     outside = binding_html(Binding("Shift + クリック", "Shift + click", outside=("Mapping",)))
-    assert '<span lang="ja">Shift + クリック</span><span lang="en">Shift + click</span><small><span lang="ja">（Mappingパネル以外）</span>' in outside
+    assert '<span lang="ja">Shift + クリック</span><span lang="en">Shift + click</span><small><span lang="ja">（Mapping Panel 以外）</span>' in outside
     only = Binding("F キー", "F", only=("Folder Tree",))
-    assert '<small><span lang="ja">（Folder Treeパネル）</span>' in binding_html(only)
+    assert '<small><span lang="ja">（Folder Tree Panel）</span>' in binding_html(only)
     assert binding_html(only, "Folder Tree") == '<kbd><span lang="ja">F キー</span><span lang="en">F</span></kbd>'
 
 
@@ -164,8 +164,8 @@ def test_panels_are_named_as_the_app_and_in_the_folders_of_the_panel_menu(tmp_pa
     panels = [{"page": "map", "app": "Map View"}, {"page": "pad", "app": "Pad View"}]
     app = app_lists(commands=[command("panel.pad", "Pad View"), command("panel.map", "Map View")], panels=[{"id": "Pad View"}, {"id": "Map View"}], menus=menus)
     assert lists.nav_items(app, panels, "panels") == [
-        (*lists.PANEL_FOLDERS["Core"], [("panel-pad", "Pad Viewパネル", "Pad View panel")]),
-        (*lists.PANEL_FOLDERS["Plugin"], [("panel-map", "Map Viewパネル", "Map View panel")]),
+        (*lists.PANEL_FOLDERS["Core"], [("panel-pad", "Pad View Panel", "Pad View Panel")]),
+        (*lists.PANEL_FOLDERS["Plugin"], [("panel-map", "Map View Panel", "Map View Panel")]),
     ]
 
 
@@ -252,7 +252,7 @@ def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):
     assert '<div class="mi" id="file.open">' in html
     assert "このページは準備中です。" in (out / "panel-pad.html").read_text("utf-8")
     nav = (out / "intro.html").read_text("utf-8")
-    assert '<a href="panel-pad.html"><span lang="ja">Pad Viewパネル</span><span lang="en">Pad View panel</span></a>' in nav
+    assert '<a href="panel-pad.html">Pad View Panel</a>' in nav
     row = next(r for r in site.index if r["u"] == "commands-file.html#file.open")
     assert row["p"] == ["コマンド / File", "Commands / File"]
 
@@ -266,13 +266,13 @@ def test_pager_reaches_the_list_pages_and_names_a_command_page_like_its_cards(wi
     assert 'href="extension-' + EXTENSION + '.html" rel="next"' in (out / "intro.html").read_text("utf-8")
     pad = (out / "panel-pad.html").read_text("utf-8")
     assert f'href="extension-{EXTENSION}.html" rel="prev"' in pad
-    assert '<a href="commands-file.html" rel="next"><b><span lang="ja">次のページ</span><span lang="en">Next</span></b><span><span lang="ja">File のコマンド</span>' in pad
+    assert '<a href="commands-file.html" rel="next"><b><span lang="ja">次のページ</span><span lang="en">Next</span></b><span>File Commands</span>' in pad
     assert 'rel="next"' not in (out / "commands-no-menu.html").read_text("utf-8")
 
 
 def test_panel_alias_is_searchable_on_a_written_panel_page(wiki, tmp_path):
     (wiki / "pages" / "ja").mkdir(parents=True)
-    (wiki / "pages" / "ja" / "panel-pad.md").write_text("title: Pad Viewパネル\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
+    (wiki / "pages" / "ja" / "panel-pad.md").write_text("title: Pad View Panel\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
     site = build(wiki, tmp_path / "site", version="1.0")
     row = next(r for r in site.index if r["u"] == "panel-pad.html")
     assert "Pad View" in row["a"] and "パッド" in row["a"]
@@ -305,11 +305,11 @@ def card_of(html: str) -> tuple[str, str] | None:
 def test_a_panel_page_and_the_page_of_its_widgets_menu_link_to_each_other_right_after_the_lead(wiki, tmp_path):
     with_command_panel(wiki)
     (wiki / "pages" / "ja").mkdir(parents=True)
-    (wiki / "pages" / "ja" / "panel-own.md").write_text("title: Own Viewパネル\nlead: 並べます。\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
+    (wiki / "pages" / "ja" / "panel-own.md").write_text("title: Own View Panel\nlead: 並べます。\n\n## 開く {#open}\n\n開きます。\n", encoding="utf-8")
     out = tmp_path / "site"
     build(wiki, out, version="1.0")
     target, words = card_of((out / "panel-own.html").read_text("utf-8"))
-    assert target == "commands-widgets-ownview" and "Widgets › OwnView のコマンド" in words
+    assert target == "commands-widgets-ownview" and "Widgets › OwnView Commands" in words
     assert card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))[0] == "panel-own"
 
 

@@ -1,7 +1,7 @@
 # Widgets › GridViewer のページ（commands-widgets-gridviewer）の説明。キーはコマンドの id、サブメニューは「名前/」。
 # コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
 complete = true
-lead = { ja = "GridViewerパネルでファイルを選択し、スクロール・レイアウト・バッジの表示を変更するコマンドです。" }
+lead = { ja = "GridViewer Panel でファイルを選択し、スクロール・レイアウト・バッジの表示を変更するコマンドです。" }
 
 ["grid.click_select_at_pos"]
 ja = """
@@ -24,7 +24,7 @@ ja = """
 
 ["grid.select_all"]
 ja = """
-GridViewerパネルのすべてのファイルを選択します。
+GridViewer Panel のすべてのファイルを選択します。
 """
 
 ["grid.clear_selection"]
@@ -34,12 +34,12 @@ ja = """
 
 ["grid.show_at_pos"]
 ja = """
-カーソルの位置のファイルを FileViewerパネルに表示します。選択は変わりません。
+カーソルの位置のファイルを FileViewer Panel に表示します。選択は変わりません。
 """
 
 ["file.show_file"]
 ja = """
-選択しているファイルを FileViewerパネルに表示します。
+選択しているファイルを FileViewer Panel に表示します。
 
 複数のファイルを選択しているときは、最後に選択したファイルを表示します。
 """
@@ -68,14 +68,14 @@ multiplier = { ja = "ホイールの 1 目盛り（メニューから選択し�
 ja = """
 1 行下へスクロールします。
 
-GridViewerパネルの中央にあるファイルのすぐ下の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を上端に合わせます。И・N では次の列へスクロールします。
+GridViewer Panel の中央にあるファイルのすぐ下の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を上端に合わせます。И・N では次の列へスクロールします。
 """
 
 ["grid.move_to_prev_row"]
 ja = """
 1 行上へスクロールします。
 
-GridViewerパネルの中央にあるファイルのすぐ上の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を下端に合わせます。И・N では前の列へスクロールします。
+GridViewer Panel の中央にあるファイルのすぐ上の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を下端に合わせます。И・N では前の列へスクロールします。
 """
 
 ["grid.toggle_overlay"]
@@ -105,67 +105,67 @@ name = { ja = "表示を切り替えるプラグインの名前です。空欄�
 
 ["grid.sync_file_viewer"]
 ja = """
-FileViewerパネルでファイルを表示するたびに、そのファイルの位置まで GridViewerパネルをスクロールします。
+FileViewer Panel でファイルを表示するたびに、そのファイルの位置まで GridViewer Panel をスクロールします。
 
-オンにすると、今 FileViewerパネルに表示しているファイルの位置まで、すぐにスクロールします。合わせる位置は **Scroll Anchor** で選択できます。GridViewerパネルを操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。GridViewerパネルが隠れている間に表示したファイルの位置へは、GridViewerパネルが表示されたときにスクロールします。
+オンにすると、今 FileViewer Panel に表示しているファイルの位置まで、すぐにスクロールします。合わせる位置は **Scroll Anchor** で選択できます。GridViewer Panel を操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。GridViewer Panel が隠れている間に表示したファイルの位置へは、GridViewer Panel が表示されたときにスクロールします。
 
-FileViewerパネルの List Mode にある Sync とは別の設定です。サムネイルサイズの変更などのあとにどのファイルを残すかは、**Keep Position** で選択します。
+FileViewer Panel の List Mode にある Sync とは別の設定です。サムネイルサイズの変更などのあとにどのファイルを残すかは、**Keep Position** で選択します。
 """
 
 ["Keep Position/"]
 ja = """
-サムネイルサイズやレイアウトを変更したときや、検索・並べ替えでファイルが変わったときに、どのファイルを GridViewerパネルに見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
+サムネイルサイズやレイアウトを変更したときや、検索・並べ替えでファイルが変わったときに、どのファイルを GridViewer Panel に見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
 
-GridViewerパネルのサイズを変更したときも同じです。Folder Treeパネルでフォルダを切り替えたときは、この設定によらず、最後に選択したファイルまでスクロールします。そのファイルが無ければ先頭を表示します。
+GridViewer Panel のサイズを変更したときも同じです。Folder Tree Panel でフォルダを切り替えたときは、この設定によらず、最後に選択したファイルまでスクロールします。そのファイルが無ければ先頭を表示します。
 
-FileViewerパネルのファイルに合わせてスクロールする **Sync with FileViewer** とは別の設定です。
+FileViewer Panel のファイルに合わせてスクロールする **Sync with FileViewer** とは別の設定です。
 """
 
 ["grid.keep_center_index"]
 ja = """
-GridViewerパネルの中央にあったファイルと、先頭から数えて同じ順番のファイルを、同じ位置に表示します。
+GridViewer Panel の中央にあったファイルと、先頭から数えて同じ順番のファイルを、同じ位置に表示します。
 
 並べ替えたあとは別のファイルがその位置に来ます。
 """
 
 ["grid.keep_center_path"]
 ja = """
-GridViewerパネルの中央にあったファイルを、同じ位置に表示します。
+GridViewer Panel の中央にあったファイルを、同じ位置に表示します。
 
 そのファイルが無くなったとき（検索で外れたときなど）は、**Center Item (Index)** と同じように動きます。
 """
 
 ["grid.keep_selection"]
 ja = """
-最後に選択したファイルを、GridViewerパネルの同じ位置に表示します。
+最後に選択したファイルを、GridViewer Panel の同じ位置に表示します。
 
 そのファイルが見えていなかったときは、そのファイルまでスクロールします。合わせる位置は **Scroll Anchor** で選択できます。ファイルを選択していないときや、そのファイルが無くなったときは、**Center Item (Index)** と同じように動きます。
 """
 
 ["Scroll Anchor/"]
 ja = """
-ファイルの位置まで自動でスクロールするとき、そのファイルを GridViewerパネルのどこに合わせるかを選択します。初期設定は **Center** です。
+ファイルの位置まで自動でスクロールするとき、そのファイルを GridViewer Panel のどこに合わせるかを選択します。初期設定は **Center** です。
 
-**Sync with FileViewer**・**Keep Position** の **Selection**・**Next Row**・**Prev Row** と、Folder Treeパネルでフォルダを切り替えたときに使われます。メニューの **Selection › Scroll to GridViewer** を選択すると、GridViewerパネルはファイルの位置までスクロールし、ここで選択した位置に合わせます。
+**Sync with FileViewer**・**Keep Position** の **Selection**・**Next Row**・**Prev Row** と、Folder Tree Panel でフォルダを切り替えたときに使われます。メニューの **Selection › Scroll to GridViewer** を選択すると、GridViewer Panel はファイルの位置までスクロールし、ここで選択した位置に合わせます。
 """
 
 ["grid.scroll_anchor_top"]
 ja = """
-ファイルを GridViewerパネルの上端に合わせます。
+ファイルを GridViewer Panel の上端に合わせます。
 
 И では左端、N では右端に合わせます。**Prev Row** では前の行を下端に合わせます。
 """
 
 ["grid.scroll_anchor_center"]
 ja = """
-ファイルを GridViewerパネルの中央に合わせます。
+ファイルを GridViewer Panel の中央に合わせます。
 """
 
 ["Layout/"]
 ja = """
-GridViewerパネルのレイアウトと、ファイルの並ぶ向きを選択します。
+GridViewer Panel のレイアウトと、ファイルの並ぶ向きを選択します。
 
-上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout の Justified (Optimized)・Partition (Aspect) は初期設定で無効です。くわしくは「[GridViewerパネル](panel-grid.md#layout)」をご覧ください。
+上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout の Justified (Optimized)・Partition (Aspect) は初期設定で無効です。くわしくは「[GridViewer Panel](panel-grid.md#layout)」をご覧ください。
 """
 
 ["grid.layout_justified"]
@@ -226,32 +226,32 @@ ja = """
 ja = """
 左から右へ並べ、行の端まで来ると下の行へ続けます。
 
-![Z (↘) の向きに並んだ GridViewerパネル](orientation_z)
+![Z (↘) の向きに並んだ GridViewer Panel](orientation_z)
 """
 
 ["grid.orientation_reverse_z"]
 ja = """
 右から左へ並べ、行の端まで来ると下の行へ続けます。
 
-![S (↙) の向きに並んだ GridViewerパネル](orientation_s)
+![S (↙) の向きに並んだ GridViewer Panel](orientation_s)
 """
 
 ["grid.orientation_n"]
 ja = """
 上から下へ並べ、列の端まで来ると右の列へ続けます。
 
-GridViewerパネルは横にスクロールします。
+GridViewer Panel は横にスクロールします。
 
-![И (↘) の向きに並んだ GridViewerパネル](orientation_n)
+![И (↘) の向きに並んだ GridViewer Panel](orientation_n)
 """
 
 ["grid.orientation_reverse_n"]
 ja = """
 上から下へ並べ、列の端まで来ると左の列へ続けます。
 
-GridViewerパネルは横にスクロールし、右端から始まります。
+GridViewer Panel は横にスクロールし、右端から始まります。
 
-![N (↙) の向きに並んだ GridViewerパネル](orientation_rn)
+![N (↙) の向きに並んだ GridViewer Panel](orientation_rn)
 """
 
 ["grid.cycle_orientation"]
@@ -312,7 +312,7 @@ ratio = { ja = "1 回で縮小する倍率です。サイズをこの数値で�
 ja = """
 サムネイルサイズを、指定したピクセル数に変更します。
 
-Justified では行の高さ、Masonry では列の幅の目安になります。サムネイルサイズは GridViewerパネルの幅に対する割合で保たれるので、パネルの幅を変えると同じ割合でサイズが変わります。
+Justified では行の高さ、Masonry では列の幅の目安になります。サムネイルサイズは GridViewer Panel の幅に対する割合で保たれるので、パネルの幅を変えると同じ割合でサイズが変わります。
 """
 
 ["grid.set_scale".options]
@@ -327,9 +327,9 @@ ja = """
 
 ["grid.toggle_autoscroll"]
 ja = """
-GridViewerパネルを一定の速さで自動でスクロールします。もう一度選択すると止まります。
+GridViewer Panel を一定の速さで自動でスクロールします。もう一度選択すると止まります。
 
-ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。スクロールバーを動かしたときは止まらず、その位置から続けます。サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。GridViewerパネルが隠れている間は止まり、表示されると続きからスクロールします。
+ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。スクロールバーを動かしたときは止まらず、その位置から続けます。サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。GridViewer Panel が隠れている間は止まり、表示されると続きからスクロールします。
 """
 
 ["grid.toggle_autoscroll".options]

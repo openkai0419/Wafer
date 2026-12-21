@@ -19,7 +19,7 @@ from wikitools.parts import Converter, ImageMarkerExtension, Media, WikiError, b
 OPTIONS_PAGE = "menu"  # the page that tells how the options button at the right end of an item works
 OPTIONS_HEADING = "options"  # the heading of that page about it
 OPTIONS_NOTE = f'※ オプションの指定のしかたは「<a href="{OPTIONS_PAGE}.html#{OPTIONS_HEADING}">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
-PLACE_LEAD = ("{}で動くコマンドです。", "Commands that work in the {}.")
+PLACE_LEAD = ("{} で動くコマンドです。", "Commands that work in the {}.")
 ANY_PLACE_LEAD = ("どのパネルでも動くコマンドです。", "Commands that work in every panel.")
 ANY_PLACE_ID = "any-panel"
 HEAD = (("名前", "Name"), ("説明", "Description"), ("オプション", "Options"), ("初期設定の割り当て", "Default"))

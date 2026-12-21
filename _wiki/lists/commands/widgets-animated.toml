@@ -1,2 +1,2 @@
 # Widgets › Animated のページ（commands-widgets-animated）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "FileViewerパネルのアニメーション画像の表示のしかたと、キャッシュの上限を変更するコマンドです。" }
+lead = { ja = "FileViewer Panel のアニメーション画像の表示のしかたと、キャッシュの上限を変更するコマンドです。" }

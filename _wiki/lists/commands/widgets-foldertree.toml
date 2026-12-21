@@ -1,2 +1,2 @@
 # Widgets › FolderTree のページ（commands-widgets-foldertree）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "Folder Treeパネルでフォルダを移動・追加し、フォルダの中のファイルを切り取り・コピーするコマンドです。" }
+lead = { ja = "Folder Tree Panel でフォルダを移動・追加し、フォルダの中のファイルを切り取り・コピーするコマンドです。" }

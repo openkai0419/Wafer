@@ -26,6 +26,9 @@ THEMES = ("dark", "light")
 LIGHT_NAME = re.compile(r"(media\/[^@.\s]+?)(-light)?(?=[@.])")  # as setTheme in theme/wiki.js renames them
 
 RULE_UNKNOWN_PANEL = "一覧にないパネル名"
+RULE_JAPANESE_SUFFIX = "名前の後ろの語が日本語（Panel・Commands・Menu・Tab・Command にする）"
+# A panel, command page, menu, tab or command named with the Japanese word after it; "Plugin のコマンド" (a plugin's commands) is plain words
+JAPANESE_SUFFIX = re.compile(r"[A-Za-z)]パネル|(?<=[A-Za-z])(?<!Plugin) のコマンド|(?<=[A-Za-z*]) ?(?:メニュー|タブ|コマンド)")
 RULE_MENU_NAME = "アプリのメニューに無いメニュー名"
 RULE_ONE_TO_ONE = "画像が等倍でない"
 RULE_UNKNOWN_MEDIA = "載せた画像・動画が media にない"
@@ -43,11 +46,11 @@ RULE_NOTE_EXTRA = "ページに無いコマンドの説明"
 RULE_OPTION_MISSING = "オプションの説明が無い・空"
 RULE_OPTION_EXTRA = "アプリに無いオプションの説明"
 RULE_LEAD_MISSING = "コマンドのページの説明文が無い・空"
-RULE_PANEL_ORDER = "パネルの並びが Panel メニューの順でない"
+RULE_PANEL_ORDER = "パネルの並びが Panel Menu の順でない"
 RULE_PLUGIN_MISSING = "拡張機能のページに無いプラグイン"
 RULE_PLUGIN_EXTRA = "アプリに無いプラグイン"
 RULE_PLUGIN_DEFAULT = "プラグインの初期設定がアプリと違う"
-RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Managerパネルのカードの行の順）でない"
+RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Manager Panel のカードの行の順）でない"
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
 RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
 RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
@@ -105,15 +108,17 @@ def panel_names(panels: list[dict]) -> set[str]:
 
 
 def check_panel_names(page: str, body: Body, panels: list[dict]) -> list[Finding]:
-    """Each "〇〇パネル" names a panel of the Panel menu as the app writes it, spaces and all (`panels`: lists.load_panels)."""
+    """Each "〇〇 Panel" names a panel of the Panel Menu as the app writes it, spaces and all (`panels`: lists.load_panels);
+    and no name takes the Japanese word after it (〇〇パネル, 〇〇 のコマンド, 〇〇 メニュー, 〇〇 タブ, 〇〇 コマンド)."""
     names = sorted(panel_names(panels), key=len, reverse=True)
     found = []
     for text in page_texts(body):
         rest = text
         for name in names:
-            rest = rest.replace(f"{name}パネル", "")
-        if re.search(r"[A-Za-z0-9-]パネル", rest):
+            rest = rest.replace(f"{name} {lists.PANEL_WORD}", "")
+        if re.search(rf"[A-Za-z0-9-] {lists.PANEL_WORD}\b", rest):
             found.append(Finding(page, RULE_UNKNOWN_PANEL, text[:60]))
+        found += [Finding(page, RULE_JAPANESE_SUFFIX, text[max(0, m.start() - 20) : m.end()]) for m in JAPANESE_SUFFIX.finditer(text)]
     return found
 
 

@@ -60,4 +60,4 @@ Wafer のアイコンはタスクバー右端の通知領域にあります。�
 
 ※ メニューの開き方について、くわしくは「[メニューの使い方](menu.md#open)」をご覧ください。
 
-![Process メニューの Quit All](quit)
+![Process Menu の Quit All](quit)

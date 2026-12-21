@@ -1,12 +1,12 @@
 title: video
-lead: GridViewerパネルと FileViewerパネルで動画を再生できます。GridViewerパネルではセルに並べたまま何本も同時に再生できるので、動画を見比べながら探せます。
+lead: GridViewer Panel と FileViewer Panel で動画を再生できます。GridViewer Panel ではセルに並べたまま何本も同時に再生できるので、動画を見比べながら探せます。
 alias: 動画 再生 mpv ムービー おすすめ 使いどころ
 
 ## 含まれているプラグイン {#plugins data-alias="プラグイン 種類 一覧"}
 
 video をインストールすると、次の 4 つのプラグインが加わります。
 
-※ それぞれのオンとオフは、[Plugin Managerパネル](panel-plugin-manager.md)で切り替えられます。くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
+※ それぞれのオンとオフは、[Plugin Manager Panel](panel-plugin-manager.md) で切り替えられます。くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
 
 | 種類 | 名前 |
 |---|---|
@@ -31,9 +31,9 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### 概要 {#grid-video-summary}
 
-[GridViewerパネル](panel-grid.md)のセルの中で、動画を再生できるようにします。動画のセルには Windows のサムネイルを表示し、カーソルを合わせるか選択すると、そのセルの中で再生が始まります。Ctrl + クリックでいくつも選択すると、選択した動画は再生を続けるので、並べて同時に見比べられます。
+[GridViewer Panel](panel-grid.md) のセルの中で、動画を再生できるようにします。動画のセルには Windows のサムネイルを表示し、カーソルを合わせるか選択すると、そのセルの中で再生が始まります。Ctrl + クリックでいくつも選択すると、選択した動画は再生を続けるので、並べて同時に見比べられます。
 
-![GridViewerパネルで、動画のセルを順に選択し、同時に再生しているところ](ext_video_grid)
+![GridViewer Panel で、動画のセルを順に選択し、同時に再生しているところ](ext_video_grid)
 
 #### 対応拡張子 {#grid-video-files}
 
@@ -47,7 +47,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - 選択した動画は、選択を解除するまで再生を続けます。メニューの [**Widgets › Video › Autoplay on Select**](commands-widgets-video.md#vgrid.toggle_select_autoplay) をオフにすると、選択しても再生しません。同時に再生するのは初期設定で 3 つまでで、4 つ目を選択すると最初に選択した動画が止まります。数はメニューの [**Widgets › Video › Max Playback Slots**](commands-widgets-video.md#vgrid.set_max_playback_slots) のオプションで変更できます。
 - メニューの [**Widgets › Video › Autoplay on Appear**](commands-widgets-video.md#vgrid.toggle_appear_autoplay) をオンにすると、画面に表示された動画を、同時に再生する数まで自動で再生します。初期設定ではオフです。数は選択した動画とは別に数え、メニューの [**Widgets › Video › Max Playback Slots**](commands-widgets-video.md#vgrid.set_max_playback_slots) で変更できます。
 - メニューの [**Widgets › Video › Pause in Background**](commands-widgets-video.md#vgrid.toggle_pause_in_background) をオンにすると、Wafer 以外のアプリを操作している間は一時停止し、Wafer に戻ると再開します。初期設定ではオフです。
-- 音も再生します。音量はメニューの [**Widgets › Video › Preview Volume Up**](commands-widgets-video.md#vgrid.volume_up)・[**Preview Volume Down**](commands-widgets-video.md#vgrid.volume_down) で変更でき、[FileViewerパネル](panel-content-viewer.md)の動画とは別です。
+- 音も再生します。音量はメニューの [**Widgets › Video › Preview Volume Up**](commands-widgets-video.md#vgrid.volume_up)・[**Preview Volume Down**](commands-widgets-video.md#vgrid.volume_down) で変更でき、[FileViewer Panel](panel-content-viewer.md) の動画とは別です。
 - 自動で再生する条件・音量・同時に再生する数は、次に起動したときも残ります。
 
 ※ 条件と数を変更するメニューの項目について、くわしくは「[Widgets › Video (Grid) Plugin](#command-widgets-video-grid)」をご覧ください。
@@ -58,9 +58,9 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### 概要 {#viewer-video-summary}
 
-[FileViewerパネル](panel-content-viewer.md)で、動画を再生できるようにします。動画を開くと先頭から再生が始まり、動画の上でマウスを動かすと、下に再生／一時停止・シークバー・時間・音量の操作バーを表示します。
+[FileViewer Panel](panel-content-viewer.md) で、動画を再生できるようにします。動画を開くと先頭から再生が始まり、動画の上でマウスを動かすと、下に再生／一時停止・シークバー・時間・音量の操作バーを表示します。
 
-![FileViewerパネルで動画を再生し、マウスを動かして操作バーを表示しているところ](ext_video_viewer)
+![FileViewer Panel で動画を再生し、マウスを動かして操作バーを表示しているところ](ext_video_viewer)
 
 #### 対応拡張子 {#viewer-video-files}
 
@@ -70,7 +70,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### できること {#viewer-video-actions}
 
-- ホイールで音量を変更できます。ホイールに割り当てられたコマンドは [Volume Up](commands-widgets-video.md#vview.volume_up)・[Volume Down](commands-widgets-video.md#vview.volume_down) で、音量は [GridViewerパネル](panel-grid.md)の動画とは別です。
+- ホイールで音量を変更できます。ホイールに割り当てられたコマンドは [Volume Up](commands-widgets-video.md#vview.volume_up)・[Volume Down](commands-widgets-video.md#vview.volume_down) で、音量は [GridViewer Panel](panel-grid.md) の動画とは別です。
 - ホイールクリックで、再生／一時停止を切り替えられます。ホイールクリックに割り当てられたコマンドは [Play/Pause](commands-widgets-video.md#vview.toggle_pause) です。
 - 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。右ボタンを押したままのクリックに割り当てられたコマンドは [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) です。
 - 操作バーは、マウスを 3 秒動かさないと消えます。
@@ -86,7 +86,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### 概要 {#command-widgets-video-grid-summary}
 
-[GridViewerパネル](panel-grid.md)の動画の音量・自動で再生する条件・同時に再生する数を、メニューから変更できるようにします。項目は Video Grid と Autoplay のラベルの下と、その下の区切りのあとに並び、GridViewerパネルの動画にだけ効きます。
+[GridViewer Panel](panel-grid.md) の動画の音量・自動で再生する条件・同時に再生する数を、メニューから変更できるようにします。項目は Video Grid と Autoplay のラベルの下と、その下の区切りのあとに並び、GridViewer Panel の動画にだけ効きます。
 
 ![Widgets › Video のメニューの、Video Grid と Autoplay の部分](ext_video_menu_grid)
 
@@ -107,13 +107,13 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - [Autoplay on Select](commands-widgets-video.md#vgrid.toggle_select_autoplay)・[Autoplay on Hover](commands-widgets-video.md#vgrid.toggle_hover_autoplay)・[Autoplay on Appear](commands-widgets-video.md#vgrid.toggle_appear_autoplay) で、選択した動画・カーソルを合わせた動画・画面に表示された動画を、それぞれ自動で再生するか切り替えられます。初期設定では、画面に表示された動画だけがオフです。
 - [Pause in Background](commands-widgets-video.md#vgrid.toggle_pause_in_background) で、Wafer 以外のアプリを操作している間、一時停止するか切り替えられます。初期設定ではオフです。
 
-※ くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。
+※ くわしくは「[Widgets › Video Commands](commands-widgets-video.md)」をご覧ください。
 
 ### Widgets › Video (Viewer) {#command-widgets-video-viewer data-default="オン" data-alias="Widgets/Video シーク コマ送り"}
 
 #### 概要 {#command-widgets-video-viewer-summary}
 
-[FileViewerパネル](panel-content-viewer.md)の動画を、メニューから操作できるようにします。項目は Video Viewer のラベルの下に並び、FileViewerパネルの動画にだけ効きます。
+[FileViewer Panel](panel-content-viewer.md) の動画を、メニューから操作できるようにします。項目は Video Viewer のラベルの下に並び、FileViewer Panel の動画にだけ効きます。
 
 ![Widgets › Video のメニューの、Video Viewer の部分](ext_video_menu_viewer)
 
@@ -135,4 +135,4 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - [Loop](commands-widgets-video.md#vview.toggle_loop) で、繰り返し再生するか切り替えられます。初期設定ではオンです。
 - [Pause in Background](commands-widgets-video.md#vview.toggle_pause_in_background) で、Wafer 以外のアプリを操作している間、一時停止するか切り替えられます。初期設定ではオフです。
 
-※ くわしくは「[Widgets › Video のコマンド](commands-widgets-video.md)」をご覧ください。
+※ くわしくは「[Widgets › Video Commands](commands-widgets-video.md)」をご覧ください。

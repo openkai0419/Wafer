@@ -49,6 +49,7 @@ RULE_PLUGIN_EXTRA = "アプリに無いプラグイン"
 RULE_PLUGIN_DEFAULT = "プラグインの初期設定がアプリと違う"
 RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Managerパネルのカードの行の順）でない"
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
+RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
 
@@ -165,13 +166,28 @@ def check_motion(page: str, body: Body) -> list[Finding]:
     return found
 
 
+def check_extension_order(page: str, body: Body) -> list[Finding]:
+    """A table whose rows start with links to extension pages lists them in the order of the contents."""
+    found = []
+    for node, _ in _walk(parse(body.html)):
+        if node.tag != "table":
+            continue
+        rows = [n for n, _ in _walk(node.children) if n.tag == "tr"]
+        firsts = [next((c for c in row.children if isinstance(c, Node) and c.tag in ("td", "th")), None) for row in rows]
+        hrefs = [a.get("href") or "" for cell in firsts if cell for a, _ in _walk(cell.children) if a.tag == "a"]
+        names = [m[1] for href in hrefs if (m := re.fullmatch(r"extension-(\w+)\.html", href)) and m[1] in lists.EXTENSIONS]
+        if names != sorted(names, key=lists.EXTENSIONS.index):
+            found.append(Finding(page, RULE_EXTENSION_ORDER, " → ".join(names)))
+    return found
+
+
 def check_text(site: Site, panels: list[dict]) -> list[Finding]:
     """The links to a part of a page, and on every written page the panel names, and one picture, clip or table beside
-    each heading's text, a clip beside a text that tells of motion."""
+    each heading's text, a clip beside a text that tells of motion, tables of extensions in the contents' order."""
     found = check_links(site)
     for page, body in site.pages.items():
         if is_written(body):
-            found += check_panel_names(page, body, panels) + check_aside(page, body) + check_motion(page, body)
+            found += check_panel_names(page, body, panels) + check_aside(page, body) + check_motion(page, body) + check_extension_order(page, body)
     return found
 
 

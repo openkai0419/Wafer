@@ -364,3 +364,13 @@ def test_a_plugin_item_is_read_by_its_own_text_and_named_by_its_item():
 )
 def test_a_clip_or_a_text_without_motion_passes(text, shown):
     assert check_text(site_of(f'<section id="s"><h2>見出し</h2><p>{text}</p>{shown}</section>'), []) == []
+
+
+def test_a_table_of_extensions_follows_the_contents():
+    def table(*names: str) -> str:
+        rows = "".join(f'<tr><th scope="row"><a href="extension-{n}.html">{n}</a></th><td><a href="extension-zip.html">zip</a></td></tr>' for n in names)
+        return f"<table><tr><th>拡張機能</th><th>機能</th></tr>{rows}</table>"
+
+    assert check.check_extension_order("p", Body("t", "", "", table("zip", "exiftool", "additional_layout"), [])) == []
+    found = check.check_extension_order("p", Body("t", "", "", table("exiftool", "zip"), []))
+    assert found == [Finding("p", check.RULE_EXTENSION_ORDER, "exiftool → zip")]

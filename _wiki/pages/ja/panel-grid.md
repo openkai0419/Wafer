@@ -85,7 +85,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。
 
-※ additional_layout の Justified (Optimized) と Partition (Aspect) は初期設定で無効です。[Plugin Managerパネル](panel-plugin-manager.md)でこの 2 つをオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
+※ additional_layout の Justified (Optimized) Plugin と Partition (Aspect) Plugin は初期設定で無効です。[Plugin Managerパネル](panel-plugin-manager.md)でこの 2 つをオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
 
 ※ ファイルの並べ替えは Searchパネルで行います。くわしくは「[Searchパネル](panel-search.md)」をご覧ください。
 

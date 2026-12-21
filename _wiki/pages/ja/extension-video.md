@@ -50,7 +50,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - 音も再生します。音量はメニューの [**Widgets › Video › Preview Volume Up**](commands-widgets-video.md#vgrid.volume_up)・[**Preview Volume Down**](commands-widgets-video.md#vgrid.volume_down) で変更でき、[FileViewerパネル](panel-content-viewer.md)の動画とは別です。
 - 自動で再生する条件・音量・同時に再生する数は、次に起動したときも残ります。
 
-※ 条件と数を変更するメニューの項目について、くわしくは「[Widgets › Video (Grid)](#command-widgets-video-grid)」をご覧ください。
+※ 条件と数を変更するメニューの項目について、くわしくは「[Widgets › Video (Grid) Plugin](#command-widgets-video-grid)」をご覧ください。
 
 ## ViewerPlugin {#viewer data-alias="ビューア 再生"}
 
@@ -74,7 +74,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - ホイールクリックで、再生／一時停止を切り替えられます。ホイールクリックに割り当てられたコマンドは [Play/Pause](commands-widgets-video.md#vview.toggle_pause) です。
 - 右ボタンを押したままクリックすると、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。右ボタンを押したままのクリックに割り当てられたコマンドは [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) です。
 - 操作バーは、マウスを 3 秒動かさないと消えます。
-- シーク・コマ送り・消音・再生速度は、[Widgets › Video (Viewer)](#command-widgets-video-viewer) のコマンドで操作できます。
+- シーク・コマ送り・消音・再生速度は、[Widgets › Video (Viewer) Plugin](#command-widgets-video-viewer) のコマンドで操作できます。
 - 初期設定では繰り返し再生します。メニューの [**Widgets › Video › Loop**](commands-widgets-video.md#vview.toggle_loop) をオフにすると、最後のコマで止まります。
 - メニューの [**Widgets › Video › Pause in Background**](commands-widgets-video.md#vview.toggle_pause_in_background) をオンにすると、Wafer 以外のアプリを操作している間は一時停止し、Wafer に戻ると再開します。初期設定ではオフです。
 

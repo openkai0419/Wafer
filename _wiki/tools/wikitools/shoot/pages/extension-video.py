@@ -11,12 +11,11 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, leaf, print_window, window_rect
-from wikitools.shoot.compose import G, KEY_INK, THEMES, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, save_within, video
+from wikitools.shoot.compose import G, KEY_INK, THEMES, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video_menu_viewer"]
-WIDTH = 560  # the widest picture a plugin's item holds, CSS px
 FPS = 30
 FILM = 9.0  # s
 BOX = (678, 400)  # the panel each film shows, CSS px: a film of the text column (790) less its mat
@@ -310,7 +309,8 @@ def grid_film() -> None:
 
 
 def menu_parts() -> None:
-    """The Video submenu cut at its labels: from Video Grid to the end of Autoplay, and from Video Viewer to its end."""
+    """The Video submenu cut at its labels: from Video Grid to the end of Autoplay, and from Video Viewer to its end, each on
+    the mat in both themes as the other menus are."""
     data, image = record("vmenu_0"), menu("vmenu_0")
     labels = {b[4]: b for b in data.get("QLabel", []) if b[4] in (*GRID_LABELS, VIEWER_LABEL)}
     missing = [name for name in (*GRID_LABELS, VIEWER_LABEL) if name not in labels]
@@ -326,4 +326,4 @@ def menu_parts() -> None:
     viewer_bottom = (max(rows) + row_h + 4) if viewer_top > grid_top else grid_top
     for name, top, bottom in (("ext_video_menu_grid", grid_top, grid_bottom), ("ext_video_menu_viewer", viewer_top, viewer_bottom)):
         part = image.crop((0, max(0, (top - rim // 2) * 2), image.width, min(image.height, (bottom - rim // 2) * 2)))
-        save_within(part, name, WIDTH)
+        scene(name, part.width // 2 + 2 * G, part.height // 2 + 2 * G, [(part, G, G)])

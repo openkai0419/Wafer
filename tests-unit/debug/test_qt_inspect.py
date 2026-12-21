@@ -465,22 +465,17 @@ def test_mouse_click_opens_a_menu_at_the_cursor_where_it_clicked(qtbot, window):
     assert vars(QtGui.QCursor)["pos"] is real
 
 
-def test_mouse_reaches_its_widget_under_a_window_that_covers_it(qtbot, pad):
+def test_mouse_reaches_its_widget_under_a_window_that_covers_it(qtbot, monkeypatch, window, pad):
     """The app finds the widget under a click by QApplication.widgetAt, which sees the windows on the screen: a window over
     the pad would take the input a real mouse could never give the pad there."""
-    real = vars(QtWidgets.QApplication)["widgetAt"]
-    spot = pad.mapToGlobal(QtCore.QPoint(10, 10))
-    cover = QtWidgets.QWidget(None, QtCore.Qt.FramelessWindowHint | QtCore.Qt.WindowStaysOnTopHint)
-    qtbot.addWidget(cover)
-    cover.setGeometry(QtCore.QRect(spot - QtCore.QPoint(20, 20), QtCore.QSize(60, 60)))
-    cover.show()
-    qtbot.waitUntil(lambda: QtWidgets.QApplication.widgetAt(spot) is cover)
+    covered = staticmethod(lambda *at: window)
+    monkeypatch.setattr(QtWidgets.QApplication, "widgetAt", covered)
     seen = []
     pad.mouseReleaseEvent = lambda event: seen.append(QtWidgets.QApplication.widgetAt(event.globalPosition().toPoint()))
     qt_inspect.mouse("pad", x=10, y=10)
     qtbot.waitUntil(lambda: bool(seen))
     assert seen == [pad]
-    assert vars(QtWidgets.QApplication)["widgetAt"] is real and QtWidgets.QApplication.widgetAt(spot) is cover
+    assert QtWidgets.QApplication.widgetAt(pad.mapToGlobal(QtCore.QPoint(10, 10))) is window
 
 
 @pytest.mark.parametrize("button, qt_button", [("x1", QtCore.Qt.XButton1), ("x2", QtCore.Qt.XButton2)])

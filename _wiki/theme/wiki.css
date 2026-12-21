@@ -4,6 +4,7 @@
    Under the pointer every word inside takes that color, and so does the frame; the surface never changes. Words that are blue already get an underline.
      blue words                  go to another page, inside text and tables (underlined under the pointer)
      framed card, blue title     go to another page, as a large entrance (blue frame under the pointer)
+     arrow and bold blue words   the page before or after, its name small below; no frame
      framed pill, or circle with icon    acts on the spot
      framed full-width bar, leading v    opens below itself (^ = open)
      framed joined rows, rings   pick one (green = picked)
@@ -201,11 +202,15 @@ section > ul, section.plugin .body > ul { margin-block: 0; padding-left: var(--b
   .nested { margin-left: calc(16px + var(--mark)); } .nested .nested { margin-left: 16px; }
 }
 footer { margin-top: var(--apart); text-align: right; }
-/* Pager: a line ends the page, then cards to the pages before and after it in the contents, each arrow on the side it leads to. Stacked on a phone */
-main > .pager { margin: var(--apart) 0 0; padding-top: var(--col); border-top: 2px solid var(--edge); } .pager + footer { margin-top: var(--col); }
-.pager ul { grid-template-columns: 1fr 1fr; } .pager .next { grid-column: 2; } .pager .next a { text-align: right; }
-.pager a > span { grid-row: 1; } .pager a > b { grid-row: 2; } .pager a::after { grid-row: 1 / 3; }
-main .pager .prev a { grid-template-columns: auto 1fr; } .pager .prev a > * { grid-column: 2; } .pager .prev a::after { grid-column: 1; transform: scaleX(-1); }
+/* Pager: a line ends the page, then the pages before and after it in the contents. 前のページ / 次のページ (15 bold, blue) with an arrow
+   on the side it leads to, so that which way it goes reads at once; the page's name small below, as a reader presses without reading it.
+   No frame, unlike a card, the entrance a reader chooses by its name. Side by side on a phone too */
+main > .pager { margin: var(--apart) 0 0; padding-top: var(--below); border-top: 2px solid var(--edge); } .pager + footer { margin-top: var(--col); }
+.pager ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--col); } .pager .next { grid-column: 2; text-align: right; }
+main .pager a { display: inline-flex; flex-direction: column; padding: 6px 0; font-weight: 400; } main .pager a:hover { text-decoration: none; } .pager .next a { align-items: flex-end; }
+.pager a > b { display: inline-flex; align-items: center; gap: 8px; color: var(--blue); font-weight: 700; line-height: 1.5; }
+.pager .prev b::before, .pager .next b::after { content: ""; flex: none; width: 15px; height: 15px; background: var(--blue); -webkit-mask: var(--go) center / contain no-repeat; mask: var(--go) center / contain no-repeat; }
+.pager .prev b::before { transform: scaleX(-1); } .pager a > span { color: var(--dim); font-size: var(--note); line-height: 1.6; } .pager .prev a > span { padding-left: 23px; } .pager .next a > span { padding-right: 23px; }
 
 @media (max-width: 1439px) { section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); } }
 @media (max-width: 1240px) { section { display: block; } .map { --w: 320; --h: 682; } .wide { display: none; } .tall { display: block; } .flow { padding: 28px 16px; } .n-viewer, .n-webui { --i: 116; } .n-tray { --x: 160; --y: 186; } .n-viewer { --x: 90; --y: 0; } .n-webui { --x: 230; --y: 0; } .n-db { --x: 110; --y: 566; } .n-indexer { --x: 110; --y: 392; } .n-folder { --x: 250; --y: 392; } .t1 { --x: 86; --y: 150; } .t2 { --x: 234; --y: 150; } .t3 { --x: 158; --y: 354; } .r1 { --x: 52; --y: 530; } .r2 { --x: 256; --y: 562; } .w { --x: 138; --y: 522; } .f { --x: 180; --y: 392; } section > :is(p, ol, ul, .notes) ~ :is(figure, table), section > p ~ details { margin-top: var(--below); max-width: 792px; } .picker { grid-template-columns: 1fr; } .opts { max-width: 792px; } .stage { justify-self: start; } }
@@ -217,11 +222,11 @@ main .pager .prev a { grid-template-columns: auto 1fr; } .pager .prev a > * { gr
   main { padding: 20px 18px 32px; } :root { --apart: 48px; } .stage { padding: 20px; }
   .feats { grid-template-columns: 1fr; } :is(th, td) { min-width: 5em; overflow-wrap: break-word; }
   .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: auto; } table :is(th, td):first-child:nth-last-child(2) { width: 50%; }
-  .pager ul { grid-template-columns: 1fr; } .pager .next { grid-column: auto; }
+  .pager ul { column-gap: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .stage img { transition: none; } }
 /* Notes inside something pressable use the text gray */
 .cards a > span, #hits small, #hits p { color: var(--fg); }
 /* Under the pointer: every word inside, whatever its gray, takes the color of what a click does */
 :is(button, summary, .opts label, #nav .toc a):hover, :is(button, summary, .opts label, #nav .toc a):hover * { color: var(--green); }
-:is(.cards a, .brand, #nav .page > a, #hits a):hover, :is(.cards a, .brand, #nav .page > a, #hits a):hover *, #hits:not(:hover) a[aria-selected="true"], #hits:not(:hover) a[aria-selected="true"] * { color: var(--blue); }
+:is(.cards a, .pager a, .brand, #nav .page > a, #hits a):hover, :is(.cards a, .pager a, .brand, #nav .page > a, #hits a):hover *, #hits:not(:hover) a[aria-selected="true"], #hits:not(:hover) a[aria-selected="true"] * { color: var(--blue); }

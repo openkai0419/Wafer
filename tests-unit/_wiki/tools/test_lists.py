@@ -266,7 +266,7 @@ def test_pager_reaches_the_list_pages_and_names_a_command_page_like_its_cards(wi
     assert 'href="extension-' + EXTENSION + '.html" rel="next"' in (out / "intro.html").read_text("utf-8")
     pad = (out / "panel-pad.html").read_text("utf-8")
     assert f'href="extension-{EXTENSION}.html" rel="prev"' in pad
-    assert '<a href="commands-file.html" rel="next"><span><span lang="ja">次のページ</span><span lang="en">Next</span></span><b><span lang="ja">File のコマンド</span>' in pad
+    assert '<a href="commands-file.html" rel="next"><b><span lang="ja">次のページ</span><span lang="en">Next</span></b><span><span lang="ja">File のコマンド</span>' in pad
     assert 'rel="next"' not in (out / "commands-no-menu.html").read_text("utf-8")
 
 

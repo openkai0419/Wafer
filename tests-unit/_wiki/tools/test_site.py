@@ -195,7 +195,7 @@ def test_pager_names_the_page_and_stays_out_of_the_search(wiki, tmp_path):
     out = tmp_path / "site"
     site = build(wiki, out)
     html = (out / "view.html").read_text("utf-8")
-    assert '<a href="intro.html" rel="prev"><span><span lang="ja">前のページ</span><span lang="en">Previous</span></span><b><span lang="ja">はじめに</span>' in html
+    assert '<a href="intro.html" rel="prev"><b><span lang="ja">前のページ</span><span lang="en">Previous</span></b><span><span lang="ja">はじめに</span>' in html
     assert not [r for r in site.index if "前のページ" in r["t"][0] or "次のページ" in r["t"][0]]
 
 

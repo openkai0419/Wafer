@@ -232,8 +232,8 @@ def pagers(order: list[str], stubs: set[str], names: dict[str, tuple[str, str]])
         before = [p for p in written if place[p] < place[page]]
         after = [p for p in written if place[p] > place[page]]
         links = [(rel, words, near) for rel, words, near in (("prev", PREV, before[-1:]), ("next", NEXT, after[:1])) if near]
-        items = "".join(f'<li class="{rel}"><a href="{near[0]}.html" rel="{rel}"><span>{bilingual(*words)}</span><b>{bilingual(*names[near[0]])}</b></a></li>' for rel, words, near in links)
-        out[page] = f'<nav class="pager cards" data-noindex><ul>{items}</ul></nav>' if items else ""
+        items = "".join(f'<li class="{rel}"><a href="{near[0]}.html" rel="{rel}"><b>{bilingual(*words)}</b><span>{bilingual(*names[near[0]])}</span></a></li>' for rel, words, near in links)
+        out[page] = f'<nav class="pager" data-noindex><ul>{items}</ul></nav>' if items else ""
     return out
 
 

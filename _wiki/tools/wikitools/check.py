@@ -326,14 +326,14 @@ LOOK = r"""() => {
     const c = cs(e), kind = `${c.fontSize}/${c.fontWeight}`, a = lum(rgb(c.color)), b = lum(behind(e));
     if (!TYPE.includes(kind)) say(`文字の大きさ・太さが表にない ${kind}`, e);
     if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < __RATIO__) say('文字が背景に対して読みにくい', e);
-    if (c.fontWeight === '700' && !e.closest('h1,h2,h3,h4,button,summary,.brand,.cards a,.opts,.menu,.where')) say('文中の太字', e);
+    if (c.fontWeight === '700' && !e.closest('h1,h2,h3,h4,button,summary,.brand,.cards a,.pager a,.opts,.menu,.where')) say('文中の太字', e);
   }
   const colors = (e) => [e, ...e.querySelectorAll('*')].flatMap((x) => [null, '::before', '::after'].flatMap((p) => {
     const c = cs(x, p); if (p && c.content === 'none') return [];
     return [c.color, c.backgroundColor, c.fill, c.borderTopWidth === '0px' ? '' : c.borderTopColor];
   }));
   all('button, summary', (e) => { if (!colors(e).includes(green)) say('操作するボタンに緑の印がない', e); });
-  all('button, summary, .opts, .cards a', (e) => { const c = colors(e); if (c.includes(green) && c.includes(blue)) say('1 つの部品に青と緑が混ざっている', e); });
+  all('button, summary, .opts, .cards a, .pager a', (e) => { const c = colors(e); if (c.includes(green) && c.includes(blue)) say('1 つの部品に青と緑が混ざっている', e); });
   all('.opts', (e) => { if ([...e.querySelectorAll('span')].filter((x) => cs(x).borderTopColor === green).length !== 1) say('1 つ選ぶ一覧の緑が 1 行でない', e); });
   all('main a[href^="#"]', (e) => { if (!document.getElementById(e.getAttribute('href').slice(1))?.matches('section.plugin')) say('本文にページ内移動がある', e); });
   all('main :is(img, video)', (e) => {
@@ -378,7 +378,7 @@ HOVER = r"""(press) => {
     const chain = [];
     for (let x = hit && e.contains(hit) ? hit : e; x; x = x.parentElement) chain.push(x);
     chain.forEach((x) => x.classList.add(HOVERED));
-    const wanted = e.matches('.cards a, .brand, #nav .page > a') && !e.matches('.toc a') ? blue : green;
+    const wanted = e.matches('.cards a, .pager a, .brand, #nav .page > a') && !e.matches('.toc a') ? blue : green;
     const words = [...e.querySelectorAll('*'), e].filter((x) => x.checkVisibility() && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
     out.push([words.filter((x) => getComputedStyle(x).color !== wanted).map((x) => x.textContent), getComputedStyle(e).backgroundColor === still ? null : e.innerText]);
     chain.forEach((x) => x.classList.remove(HOVERED));
@@ -388,7 +388,7 @@ HOVER = r"""(press) => {
   return out;
 }"""
 OPEN_MENUS = "document.querySelectorAll('.mi > button.nm, .mi .ot').forEach((b) => b.click());"
-PRESS = ".cards a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
+PRESS = ".cards a, .pager a, .brand, main summary, main button, .opts label, #nav summary, #nav .page > a, #nav .toc a"
 READ_STYLESHEETS = "--allow-file-access-from-files"  # HOVER rewrites the :hover rules, and a file page may not read its stylesheets otherwise
 BROKEN_IMAGES = """async () => {
   const images = [...document.querySelectorAll('img')];

@@ -144,12 +144,13 @@ def collecting_bar() -> None:
 
 
 def with_menu(shot: str, corner: tuple[int, int]) -> tuple[Image.Image, float, float]:
-    """The Folder Tree's menu over the window's top left (corner: its CSS size) and its margin, and the menu's top left in
-    CSS px of the picture."""
+    """The Folder Tree's menu over the window's top left, `corner` CSS px of it shown with the margin past its edge, and the
+    menu's top left in CSS px of the picture."""
     data = record(f"{shot}_win")
     (cx, cy), (px, py) = data["client"], data["pop"][0][:2]
     x, y = px - cx + 4 + MARGIN * 2, py - cy + 4 + MARGIN * 2
-    return popup_over(around(load(f"{shot}_win"), (0, 0, *corner)), menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
+    part = (0, 0, corner[0] - MARGIN, corner[1] - MARGIN)
+    return popup_over(around(load(f"{shot}_win"), part), menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
 
 
 def tree_menus() -> None:

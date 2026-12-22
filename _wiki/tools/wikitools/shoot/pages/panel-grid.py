@@ -19,7 +19,7 @@ SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 # the auto-scroll film: a GridViewer as wide as the part a film of the text column shows once its scroll bar is cut off, so
 # that the margin right of the scrolling rows is the scroll bar
-SCROLL_WINDOW = split(scenes.H, (296, 662), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
+SCROLL_WINDOW = split(scenes.H, (335, 623), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 LAYOUT_PAGE = (650, 540)  # each layout's picture on the page, CSS px: the GridViewer's top left and its margin
 # the film: one shot per notch of Ctrl+wheel, shown at these times (s) with this direction
 # (s, notch): each notch scales the rows by 1.1; 3 out, 5 in and 2 out end near the row height the film starts at

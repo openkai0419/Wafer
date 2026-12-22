@@ -9,7 +9,7 @@ from wikitools.shoot.compose import MARGIN, G, annotate, around, load, menu, men
 from wikitools.shoot.photos import photo
 
 SHOTS = ["menu", "menu_choose", "menu_options"]
-CORNER = (0, 0, 520, 280)  # the top left of the window, CSS px
+CORNER = (520, 280)  # the top left of the window the picture shows with the margin past its edge, CSS px
 MENU_AT = (28, 56)  # where the menu stands in the window, CSS px
 MANAGER_GROUP = 321 - 4  # the height of the Manager group of the Widgets menu, 2x px
 WIDGETS_DROP = 144  # how far the Widgets menu stands below the top of the menu, 2x px
@@ -82,7 +82,7 @@ def options_dialog(app: App) -> None:
 
 
 def compose() -> None:
-    window = popup_over(around(load("m_button"), CORNER), menu("menu_root"), *((v + MARGIN) * 2 for v in MENU_AT))
+    window = popup_over(around(load("m_button"), (0, 0, CORNER[0] - MARGIN, CORNER[1] - MARGIN)), menu("menu_root"), *((v + MARGIN) * 2 for v in MENU_AT))
 
     def draw(note, box):
         ring = (3 + MARGIN, 34 + MARGIN, 31, 27)

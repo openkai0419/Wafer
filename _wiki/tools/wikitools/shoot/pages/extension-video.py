@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from itertools import pairwise
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import CALL_TIMEOUT, App, leaf, print_window, window_rect
+from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
 from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, THEMES, around, flat, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
@@ -19,7 +19,11 @@ SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video
 FPS = 30
 FILM = 9.0  # s
 BOX = (COLUMN_PART, 400)  # the panel each film shows, CSS px: as wide as a film of the text column allows
-GUESS = (1400, 900)  # the window's outer size before it is fitted to BOX, screen px
+GUESS = (1760, 1000)  # the window's outer size before it is fitted to BOX, screen px
+FIT_TRIES = 6  # resizes of the window until the filmed panel is BOX
+# each film's panel with a neighbor beside and above, so that the margin round it (around) shows which panel it is
+GRID_WINDOW = split(scenes.H, (200, 620), "Folder Tree", split(scenes.V, (24, 400), "Search", "GridViewer"))
+VIEWER_WINDOW = split(scenes.H, (260, 620), split(scenes.V, (24, 400), "Search", "GridViewer"), "FileViewer")
 # Widgets > Video: the labels that head each part, as the menu shows them
 GRID_LABELS = ("Video Grid", "Autoplay")
 VIEWER_LABEL = "Video Viewer"
@@ -43,7 +47,7 @@ PICKED = 3  # the videos the mouse selects: as many as play at once by default (
 STEP = (0.6, 0.4, 0.4)  # s: moving to a video, pointing at it before the click, after the click
 START = 0.6  # s before the mouse first moves
 CLICK_RING = 0.18  # s the ring of a click spreads
-ABOVE = 28  # CSS px above the GridViewer where the mouse rests, off the videos so that none plays
+ABOVE = 28  # CSS px above the GridViewer where the mouse rests, over the Search Panel, off the videos so that none plays
 KEY_LIT = 0.24  # s the Ctrl key stays lit round a Ctrl + click
 
 
@@ -64,11 +68,22 @@ def capture(app: App) -> None:
 
 
 def fit(app: App, target: str) -> tuple[int, int, int, int]:
-    """Sizes the window so that `target` is BOX; returns its box (CSS px from the window)."""
-    _, _, w, h = app.geo()[target][0][:4]
-    app.size(GUESS[0] + (BOX[0] - w) * 2, GUESS[1] + (BOX[1] - h) * 2)
-    app.idle()
+    """Sizes the window so that `target` is BOX; returns its box (CSS px from the window). The panels beside it share what the
+    window gains, so each resize steps by how much the last one moved the panel (2 screen px per CSS px)."""
+    left, top, right, bottom = app.window_bounds()
+    outer = [right - left, bottom - top]
     box = tuple(app.geo()[target][0][:4])
+    gain = [1.0, 1.0]  # CSS px the panel grows per CSS px of the window
+    for _ in range(FIT_TRIES):
+        if tuple(box[2:]) == BOX:
+            return box
+        step = [round((BOX[k] - box[2 + k]) / gain[k]) * 2 for k in (0, 1)]
+        app.size(outer[0] + step[0], outer[1] + step[1])
+        app.idle()
+        moved = tuple(app.geo()[target][0][:4])
+        gain = [(moved[2 + k] - box[2 + k]) / (step[k] / 2) if step[k] and moved[2 + k] != box[2 + k] else gain[k] for k in (0, 1)]
+        outer = [outer[0] + step[0], outer[1] + step[1]]
+        box = moved
     if tuple(box[2:]) != BOX:
         raise RuntimeError(f"ext_video: {target} is {box[2]}x{box[3]} CSS px, not {BOX[0]}x{BOX[1]}")
     return box
@@ -81,9 +96,9 @@ def grid_shots(app: App) -> None:
     over them."""
     app.at_scale(2.0)
     app.size(*GUESS)
-    scenes.scope(app, leaf("GridViewer"), 1, every_folder=True)
+    scenes.scope(app, GRID_WINDOW, 1, every_folder=True)
     app.query([{"filter": "text", "params": {"keywords": " ".join(VIDEO_TYPES)}}])
-    app.layout(leaf("GridViewer"), "justified", GRID_HEIGHT)
+    app.layout(GRID_WINDOW, "justified", GRID_HEIGHT)
     fit(app, "GridView")
     app.open(clips()[0], select_folder=False, scroll_grid=True, show_viewer=False)
     for _ in range(2):  # on to the end, so that the last row stands whole
@@ -113,7 +128,7 @@ def viewer_shots(app: App) -> None:
     paused and stepped frame by frame from its start, vbar_<k> the bar every BAR_EVERY s; each json holds the position."""
     app.at_scale(2.0)
     app.size(*GUESS)
-    app.layout(leaf("FileViewer"))
+    app.layout(VIEWER_WINDOW, "justified", GRID_HEIGHT)
     app.open(viewer_clip(), select_folder=False, wait=4)
     fit(app, PLAYER)
     defaults(app)

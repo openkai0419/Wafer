@@ -310,9 +310,9 @@ def test_a_panel_page_and_the_page_of_its_widgets_menu_link_to_each_other_right_
     build(wiki, out, version="1.0")
     target, words = card_of((out / "panel-own.html").read_text("utf-8"))
     assert target == "commands-widgets-ownview" and "Widgets › OwnView Commands" in words
-    assert words.endswith("関連ページ|Related page| ·|一覧|Reference| /|コマンド|Commands|")  # the contents' folders it sits in
+    assert words.endswith("|関連ページ|Related page| ·| |一覧|Reference| /| |コマンド|Commands| /| |Widgets|")  # the contents' folders it sits in
     target, words = card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))
-    assert target == "panel-own" and words.endswith(" ·|一覧|Reference| /|パネル|Panels|")
+    assert target == "panel-own" and words.endswith(" ·| |一覧|Reference| /| |パネル|Panels| /| |標準パネル|Core|")
 
 
 def test_a_command_page_links_to_its_panel_page_while_that_is_not_written(wiki, tmp_path):

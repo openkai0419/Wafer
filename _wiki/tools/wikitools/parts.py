@@ -57,16 +57,19 @@ def bilingual(ja: str, en: str) -> str:
 
 
 RELATED = "related"
-RELATED_LABEL = ("関連ページ", "Related page")  # heads each card's note, telling them from the cards that lead on
+RELATED_LABEL = ("関連ページ：", "Related page:")  # heads each card's note, telling them from the cards that lead on
+# After the label: a break and no space in Japanese, a space in English ("·" read as "・", listing the label beside the folders).
+RELATED_BREAK = bilingual("<wbr>", " ")
 
 
 def cards(links: list[tuple[str, str, list[tuple[str, str]]]]) -> str:
-    """Cards (page, title, folders) to the related pages, one for each page, noted "RELATED_LABEL · group / folder / ..."
-    (the contents' folders the page sits in, "/" for folders as "›" is a menu's place), breaking only after "·" or "/";
-    kept out of the search (they only lead on)."""
+    """Cards (page, title, folders) to the related pages, one for each page, noted "関連ページ：group / folder / ..."
+    ("Related page: group / ..."; the contents' folders the page sits in, "/" for folders as "›" is a menu's place),
+    breaking only after the label's colon or "/"; kept out of the search (they only lead on)."""
     def note(folders: list[tuple[str, str]]) -> str:
-        parts = [(RELATED_LABEL, " ·")] + [(folder, " /") for folder in folders[:-1]] + [(folders[-1], "")]
-        return " ".join(f"<span>{bilingual(*words)}{mark}</span>" for words, mark in parts)
+        parts = [(folder, " /") for folder in folders[:-1]] + [(folders[-1], "")]
+        path = " ".join(f"<span>{bilingual(*words)}{mark}</span>" for words, mark in parts)
+        return f"<span>{bilingual(*RELATED_LABEL)}</span>{RELATED_BREAK}{path}"
 
     items = "".join(f'<li><a href="{page}.html"><b>{title}</b><span>{note(folders)}</span></a></li>' for page, title, folders in links)
     return f'<div class="cards {RELATED}" data-noindex><ul>{items}</ul></div>\n'

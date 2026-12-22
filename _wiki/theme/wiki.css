@@ -76,7 +76,7 @@ main summary::after { order: -1; }
 /* card */
 .cards ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--near); } .cards li { display: grid; }
 main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: start; align-items: center; column-gap: 12px; padding: 18px; border-radius: 10px; color: var(--strong); font-weight: 400; } main .cards a:hover { text-decoration: none; }
-.cards a > * { grid-column: 1; } .related a > span > span { white-space: nowrap; } .cards a > b { grid-row: 1; } .cards a > .star { grid-row: 4; margin-top: var(--near); }
+.cards a > * { grid-column: 1; } .related a > span > span:not([lang]) { white-space: nowrap; } .cards a > b { grid-row: 1; } .cards a > .star { grid-row: 4; margin-top: var(--near); }
 .cards a::after { grid-column: 2; grid-row: 1; -webkit-mask-image: var(--go); mask-image: var(--go); } main > .cards { margin-bottom: var(--col); }
 /* joined rows */
 .opts { display: grid; align-self: start; } .opts label { position: relative; } .opts label + label { margin-top: -1.5px; } .opts label:is(:hover, :has(:checked)) { z-index: 1; } .opts input:checked + span { border-color: var(--green); } .opts input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

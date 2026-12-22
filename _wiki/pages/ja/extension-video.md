@@ -86,9 +86,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 
 #### 概要 {#command-widgets-video-grid-summary}
 
-[GridViewer Panel](panel-grid.md) の動画の音量・自動で再生する条件・同時に再生する数を、メニューから変更できるようにします。項目は Video Grid と Autoplay のラベルの下と、その下の区切りのあとに並び、GridViewer Panel の動画にだけ効きます。
-
-![Widgets › Video のメニューの、Video Grid と Autoplay の部分](ext_video_menu_grid)
+[GridViewer Panel](panel-grid.md) の動画の音量・自動で再生する条件・同時に再生する数を、メニューから変更できるようにします。項目は Video Grid と Autoplay のラベルの下に並び、GridViewer Panel の動画にだけ効きます。
 
 #### 追加されるもの {#command-widgets-video-grid-adds}
 
@@ -97,8 +95,7 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 | ラベル | 項目 |
 |---|---|
 | Video Grid | [Preview Volume Up](commands-widgets-video.md#vgrid.volume_up)<br>[Preview Volume Down](commands-widgets-video.md#vgrid.volume_down)<br>[Max Playback Slots](commands-widgets-video.md#vgrid.set_max_playback_slots) |
-| Autoplay | [Autoplay on Select](commands-widgets-video.md#vgrid.toggle_select_autoplay)<br>[Autoplay on Hover](commands-widgets-video.md#vgrid.toggle_hover_autoplay)<br>[Autoplay on Appear](commands-widgets-video.md#vgrid.toggle_appear_autoplay) |
-| （ラベルなし） | [Pause in Background](commands-widgets-video.md#vgrid.toggle_pause_in_background) |
+| Autoplay | [Autoplay on Select](commands-widgets-video.md#vgrid.toggle_select_autoplay)<br>[Autoplay on Hover](commands-widgets-video.md#vgrid.toggle_hover_autoplay)<br>[Autoplay on Appear](commands-widgets-video.md#vgrid.toggle_appear_autoplay)<br>[Pause in Background](commands-widgets-video.md#vgrid.toggle_pause_in_background) |
 
 #### できること {#command-widgets-video-grid-actions}
 
@@ -107,15 +104,11 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - [Autoplay on Select](commands-widgets-video.md#vgrid.toggle_select_autoplay)・[Autoplay on Hover](commands-widgets-video.md#vgrid.toggle_hover_autoplay)・[Autoplay on Appear](commands-widgets-video.md#vgrid.toggle_appear_autoplay) で、選択した動画・カーソルを合わせた動画・画面に表示された動画を、それぞれ自動で再生するか切り替えられます。初期設定では、画面に表示された動画だけがオフです。
 - [Pause in Background](commands-widgets-video.md#vgrid.toggle_pause_in_background) で、Wafer 以外のアプリを操作している間、一時停止するか切り替えられます。初期設定ではオフです。
 
-※ くわしくは「[Widgets › Video Commands](commands-widgets-video.md)」をご覧ください。
-
 ### Widgets › Video (Viewer) {#command-widgets-video-viewer data-default="オン" data-alias="Widgets/Video シーク コマ送り"}
 
 #### 概要 {#command-widgets-video-viewer-summary}
 
 [FileViewer Panel](panel-content-viewer.md) の動画を、メニューから操作できるようにします。項目は Video Viewer のラベルの下に並び、FileViewer Panel の動画にだけ効きます。
-
-![Widgets › Video のメニューの、Video Viewer の部分](ext_video_menu_viewer)
 
 #### 追加されるもの {#command-widgets-video-viewer-adds}
 
@@ -134,5 +127,3 @@ video をインストールすると、次の 4 つのプラグインが加わ�
 - [Contain/Cover](commands-widgets-video.md#vview.toggle_fit_mode) で、動画をパネルに収めるか、パネルいっぱいに広げるかを切り替えられます。
 - [Loop](commands-widgets-video.md#vview.toggle_loop) で、繰り返し再生するか切り替えられます。初期設定ではオンです。
 - [Pause in Background](commands-widgets-video.md#vview.toggle_pause_in_background) で、Wafer 以外のアプリを操作している間、一時停止するか切り替えられます。初期設定ではオフです。
-
-※ くわしくは「[Widgets › Video Commands](commands-widgets-video.md)」をご覧ください。

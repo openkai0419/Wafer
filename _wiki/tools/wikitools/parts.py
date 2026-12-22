@@ -312,6 +312,8 @@ class Converter:
             return node
         if node.tag == "table":
             self.table(node)
+            self.inline(node.children)
+            return element("div", [node], class_="table")
         if node.tag == "details":
             node.children = group_notes([self.block(c) for c in node.children])
             return node
@@ -405,7 +407,7 @@ def is_note(node) -> bool:
 
 
 def is_aside(node) -> bool:
-    return isinstance(node, Node) and node.tag in ("figure", "table")
+    return isinstance(node, Node) and (node.tag == "figure" or (node.tag == "div" and node.get("class") == "table"))
 
 
 def notes_after_aside(children: list) -> list:

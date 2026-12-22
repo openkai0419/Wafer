@@ -1,6 +1,7 @@
-"""The GridViewer panel: the whole window with its parts named, the layouts, the orientations, the film of the row height and
-the film of the auto-scroll."""
+"""The GridViewer panel: the whole window with its parts named, the layouts, the orientations, the film of the row height, the
+film of the auto-scroll and the film of the GridViewer following the FileViewer."""
 
+import math
 import time
 
 import numpy as np
@@ -8,14 +9,16 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, key_cap, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
+
+from wafer.core.store.workspace import UIPreset
 
 LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spiral")
 # media name: the command that sets the orientation
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
-SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll"]
+SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "sync"]
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 # the auto-scroll film: a GridViewer that runs from MARGIN inside the film's left edge to the window's right edge, so that the
 # film shows its margin on the left and the whole GridViewer, its scroll bar included
@@ -42,6 +45,16 @@ RING = 0.18  # how long the ring of a click spreads (s)
 MATCH_STEP = 4  # 2x px per sample when finding how far two shots moved
 SCROLL_EDGE = 8  # 2x px left off the top and bottom of each auto-scroll shot
 SCROLL_BAR = 24  # 2x px left off its right: the scroll bar, which would stand still in each piece of the strip
+# the sync film: ↓ shows the next file in the FileViewer, and the GridViewer, synced with it (Widgets > GridViewer > Sync with
+# FileViewer), scrolls the file to its middle; the Folder Tree stands left of them, so that the margin shows where they are
+SYNC_WINDOW = split(scenes.H, (150, 300, 330), "Folder Tree", split(scenes.V, (24, 436), "Search", "GridViewer"), "FileViewer")
+SYNC_PANELS = ("SearchContainer", "GridView", "ContentViewerWidget")  # the part the film shows, with the window round it
+SYNC_PICTURE = (COLUMN - 2 * G, 460)  # CSS px
+SYNC_GUESS = (1500, 1000)  # the window's outer size before it is fitted to SYNC_PICTURE, screen px
+SYNC_FROM, SYNC_HEIGHT, SYNC_PRESSES = 40, 120, 6  # the photo shown first, the row height (CSS px), the presses of ↓
+SYNC_TIMES = (1.2, 1.1, 1.6)  # s before the first ↓, between two, after the last
+SYNC_PRESET = "wiki-shoot-sync"
+SYNC_IDLE = 3.5  # s: the GridViewer does not follow for 3 s after it is used (ViewerFollower.IDLE_SECONDS)
 
 
 def capture(app: App) -> None:
@@ -84,6 +97,7 @@ def capture(app: App) -> None:
         time.sleep(0.5)
         grab(k)
     app.record("zoom", {"notches": NOTCHES, "at": WHEEL_AT, "grid": grid})
+    sync_shots(app)
 
 
 def autoscroll_shots(app: App) -> None:
@@ -100,6 +114,41 @@ def autoscroll_shots(app: App) -> None:
         app.shot(f"autoscroll_{k:02d}")
 
 
+def sync_part(g: dict) -> tuple[float, float, float, float]:
+    """The Search, the GridViewer and the FileViewer of the sync film as one box, CSS px from the window."""
+    boxes = [g[name][0][:4] for name in SYNC_PANELS]
+    left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    return left, top, max(b[0] + b[2] for b in boxes) - left, max(b[1] + b[3] for b in boxes) - top
+
+
+def follow(app: App, on: bool) -> None:
+    """Widgets > GridViewer > Sync with FileViewer, set (not toggled: the profile keeps it from one run to the next)."""
+    app.store().save_preset(UIPreset(preset_id=SYNC_PRESET, name=SYNC_PRESET, component_states={"grid": {"follow_viewer": on, "scroll_anchor": "center"}}))
+    app.go("ui_preset.apply", preset_id=SYNC_PRESET, restore_window_state=False)
+    time.sleep(1)
+
+
+def sync_shots(app: App) -> None:
+    """The FileViewer on photo SYNC_FROM and the GridViewer following it, then after each ↓ (the next file)."""
+    app.size(*SYNC_GUESS)
+    scenes.scope(app, SYNC_WINDOW, SYNC_FROM, every_folder=True)
+    app.layout(SYNC_WINDOW, "justified", SYNC_HEIGHT)
+    scenes.fit(app, sync_part, SYNC_PICTURE)
+    follow(app, True)
+    try:
+        app.open(photo(SYNC_FROM), select_folder=False, scroll_grid=True)
+        time.sleep(SYNC_IDLE)
+        app.idle()
+        for k in range(SYNC_PRESSES + 1):
+            if k:
+                app.go("fv.next_file")  # what ↓ runs (standard keys); a key sent by the debug op finds no key target
+                time.sleep(1.2)
+                app.idle()
+            app.shot(f"sync_{k:02d}")
+    finally:
+        follow(app, False)
+
+
 def compose() -> None:
     overview()
     for name in LAYOUTS:
@@ -110,6 +159,7 @@ def compose() -> None:
     for theme in THEMES:
         film(theme)
         autoscroll_film(strip, tops, theme)
+        sync_film(theme)
 
 
 def overview() -> None:
@@ -276,4 +326,57 @@ def autoscroll_film(strip: Image.Image, tops: list[int], theme: str) -> None:
             frame.paste(arrow, (px, py), arrow)
             if n == 0:
                 poster(frame, f"autoscroll{theme}")
+            write(frame)
+
+
+def shift(a: Image.Image, b: Image.Image) -> int:
+    """How many rows (2x px) the picture b moved up from a, 0 when it did not: the shift where their overlap differs least,
+    found every MATCH_STEP rows and then to the row, or the join of the two shows a seam."""
+    a, b = (np.asarray(im.convert("L"), dtype=np.float32)[:, ::MATCH_STEP] for im in (a, b))
+    h = a.shape[0]
+
+    def cost(d):
+        return np.abs(a[d:] - b[: h - d]).mean()
+
+    rough = min(range(0, h // 2, MATCH_STEP), key=cost)
+    return min(range(max(0, rough - MATCH_STEP + 1), rough + MATCH_STEP), key=cost)
+
+
+def sync_film(theme: str) -> None:
+    """↓ lit below, the FileViewer shows the next file at once and the GridViewer scrolls it to its middle as the app does
+    (OutQuad, 40 ms per doubling of the distance, at most 500 ms): its rows slide from where the last shot stood."""
+    data = record("sync_00")
+    part = sync_part(data)
+    shots = [around(load(f"sync_{k:02d}"), part, SYNC_PICTURE) for k in range(SYNC_PRESSES + 1)]
+    ox, oy = shots[0][1]
+    gx, gy, gw, gh = data["GridView"][0][:4]
+    box = (round((gx - ox) * 2), round((gy - oy) * 2) + SCROLL_EDGE, round((gx - ox + gw) * 2) - SCROLL_BAR, round((gy - oy + gh) * 2) - SCROLL_EDGE)  # its rows, 2x px
+    grids = [picture.crop(box) for picture, _ in shots]
+    first, gap, last = SYNC_TIMES
+    presses = [first + gap * k for k in range(SYNC_PRESSES)]
+    moves = []
+    for k in range(SYNC_PRESSES):
+        d = shift(grids[k], grids[k + 1])
+        moves.append((d, min(40 * math.log2(d / 2 + 1) + 2, 500) / 1000))
+    keys = {lit: key_cap("↓", lit, *KEY_INK[theme]) for lit in (False, True)}
+    pw, ph = SYNC_PICTURE
+    with video(f"sync{theme}", ((pw + 2 * G) * 2, (ph + 2 * G) * 2), fps=FPS) as write:
+        for n in range(round((presses[-1] + last) * FPS)):
+            t = n / FPS
+            k = sum(t >= p for p in presses)
+            picture = shots[k][0].copy()
+            if k:
+                d, duration = moves[k - 1]
+                e = min((t - presses[k - 1]) / duration, 1)
+                off = round((1 - e) ** 2 * d)  # the rows still to come up: OutQuad eases out
+                if off:
+                    rows = Image.new("RGB", grids[k].size)
+                    rows.paste(grids[k - 1].crop((0, d - off, rows.width, d)), (0, 0))
+                    rows.paste(grids[k].crop((0, 0, rows.width, rows.height - off)), (0, off))
+                    picture.paste(rows, box[:2])
+            frame = mat(picture, theme)
+            cap = keys[any(-KEY_LIT / 2 <= t - p < KEY_LIT for p in presses)]
+            frame.paste(cap, ((frame.width - cap.width) // 2, (G + ph + 13) * 2), cap)
+            if n == 0:
+                poster(frame, f"sync{theme}")
             write(frame)

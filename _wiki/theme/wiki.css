@@ -134,9 +134,9 @@ h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
 section > h2 { grid-column: 1 / -1; } section > :is(p, ul, .notes) + :is(p, ul, .notes) { margin-top: var(--near); }
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
-section > :is(figure, table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, table) ~ :is(figure, table) { grid-row: auto; margin-top: var(--below); }
-section:not(:has(> :is(figure, table))), section:not(:has(> :is(p, ol, ul))), section:has(> table), section.stack { display: block; }
-:is(section:not(:has(> :is(p, ol, ul))), section:has(> table), section.stack) > :is(p, ol, ul, .notes) ~ :is(figure, table) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
+section > :is(figure, .table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, .table) ~ :is(figure, .table) { grid-row: auto; margin-top: var(--below); }
+section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack { display: block; }
+:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }
@@ -145,7 +145,8 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 .picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--col); margin-top: var(--below); }
 .stage { padding: var(--round); } .stage img { grid-area: 1 / 1; opacity: 0; transition: opacity .2s; } .stage img.on { opacity: 1; }
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
-details table { margin-top: var(--near); }
+details .table { margin-top: var(--near); }
+.table { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 /* A plugin on an extension page: ### <name> is a frame whose head row carries the heading's line and mark; its #### items are rows, the name left */
 section.plugin { display: block; margin-top: var(--col); border: 1px solid var(--edge); border-radius: 10px; } section:has(> h2:only-child) + section.plugin { margin-top: 0; }
 section.plugin > h3 { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--near); margin: 0; padding: 14px 20px 12px; border-bottom: 1px solid var(--edge); color: var(--strong); font-size: var(--button); font-weight: 700; line-height: 1.5; }
@@ -153,7 +154,7 @@ section.plugin > h3::after { content: ""; position: absolute; left: 20px; bottom
 section.plugin .item { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--col); padding: 16px 20px; } section.plugin .item + .item { border-top: 1px solid var(--line); }
 section.plugin > .cards { padding: 16px 20px; border-bottom: 1px solid var(--line); }
 section.plugin .item > h4 { margin: 0; color: var(--strong); font-size: var(--text); font-weight: 700; line-height: 1.8; }
-section.plugin .body > * + * { margin-top: var(--near); } section.plugin .body > :is(figure, table) { margin-top: var(--below); max-width: 792px; } section.plugin .body > :first-child { margin-top: 0; }
+section.plugin .body > * + * { margin-top: var(--near); } section.plugin .body > :is(figure, .table) { margin-top: var(--below); max-width: 792px; } section.plugin .body > :first-child { margin-top: 0; }
 section > ul, section.plugin .body > ul { margin-block: 0; padding-left: var(--below); } section > ul > li, section.plugin .body > ul > li { padding-block: 3px; } section.plugin .body > * + ul { margin-top: var(--near); }
 @media (max-width: 760px) { section.plugin .item { grid-template-columns: 1fr; } section.plugin .item > h4 { margin-bottom: var(--tight); } }
 #nav .toc li.sub a { padding-left: 39px; } #nav .toc li.sub a::before { left: 24px; width: 6px; }
@@ -214,14 +215,14 @@ main .pager a { display: inline-flex; flex-direction: column; padding: 6px 0; fo
 .pager .prev b::before { transform: scaleX(-1); } .pager a > span { color: var(--dim); font-size: var(--note); line-height: 1.6; } .pager .prev a > span { padding-left: 23px; } .pager .next a > span { padding-right: 23px; }
 
 @media (max-width: 1439px) { section { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); } }
-@media (max-width: 1240px) { section { display: block; } .map { --w: 320; --h: 682; } .wide { display: none; } .tall { display: block; } .flow { padding: 28px 16px; } .n-viewer, .n-webui { --i: 116; } .n-tray { --x: 160; --y: 186; } .n-viewer { --x: 90; --y: 0; } .n-webui { --x: 230; --y: 0; } .n-db { --x: 110; --y: 566; } .n-indexer { --x: 110; --y: 392; } .n-folder { --x: 250; --y: 392; } .t1 { --x: 86; --y: 150; } .t2 { --x: 234; --y: 150; } .t3 { --x: 158; --y: 354; } .r1 { --x: 52; --y: 530; } .r2 { --x: 256; --y: 562; } .w { --x: 138; --y: 522; } .f { --x: 180; --y: 392; } section > :is(p, ol, ul, .notes) ~ :is(figure, table), section > p ~ details { margin-top: var(--below); max-width: 792px; } .picker { grid-template-columns: 1fr; } .opts { max-width: 792px; } .stage { justify-self: start; } }
+@media (max-width: 1240px) { section { display: block; } .map { --w: 320; --h: 682; } .wide { display: none; } .tall { display: block; } .flow { padding: 28px 16px; } .n-viewer, .n-webui { --i: 116; } .n-tray { --x: 160; --y: 186; } .n-viewer { --x: 90; --y: 0; } .n-webui { --x: 230; --y: 0; } .n-db { --x: 110; --y: 566; } .n-indexer { --x: 110; --y: 392; } .n-folder { --x: 250; --y: 392; } .t1 { --x: 86; --y: 150; } .t2 { --x: 234; --y: 150; } .t3 { --x: 158; --y: 354; } .r1 { --x: 52; --y: 530; } .r2 { --x: 256; --y: 562; } .w { --x: 138; --y: 522; } .f { --x: 180; --y: 392; } section > :is(p, ol, ul, .notes) ~ :is(figure, .table), section > p ~ details { margin-top: var(--below); max-width: 792px; } .picker { grid-template-columns: 1fr; } .opts { max-width: 792px; } .stage { justify-self: start; } }
 @media (max-width: 900px) {
   body { display: block; } .top { height: 56px; padding: 0 12px; gap: 6px; } #menu { display: flex; } .tools { gap: 6px; } button { padding: 0 11px; } #menu::after { margin-left: 4px; }
   .brand { display: none; } #search { flex: 1; min-width: 0; margin: 0; } #search > kbd { display: none; } #q { padding-right: 6px; } #hits { position: fixed; top: 56px; left: 8px; right: 8px; }
   #nav { display: none; position: fixed; inset: 56px 0 0; height: auto; align-self: stretch; overscroll-behavior: contain; z-index: 4; } #nav.open { display: block; }
   html:has(#nav.open) { overflow: hidden; scrollbar-gutter: stable; }
   main { padding: 20px 18px 32px; } :root { --apart: 48px; } .stage { padding: 20px; }
-  .feats { grid-template-columns: 1fr; } :is(th, td) { min-width: 5em; overflow-wrap: break-word; }
+  .feats { grid-template-columns: 1fr; } :is(th, td) { min-width: 5em; }
   .path { white-space: normal; } :is(th, td) { padding-inline: 10px; } table :is(th, td):first-child { width: auto; } table :is(th, td):first-child:nth-last-child(2) { width: 50%; }
   .pager ul { column-gap: 16px; }
 }

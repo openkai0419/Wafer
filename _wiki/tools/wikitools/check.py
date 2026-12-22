@@ -151,7 +151,8 @@ def check_aside(page: str, body: Body) -> list[Finding]:
         children = [c for c in node.children if isinstance(c, Node)]
         tags = {c.tag for c in children}
         figures = [c for c in children if c.tag == "figure"]
-        if "table" not in tags and tags & {"p", "ol"} and len(figures) > 1:
+        tables = [c for c in children if _has_class(c, "table")]
+        if not tables and tags & {"p", "ol"} and len(figures) > 1:
             found.append(Finding(page, RULE_ONE_ASIDE, f"#{node.get('id')}: {len(figures)}"))
     return found
 

@@ -1,5 +1,5 @@
-"""The video extension: the film of videos playing in the GridViewer's cells, the film of the FileViewer playing one with its
-control bar, and the two parts of Widgets > Video (the GridViewer's items, the FileViewer's).
+"""The video extension: the film of videos playing in the GridViewer's cells, and the film of the FileViewer playing one with
+its control bar.
 
 Neither player can be filmed: mpv draws the FileViewer's video in a window of its own, the cells' videos never stop, and a
 shot taken in time lands on another frame each run. So the app is shot standing still, and the films lay the frames of the
@@ -10,29 +10,24 @@ from contextlib import ExitStack
 from itertools import pairwise
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, widgets, window_rect
-from wikitools.shoot.compose import COLUMN, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video, window_cut
+from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
-SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video_menu_viewer"]
+SHOTS = ["ext_video_grid", "ext_video_viewer"]
 FPS = 30
 FILM = 9.0  # s
 PICTURE = (COLUMN - 2 * G, 400 + 2 * MARGIN)  # the window each film shows round its panel, CSS px: as wide as a film of the text column allows
 GUESS = (1760, 1000)  # the window's outer size before it is fitted to PICTURE, screen px
-FIT_TRIES = 6  # resizes of the window until the filmed panel with its margin is PICTURE
 # each film's panel with a neighbor beside and above, so that the margin round it (around) shows which panel it is
 GRID_WINDOW = split(scenes.H, (200, 620), "Folder Tree", split(scenes.V, (24, 400), "Search", "GridViewer"))
 VIEWER_WINDOW = split(scenes.H, (260, 620), split(scenes.V, (24, 400), "Search", "GridViewer"), "FileViewer")
-# Widgets > Video: the labels that head each part, as the menu shows them
-GRID_LABELS = ("Video Grid", "Autoplay")
-VIEWER_LABEL = "Video Viewer"
 PLAYER = "VideoViewerWidget"
 CELL = "MpvCellWidget"
 VIEWER_CLIP = "clip_1.mp4"
 # the FileViewer's options the menu shows, put back to their defaults: the widget's attribute, its default and the command that turns it
 VIEWER_DEFAULTS = {"looping": (True, "vview.toggle_loop"), "pause_in_background": (False, "vview.toggle_pause_in_background")}
-LABEL_ROOM = 6  # CSS px kept above a label that heads a part of the menu: less cuts the label, more shows the row above
 
 # the FileViewer film: the mouse moves over the playing video, the control bar shows and hides HIDE_AFTER s after it stops
 BAR_EVERY = 0.25  # s: the bar shows the position every 250 ms (_POSITION_UPDATE_MS), so it is shot that often
@@ -60,39 +55,8 @@ def viewer_clip():
 
 
 def capture(app: App) -> None:
-    if "vgrid_0" not in app.taken:
-        grid_shots(app)
-        viewer_shots(app)
-        menu_state(app)
-    scenes.main_menu(app, "vmenu", "Widgets", "Video", tall=True)
-
-
-def shown(app: App, target: str) -> tuple[float, float]:
-    """The size of the window a picture of `target` shows round it (window_cut), CSS px."""
-    root = next(n for n in app.tree() if n["class"] == "MainWindow")
-    return window_cut(root["geometry"][2:], widgets(root)[target][0][:4])[2:]
-
-
-def fit(app: App, target: str) -> None:
-    """Sizes the window so that `target` with the window round it (window_cut) is PICTURE: its margin stops at the window's
-    edge, so the panel grows to the edge there. The panels beside it share what the window gains, so each resize steps by how
-    much the last one moved the picture (2 screen px per CSS px)."""
-    left, top, right, bottom = app.window_bounds()
-    outer = [right - left, bottom - top]
-    size = shown(app, target)
-    gain = [1.0, 1.0]  # CSS px the picture grows per CSS px of the window
-    for _ in range(FIT_TRIES):
-        if tuple(size) == PICTURE:
-            return
-        step = [round((PICTURE[k] - size[k]) / gain[k]) * 2 for k in (0, 1)]
-        app.size(outer[0] + step[0], outer[1] + step[1])
-        app.idle()
-        moved = shown(app, target)
-        gain = [(moved[k] - size[k]) / (step[k] / 2) if step[k] and moved[k] != size[k] else gain[k] for k in (0, 1)]
-        outer = [outer[0] + step[0], outer[1] + step[1]]
-        size = moved
-    if tuple(size) != PICTURE:
-        raise RuntimeError(f"ext_video: {target} with its margin is {size[0]:g}x{size[1]:g} CSS px, not {PICTURE[0]}x{PICTURE[1]}")
+    grid_shots(app)
+    viewer_shots(app)
 
 
 def grid_shots(app: App) -> None:
@@ -105,7 +69,7 @@ def grid_shots(app: App) -> None:
     scenes.scope(app, GRID_WINDOW, 1, every_folder=True)
     app.query([{"filter": "text", "params": {"keywords": " ".join(VIDEO_TYPES)}}])
     app.layout(GRID_WINDOW, "justified", GRID_HEIGHT)
-    fit(app, "GridView")
+    scenes.fit(app, lambda g: g["GridView"][0][:4], PICTURE)
     app.open(clips()[0], select_folder=False, scroll_grid=True, show_viewer=False)
     for _ in range(2):  # on to the end, so that the last row stands whole
         app.go("grid.scroll_down", multiplier=60)
@@ -136,7 +100,7 @@ def viewer_shots(app: App) -> None:
     app.size(*GUESS)
     app.layout(VIEWER_WINDOW, "justified", GRID_HEIGHT)
     app.open(viewer_clip(), select_folder=False, wait=4)
-    fit(app, PLAYER)
+    scenes.fit(app, lambda g: g[PLAYER][0][:4], PICTURE)
     defaults(app)
     time.sleep(1)
     app.shot("vview", settle=False)  # the window round the player; the film lays the clip's frames over mpv's black
@@ -203,19 +167,9 @@ def print_bar(app: App, name: str, **extra) -> None:
     app.taken.add(name)
 
 
-def menu_state(app: App) -> None:
-    """Both players in the window, so that Widgets > Video shows both parts as a user sees them."""
-    app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, "justified", 120)
-    app.open(viewer_clip(), scroll_grid=True, wait=4)
-    defaults(app)
-    app.idle()
-
-
 def compose() -> None:
     grid_film()
     viewer_film()
-    menu_parts()
 
 
 def eased(t: float) -> float:
@@ -334,24 +288,3 @@ def grid_film() -> None:
                 if n == 0:
                     poster(frame, f"ext_video_grid{theme}")
                 write(frame)
-
-
-def menu_parts() -> None:
-    """The Video submenu cut at its labels: from Video Grid to the end of Autoplay, and from Video Viewer to its end, each on
-    the mat in both themes as the other menus are."""
-    data, image = record("vmenu_0"), menu("vmenu_0")
-    labels = {b[4]: b for b in data.get("QLabel", []) if b[4] in (*GRID_LABELS, VIEWER_LABEL)}
-    missing = [name for name in (*GRID_LABELS, VIEWER_LABEL) if name not in labels]
-    if missing:
-        raise RuntimeError(f"ext_video: the Video menu shot has no label {missing}")
-    rim = 4  # compose.menu cuts this much off the top and left
-    rows = sorted({b[1] for b in data["commandMenuRow"]})
-    viewer_top = labels[VIEWER_LABEL][1] - LABEL_ROOM
-    grid_top = min(labels[name][1] for name in GRID_LABELS) - LABEL_ROOM
-    grid_end = max(y for y in rows if y < viewer_top) if grid_top < viewer_top else image.height // 2
-    row_h = next(b[3] for b in data["commandMenuRow"])
-    grid_bottom = (grid_end + row_h + 4) if grid_top < viewer_top else image.height // 2
-    viewer_bottom = (max(rows) + row_h + 4) if viewer_top > grid_top else grid_top
-    for name, top, bottom in (("ext_video_menu_grid", grid_top, grid_bottom), ("ext_video_menu_viewer", viewer_top, viewer_bottom)):
-        part = image.crop((0, max(0, (top - rim // 2) * 2), image.width, min(image.height, (bottom - rim // 2) * 2)))
-        scene(name, part.width // 2 + 2 * G, part.height // 2 + 2 * G, [(part, G, G)])

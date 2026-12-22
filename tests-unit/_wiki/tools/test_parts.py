@@ -76,7 +76,7 @@ def test_notes_in_a_row_become_one_block():
 def test_notes_follow_the_table_or_picture_wherever_written():
     table = "| a | b |\n|---|---|\n| 1 | 2 |\n"
     before = squash(render(f"## S {{#s}}\n\ntext\n\n※ a です。\n\n{table}\n※ b です。\n").html)
-    assert re.search(r'<p>text</p><table>.*</table><div class="notes"><p>※ a です。</p><p>※ b です。</p></div></section>', before)
+    assert re.search(r'<p>text</p><div class="table"><table>.*</table></div><div class="notes"><p>※ a です。</p><p>※ b です。</p></div></section>', before)
     picture = squash(render("## S {#s}\n\n※ a です。\n\n![x](b)\n").html)
     assert re.search(r'<h2>S</h2><figure>.*</figure><div class="notes"><p>※ a です。</p></div></section>', picture)
 

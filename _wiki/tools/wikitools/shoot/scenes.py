@@ -2,18 +2,48 @@
 
 import json
 import time
+from collections.abc import Callable
 
 from playwright.sync_api import sync_playwright
 
 from wafer.core.logs import AppLogger
 
 from wikitools.shoot.app import ORDER, App, split, widgets
-from wikitools.shoot.compose import SHOTS, neutral
+from wikitools.shoot.compose import SHOTS, neutral, window_cut
 from wikitools.shoot.photos import photo
 
 H, V = "horizontal", "vertical"
 OUTER = (1976, 1278)  # the Viewer window on the screen, frame included
 TINY_OUTER = (1456, 998)
+FIT_TRIES = 6  # resizes of the window until a film's part with its margin is the film's size
+
+
+def shown(app: App, part: Callable[[dict], tuple]) -> tuple[float, float]:
+    """The size of the window a picture of the part `part(widgets)` picks shows round it (window_cut), CSS px."""
+    root = next(n for n in app.tree() if n["class"] == "MainWindow")
+    return window_cut(root["geometry"][2:], part(widgets(root)))[2:]
+
+
+def fit(app: App, part: Callable[[dict], tuple], size: tuple[int, int]) -> None:
+    """Sizes the window so that the part `part(widgets)` picks with the window round it (window_cut) is `size` CSS px: its
+    margin stops at the window's edge, so the part grows to the edge there. The panels beside it share what the window
+    gains, so each resize steps by how much the last one moved the picture (2 screen px per CSS px)."""
+    left, top, right, bottom = app.window_bounds()
+    outer = [right - left, bottom - top]
+    now = shown(app, part)
+    gain = [1.0, 1.0]  # CSS px the picture grows per CSS px of the window
+    for _ in range(FIT_TRIES):
+        if tuple(now) == size:
+            return
+        step = [round((size[k] - now[k]) / gain[k]) * 2 for k in (0, 1)]
+        app.size(outer[0] + step[0], outer[1] + step[1])
+        app.idle()
+        moved = shown(app, part)
+        gain = [(moved[k] - now[k]) / (step[k] / 2) if step[k] and moved[k] != now[k] else gain[k] for k in (0, 1)]
+        outer = [outer[0] + step[0], outer[1] + step[1]]
+        now = moved
+    if tuple(now) != size:
+        raise RuntimeError(f"the part with its margin is {now[0]:g}x{now[1]:g} CSS px, not {size[0]}x{size[1]}: the window could not be fitted")
 
 
 def trees(height, side_w, grid_w, meta_w, view_h, review, split_w):

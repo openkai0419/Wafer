@@ -117,6 +117,8 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ FileViewer Panel の **List Mode** にある **Sync** とは別の設定です。
 
+![↓ キーで次のファイルを表示すると、GridViewer Panel がそのファイルまでスクロールするところ](sync)
+
 ## 動画・アニメーション画像を再生する {#play data-alias="動画 再生 プレビュー 自動再生 音量 GIF アニメーション video animated Autoplay"}
 
 GridViewer Panel の中でも動画とアニメーション画像を再生できます。動画はカーソルを合わせている間と、選択している間に再生されます。アニメーション画像は、表示されている間ずっと繰り返し再生されます。
@@ -124,6 +126,8 @@ GridViewer Panel の中でも動画とアニメーション画像を再生でき
 ※ 動画は拡張機能 [video](extension-video.md#grid-video)、アニメーション画像は [animated](extension-animated.md) をインストールすると再生されます。
 
 ※ メニューの **Widgets › Video** から、動画を再生するタイミングや同時に再生する数、音量を変更できます。くわしくは「[Widgets › Video Commands](commands-widgets-video.md)」をご覧ください。
+
+![GridViewer Panel で、動画のセルを順に選択し、同時に再生しているところ](ext_video_grid)
 
 ## バッジの表示を変更する {#badge data-alias="バッジ 印 しるし マーク オーバーレイ overlay badge Show overlay badges"}
 

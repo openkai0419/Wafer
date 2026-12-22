@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, KEY_INK, MEDIA, THEMES, annotate, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -17,8 +17,9 @@ LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spi
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
 SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll"]
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
-# the auto-scroll film: a GridViewer as wide as a film of the text column once its scroll bar is cut off
-SCROLL_WINDOW = split(scenes.H, (268, 690), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
+# the auto-scroll film: a GridViewer as wide as the part a film of the text column shows once its scroll bar is cut off, so
+# that the margin right of the scrolling rows is the scroll bar
+SCROLL_WINDOW = split(scenes.H, (296, 662), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 LAYOUT_SHOT = (1328, 1160)  # the GridViewer's top left kept from each layout shot, 2x px
 LAYOUT_PAGE = (1300, 1080)
 # the film: one shot per notch of Ctrl+wheel, shown at these times (s) with this direction
@@ -27,13 +28,13 @@ NOTCHES = [(round(1.5 + 0.2 * k, 3), -1) for k in range(3)] + [(round(4.1 + 0.2 
 WHEEL_AT = (670, 325)  # CSS px in the window
 FILM = (0.7, 9.6, 30)  # start, end (s) and frames per second
 FPS = FILM[2]
-FILM_CROP = (305, 0, 676, 480)  # the part of the window the film shows, CSS px
+FILM_CROP = (305, 5, COLUMN_PART, 475)  # the Search and the GridViewer the film shows, from their top left, CSS px
 SHOWN_AFTER = 0.03  # a notch shows on the screen this long after it is turned
 KEY_LIT = 0.24  # how long the wheel of the key picture stays lit after a notch
 BG = "#1e1e1e"
 # the auto-scroll film: the GridViewer from photo SCROLL_FROM on, SCROLL_SHOTS shots SCROLL_NOTCH wheel notches apart, joined
 SCROLL_FROM, SCROLL_HEIGHT, SCROLL_SHOTS, SCROLL_NOTCH = 50, 140, 5, 3
-SCROLL_VIEW = (676, 480)  # the part of the GridViewer the film shows, from its top left, CSS px
+SCROLL_VIEW = (COLUMN_PART, 480)  # the part of the GridViewer the film shows, from its top left, CSS px
 SCROLL_TIMES = (1.0, 8.0, 9.2)  # wheel click to start, wheel click to stop, end of the film (s)
 SCROLL_SPEED = 45  # CSS px per s, about what AutoScroll does at its default speed
 SCROLL_AT = (380, 300)  # the cursor, CSS px in the film's GridViewer
@@ -105,10 +106,10 @@ def compose() -> None:
         layout(f"layout_{name}")
     for name in ORIENTATIONS:
         layout(f"orientation_{name}")
-    strip = scrolled_strip()
+    strip, tops = scrolled_strip()
     for theme in THEMES:
         film(theme)
-        autoscroll_film(strip, theme)
+        autoscroll_film(strip, tops, theme)
 
 
 def overview() -> None:
@@ -180,12 +181,13 @@ def film(theme: str) -> None:
     gx, gy, gw, gh = FILM_CROP
     data = record("zoom")
     notches = [tuple(n) for n in data["notches"]]
-    w, h = gw + 2 * G, gh + 2 * G
+    pw, ph = gw + 2 * MARGIN, gh + 2 * MARGIN
+    w, h = pw + 2 * G, ph + 2 * G
     on, idle, key = KEY_INK[theme]
-    base = mat(Image.new("RGB", (gw * 2, gh * 2), BG), theme)
-    edge = mask(gw * 2, gh * 2, 12)
+    base = mat(Image.new("RGB", (pw * 2, ph * 2), BG), theme)
+    edge = mask(pw * 2, ph * 2, 12)
     arrow = cursor()
-    px, py = G + data["at"][0] - gx, G + min(data["at"][1] - gy, 300)
+    px, py = G + MARGIN + data["at"][0] - gx, G + MARGIN + min(data["at"][1] - gy, 300)
     chips = {lit: chip(lit, on, idle, key) for lit in (-1, 0, 1)}
     shots: dict[int, Image.Image] = {}
     with video(f"zoom{theme}", (w * 2, h * 2), fps=fps) as write:
@@ -193,11 +195,11 @@ def film(theme: str) -> None:
             t = start + n / fps
             shown = sum(t >= at + SHOWN_AFTER for at, _ in notches)
             if shown not in shots:
-                shots[shown] = load(f"zoom_{shown:02d}").crop((gx * 2, gy * 2, (gx + gw) * 2, (gy + gh) * 2))
+                shots[shown] = around(load(f"zoom_{shown:02d}"), FILM_CROP, theme)
             frame = base.copy()
             frame.paste(shots[shown], (G * 2, G * 2), edge)
             lit = next((dy for at, dy in reversed(notches) if 0 <= t - at < KEY_LIT), 0)
-            frame.paste(chips[lit], (w - 104, (G + gh + 13) * 2), chips[lit])
+            frame.paste(chips[lit], (w - 104, (G + ph + 13) * 2), chips[lit])
             frame.paste(arrow, (int(px * 2), int(py * 2)), arrow)
             if n == 0:
                 poster(frame, f"zoom{theme}")
@@ -211,51 +213,61 @@ def moved(a: np.ndarray, b: np.ndarray) -> int:
     return (1 + int(np.argmin(costs))) * MATCH_STEP
 
 
-def scrolled_strip() -> Image.Image:
-    """The GridViewer of the auto-scroll shots as one long picture (2x px): each shot adds the rows it scrolled into view. The
-    edge rows of the panel and its scroll bar stay out, or each join would show them."""
+def scrolled_strip() -> tuple[Image.Image, list[int]]:
+    """The GridViewer of the auto-scroll shots as one long picture (2x px), and how far down it each shot stands: each shot
+    adds the rows it scrolled into view. The edge rows of the panel and its scroll bar stay out, or each join would show them."""
     x, y, w, h = record("autoscroll_00")["GridView"][0][:4]
     box = (x * 2, y * 2 + SCROLL_EDGE, (x + w) * 2 - SCROLL_BAR, (y + h) * 2 - SCROLL_EDGE)
     shots = [load(f"autoscroll_{k:02d}").crop(box) for k in range(SCROLL_SHOTS)]
     gray = [np.asarray(s.convert("L"), dtype=np.float32)[::MATCH_STEP, ::MATCH_STEP] for s in shots]
-    strip = shots[0]
+    strip, tops = shots[0], [0]
     for k in range(1, SCROLL_SHOTS):
         d = moved(gray[k - 1], gray[k])
+        tops.append(tops[-1] + d)
         grown = Image.new("RGB", (strip.width, strip.height + d))
         grown.paste(strip)
         grown.paste(shots[k].crop((0, shots[k].height - d, strip.width, shots[k].height)), (0, strip.height))
         strip = grown
     start, stop, _ = SCROLL_TIMES
-    need = (SCROLL_VIEW[1] + SCROLL_SPEED * (stop - start)) * 2
+    need = (SCROLL_VIEW[1] + MARGIN + SCROLL_SPEED * (stop - start)) * 2
     if strip.height < need:
         raise RuntimeError(f"the auto-scroll shots cover {strip.height} px, the film needs {need:g}: take more of them (SCROLL_SHOTS)")
-    return strip
+    if not 0 <= strip.width // 2 - SCROLL_VIEW[0] <= 1:
+        raise RuntimeError(f"the auto-scroll GridViewer is {strip.width // 2} CSS px wide without its scroll bar, the film shows {SCROLL_VIEW[0]}: fit it (SCROLL_WINDOW)")
+    return strip, tops
 
 
-def autoscroll_film(strip: Image.Image, theme: str) -> None:
-    """A wheel click starts the GridViewer scrolling at an even speed; a second one stops it. The mouse below lights its wheel."""
+def autoscroll_film(strip: Image.Image, tops: list[int], theme: str) -> None:
+    """A wheel click starts the GridViewer scrolling at an even speed; a second one stops it. The mouse below lights its wheel.
+    Round the scrolling rows stands the window of the shot scrolled nearest, its scroll bar included; the rows also fill the
+    margin below, which is still the GridViewer."""
     start, stop, end = SCROLL_TIMES
     vw, vh = SCROLL_VIEW
-    vw = min(vw, strip.width // 2)
-    w, h = vw + 2 * G, vh + 2 * G
-    on, _, key = ((28, 29, 32), "#8a8e96", "#f3f3f4") if theme else ((243, 243, 244), "#777a81", "#1c1d1f")
-    base = mat(Image.new("RGB", (vw * 2, vh * 2), BG), theme)
-    edge = mask(vw * 2, vh * 2, 12)
+    gx, gy = record("autoscroll_00")["GridView"][0][:2]
+    part = (gx, gy + SCROLL_EDGE / 2, vw, vh)
+    rounds = [around(load(f"autoscroll_{k:02d}"), part, theme) for k in range(SCROLL_SHOTS)]
+    pw, ph = vw + 2 * MARGIN, vh + 2 * MARGIN
+    w, h = pw + 2 * G, ph + 2 * G
+    on, _, key = KEY_INK[theme]
+    base = mat(Image.new("RGB", (pw * 2, ph * 2), BG), theme)
+    edge = mask(pw * 2, ph * 2, 12)
     arrow = cursor()
-    px, py = (G + SCROLL_AT[0]) * 2, (G + SCROLL_AT[1]) * 2
+    px, py = (G + MARGIN + SCROLL_AT[0]) * 2, (G + MARGIN + SCROLL_AT[1]) * 2
     wheels = {pressed: wheel_click(pressed, on, key) for pressed in (False, True)}
     with video(f"autoscroll{theme}", (w * 2, h * 2), fps=FPS) as write:
         for n in range(round(end * FPS)):
             t = n / FPS
             top = round(SCROLL_SPEED * 2 * (min(max(t, start), stop) - start))
+            picture = rounds[min(range(SCROLL_SHOTS), key=lambda k: abs(tops[k] - top))].copy()
+            picture.paste(strip.crop((0, top, vw * 2, top + (vh + MARGIN) * 2)), (MARGIN * 2, MARGIN * 2))
             frame = base.copy()
-            frame.paste(strip.crop((0, top, vw * 2, top + vh * 2)), (G * 2, G * 2), edge)
+            frame.paste(picture, (G * 2, G * 2), edge)
             since = next((t - at for at in (stop, start) if t >= at), None)
             pressed = since is not None and since < KEY_LIT
             if since is not None and since < RING:
                 ring = click_ring(10 + 22 * since / RING)
                 frame.paste(ring, (px - 100, py - 100), ring)
-            frame.paste(wheels[pressed], (w - 104, (G + vh + 13) * 2), wheels[pressed])
+            frame.paste(wheels[pressed], (w - 104, (G + ph + 13) * 2), wheels[pressed])
             frame.paste(arrow, (px, py), arrow)
             if n == 0:
                 poster(frame, f"autoscroll{theme}")

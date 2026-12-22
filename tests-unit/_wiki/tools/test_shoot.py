@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 from debug import mcp_server
 from debug.mcp_server import DebugError
 from wafer.core.platform.window_lock import WindowLock
@@ -197,6 +197,19 @@ def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
     monkeypatch.setattr(shoot, "load_page", lambda name: page)
 
     assert shoot.run(["page"], capture=False) == ["window"]
+
+
+@pytest.mark.parametrize("theme", list(compose.THEMES))
+def test_around_keeps_the_window_round_the_part_and_fills_past_its_edge(monkeypatch, theme):
+    """A part at the window's left edge: the margin left of it is off the app, the margin right of it is the window."""
+    monkeypatch.setattr(compose, "MARGIN", 3)
+    window = Image.new("RGB", (40, 20), RED)
+    window.paste((0, 0, 255), (2, 4, 14, 16))  # the part, 2x px
+    cut = compose.around(window, (1, 2, 6, 6), theme)
+    assert cut.size == (24, 24)
+    assert cut.getpixel((12, 12)) == (0, 0, 255)
+    assert cut.getpixel((22, 12)) == RED
+    assert cut.getpixel((1, 12)) == ImageColor.getrgb(compose.OFF_APP[theme])
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")

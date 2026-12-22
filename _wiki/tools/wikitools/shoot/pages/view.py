@@ -6,14 +6,14 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, THEMES, annotate, click_ring, cursor, load, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, MARGIN, THEMES, annotate, around, click_ring, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
 SHOTS = ["panels", "view_flow", "next"]
 STEPS = [None, "next", "next", "next", "next", "prev", "prev"]
 PANELS_X = 207  # the CSS x where the GridViewer starts in view_main
-PAGE_W = 790
+PAGE_W = COLUMN
 NEXT_OUTER = (1840, 1060)
 FPS = 30
 
@@ -112,18 +112,18 @@ def view_flow() -> None:
 
 
 def next_film() -> None:
-    """Close on the FileViewer: clicks on its right half show the next file, on its left half the previous one."""
-    cx, cy, cw, ch = record("look_fv0")["ContentViewerWidget"][0][:4]
+    """Close on the FileViewer, with the window round it: clicks on its right half show the next file, on its left half the
+    previous one."""
+    box = record("look_fv0")["ContentViewerWidget"][0][:4]
+    cw, ch = box[2:]
+    k = (PAGE_W - 2 * G) / (cw + 2 * MARGIN)
 
-    def viewer_of(i):
-        p = load(f"look_fv{i}").crop((cx * 2, cy * 2, (cx + cw) * 2, (cy + ch) * 2))
-        k = (PAGE_W - 2 * G) * 2 / p.width
-        return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS), k
-
-    k = viewer_of(0)[1]
+    def viewer_of(i, theme):
+        p = around(load(f"look_fv{i}"), box, theme)
+        return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS)
 
     def spot(side):  # 2x px on the mat: the middle of a half of the FileViewer
-        return (G * 2 + cw * (0.75 if side == "next" else 0.25) * 2 * k, G * 2 + ch * 0.5 * 2 * k)
+        return (G * 2 + (MARGIN + cw * (0.75 if side == "next" else 0.25)) * 2 * k, G * 2 + (MARGIN + ch * 0.5) * 2 * k)
 
     arrow = cursor()
     pos = spot("next")
@@ -135,7 +135,7 @@ def next_film() -> None:
         plan += [(i - 1, to, to, True, 0.18), (i, to, to, False, 1.0)]
         pos = to
     for theme in THEMES:
-        frames = [mat(viewer_of(i)[0], theme) for i in range(len(STEPS))]
+        frames = [mat(viewer_of(i, theme), theme) for i in range(len(STEPS))]
         first = True
         with video(f"next{theme}", frames[0].size, fps=FPS) as write:
             for i, p0, p1, click, seconds in plan:

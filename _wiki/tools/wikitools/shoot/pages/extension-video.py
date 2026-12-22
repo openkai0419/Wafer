@@ -11,14 +11,14 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, leaf, print_window, window_rect
-from wikitools.shoot.compose import G, KEY_INK, THEMES, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
+from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video_menu_viewer"]
 FPS = 30
 FILM = 9.0  # s
-BOX = (678, 400)  # the panel each film shows, CSS px: a film of the text column (790) less its mat
+BOX = (COLUMN_PART, 400)  # the panel each film shows, CSS px: as wide as a film of the text column allows
 GUESS = (1400, 900)  # the window's outer size before it is fitted to BOX, screen px
 # Widgets > Video: the labels that head each part, as the menu shows them
 GRID_LABELS = ("Video Grid", "Autoplay")
@@ -118,6 +118,7 @@ def viewer_shots(app: App) -> None:
     fit(app, PLAYER)
     defaults(app)
     time.sleep(1)
+    app.shot("vview", settle=False)  # the window round the player; the film lays the clip's frames over mpv's black
     print_bar(app, "vbar_play")
     for old in SHOTS_DIR.glob("vbar_[0-9]*"):
         old.unlink()
@@ -208,9 +209,11 @@ def films(name: str, size: tuple[int, int]):
 
 
 def viewer_film() -> None:
-    """The FileViewer playing the clip from its start. The mouse moves over it at MOVE: the control bar shows, its position
-    going on with the video, and hides HIDE_AFTER s after the mouse stops."""
+    """The FileViewer playing the clip from its start, with the window round it. The mouse moves over it at MOVE: the control
+    bar shows, its position going on with the video, and hides HIDE_AFTER s after the mouse stops."""
     w, h = (v * 2 for v in BOX)
+    m = MARGIN * 2
+    rounds = {theme: around(load("vview"), record("vview")[PLAYER][0][:4], theme) for theme in THEMES}
     bars = []
     while (SHOTS_DIR / f"vbar_{len(bars):02d}.png").is_file():
         bars.append(load(f"vbar_{len(bars):02d}"))
@@ -223,7 +226,7 @@ def viewer_film() -> None:
     frames = clip_frames(viewer_clip(), (w, h), FPS)
     arrow = cursor()
     (fx, fy), (tx, ty) = CURSOR_PATH
-    stack, writers = films("ext_video_viewer", (w + G * 4, h + G * 4))
+    stack, writers = films("ext_video_viewer", (w + 2 * m + G * 4, h + 2 * m + G * 4))
     with stack:
         for n in range(round(FILM * FPS)):
             t = n / FPS
@@ -231,9 +234,11 @@ def viewer_film() -> None:
             if MOVE[0] <= t < MOVE[1] + HIDE_AFTER:
                 picture.paste(bars[min(int(t / BAR_EVERY), len(bars) - 1)], (bx, by))
             e = eased(min(max((t - MOVE[0]) / (MOVE[1] - MOVE[0]), 0), 1))
-            spot = (G * 2 + w * (fx + (tx - fx) * e), G * 2 + h * (fy + (ty - fy) * e))
+            spot = (G * 2 + m + w * (fx + (tx - fx) * e), G * 2 + m + h * (fy + (ty - fy) * e))
             for theme, write in writers.items():
-                frame = mat(picture, theme)
+                whole = rounds[theme].copy()
+                whole.paste(picture, (m, m))
+                frame = mat(whole, theme)
                 frame.paste(arrow, (int(spot[0]), int(spot[1])), arrow)
                 if n == 0:
                     poster(frame, f"ext_video_viewer{theme}")
@@ -278,23 +283,24 @@ def grid_film() -> None:
     gx, gy = data["GridView"][0][:2]
     cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
     starts, path, clicks = grid_plan(cells, gx, gy)
-    shots = [load(f"vgrid_{k}").crop((gx * 2, gy * 2, (gx + BOX[0]) * 2, (gy + BOX[1]) * 2)) for k in range(len(cells) + 1)]
+    shots = [{theme: around(load(f"vgrid_{k}"), (gx, gy, *BOX), theme) for theme in THEMES} for k in range(len(cells) + 1)]
     players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]
     arrow = cursor()
     keys = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
-    stack, writers = films("ext_video_grid", (BOX[0] * 2 + G * 4, BOX[1] * 2 + G * 4))
+    stack, writers = films("ext_video_grid", ((BOX[0] + 2 * MARGIN) * 2 + G * 4, (BOX[1] + 2 * MARGIN) * 2 + G * 4))
     with stack:
         for n in range(round(FILM * FPS)):
             t = n / FPS
-            picture = shots[sum(t >= c for c, _ in clicks)].copy()
-            for (x, y, _, _, _), start, player in zip(cells, starts, players, strict=True):
-                if t >= start:
-                    picture.paste(next(player), ((x - gx) * 2, (y - gy) * 2))
+            shown = shots[sum(t >= c for c, _ in clicks)]
+            cells_now = [(next(player), ((x - gx + MARGIN) * 2, (y - gy + MARGIN) * 2)) for (x, y, _, _, _), start, player in zip(cells, starts, players, strict=True) if t >= start]
             mx, my = at(path, t)
-            spot = (int((G + mx) * 2), int((G + my) * 2))
+            spot = (int((G + MARGIN + mx) * 2), int((G + MARGIN + my) * 2))
             since = next((t - c for c, _ in clicks if 0 <= t - c < CLICK_RING), None)
             lit = any(ctrl and -KEY_LIT / 2 <= t - c < KEY_LIT for c, ctrl in clicks)
             for theme, write in writers.items():
+                picture = shown[theme].copy()
+                for cell, xy in cells_now:
+                    picture.paste(cell, xy)
                 frame = mat(picture, theme)
                 if since is not None:
                     ring = click_ring(10 + 22 * since / CLICK_RING)
@@ -302,7 +308,7 @@ def grid_film() -> None:
                 frame.paste(arrow, spot, arrow)
                 if any(ctrl for _, ctrl in clicks):
                     cap = keys[theme][lit]
-                    frame.paste(cap, ((frame.width - cap.width) // 2, (G + BOX[1] + 13) * 2), cap)
+                    frame.paste(cap, ((frame.width - cap.width) // 2, (G + 2 * MARGIN + BOX[1] + 13) * 2), cap)
                 if n == 0:
                     poster(frame, f"ext_video_grid{theme}")
                 write(frame)

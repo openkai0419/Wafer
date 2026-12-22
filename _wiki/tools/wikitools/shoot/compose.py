@@ -18,6 +18,10 @@ WIKI = Path(__file__).resolve().parents[3]
 SHOTS = WIKI / "shots"
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
+MARGIN = 12  # CSS px of the window a film keeps round the part it shows (around): a splitter handle (6) and 6 of the panel beyond
+OFF_APP = {"": "#121315", "-light": "#fbfbfc"}  # the margin past the window's edge: the page's background, a step off the mat and the app
+COLUMN = 790  # CSS px: the widest film of the text column, mat included
+COLUMN_PART = COLUMN - 2 * G - 2 * MARGIN  # the widest part such a film shows
 THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
 KEY_INK = {"": ((243, 243, 244), "#777a81", "#1c1d1f"), "-light": ((28, 29, 32), "#8a8e96", "#f3f3f4")}  # key pictures: lit, idle, the letter on a lit key
 PAPER = (250, 250, 250)  # the ink over a picture is always white
@@ -172,6 +176,16 @@ def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen
 
 def crop(im: Image.Image, name: str, x: int, y: int, w: int, h: int) -> None:
     scene(name, w + 2 * G, h + 2 * G, [(im.crop((x * 2, y * 2, (x + w) * 2, (y + h) * 2)), G, G)])
+
+
+def around(im: Image.Image, box: tuple[float, float, float, float], theme: str) -> Image.Image:
+    """The part `box` (x, y, w, h CSS px) of a shot (2x) with MARGIN CSS px of the window round it, so that the film shows
+    where the part stands; past the window's edge, off the app, the margin is OFF_APP."""
+    x, y, w, h = (round(v * 2) for v in box)
+    m = MARGIN * 2
+    c = Image.new("RGB", (w + 2 * m, h + 2 * m), OFF_APP[theme])
+    c.paste(im.crop((max(0, x - m), max(0, y - m), min(im.width, x + w + m), min(im.height, y + h + m))), (max(0, m - x), max(0, m - y)))
+    return c
 
 
 def small(im: Image.Image, w: int) -> Image.Image:

@@ -60,11 +60,15 @@ RELATED = "related"
 RELATED_LABEL = ("関連ページ", "Related page")  # heads each card's note, telling them from the cards that lead on
 
 
-def cards(links: list[tuple[str, str, str]]) -> str:
-    """Cards (page, title, where) to the related pages, one for each page, noted "RELATED_LABEL · where"; kept out of the
-    search (they only lead on)."""
-    label = bilingual(*RELATED_LABEL)
-    items = "".join(f'<li><a href="{page}.html"><b>{title}</b><span>{label} · {where}</span></a></li>' for page, title, where in links)
+def cards(links: list[tuple[str, str, list[tuple[str, str]]]]) -> str:
+    """Cards (page, title, folders) to the related pages, one for each page, noted "RELATED_LABEL · group / folder / ..."
+    (the contents' folders the page sits in, "/" for folders as "›" is a menu's place), breaking only after "·" or "/";
+    kept out of the search (they only lead on)."""
+    def note(folders: list[tuple[str, str]]) -> str:
+        parts = [(RELATED_LABEL, " ·")] + [(folder, " /") for folder in folders[:-1]] + [(folders[-1], "")]
+        return " ".join(f"<span>{bilingual(*words)}{mark}</span>" for words, mark in parts)
+
+    items = "".join(f'<li><a href="{page}.html"><b>{title}</b><span>{note(folders)}</span></a></li>' for page, title, folders in links)
     return f'<div class="cards {RELATED}" data-noindex><ul>{items}</ul></div>\n'
 
 

@@ -213,13 +213,13 @@ def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, 
     """The cards to the related pages (lists.related_pages), one for each page: by panel or command page id, those under
     its lead; by extension page, by (kind heading, plugin name), those of a plugin's frame. Pages not in the contents
     (nav: page -> (leaf, [group, folder, ...])) are left out. A card shows the page's name (a command page its menu) and,
-    as its note, where the page sits in the contents: the top folder, or the group of a page outside any folder."""
+    as its note, where the page sits in the contents: its group and folders."""
     pages = lists.command_pages(app_lists)
 
     def link(page: str) -> tuple[str, str, str]:
         leaf, trail = nav[page]
         title = lists.link_title(pages[page]) if page in pages else (leaf.ja, leaf.en)
-        return page, bilingual(*title), bilingual(*trail[min(1, len(trail) - 1)])
+        return page, bilingual(*title), trail
 
     def block(targets: list[str]) -> str:
         shown = [link(page) for page in targets if page in nav]

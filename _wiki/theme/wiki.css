@@ -48,6 +48,7 @@ p { margin: 0; text-wrap: pretty; } em, i { font-style: normal; } img, video { d
 
 /* Type roles */
 h1, section > h2 { margin: 0; color: var(--strong); font-weight: 700; line-height: 1.4; }
+h1, h2, h3, h4 { overflow-wrap: anywhere; } /* a name of one long word (additional_filters) breaks only where it would not fit the line: anywhere, not break-word, so that it also narrows a flex row (a plugin's head) */
 h1 { margin: 8px 0 var(--near); padding-left: 16px; border-left: 6px solid var(--strong); font-size: var(--title); line-height: 1.2; }  section > h2 { position: relative; margin-bottom: var(--below); padding-bottom: 10px; border-bottom: 1px solid var(--press); font-size: var(--head); }
 section > h2::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 12px; height: 2px; background: var(--strong); }
 b, tbody th, tr[id] th, kbd, main a, .n { color: var(--strong); font: inherit; font-weight: 500; }

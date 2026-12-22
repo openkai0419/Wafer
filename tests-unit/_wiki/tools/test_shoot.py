@@ -199,30 +199,46 @@ def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
     assert shoot.run(["page"], capture=False) == ["window"]
 
 
-def test_around_keeps_the_window_round_the_part_up_to_its_edge(monkeypatch):
+def test_around_keeps_the_window_round_one_widget_up_to_its_edge(monkeypatch):
     """A part near the window's top left: the margin stops at the window's edge there and is whole on the right and below."""
-    monkeypatch.setattr(compose, "MARGIN", 3)
+    monkeypatch.setattr(compose, "SIDES", (3, 3))
     window = Image.new("RGB", (40, 20), RED)
     window.paste((0, 0, 255), (2, 4, 14, 16))  # the part, 2x px
-    cut, origin = compose.around(window, (1, 2, 6, 6))
+    cut, origin = compose.around(window, (1, 2, 6, 6), "picture")
     assert origin == (0, 0)
     assert cut.size == (20, 20)
     assert cut.getpixel((8, 10)) == (0, 0, 255)
     assert cut.getpixel((17, 10)) == RED
 
 
+def test_around_cuts_a_part_of_several_widgets_without_a_margin():
+    cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (3, 2, 6, 6), None)
+    assert origin == (3, 2)
+    assert cut.size == (12, 12)
+
+
+def test_each_side_of_a_margin_has_its_own_width_within_sides_the_same_at_every_run():
+    margins = [compose.sides(f"picture_{k}") for k in range(20)]
+    low, high = compose.SIDES
+    assert all(low <= side <= high for margin in margins for side in margin)
+    assert len({side for margin in margins for side in margin}) > 10
+    assert all(len(set(margin)) > 1 for margin in margins[:5])
+    assert compose.sides("picture_0") == margins[0]
+    assert compose.sides(None) == (0, 0, 0, 0)
+
+
 def test_around_of_a_set_size_shows_more_of_the_window_where_the_part_meets_its_edge(monkeypatch):
     """A part at the window's right edge, cut to a set size: the picture ends at the edge and reaches further left."""
-    monkeypatch.setattr(compose, "MARGIN", 3)
-    cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (14, 2, 6, 6), (12, 10))
+    monkeypatch.setattr(compose, "SIDES", (3, 3))
+    cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (14, 2, 6, 6), "picture", (12, 10))
     assert origin == (8, 0)
     assert cut.size == (24, 20)
 
 
 def test_around_refuses_a_set_size_the_window_cannot_hold(monkeypatch):
-    monkeypatch.setattr(compose, "MARGIN", 3)
+    monkeypatch.setattr(compose, "SIDES", (3, 3))
     with pytest.raises(ValueError, match="cannot hold"):
-        compose.around(Image.new("RGB", (40, 20), RED), (1, 2, 6, 6), (30, 10))
+        compose.around(Image.new("RGB", (40, 20), RED), (1, 2, 6, 6), "picture", (30, 10))
 
 
 def test_ink_is_white_over_a_picture_and_the_page_color_off_it():

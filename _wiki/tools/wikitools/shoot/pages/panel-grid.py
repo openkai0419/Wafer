@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, key_cap, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, key_cap, load, mask, mat, poster, record, sides, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -20,9 +20,11 @@ LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spi
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
 SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "sync"]
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
-# the auto-scroll film: a GridViewer that runs from MARGIN inside the film's left edge to the window's right edge, so that the
-# film shows its margin on the left and the whole GridViewer, its scroll bar included
-SCROLL_WINDOW = split(scenes.H, (319, 639), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
+# the auto-scroll film: a GridViewer that runs from its left margin inside the film's left edge to the window's right edge, so
+# that the film shows its margin on the left and the whole GridViewer, its scroll bar included
+SCROLL_MARGIN = sides("autoscroll")
+SCROLL_SIDE = 289 + SCROLL_MARGIN[0]  # CSS px: the Toolbar and the Folder Tree, wider by the film's left margin
+SCROLL_WINDOW = split(scenes.H, (SCROLL_SIDE, 958 - SCROLL_SIDE), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 LAYOUT_PAGE = (650, 540)  # each layout's picture on the page, CSS px: the GridViewer's top left and its margin
 # the film: one shot per notch of Ctrl+wheel, shown at these times (s) with this direction
 # (s, notch): each notch scales the rows by 1.1; 3 out, 5 in and 2 out end near the row height the film starts at
@@ -30,8 +32,7 @@ NOTCHES = [(round(1.5 + 0.2 * k, 3), -1) for k in range(3)] + [(round(4.1 + 0.2 
 WHEEL_AT = (670, 325)  # CSS px in the window
 FILM = (0.7, 9.6, 30)  # start, end (s) and frames per second
 FPS = FILM[2]
-FILM_PART = (305, 5, COLUMN_PART, 475)  # the Search and the GridViewer the film shows, from their top left, CSS px
-FILM_PICTURE = (COLUMN - 2 * G, 475 + 2 * MARGIN)  # the window the film shows round them, CSS px
+FILM_HEIGHT = 475  # CSS px of the Search and the GridViewer below it the film shows: several widgets, so it has no margin
 SHOWN_AFTER = 0.03  # a notch shows on the screen this long after it is turned
 KEY_LIT = 0.24  # how long the wheel of the key picture stays lit after a notch
 BG = "#1e1e1e"
@@ -46,9 +47,10 @@ MATCH_STEP = 4  # 2x px per sample when finding how far two shots moved
 SCROLL_EDGE = 8  # 2x px left off the top and bottom of each auto-scroll shot
 SCROLL_BAR = 24  # 2x px left off its right: the scroll bar, which would stand still in each piece of the strip
 # the sync film: ↓ shows the next file in the FileViewer, and the GridViewer, synced with it (Widgets > GridViewer > Sync with
-# FileViewer), scrolls the file to its middle; the Folder Tree stands left of them, so that the margin shows where they are
+# FileViewer), scrolls the file to its middle; the film shows the three without a margin, as they are several, and the Folder
+# Tree left of them stays out of it
 SYNC_WINDOW = split(scenes.H, (150, 300, 330), "Folder Tree", split(scenes.V, (24, 436), "Search", "GridViewer"), "FileViewer")
-SYNC_PANELS = ("SearchContainer", "GridView", "ContentViewerWidget")  # the part the film shows, with the window round it
+SYNC_PANELS = ("SearchContainer", "GridView", "ContentViewerWidget")  # the part the film shows
 SYNC_PICTURE = (COLUMN - 2 * G, 460)  # CSS px
 SYNC_GUESS = (1500, 1000)  # the window's outer size before it is fitted to SYNC_PICTURE, screen px
 SYNC_FROM, SYNC_HEIGHT, SYNC_PRESSES = 40, 120, 6  # the photo shown first, the row height (CSS px), the presses of ↓
@@ -133,7 +135,7 @@ def sync_shots(app: App) -> None:
     app.size(*SYNC_GUESS)
     scenes.scope(app, SYNC_WINDOW, SYNC_FROM, every_folder=True)
     app.layout(SYNC_WINDOW, "justified", SYNC_HEIGHT)
-    scenes.fit(app, sync_part, SYNC_PICTURE)
+    scenes.fit(app, sync_part, SYNC_PICTURE, None)
     follow(app, True)
     try:
         app.open(photo(SYNC_FROM), select_folder=False, scroll_grid=True)
@@ -194,7 +196,7 @@ def layout(name: str) -> None:
     """The GridViewer's top left of a shot of one layout or orientation, with the window round it (around)."""
     x, y = record(name)["GridView"][0][:2]
     w, h = LAYOUT_PAGE
-    c, _ = around(load(name), (x, y, w - 2 * MARGIN, h - 2 * MARGIN), LAYOUT_PAGE)
+    c, _ = around(load(name), (x, y, w - 2 * MARGIN, h - 2 * MARGIN), name.split("_")[0], LAYOUT_PAGE)  # one margin for the set, shown in turn in one place
     c.save(MEDIA / f"{name}@2x.webp", quality=86, method=6)
     c.resize((w, h), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=92, method=6)
 
@@ -229,11 +231,11 @@ def wheel_click(pressed: bool, on: tuple, key: str) -> Image.Image:
 def film(theme: str) -> None:
     """The row height changing notch by notch, the key picture below lit while a notch turns."""
     start, end, fps = FILM
-    _, gy, _, _ = FILM_PART
+    part = film_part()
+    _, gy, pw, ph = part
     data = record("zoom")
     notches = [tuple(n) for n in data["notches"]]
-    pw, ph = FILM_PICTURE
-    first, (ox, oy) = around(load("zoom_00"), FILM_PART, FILM_PICTURE)
+    first, (ox, oy) = around(load("zoom_00"), part, None)
     w, h = pw + 2 * G, ph + 2 * G
     on, idle, key = KEY_INK[theme]
     base = mat(Image.new("RGB", (pw * 2, ph * 2), BG), theme)
@@ -247,7 +249,7 @@ def film(theme: str) -> None:
             t = start + n / fps
             shown = sum(t >= at + SHOWN_AFTER for at, _ in notches)
             if shown not in shots:
-                shots[shown] = around(load(f"zoom_{shown:02d}"), FILM_PART, FILM_PICTURE)[0]
+                shots[shown] = around(load(f"zoom_{shown:02d}"), part, None)[0]
             frame = base.copy()
             frame.paste(shots[shown], (G * 2, G * 2), edge)
             lit = next((dy for at, dy in reversed(notches) if 0 <= t - at < KEY_LIT), 0)
@@ -256,6 +258,14 @@ def film(theme: str) -> None:
             if n == 0:
                 poster(frame, f"zoom{theme}")
             write(frame)
+
+
+def film_part() -> tuple[float, float, float, float]:
+    """The Search and the top FILM_HEIGHT of the GridViewer below it, which the row height film shows, CSS px from the window."""
+    g = record("zoom_00")
+    (sx, sy, sw, _), (gx, _, gw, _) = g["SearchContainer"][0][:4], g["GridView"][0][:4]
+    left = min(sx, gx)
+    return left, sy, max(sx + sw, gx + gw) - left, FILM_HEIGHT
 
 
 def moved(a: np.ndarray, b: np.ndarray) -> int:
@@ -281,7 +291,7 @@ def scrolled_strip() -> tuple[Image.Image, list[int]]:
         grown.paste(shots[k].crop((0, shots[k].height - d, strip.width, shots[k].height)), (0, strip.height))
         strip = grown
     start, stop, _ = SCROLL_TIMES
-    need = (SCROLL_PICTURE[1] - MARGIN + SCROLL_SPEED * (stop - start)) * 2
+    need = (SCROLL_PICTURE[1] - SCROLL_MARGIN[1] + SCROLL_SPEED * (stop - start)) * 2
     if strip.height < need:
         raise RuntimeError(f"the auto-scroll shots cover {strip.height} px, the film needs {need:g}: take more of them (SCROLL_SHOTS)")
     return strip, tops
@@ -295,11 +305,12 @@ def autoscroll_film(strip: Image.Image, tops: list[int], theme: str) -> None:
     pw, ph = SCROLL_PICTURE
     gx, gy = record("autoscroll_00")["GridView"][0][:2]
     shots = [load(f"autoscroll_{k:02d}") for k in range(SCROLL_SHOTS)]
-    grow = (gx - MARGIN) - (shots[0].width / 2 - pw)
+    left, top, _, bottom = SCROLL_MARGIN
+    grow = (gx - left) - (shots[0].width / 2 - pw)
     if abs(grow) > 1:
         raise RuntimeError(f"the auto-scroll GridViewer must grow {grow:+g} CSS px to run from the film's margin to the window's edge: fit it (SCROLL_WINDOW)")
-    part = (gx, gy + SCROLL_EDGE / 2, strip.width / 2, ph - 2 * MARGIN)
-    rounds = [around(shot, part, SCROLL_PICTURE) for shot in shots]
+    part = (gx, gy + SCROLL_EDGE / 2, strip.width / 2, ph - top - bottom)
+    rounds = [around(shot, part, "autoscroll", SCROLL_PICTURE) for shot in shots]
     ox, oy = rounds[0][1]
     rows_at = (round((gx - ox) * 2), round((part[1] - oy) * 2))
     w, h = pw + 2 * G, ph + 2 * G
@@ -347,7 +358,7 @@ def sync_film(theme: str) -> None:
     (OutQuad, 40 ms per doubling of the distance, at most 500 ms): its rows slide from where the last shot stood."""
     data = record("sync_00")
     part = sync_part(data)
-    shots = [around(load(f"sync_{k:02d}"), part, SYNC_PICTURE) for k in range(SYNC_PRESSES + 1)]
+    shots = [around(load(f"sync_{k:02d}"), part, None, SYNC_PICTURE) for k in range(SYNC_PRESSES + 1)]
     ox, oy = shots[0][1]
     gx, gy, gw, gh = data["GridView"][0][:4]
     box = (round((gx - ox) * 2), round((gy - oy) * 2) + SCROLL_EDGE, round((gx - ox + gw) * 2) - SCROLL_BAR, round((gy - oy + gh) * 2) - SCROLL_EDGE)  # its rows, 2x px

@@ -1,6 +1,7 @@
 """Turns shots into media: the page-colored mat, the frame round a window, the hand-drawn notes, 1x and 2x files.
 Every size is in CSS px of the page; shots are taken at 2x, so a picture is written as <name>@2x.webp and <name>.webp."""
 
+import hashlib
 import json
 import os
 import re
@@ -18,9 +19,11 @@ WIKI = Path(__file__).resolve().parents[3]
 SHOTS = WIKI / "shots"
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
-MARGIN = 30  # CSS px of the window kept round a cut part (around): a splitter handle (6) and a row of the panel beyond (24)
+SIDES = (35, 65)  # CSS px of the window kept on each side of a cut of one widget (around): each side its own width, so that
+# the margins do not all look alike; at the least a splitter handle (6) and a row of the panel beyond (24)
+MARGIN = sum(SIDES) // 2  # a side on average: a picture or film of a set size is that much larger than its part on each side
+NO_MARGIN = (0, 0, 0, 0)
 COLUMN = 790  # CSS px: the widest film of the text column, mat included
-COLUMN_PART = COLUMN - 2 * G - 2 * MARGIN  # the widest part such a film shows
 THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
 KEY_INK = {"": ((243, 243, 244), "#777a81", "#1c1d1f"), "-light": ((28, 29, 32), "#8a8e96", "#f3f3f4")}  # key pictures: lit, idle, the letter on a lit key
 PAPER = (250, 250, 250)  # the ink over a picture is always white
@@ -173,32 +176,45 @@ def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen
         save(c, name + theme)
 
 
-def crop(im: Image.Image, name: str, box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> None:
-    """The part `box` (x, y, w, h CSS px) of a shot, with its margin (around), on the mat."""
-    picture, _ = around(im, box, size)
+def crop(im: Image.Image, name: str, box: tuple[float, float, float, float], size: tuple[int, int] | None = None, margin: bool = True) -> None:
+    """The part `box` (x, y, w, h CSS px) of a shot on the mat: one widget with its margin (around), or without one a part
+    that already shows several widgets or a window that holds nothing else."""
+    picture, _ = around(im, box, name if margin else None, size)
     scene(name, picture.width // 2 + 2 * G, picture.height // 2 + 2 * G, [(picture, G, G)])
 
 
-def window_cut(window: tuple[float, float], box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> tuple[float, float, float, float]:
-    """The rect (x, y, w, h CSS px) of a window `window` large that a picture of the part `box` shows: MARGIN round the part,
-    so that the picture shows where it stands, but never past the window's edge, where nothing of the app stands. Given a
-    `size`, the rect is that large: MARGIN left of and above the part, moved back inside the window where it would run past
-    its edge, so that a part at the edge shows more of the window on its other side."""
-    (ww, wh), (x, y, w, h) = window, box
+def sides(name: str | None) -> tuple[int, int, int, int]:
+    """The margin round a cut of one widget (left, top, right, bottom CSS px), each side its own width within SIDES, the
+    same for the same name at every run; no margin without a name, for a cut that already shows several widgets."""
+    if name is None:
+        return NO_MARGIN
+    low, high = SIDES
+    digest = hashlib.sha256(name.encode()).digest()
+    return tuple(low + digest[k] % (high - low + 1) for k in range(4))
+
+
+def window_cut(window: tuple[float, float], box: tuple[float, float, float, float], margin: tuple[int, int, int, int], size: tuple[int, int] | None = None) -> tuple[float, float, float, float]:
+    """The rect (x, y, w, h CSS px) of a window `window` large that a picture of the part `box` shows: `margin` (sides) round
+    the part, so that the picture shows where it stands, but never past the window's edge, where nothing of the app stands.
+    Given a `size`, the rect is that large: the left and top margin left of and above the part, moved back inside the window
+    where it would run past its edge, so that a part at the edge shows more of the window on its other side."""
+    (ww, wh), (x, y, w, h), (ml, mt, mr, mb) = window, box, margin
     if size is None:
-        left, top = max(0, x - MARGIN), max(0, y - MARGIN)
-        return left, top, min(ww, x + w + MARGIN) - left, min(wh, y + h + MARGIN) - top
+        left, top = max(0, x - ml), max(0, y - mt)
+        return left, top, min(ww, x + w + mr) - left, min(wh, y + h + mb) - top
     sw, sh = size
-    left, top = min(max(0, x - MARGIN), ww - sw), min(max(0, y - MARGIN), wh - sh)
+    left, top = min(max(0, x - ml), ww - sw), min(max(0, y - mt), wh - sh)
     if left < 0 or top < 0 or left + sw < x + w or top + sh < y + h:
         raise ValueError(f"a {sw}x{sh} CSS px picture of the {ww:g}x{wh:g} window cannot hold the part {box}")
     return left, top, sw, sh
 
 
-def around(im: Image.Image, box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> tuple[Image.Image, tuple[float, float]]:
+def around(im: Image.Image, box: tuple[float, float, float, float], name: str | None, size: tuple[int, int] | None = None) -> tuple[Image.Image, tuple[float, float]]:
     """The part `box` (x, y, w, h CSS px) of a shot (2x) with the window round it (window_cut), and the window's CSS px where
-    the picture starts."""
-    x, y, w, h = window_cut((im.width / 2, im.height / 2), box, size)
+    the picture starts. `name` gives the margin (sides): the picture's, or the set's for pictures shown in turn in one place;
+    None for a part that already shows several widgets, or a window that holds nothing else, which need none to show where
+    they stand."""
+    x, y, w, h = window_cut((im.width / 2, im.height / 2), box, sides(name), size)
     left, top = round(x * 2), round(y * 2)
     return im.crop((left, top, left + round(w * 2), top + round(h * 2))), (x, y)
 

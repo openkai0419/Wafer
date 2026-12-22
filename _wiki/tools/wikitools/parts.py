@@ -57,14 +57,15 @@ def bilingual(ja: str, en: str) -> str:
 
 
 RELATED = "related"
-RELATED_LABEL = ("関連ページ", "Related pages")  # small words over the cards, telling them from the cards that lead on
+RELATED_LABEL = ("関連ページ", "Related page")  # heads each card's note, telling them from the cards that lead on
 
 
 def cards(links: list[tuple[str, str, str]]) -> str:
-    """Cards (page, title, note) to the related pages, one for each page, under the small RELATED_LABEL; kept out of the
+    """Cards (page, title, note) to the related pages, one for each page, the note led by RELATED_LABEL; kept out of the
     search (they only lead on)."""
-    items = "".join(f'<li><a href="{page}.html"><b>{title}</b>{f"<span>{note}</span>" if note else ""}</a></li>' for page, title, note in links)
-    return f'<div class="cards {RELATED}" data-noindex><p><small>{bilingual(*RELATED_LABEL)}</small></p><ul>{items}</ul></div>\n'
+    label = bilingual(*RELATED_LABEL)
+    items = "".join(f'<li><a href="{page}.html"><b>{title}</b><span>{label}{f" · {note}" if note else ""}</span></a></li>' for page, title, note in links)
+    return f'<div class="cards {RELATED}" data-noindex><ul>{items}</ul></div>\n'
 
 
 @dataclass

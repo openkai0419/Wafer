@@ -299,7 +299,7 @@ def with_command_panel(wiki: Path) -> None:
 
 def card_of(html: str) -> tuple[str, str] | None:
     match = LEAD_THEN_CARD.search(html)
-    return match and (match.group(1), re.sub(r"<[^>]+>", "|", match.group(2)))
+    return match and (match.group(1), re.sub(r"(?:<[^>]+>)+", "|", match.group(2)))
 
 
 def test_a_panel_page_and_the_page_of_its_widgets_menu_link_to_each_other_right_after_the_lead(wiki, tmp_path):
@@ -310,7 +310,9 @@ def test_a_panel_page_and_the_page_of_its_widgets_menu_link_to_each_other_right_
     build(wiki, out, version="1.0")
     target, words = card_of((out / "panel-own.html").read_text("utf-8"))
     assert target == "commands-widgets-ownview" and "Widgets › OwnView Commands" in words
-    assert card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))[0] == "panel-own"
+    assert words.endswith("関連ページ|Related page| · |コマンド|Commands|")  # the top folder of the contents it sits in
+    target, words = card_of((out / "commands-widgets-ownview.html").read_text("utf-8"))
+    assert target == "panel-own" and words.endswith(" · |パネル|Panels|")
 
 
 def test_a_command_page_links_to_its_panel_page_while_that_is_not_written(wiki, tmp_path):

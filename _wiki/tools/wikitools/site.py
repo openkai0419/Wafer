@@ -209,21 +209,17 @@ def page_main(body: Body, stub: Leaf | None, card: str = "") -> str:
     return f"<h1>{escape(body.title)}</h1>{lead}\n{card}{body.html}"
 
 
-EXTENSION_NOTE = ("拡張機能", "Extension")
-
-
-def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, Leaf]) -> tuple[dict[str, str], dict[str, dict[tuple[str, str], str]]]:
+def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, tuple[Leaf, list]]) -> tuple[dict[str, str], dict[str, dict[tuple[str, str], str]]]:
     """The cards to the related pages (lists.related_pages), one for each page: by panel or command page id, those under
-    its lead; by extension page, by (kind heading, plugin name), those of a plugin's frame. Pages not in the contents are
-    left out. A panel card shows the page's name, a command card its menu and count, an extension card its name."""
+    its lead; by extension page, by (kind heading, plugin name), those of a plugin's frame. Pages not in the contents
+    (nav: page -> (leaf, [group, folder, ...])) are left out. A card shows the page's name (a command page its menu) and,
+    as its note, where the page sits in the contents: the top folder, or the group of a page outside any folder."""
     pages = lists.command_pages(app_lists)
 
     def link(page: str) -> tuple[str, str, str]:
-        if page in pages:
-            count = len(pages[page].ids)
-            return page, bilingual(*lists.link_title(pages[page])), bilingual(f"{count} 件", f"{count} commands")
-        note = bilingual(*EXTENSION_NOTE) if page.startswith(lists.EXTENSION_PAGE.format("")) else ""
-        return page, bilingual(nav[page].ja, nav[page].en), note
+        leaf, trail = nav[page]
+        title = lists.link_title(pages[page]) if page in pages else (leaf.ja, leaf.en)
+        return page, bilingual(*title), bilingual(*trail[min(1, len(trail) - 1)])
 
     def block(targets: list[str]) -> str:
         shown = [link(page) for page in targets if page in nav]
@@ -349,7 +345,7 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
     command_pages = lists.command_pages(app_lists)
     inputs = lists.default_inputs(root.parent) if command_pages.keys() & page_ids else {}
     panels = lists.load_panels(root)
-    cards, frame_cards = related_cards(app_lists, panels, {leaf.page: leaf for leaf, _ in entries})
+    cards, frame_cards = related_cards(app_lists, panels, {leaf.page: (leaf, trail) for leaf, trail in entries})
     notes = lists.load_notes(root, app_lists)
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()

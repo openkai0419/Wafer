@@ -205,11 +205,23 @@ def test_around_keeps_the_window_round_the_part_and_fills_past_its_edge(monkeypa
     monkeypatch.setattr(compose, "MARGIN", 3)
     window = Image.new("RGB", (40, 20), RED)
     window.paste((0, 0, 255), (2, 4, 14, 16))  # the part, 2x px
-    cut = compose.around(window, (1, 2, 6, 6), theme)
+    cut = compose.flat(compose.around(window, (1, 2, 6, 6)), theme)
     assert cut.size == (24, 24)
     assert cut.getpixel((12, 12)) == (0, 0, 255)
     assert cut.getpixel((22, 12)) == RED
     assert cut.getpixel((1, 12)) == ImageColor.getrgb(compose.OFF_APP[theme])
+
+
+def test_ink_is_white_over_the_app_and_the_page_color_off_it(monkeypatch):
+    """A line across a picture whose left margin is off the app: white over the window, the page's ink over the margin."""
+    monkeypatch.setattr(compose, "MARGIN", 3)
+    cut = compose.around(Image.new("RGB", (40, 20), RED), (0, 2, 6, 6))
+    page = Image.new("RGB", cut.size, (0, 0, 0))
+    ink = Image.new("L", cut.size, 0)
+    ImageDraw.Draw(ink).line((0, 12, cut.width, 12), fill=255, width=3)
+    compose.ink_over(page, ink, (28, 29, 32), (cut, 0, 0))
+    assert page.getpixel((2, 12)) == (28, 29, 32)
+    assert page.getpixel((15, 12)) == compose.PAPER
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")

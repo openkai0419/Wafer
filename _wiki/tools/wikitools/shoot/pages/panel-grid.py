@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, MEDIA, THEMES, annotate, around, flat, click_ring, cursor, draw_key, font, load, mask, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -20,8 +20,7 @@ GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Fol
 # the auto-scroll film: a GridViewer as wide as the part a film of the text column shows once its scroll bar is cut off, so
 # that the margin right of the scrolling rows is the scroll bar
 SCROLL_WINDOW = split(scenes.H, (296, 662), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
-LAYOUT_SHOT = (1328, 1160)  # the GridViewer's top left kept from each layout shot, 2x px
-LAYOUT_PAGE = (1300, 1080)
+LAYOUT_PAGE = (650, 540)  # each layout's picture on the page, CSS px: the GridViewer's top left and its margin
 # the film: one shot per notch of Ctrl+wheel, shown at these times (s) with this direction
 # (s, notch): each notch scales the rows by 1.1; 3 out, 5 in and 2 out end near the row height the film starts at
 NOTCHES = [(round(1.5 + 0.2 * k, 3), -1) for k in range(3)] + [(round(4.1 + 0.2 * k, 3), 1) for k in range(5)] + [(round(7.98 + 0.2 * k, 3), -1) for k in range(2)]
@@ -141,11 +140,13 @@ def overview() -> None:
 
 
 def layout(name: str) -> None:
-    """The GridViewer's top left of a shot of one layout or orientation."""
+    """The GridViewer's top left of a shot of one layout or orientation, with the window round it (around). The picture has
+    one theme: the GridViewer's top left stands inside the window, so no margin is off the app."""
     x, y = record(name)["GridView"][0][:2]
-    c = load(name).crop((x * 2, y * 2, x * 2 + LAYOUT_SHOT[0], y * 2 + LAYOUT_SHOT[1])).crop((0, 0, *LAYOUT_PAGE))
+    w, h = LAYOUT_PAGE
+    c = flat(around(load(name), (x, y, w - 2 * MARGIN, h - 2 * MARGIN)), "")
     c.save(MEDIA / f"{name}@2x.webp", quality=86, method=6)
-    c.resize((LAYOUT_PAGE[0] // 2, LAYOUT_PAGE[1] // 2), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=92, method=6)
+    c.resize((w, h), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=92, method=6)
 
 
 def chip(lit: int, on: tuple, idle: str, key: str) -> Image.Image:
@@ -195,7 +196,7 @@ def film(theme: str) -> None:
             t = start + n / fps
             shown = sum(t >= at + SHOWN_AFTER for at, _ in notches)
             if shown not in shots:
-                shots[shown] = around(load(f"zoom_{shown:02d}"), FILM_CROP, theme)
+                shots[shown] = flat(around(load(f"zoom_{shown:02d}"), FILM_CROP), theme)
             frame = base.copy()
             frame.paste(shots[shown], (G * 2, G * 2), edge)
             lit = next((dy for at, dy in reversed(notches) if 0 <= t - at < KEY_LIT), 0)
@@ -245,7 +246,7 @@ def autoscroll_film(strip: Image.Image, tops: list[int], theme: str) -> None:
     vw, vh = SCROLL_VIEW
     gx, gy = record("autoscroll_00")["GridView"][0][:2]
     part = (gx, gy + SCROLL_EDGE / 2, vw, vh)
-    rounds = [around(load(f"autoscroll_{k:02d}"), part, theme) for k in range(SCROLL_SHOTS)]
+    rounds = [flat(around(load(f"autoscroll_{k:02d}"), part), theme) for k in range(SCROLL_SHOTS)]
     pw, ph = vw + 2 * MARGIN, vh + 2 * MARGIN
     w, h = pw + 2 * G, ph + 2 * G
     on, _, key = KEY_INK[theme]

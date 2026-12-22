@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
 
 from wikitools.shoot import pen
 
@@ -102,7 +102,7 @@ def mat(im: Image.Image, theme: str, r: int = 6) -> Image.Image:
     """The shot (2x) on the page color, with the least gap on every side."""
     bg, edge, _, dark = THEMES[theme]
     c = Image.new("RGB", (im.width + G * 4, im.height + G * 4), bg)
-    lay(c, im, G * 2, G * 2, r * 2, edge, dark)
+    lay(c, flat(im, theme), G * 2, G * 2, r * 2, edge, dark)
     return c
 
 
@@ -118,11 +118,12 @@ def save_within(c: Image.Image, name: str, width: int) -> None:
     save(c, name)
 
 
-def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[int, int, int, int]) -> None:
-    """Lays the ink in the page's color, white where it crosses a picture at one of `papers` (2x boxes)."""
+def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[Image.Image, int, int]) -> None:
+    """Lays the ink in the page's color, white where it crosses the app in one of `papers` (a picture and its top left, 2x
+    px); over what around() left clear, off the app, it keeps the page's color."""
     layer = Image.new("RGB", c.size, color)
-    for paper in papers:
-        layer.paste(PAPER, paper)
+    for im, x, y in papers:
+        layer.paste(PAPER, (x, y, x + im.width, y + im.height), im.getchannel("A") if im.mode == "RGBA" else None)
     c.paste(layer, (0, 0), ink.resize(c.size, Image.LANCZOS))
 
 
@@ -151,7 +152,7 @@ def annotate(im: Image.Image, name: str, seed: int, draw: Callable) -> None:
     ink = p.ink(seed)
     for theme, (_, _, color, _) in THEMES.items():
         c = mat(im, theme)
-        ink_over(c, ink, color, (G * 2, G * 2, G * 2 + im.width, G * 2 + im.height))
+        ink_over(c, ink, color, (im, G * 2, G * 2))
         save(c, name + theme)
 
 
@@ -168,23 +169,33 @@ def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen
     for theme, (bg, edge, color, dark) in THEMES.items():
         c = Image.new("RGB", (w * 2, h * 2), bg)
         for im, x, y, *r in parts:
-            lay(c, im, x * 2, y * 2, r[0] if r else 12, edge, dark)
+            lay(c, flat(im, theme), x * 2, y * 2, r[0] if r else 12, edge, dark)
         if ink:
-            ink_over(c, ink, color, *((x * 2, y * 2, x * 2 + im.width, y * 2 + im.height) for im, x, y, *_ in parts))
+            ink_over(c, ink, color, *((im, x * 2, y * 2) for im, x, y, *_ in parts))
         save(c, name + theme)
 
 
 def crop(im: Image.Image, name: str, x: int, y: int, w: int, h: int) -> None:
-    scene(name, w + 2 * G, h + 2 * G, [(im.crop((x * 2, y * 2, (x + w) * 2, (y + h) * 2)), G, G)])
+    """The part (x, y, w, h CSS px) of a shot, with its margin (around), on the mat."""
+    scene(name, w + 2 * MARGIN + 2 * G, h + 2 * MARGIN + 2 * G, [(around(im, (x, y, w, h)), G, G)])
 
 
-def around(im: Image.Image, box: tuple[float, float, float, float], theme: str) -> Image.Image:
-    """The part `box` (x, y, w, h CSS px) of a shot (2x) with MARGIN CSS px of the window round it, so that the film shows
-    where the part stands; past the window's edge, off the app, the margin is OFF_APP."""
+def around(im: Image.Image, box: tuple[float, float, float, float]) -> Image.Image:
+    """The part `box` (x, y, w, h CSS px) of a shot (2x) with MARGIN CSS px of the window round it, so that the picture
+    shows where the part stands. Past the window's edge, off the app, it is clear (RGBA): the mat (flat) fills it with OFF_APP."""
     x, y, w, h = (round(v * 2) for v in box)
     m = MARGIN * 2
-    c = Image.new("RGB", (w + 2 * m, h + 2 * m), OFF_APP[theme])
-    c.paste(im.crop((max(0, x - m), max(0, y - m), min(im.width, x + w + m), min(im.height, y + h + m))), (max(0, m - x), max(0, m - y)))
+    c = Image.new("RGBA", (w + 2 * m, h + 2 * m), (*ImageColor.getrgb(OFF_APP[""]), 0))
+    c.paste(im.convert("RGBA").crop((max(0, x - m), max(0, y - m), min(im.width, x + w + m), min(im.height, y + h + m))), (max(0, m - x), max(0, m - y)))
+    return c
+
+
+def flat(im: Image.Image, theme: str) -> Image.Image:
+    """A picture as the page shows it: what around() left clear, off the app, filled with OFF_APP."""
+    if im.mode != "RGBA":
+        return im
+    c = Image.new("RGB", im.size, OFF_APP[theme])
+    c.paste(im, (0, 0), im)
     return c
 
 
@@ -222,7 +233,7 @@ def menus_with_ring(name: str, parts: list[tuple[Image.Image, tuple[int, int]]],
             p.over(im, x / 2, y / 2)
         ring(p)
         last, (lx, ly) = parts[-1]
-        ink_over(c, p.ink(seed), color, (lx, ly, lx + last.width, ly + last.height))
+        ink_over(c, p.ink(seed), color, (last, lx, ly))
         save(c, name + theme)
 
 

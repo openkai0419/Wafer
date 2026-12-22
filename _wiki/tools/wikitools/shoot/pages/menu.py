@@ -5,12 +5,12 @@ import time
 
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import G, annotate, load, menu, menus_with_ring, popup_over, record, scene
+from wikitools.shoot.compose import MARGIN, G, annotate, around, load, menu, menus_with_ring, popup_over, record, scene
 from wikitools.shoot.photos import photo
 
 SHOTS = ["menu", "menu_choose", "menu_options"]
-CORNER = (0, 0, 1040, 560)  # the top left of the window, 2x px
-MENU_AT = (56, 112)  # where the menu stands over the corner, 2x px
+CORNER = (0, 0, 520, 280)  # the top left of the window, CSS px
+MENU_AT = (28, 56)  # where the menu stands in the window, CSS px
 MANAGER_GROUP = 321 - 4  # the height of the Manager group of the Widgets menu, 2x px
 WIDGETS_DROP = 144  # how far the Widgets menu stands below the top of the menu, 2x px
 OPTIONS_ITEM = "AutoScroll"  # the item of Widgets > GridViewer whose options the picture opens
@@ -82,10 +82,10 @@ def options_dialog(app: App) -> None:
 
 
 def compose() -> None:
-    window = popup_over(load("m_button").crop(CORNER), menu("menu_root"), *MENU_AT)
+    window = popup_over(around(load("m_button"), CORNER), menu("menu_root"), *((v + MARGIN) * 2 for v in MENU_AT))
 
     def draw(note, box):
-        ring = (3, 34, 31, 27)
+        ring = (3 + MARGIN, 34 + MARGIN, 31, 27)
         box(*ring)
         note(None, -50, ring[1] + ring[3] / 2 - 15.5, ring)
 

@@ -7,10 +7,10 @@ from PIL import Image
 
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, widgets
-from wikitools.shoot.compose import G, annotate, load, menu, popup_over, record, scene
+from wikitools.shoot.compose import MARGIN, G, annotate, around, load, menu, popup_over, record, scene
 
 SHOTS = ["folder_add", "collecting", "folder_menus", "db_manager", "folder_db"]
-BAR = (0, 0, 212 * 2, 62 * 2)  # the Toolbar above the Folder Tree, 2x px
+TOOLBAR = ("WorkspaceToolbarWidget", "IconButtonBar")  # the Toolbar above the Folder Tree: its two rows of buttons
 DB_TOP = 420  # the CSS y in the Folder Tree where the picture of the database selector starts
 ITEM_Y = 378  # the CSS y of the marked item inside the Folder Tree's menu
 PROGRESS = "ThinProgressBar"
@@ -95,25 +95,36 @@ def inside(boxes: list[list], group: list) -> list:
     return next(b[:4] for b in boxes if gx <= b[0] and b[0] + b[2] <= gx + gw and gy <= b[1] and b[1] + b[3] <= gy + gh)
 
 
+def toolbar(shot: str) -> tuple:
+    """The Toolbar of a shot with its margin (around), and the window's CSS px where the picture starts."""
+    g = record(shot)
+    (x, y, w, _), (_, by, _, bh) = (g[name][0][:4] for name in TOOLBAR)
+    return around(load(shot), (x, y, w, by + bh - y)), x - MARGIN, y - MARGIN
+
+
 def compose() -> None:
-    im = load("view_main")
-    bar = im.crop(BAR)
+    bar, ox, oy = toolbar("view_main")
 
     def add(note, box):
-        ring = (148, 32, 35, 31)
+        ring = (148 - ox, 32 - oy, 35, 31)
         box(*ring)
         note(None, ring[0] + ring[2] / 2 + 30, ring[1] + ring[3] + 36, ring)
 
     annotate(bar, "folder_add", 80, add)
     collecting_bar()
-    db = im.crop((0, (62 + DB_TOP) * 2, 212 * 2, 620 * 2))
+    g = record("view_main")
+    x, _, w, _ = g["LazyFolderTreeView"][0][:4]
+    column = next(b for b in g["GripSplitter"] if b[0] == x and b[2] == w)
+    top = 62 + DB_TOP
+    db = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
+    ox, oy = x - MARGIN, top - MARGIN
 
     def base(note, box):
-        y, h = 532 - DB_TOP, 19
-        for n, (x, w, nx) in enumerate(((7, 19, -22), (31, 20, 78), (54, 151, 196)), 1):
-            ring = (x - 1, y - 2, w + 2, h + 4)
+        y, h = 532 + 62 - oy, 19
+        for n, (bx, bw, nx) in enumerate(((7, 19, -22), (31, 20, 78), (54, 151, 196)), 1):
+            ring = (bx - ox - 1, y - 2, bw + 2, h + 4)
             box(*ring)
-            note(n, nx, 558 - DB_TOP + 30, ring)
+            note(n, nx - ox, 558 + 62 - oy + 30, ring)
 
     annotate(db, "folder_db", 90, base)
     tree_menus()
@@ -123,26 +134,28 @@ def compose() -> None:
 def collecting_bar() -> None:
     """The Toolbar while collecting, its thin bar pointed at from the left: it runs in the gap between two rows of buttons,
     too narrow for a ring or an underline."""
+    bar, ox, oy = toolbar("collecting")
     x, y, w, h = record("collecting")[PROGRESS][0][:4]
 
     def draw(note):
-        note(None, -48, y + h / 2 - 15.5, (x, y, w, h))
+        note(None, -48, y - oy + h / 2 - 15.5, (x - ox, y - oy, w, h))
 
-    annotate(load("collecting").crop(BAR), "collecting", 85, draw)
+    annotate(bar, "collecting", 85, draw)
 
 
-def with_menu(shot: str, corner: tuple[int, int, int, int]) -> tuple[Image.Image, float, float]:
-    """The Folder Tree's menu over its window, and the menu's top left in CSS px of the picture."""
+def with_menu(shot: str, corner: tuple[int, int]) -> tuple[Image.Image, float, float]:
+    """The Folder Tree's menu over the window's top left (corner: its CSS size) and its margin, and the menu's top left in
+    CSS px of the picture."""
     data = record(f"{shot}_win")
     (cx, cy), (px, py) = data["client"], data["pop"][0][:2]
-    x, y = px - cx + 4, py - cy + 4
-    return popup_over(load(f"{shot}_win").crop(corner), menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
+    x, y = px - cx + 4 + MARGIN * 2, py - cy + 4 + MARGIN * 2
+    return popup_over(around(load(f"{shot}_win"), (0, 0, *corner)), menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
 
 
 def tree_menus() -> None:
     """The menus of a parent folder (1, Remove from view) and of a folder in it (2, Ignore this folder) side by side, each
     item ringed and pointed at from the outer side."""
-    (a, ax, ay), (b, bx, by) = with_menu("fmenu", (0, 0, 560, 1000)), with_menu("smenu", (0, 0, 600, 1140))
+    (a, ax, ay), (b, bx, by) = with_menu("fmenu", (280, 500)), with_menu("smenu", (300, 570))
     left, right = G, G + a.width // 2 + MENUS_GAP
     w, h = right + b.width // 2 + G, G + max(a.height, b.height) // 2 + G
 

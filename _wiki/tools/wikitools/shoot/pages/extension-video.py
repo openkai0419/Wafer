@@ -11,7 +11,7 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, leaf, print_window, window_rect
-from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
+from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, THEMES, around, flat, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
@@ -213,7 +213,7 @@ def viewer_film() -> None:
     bar shows, its position going on with the video, and hides HIDE_AFTER s after the mouse stops."""
     w, h = (v * 2 for v in BOX)
     m = MARGIN * 2
-    rounds = {theme: around(load("vview"), record("vview")[PLAYER][0][:4], theme) for theme in THEMES}
+    rounds = {theme: flat(around(load("vview"), record("vview")[PLAYER][0][:4]), theme) for theme in THEMES}
     bars = []
     while (SHOTS_DIR / f"vbar_{len(bars):02d}.png").is_file():
         bars.append(load(f"vbar_{len(bars):02d}"))
@@ -283,7 +283,7 @@ def grid_film() -> None:
     gx, gy = data["GridView"][0][:2]
     cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
     starts, path, clicks = grid_plan(cells, gx, gy)
-    shots = [{theme: around(load(f"vgrid_{k}"), (gx, gy, *BOX), theme) for theme in THEMES} for k in range(len(cells) + 1)]
+    shots = [{theme: flat(around(load(f"vgrid_{k}"), (gx, gy, *BOX)), theme) for theme in THEMES} for k in range(len(cells) + 1)]
     players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]
     arrow = cursor()
     keys = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}

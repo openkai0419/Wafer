@@ -6,13 +6,13 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, G, MARGIN, THEMES, annotate, around, click_ring, cursor, load, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, MARGIN, THEMES, annotate, around, flat, click_ring, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
 SHOTS = ["panels", "view_flow", "next"]
 STEPS = [None, "next", "next", "next", "next", "prev", "prev"]
-PANELS_X = 207  # the CSS x where the GridViewer starts in view_main
+FLOW_PANELS = ("SearchContainer", "GridView", "ContentViewerWidget", "MetaViewerWidget")  # the panels view_flow shows
 PAGE_W = COLUMN
 NEXT_OUTER = (1840, 1060)
 FPS = 30
@@ -95,18 +95,27 @@ def named_panels() -> None:
 
 
 def view_flow() -> None:
-    im = load("view_main")
-    panels = im.crop((PANELS_X * 2, 0, im.width, im.height))
+    """The GridViewer, FileViewer and MetaViewer of view_main with the window round them: a cell ringed (1), the FileViewer (2)
+    and the MetaViewer (3) along the right edge."""
+    g = record("view_main")
+    boxes = [g[name][0][:4] for name in FLOW_PANELS]
+    left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+    panels = around(load("view_main"), (left, top, right - left, bottom - top))
     k = (PAGE_W - 2 * G) / (panels.width / 2)
     panels = panels.resize((round(panels.width * k), round(panels.height * k)), Image.LANCZOS)
 
+    def at(x, y):  # the window's CSS px to the picture's
+        return (x - left + MARGIN) * k, (y - top + MARGIN) * k
+
     def flow(note, box, brace):
-        ring = ((216 - PANELS_X) * k, 255 * k, 206 * k, 146 * k)
+        x, y = at(216, 255)
+        ring = (x, y, 206 * k, 146 * k)
         box(*ring)
-        note(1, -30, (255 + 73) * k - 15.5, ring)
+        note(1, -30, at(0, 255 + 73)[1] - 15.5, ring)
         w = panels.width / 2
-        brace(2, "right", w, 8 * k, 304 * k)
-        brace(3, "right", w, 318 * k, 612 * k)
+        brace(2, "right", w, at(0, 8)[1], at(0, 304)[1])
+        brace(3, "right", w, at(0, 318)[1], at(0, 612)[1])
 
     annotate(panels, "view_flow", 70, flow)
 
@@ -119,7 +128,7 @@ def next_film() -> None:
     k = (PAGE_W - 2 * G) / (cw + 2 * MARGIN)
 
     def viewer_of(i, theme):
-        p = around(load(f"look_fv{i}"), box, theme)
+        p = flat(around(load(f"look_fv{i}"), box), theme)
         return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS)
 
     def spot(side):  # 2x px on the mat: the middle of a half of the FileViewer

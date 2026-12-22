@@ -17,7 +17,6 @@ PANEL = "PluginManagerWidget"
 TAB_END = 12  # how far in from an end of the tab bar its first and last tabs are clicked, CSS px
 INTO_TAB = 100  # how far below the tab bar the wheel turns over the tab, CSS px
 WHEEL_TRIES = 12  # notches the Order tab is scrolled at most to bring Viewer Priority whole into sight
-ROOM = 6  # CSS px kept round the label and the list in the picture
 
 
 def capture(app: App) -> None:
@@ -95,6 +94,6 @@ def whole() -> None:
 def priority() -> None:
     """The Viewer Priority label and the list below it, cut out of the Order tab."""
     label, lst = priority_boxes(record("plugin_order"))
-    left, top = min(label[0], lst[0]) - ROOM, label[1] - ROOM
-    right, bottom = lst[0] + lst[2] + ROOM, lst[1] + lst[3] + ROOM
+    left, top = min(label[0], lst[0]), label[1]
+    right, bottom = lst[0] + lst[2], lst[1] + lst[3]
     crop(load("plugin_order"), "kind_viewer_priority", left, top, right - left, bottom - top)

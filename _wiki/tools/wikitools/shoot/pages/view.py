@@ -6,7 +6,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, G, MARGIN, THEMES, annotate, around, flat, click_ring, cursor, load, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, THEMES, annotate, around, click_ring, cursor, load, mat, poster, record, video
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -101,12 +101,12 @@ def view_flow() -> None:
     boxes = [g[name][0][:4] for name in FLOW_PANELS]
     left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
     right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
-    panels = around(load("view_main"), (left, top, right - left, bottom - top))
+    panels, (ox, oy) = around(load("view_main"), (left, top, right - left, bottom - top))
     k = (PAGE_W - 2 * G) / (panels.width / 2)
     panels = panels.resize((round(panels.width * k), round(panels.height * k)), Image.LANCZOS)
 
     def at(x, y):  # the window's CSS px to the picture's
-        return (x - left + MARGIN) * k, (y - top + MARGIN) * k
+        return (x - ox) * k, (y - oy) * k
 
     def flow(note, box, brace):
         x, y = at(216, 255)
@@ -124,15 +124,17 @@ def next_film() -> None:
     """Close on the FileViewer, with the window round it: clicks on its right half show the next file, on its left half the
     previous one."""
     box = record("look_fv0")["ContentViewerWidget"][0][:4]
-    cw, ch = box[2:]
-    k = (PAGE_W - 2 * G) / (cw + 2 * MARGIN)
+    cx, cy, cw, ch = box
+    viewers = [around(load(f"look_fv{i}"), box) for i in range(len(STEPS))]
+    (ox, oy) = viewers[0][1]
+    k = (PAGE_W - 2 * G) / (viewers[0][0].width / 2)
 
-    def viewer_of(i, theme):
-        p = flat(around(load(f"look_fv{i}"), box), theme)
+    def viewer_of(i):
+        p = viewers[i][0]
         return p.resize((round(p.width * k), 2 * round(p.height * k / 2)), Image.LANCZOS)
 
     def spot(side):  # 2x px on the mat: the middle of a half of the FileViewer
-        return (G * 2 + (MARGIN + cw * (0.75 if side == "next" else 0.25)) * 2 * k, G * 2 + (MARGIN + ch * 0.5) * 2 * k)
+        return (G * 2 + (cx - ox + cw * (0.75 if side == "next" else 0.25)) * 2 * k, G * 2 + (cy - oy + ch * 0.5) * 2 * k)
 
     arrow = cursor()
     pos = spot("next")
@@ -144,7 +146,7 @@ def next_film() -> None:
         plan += [(i - 1, to, to, True, 0.18), (i, to, to, False, 1.0)]
         pos = to
     for theme in THEMES:
-        frames = [mat(viewer_of(i, theme), theme) for i in range(len(STEPS))]
+        frames = [mat(viewer_of(i), theme) for i in range(len(STEPS))]
         first = True
         with video(f"next{theme}", frames[0].size, fps=FPS) as write:
             for i, p0, p1, click, seconds in plan:

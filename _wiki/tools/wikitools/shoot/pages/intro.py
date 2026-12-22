@@ -16,7 +16,8 @@ H, V = scenes.H, scenes.V
 GREEN = "#4E7A35"
 COLOR_TOLERANCE = 0.1
 FPS, HOLD, FADE = 30, 1.7, 0.5  # the film shows each arrangement HOLD s and crosses to the next in FADE s
-FEATURE = (420 - 2 * MARGIN, 240 - 2 * MARGIN)  # the part each picture of what Wafer can do shows: with its margin, as large as f_web
+PICTURE = (420, 240)  # each picture of what Wafer can do, CSS px without the mat: as large as f_web
+FEATURE = (PICTURE[0] - 2 * MARGIN, PICTURE[1] - 2 * MARGIN)  # the part it shows, with its margin round it
 
 
 def capture(app: App) -> None:
@@ -63,11 +64,11 @@ def features(app: App) -> None:
 
 
 def compose() -> None:
-    crop(load("feat_info"), "f_info", 204, 296, *FEATURE)
-    crop(small(load("big_standard"), 780), "f_list", 134, 25, *FEATURE)
-    crop(load("feat_filters"), "f_search", 204, 5, *FEATURE)
-    crop(load("feat_edit"), "f_layout", 0, 0, *FEATURE)
-    crop(small(load("plugin_manager"), 430), "f_ext", 5, 28 + MARGIN, *FEATURE)
+    crop(load("feat_info"), "f_info", (204, 296, *FEATURE), PICTURE)
+    crop(small(load("big_standard"), 780), "f_list", (134, 25, *FEATURE), PICTURE)
+    crop(load("feat_filters"), "f_search", (204, 5, *FEATURE), PICTURE)
+    crop(load("feat_edit"), "f_layout", (0, 0, *FEATURE), PICTURE)
+    crop(small(load("plugin_manager"), 430), "f_ext", (5, 28 + MARGIN, *FEATURE), PICTURE)
     pc, sp = web("web_feat"), web("web_feat_sp")
     scene("f_web", 532, 352, [(framed(pc[0], "browser", pc[1], 400, 264), 40, 40), (phone(*sp, 124, 256), 356, 56, 34)])
     for theme in THEMES:

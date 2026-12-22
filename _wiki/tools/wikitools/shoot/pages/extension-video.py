@@ -10,17 +10,17 @@ from contextlib import ExitStack
 from itertools import pairwise
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
-from wikitools.shoot.compose import COLUMN_PART, G, KEY_INK, MARGIN, THEMES, around, flat, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video
+from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, widgets, window_rect
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, menu, poster, record, scene, video, window_cut
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer", "ext_video_menu_grid", "ext_video_menu_viewer"]
 FPS = 30
 FILM = 9.0  # s
-BOX = (COLUMN_PART, 400)  # the panel each film shows, CSS px: as wide as a film of the text column allows
-GUESS = (1760, 1000)  # the window's outer size before it is fitted to BOX, screen px
-FIT_TRIES = 6  # resizes of the window until the filmed panel is BOX
+PICTURE = (COLUMN - 2 * G, 400 + 2 * MARGIN)  # the window each film shows round its panel, CSS px: as wide as a film of the text column allows
+GUESS = (1760, 1000)  # the window's outer size before it is fitted to PICTURE, screen px
+FIT_TRIES = 6  # resizes of the window until the filmed panel with its margin is PICTURE
 # each film's panel with a neighbor beside and above, so that the margin round it (around) shows which panel it is
 GRID_WINDOW = split(scenes.H, (200, 620), "Folder Tree", split(scenes.V, (24, 400), "Search", "GridViewer"))
 VIEWER_WINDOW = split(scenes.H, (260, 620), split(scenes.V, (24, 400), "Search", "GridViewer"), "FileViewer")
@@ -67,26 +67,32 @@ def capture(app: App) -> None:
     scenes.main_menu(app, "vmenu", "Widgets", "Video", tall=True)
 
 
-def fit(app: App, target: str) -> tuple[int, int, int, int]:
-    """Sizes the window so that `target` is BOX; returns its box (CSS px from the window). The panels beside it share what the
-    window gains, so each resize steps by how much the last one moved the panel (2 screen px per CSS px)."""
+def shown(app: App, target: str) -> tuple[float, float]:
+    """The size of the window a picture of `target` shows round it (window_cut), CSS px."""
+    root = next(n for n in app.tree() if n["class"] == "MainWindow")
+    return window_cut(root["geometry"][2:], widgets(root)[target][0][:4])[2:]
+
+
+def fit(app: App, target: str) -> None:
+    """Sizes the window so that `target` with the window round it (window_cut) is PICTURE: its margin stops at the window's
+    edge, so the panel grows to the edge there. The panels beside it share what the window gains, so each resize steps by how
+    much the last one moved the picture (2 screen px per CSS px)."""
     left, top, right, bottom = app.window_bounds()
     outer = [right - left, bottom - top]
-    box = tuple(app.geo()[target][0][:4])
-    gain = [1.0, 1.0]  # CSS px the panel grows per CSS px of the window
+    size = shown(app, target)
+    gain = [1.0, 1.0]  # CSS px the picture grows per CSS px of the window
     for _ in range(FIT_TRIES):
-        if tuple(box[2:]) == BOX:
-            return box
-        step = [round((BOX[k] - box[2 + k]) / gain[k]) * 2 for k in (0, 1)]
+        if tuple(size) == PICTURE:
+            return
+        step = [round((PICTURE[k] - size[k]) / gain[k]) * 2 for k in (0, 1)]
         app.size(outer[0] + step[0], outer[1] + step[1])
         app.idle()
-        moved = tuple(app.geo()[target][0][:4])
-        gain = [(moved[2 + k] - box[2 + k]) / (step[k] / 2) if step[k] and moved[2 + k] != box[2 + k] else gain[k] for k in (0, 1)]
+        moved = shown(app, target)
+        gain = [(moved[k] - size[k]) / (step[k] / 2) if step[k] and moved[k] != size[k] else gain[k] for k in (0, 1)]
         outer = [outer[0] + step[0], outer[1] + step[1]]
-        box = moved
-    if tuple(box[2:]) != BOX:
-        raise RuntimeError(f"ext_video: {target} is {box[2]}x{box[3]} CSS px, not {BOX[0]}x{BOX[1]}")
-    return box
+        size = moved
+    if tuple(size) != PICTURE:
+        raise RuntimeError(f"ext_video: {target} with its margin is {size[0]:g}x{size[1]:g} CSS px, not {PICTURE[0]}x{PICTURE[1]}")
 
 
 def grid_shots(app: App) -> None:
@@ -226,9 +232,10 @@ def films(name: str, size: tuple[int, int]):
 def viewer_film() -> None:
     """The FileViewer playing the clip from its start, with the window round it. The mouse moves over it at MOVE: the control
     bar shows, its position going on with the video, and hides HIDE_AFTER s after the mouse stops."""
-    w, h = (v * 2 for v in BOX)
-    m = MARGIN * 2
-    rounds = {theme: flat(around(load("vview"), record("vview")[PLAYER][0][:4]), theme) for theme in THEMES}
+    box = record("vview")[PLAYER][0][:4]
+    window, (ox, oy) = around(load("vview"), box, PICTURE)
+    w, h = (v * 2 for v in box[2:])
+    at = (round((box[0] - ox) * 2), round((box[1] - oy) * 2))  # the player's top left in the picture, 2x px
     bars = []
     while (SHOTS_DIR / f"vbar_{len(bars):02d}.png").is_file():
         bars.append(load(f"vbar_{len(bars):02d}"))
@@ -241,7 +248,7 @@ def viewer_film() -> None:
     frames = clip_frames(viewer_clip(), (w, h), FPS)
     arrow = cursor()
     (fx, fy), (tx, ty) = CURSOR_PATH
-    stack, writers = films("ext_video_viewer", (w + 2 * m + G * 4, h + 2 * m + G * 4))
+    stack, writers = films("ext_video_viewer", (PICTURE[0] * 2 + G * 4, PICTURE[1] * 2 + G * 4))
     with stack:
         for n in range(round(FILM * FPS)):
             t = n / FPS
@@ -249,10 +256,10 @@ def viewer_film() -> None:
             if MOVE[0] <= t < MOVE[1] + HIDE_AFTER:
                 picture.paste(bars[min(int(t / BAR_EVERY), len(bars) - 1)], (bx, by))
             e = eased(min(max((t - MOVE[0]) / (MOVE[1] - MOVE[0]), 0), 1))
-            spot = (G * 2 + m + w * (fx + (tx - fx) * e), G * 2 + m + h * (fy + (ty - fy) * e))
+            spot = (G * 2 + at[0] + w * (fx + (tx - fx) * e), G * 2 + at[1] + h * (fy + (ty - fy) * e))
+            whole = window.copy()
+            whole.paste(picture, at)
             for theme, write in writers.items():
-                whole = rounds[theme].copy()
-                whole.paste(picture, (m, m))
                 frame = mat(whole, theme)
                 frame.paste(arrow, (int(spot[0]), int(spot[1])), arrow)
                 if n == 0:
@@ -298,24 +305,24 @@ def grid_film() -> None:
     gx, gy = data["GridView"][0][:2]
     cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
     starts, path, clicks = grid_plan(cells, gx, gy)
-    shots = [{theme: flat(around(load(f"vgrid_{k}"), (gx, gy, *BOX)), theme) for theme in THEMES} for k in range(len(cells) + 1)]
+    shots = [around(load(f"vgrid_{k}"), data["GridView"][0][:4], PICTURE) for k in range(len(cells) + 1)]
+    ox, oy = shots[0][1]
     players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]
     arrow = cursor()
     keys = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
-    stack, writers = films("ext_video_grid", ((BOX[0] + 2 * MARGIN) * 2 + G * 4, (BOX[1] + 2 * MARGIN) * 2 + G * 4))
+    stack, writers = films("ext_video_grid", (PICTURE[0] * 2 + G * 4, PICTURE[1] * 2 + G * 4))
     with stack:
         for n in range(round(FILM * FPS)):
             t = n / FPS
-            shown = shots[sum(t >= c for c, _ in clicks)]
-            cells_now = [(next(player), ((x - gx + MARGIN) * 2, (y - gy + MARGIN) * 2)) for (x, y, _, _, _), start, player in zip(cells, starts, players, strict=True) if t >= start]
+            picture = shots[sum(t >= c for c, _ in clicks)][0].copy()
+            cells_now = [(next(player), (round((x - ox) * 2), round((y - oy) * 2))) for (x, y, _, _, _), start, player in zip(cells, starts, players, strict=True) if t >= start]
             mx, my = at(path, t)
-            spot = (int((G + MARGIN + mx) * 2), int((G + MARGIN + my) * 2))
+            spot = (int((G + gx - ox + mx) * 2), int((G + gy - oy + my) * 2))
             since = next((t - c for c, _ in clicks if 0 <= t - c < CLICK_RING), None)
             lit = any(ctrl and -KEY_LIT / 2 <= t - c < KEY_LIT for c, ctrl in clicks)
+            for cell, xy in cells_now:
+                picture.paste(cell, xy)
             for theme, write in writers.items():
-                picture = shown[theme].copy()
-                for cell, xy in cells_now:
-                    picture.paste(cell, xy)
                 frame = mat(picture, theme)
                 if since is not None:
                     ring = click_ring(10 + 22 * since / CLICK_RING)
@@ -323,7 +330,7 @@ def grid_film() -> None:
                 frame.paste(arrow, spot, arrow)
                 if any(ctrl for _, ctrl in clicks):
                     cap = keys[theme][lit]
-                    frame.paste(cap, ((frame.width - cap.width) // 2, (G + 2 * MARGIN + BOX[1] + 13) * 2), cap)
+                    frame.paste(cap, ((frame.width - cap.width) // 2, (G + PICTURE[1] + 13) * 2), cap)
                 if n == 0:
                     poster(frame, f"ext_video_grid{theme}")
                 write(frame)

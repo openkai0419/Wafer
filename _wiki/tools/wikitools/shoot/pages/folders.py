@@ -7,7 +7,7 @@ from PIL import Image
 
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, widgets
-from wikitools.shoot.compose import MARGIN, G, annotate, around, load, menu, popup_over, record, scene
+from wikitools.shoot.compose import G, annotate, around, load, menu, popup_over, record, scene
 
 SHOTS = ["folder_add", "collecting", "folder_menus", "db_manager", "folder_db"]
 TOOLBAR = ("WorkspaceToolbarWidget", "IconButtonBar")  # the Toolbar above the Folder Tree: its two rows of buttons
@@ -99,7 +99,8 @@ def toolbar(shot: str) -> tuple:
     """The Toolbar of a shot with its margin (around), and the window's CSS px where the picture starts."""
     g = record(shot)
     (x, y, w, _), (_, by, _, bh) = (g[name][0][:4] for name in TOOLBAR)
-    return around(load(shot), (x, y, w, by + bh - y)), x - MARGIN, y - MARGIN
+    bar, (ox, oy) = around(load(shot), (x, y, w, by + bh - y))
+    return bar, ox, oy
 
 
 def compose() -> None:
@@ -116,8 +117,7 @@ def compose() -> None:
     x, _, w, _ = g["LazyFolderTreeView"][0][:4]
     column = next(b for b in g["GripSplitter"] if b[0] == x and b[2] == w)
     top = 62 + DB_TOP
-    db = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
-    ox, oy = x - MARGIN, top - MARGIN
+    db, (ox, oy) = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
 
     def base(note, box):
         y, h = 532 + 62 - oy, 19
@@ -144,13 +144,13 @@ def collecting_bar() -> None:
 
 
 def with_menu(shot: str, corner: tuple[int, int]) -> tuple[Image.Image, float, float]:
-    """The Folder Tree's menu over the window's top left, `corner` CSS px of it shown with the margin past its edge, and the
-    menu's top left in CSS px of the picture."""
+    """The Folder Tree's menu over the window's top left, `corner` CSS px of it shown, and the menu's top left in CSS px of
+    the picture."""
     data = record(f"{shot}_win")
     (cx, cy), (px, py) = data["client"], data["pop"][0][:2]
-    x, y = px - cx + 4 + MARGIN * 2, py - cy + 4 + MARGIN * 2
-    part = (0, 0, corner[0] - MARGIN, corner[1] - MARGIN)
-    return popup_over(around(load(f"{shot}_win"), part), menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
+    x, y = px - cx + 4, py - cy + 4
+    window = load(f"{shot}_win").crop((0, 0, corner[0] * 2, corner[1] * 2))
+    return popup_over(window, menu(f"{shot}_pop_0"), x, y), x / 2, y / 2
 
 
 def tree_menus() -> None:

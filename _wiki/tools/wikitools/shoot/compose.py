@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from wikitools.shoot import pen
 
@@ -19,7 +19,6 @@ SHOTS = WIKI / "shots"
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
 MARGIN = 30  # CSS px of the window kept round a cut part (around): a splitter handle (6) and a row of the panel beyond (24)
-OFF_APP = {"": "#121315", "-light": "#fbfbfc"}  # the margin past the window's edge: the page's background, a step off the mat and the app
 COLUMN = 790  # CSS px: the widest film of the text column, mat included
 COLUMN_PART = COLUMN - 2 * G - 2 * MARGIN  # the widest part such a film shows
 THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
@@ -102,7 +101,7 @@ def mat(im: Image.Image, theme: str, r: int = 6) -> Image.Image:
     """The shot (2x) on the page color, with the least gap on every side."""
     bg, edge, _, dark = THEMES[theme]
     c = Image.new("RGB", (im.width + G * 4, im.height + G * 4), bg)
-    lay(c, flat(im, theme), G * 2, G * 2, r * 2, edge, dark)
+    lay(c, im, G * 2, G * 2, r * 2, edge, dark)
     return c
 
 
@@ -119,11 +118,10 @@ def save_within(c: Image.Image, name: str, width: int) -> None:
 
 
 def ink_over(c: Image.Image, ink: Image.Image, color: tuple, *papers: tuple[Image.Image, int, int]) -> None:
-    """Lays the ink in the page's color, white where it crosses the app in one of `papers` (a picture and its top left, 2x
-    px); over what around() left clear, off the app, it keeps the page's color."""
+    """Lays the ink in the page's color, white where it crosses one of `papers` (a picture and its top left, 2x px)."""
     layer = Image.new("RGB", c.size, color)
     for im, x, y in papers:
-        layer.paste(PAPER, (x, y, x + im.width, y + im.height), im.getchannel("A") if im.mode == "RGBA" else None)
+        layer.paste(PAPER, (x, y, x + im.width, y + im.height))
     c.paste(layer, (0, 0), ink.resize(c.size, Image.LANCZOS))
 
 
@@ -169,34 +167,40 @@ def scene(name: str, w: int, h: int, parts: list[tuple], draw: Callable[[pen.Pen
     for theme, (bg, edge, color, dark) in THEMES.items():
         c = Image.new("RGB", (w * 2, h * 2), bg)
         for im, x, y, *r in parts:
-            lay(c, flat(im, theme), x * 2, y * 2, r[0] if r else 12, edge, dark)
+            lay(c, im, x * 2, y * 2, r[0] if r else 12, edge, dark)
         if ink:
             ink_over(c, ink, color, *((im, x * 2, y * 2) for im, x, y, *_ in parts))
         save(c, name + theme)
 
 
-def crop(im: Image.Image, name: str, x: int, y: int, w: int, h: int) -> None:
-    """The part (x, y, w, h CSS px) of a shot, with its margin (around), on the mat."""
-    scene(name, w + 2 * MARGIN + 2 * G, h + 2 * MARGIN + 2 * G, [(around(im, (x, y, w, h)), G, G)])
+def crop(im: Image.Image, name: str, box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> None:
+    """The part `box` (x, y, w, h CSS px) of a shot, with its margin (around), on the mat."""
+    picture, _ = around(im, box, size)
+    scene(name, picture.width // 2 + 2 * G, picture.height // 2 + 2 * G, [(picture, G, G)])
 
 
-def around(im: Image.Image, box: tuple[float, float, float, float]) -> Image.Image:
-    """The part `box` (x, y, w, h CSS px) of a shot (2x) with MARGIN CSS px of the window round it, so that the picture
-    shows where the part stands. Past the window's edge, off the app, it is clear (RGBA): the mat (flat) fills it with OFF_APP."""
-    x, y, w, h = (round(v * 2) for v in box)
-    m = MARGIN * 2
-    c = Image.new("RGBA", (w + 2 * m, h + 2 * m), (*ImageColor.getrgb(OFF_APP[""]), 0))
-    c.paste(im.convert("RGBA").crop((max(0, x - m), max(0, y - m), min(im.width, x + w + m), min(im.height, y + h + m))), (max(0, m - x), max(0, m - y)))
-    return c
+def window_cut(window: tuple[float, float], box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> tuple[float, float, float, float]:
+    """The rect (x, y, w, h CSS px) of a window `window` large that a picture of the part `box` shows: MARGIN round the part,
+    so that the picture shows where it stands, but never past the window's edge, where nothing of the app stands. Given a
+    `size`, the rect is that large: MARGIN left of and above the part, moved back inside the window where it would run past
+    its edge, so that a part at the edge shows more of the window on its other side."""
+    (ww, wh), (x, y, w, h) = window, box
+    if size is None:
+        left, top = max(0, x - MARGIN), max(0, y - MARGIN)
+        return left, top, min(ww, x + w + MARGIN) - left, min(wh, y + h + MARGIN) - top
+    sw, sh = size
+    left, top = min(max(0, x - MARGIN), ww - sw), min(max(0, y - MARGIN), wh - sh)
+    if left < 0 or top < 0 or left + sw < x + w or top + sh < y + h:
+        raise ValueError(f"a {sw}x{sh} CSS px picture of the {ww:g}x{wh:g} window cannot hold the part {box}")
+    return left, top, sw, sh
 
 
-def flat(im: Image.Image, theme: str) -> Image.Image:
-    """A picture as the page shows it: what around() left clear, off the app, filled with OFF_APP."""
-    if im.mode != "RGBA":
-        return im
-    c = Image.new("RGB", im.size, OFF_APP[theme])
-    c.paste(im, (0, 0), im)
-    return c
+def around(im: Image.Image, box: tuple[float, float, float, float], size: tuple[int, int] | None = None) -> tuple[Image.Image, tuple[float, float]]:
+    """The part `box` (x, y, w, h CSS px) of a shot (2x) with the window round it (window_cut), and the window's CSS px where
+    the picture starts."""
+    x, y, w, h = window_cut((im.width / 2, im.height / 2), box, size)
+    left, top = round(x * 2), round(y * 2)
+    return im.crop((left, top, left + round(w * 2), top + round(h * 2))), (x, y)
 
 
 def small(im: Image.Image, w: int) -> Image.Image:

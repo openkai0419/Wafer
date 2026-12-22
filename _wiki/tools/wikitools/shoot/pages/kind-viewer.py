@@ -96,4 +96,4 @@ def priority() -> None:
     label, lst = priority_boxes(record("plugin_order"))
     left, top = min(label[0], lst[0]), label[1]
     right, bottom = lst[0] + lst[2], lst[1] + lst[3]
-    crop(load("plugin_order"), "kind_viewer_priority", left, top, right - left, bottom - top)
+    crop(load("plugin_order"), "kind_viewer_priority", (left, top, right - left, bottom - top))

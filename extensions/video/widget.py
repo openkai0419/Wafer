@@ -238,6 +238,7 @@ class MpvGLOverlay(QOpenGLWidget):
         self._playback_ready = False
         if self.player:
             self.player.command_async("stop")
+            self.player.pause = False
         self._path = None
         self._frame_ready = False
         self.hide()

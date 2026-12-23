@@ -839,6 +839,27 @@ class TestPlaybackSlotManager:
         assert manager._paused_by_background is False
         cell.cleanup()
 
+    def test_hover_left_while_in_background_plays_on_next_hover(self, manager, parent):
+        from PySide6.QtCore import Qt
+
+        manager.pause_in_background = True
+        c1 = self._make_cell(parent)
+        c2 = self._make_cell(parent)
+        manager.activate_hover(c1, "/a.mp4")
+        manager._apply_hover()
+        overlay = manager._hover_overlay
+        overlay.player = MagicMock()
+        overlay.player.pause = False
+        manager._on_app_state_changed(Qt.ApplicationState.ApplicationInactive)
+        manager.on_overlay_leave(c1)
+        manager._on_app_state_changed(Qt.ApplicationState.ApplicationActive)
+        manager.activate_hover(c2, "/b.mp4")
+        manager._apply_hover()
+        assert manager._hover_overlay is overlay
+        assert overlay.player.pause is False
+        c1.cleanup()
+        c2.cleanup()
+
     def test_foreground_noop_when_not_paused_by_background(self, manager, parent):
         from PySide6.QtCore import Qt
 

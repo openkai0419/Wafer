@@ -94,10 +94,22 @@ class FileListProvider(QtCore.QObject):
         self._file_model.set_items(paths, sources, path_index)
 
     def set_mode(self, mode: ListMode):
-        self._cancel_pending()
         self._mode = mode
-        if mode == ListMode.SYNC:
-            self._sync_from_grid()
+
+        def replace():
+            self._cancel_pending()
+            if mode == ListMode.SYNC:
+                self._sync_from_grid()
+
+        self._replace_keeping_the_shown_archive(replace)
+
+    def _replace_keeping_the_shown_archive(self, replace):
+        current = self._file_model.path()
+        source = source_path(current) if current else None
+        gathered = source in self._gathered_sources
+        replace()
+        if gathered and (current in self._file_model.path_index or source in self._file_model.path_index):
+            self._request_gather(current)
         self._move_held_steps()
 
     def set_open_contained_files_as_list(self, enabled: bool):
@@ -138,13 +150,7 @@ class FileListProvider(QtCore.QObject):
     def on_search_results(self, paths: list[str], sources: list[str], path_index: dict[str, int] | None = None):
         if self._mode != ListMode.SYNC:
             return
-        current = self._file_model.path()
-        source = source_path(current) if current else None
-        gathered = source in self._gathered_sources
-        self._replace_list(paths, sources, path_index)
-        if gathered and (current in self._file_model.path_index or source in self._file_model.path_index):
-            self._request_gather(current)
-        self._move_held_steps()
+        self._replace_keeping_the_shown_archive(lambda: self._replace_list(paths, sources, path_index))
 
     def on_file_set(self, path: str):
         self._held_steps.clear()

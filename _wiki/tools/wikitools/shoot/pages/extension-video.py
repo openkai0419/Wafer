@@ -42,7 +42,8 @@ PICKED = 3  # the videos the mouse selects: as many as play at once by default (
 STEP = (0.6, 0.4, 0.4)  # s: moving to a video, pointing at it before the click, after the click
 START = 0.6  # s before the mouse first moves
 CLICK_RING = 0.18  # s the ring of a click spreads
-ABOVE = 28  # CSS px above the GridViewer where the mouse rests, over the Search Panel, off the videos so that none plays
+BELOW = 3  # CSS px below the GridViewer's last row where the mouse rests, in the empty space under it, off the videos so that none plays
+ARROW = 18  # CSS px: the height of the mouse's arrow (cursor), which must stand inside the GridViewer there
 KEY_LIT = 0.24  # s the Ctrl key stays lit round a Ctrl + click
 
 
@@ -221,11 +222,11 @@ def viewer_film() -> None:
                 write(frame)
 
 
-def grid_plan(cells: list, gx: int, gy: int) -> tuple[list, list, list]:
+def grid_plan(cells: list, gx: int, gy: int, rest_y: float) -> tuple[list, list, list]:
     """When each video starts (s), the mouse's path [(t, x, y)] in CSS px of the GridViewer, and the clicks [(t, ctrl)]:
-    from above the GridViewer, onto each video in turn, then up off them."""
-    first, top = cells[0], -ABOVE
-    rest = (first[0] - gx + first[2] * 0.4, top)
+    from below the GridViewer's rows (rest_y, CSS px of the GridViewer), onto each video in turn, then down off them."""
+    first = cells[0]
+    rest = (first[0] - gx + first[2] * 0.4, rest_y)
     path, starts, clicks = [(0.0, *rest)], [], []
     t = START
     for k, (x, y, w, h, _) in enumerate(cells):
@@ -238,7 +239,7 @@ def grid_plan(cells: list, gx: int, gy: int) -> tuple[list, list, list]:
         clicks.append((t, k > 0))
         t += STEP[2]
     last = cells[-1]
-    away = (last[0] - gx + last[2] * 0.6, top)
+    away = (last[0] - gx + last[2] * 0.6, rest_y)
     path += [(t, *path[-1][1:]), (t + STEP[0], *away)]
     return starts, path, clicks
 
@@ -258,7 +259,10 @@ def grid_film() -> None:
     data = record("vgrid_0")
     gx, gy = data["GridView"][0][:2]
     cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
-    starts, path, clicks = grid_plan(cells, gx, gy)
+    rows_end = max(y + h for _, y, _, h, _ in data[CELL]) - gy
+    if rows_end + BELOW + ARROW > data["GridView"][0][3]:
+        raise RuntimeError(f"ext_video: the GridViewer has no room below its rows for the mouse ({data['GridView'][0][3] - rows_end:g} CSS px)")
+    starts, path, clicks = grid_plan(cells, gx, gy, rows_end + BELOW)
     shots = [around(load(f"vgrid_{k}"), data["GridView"][0][:4], PICTURE) for k in range(len(cells) + 1)]
     ox, oy = shots[0][1]
     players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]

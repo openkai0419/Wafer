@@ -11,16 +11,16 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
-from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video, with_margin
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer"]
 FPS = 30
 FILM = 9.0  # s
-PICTURE = (COLUMN - 2 * G, with_margin(400))  # the window each film shows round its panel, CSS px: as wide as a film of the text column allows
+PICTURE = (COLUMN - 2 * G, 400)  # each film's panel, CSS px: as wide as a film of the text column allows
 GUESS = (1760, 1000)  # the window's outer size before it is fitted to PICTURE, screen px
-# each film's panel with a neighbor beside and above, so that the margin round it (around) shows which panel it is
+# each film's panel with a neighbor beside and above
 GRID_WINDOW = split(scenes.H, (200, 620), "Folder Tree", split(scenes.V, (24, 400), "Search", "GridViewer"))
 VIEWER_WINDOW = split(scenes.H, (260, 620), split(scenes.V, (24, 400), "Search", "GridViewer"), "FileViewer")
 PLAYER = "VideoViewerWidget"

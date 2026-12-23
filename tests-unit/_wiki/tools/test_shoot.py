@@ -199,39 +199,26 @@ def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
     assert shoot.run(["page"], capture=False) == ["window"]
 
 
-def test_around_keeps_a_share_of_the_widget_round_it_up_to_the_window_edge():
-    """A part 10 wide and 4 high near the window's top left: 1 CSS px left and right of it, 0.4 above and below, stopping at
-    the window's edge on the left."""
+def test_around_cuts_the_part_alone():
     window = Image.new("RGB", (60, 40), RED)
-    window.paste((0, 0, 255), (1, 10, 21, 18))  # the part, 2x px
-    cut, origin = compose.around(window, (0.5, 5, 10, 4))
-    assert origin == (0, 4.6)
-    assert cut.size == (23, 10)
-    assert cut.getpixel((10, 5)) == (0, 0, 255)
-    assert cut.getpixel((22, 5)) == RED
-
-
-def test_around_cuts_a_part_of_several_widgets_without_a_margin():
-    cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (3, 2, 6, 6), margin=False)
+    window.paste((0, 0, 255), (6, 4, 18, 16))  # the part, 2x px
+    cut, origin = compose.around(window, (3, 2, 6, 6))
     assert origin == (3, 2)
     assert cut.size == (12, 12)
+    assert {cut.getpixel((0, 0)), cut.getpixel((11, 11))} == {(0, 0, 255)}
 
 
-def test_a_picture_of_a_set_size_holds_a_part_with_its_share_round_it():
-    assert compose.with_margin(400) == 480
-    assert compose.inner((600, 120)) == pytest.approx((500, 100))
+def test_around_stops_at_the_window_edge():
+    cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (-1, 4, 6, 10))
+    assert origin == (0, 4)
+    assert cut.size == (10, 12)
 
 
 def test_around_of_a_set_size_shows_more_of_the_window_where_the_part_meets_its_edge():
     """A part at the window's right edge, cut to a set size: the picture ends at the edge and reaches further left."""
     cut, origin = compose.around(Image.new("RGB", (40, 20), RED), (10, 2, 10, 5), (12, 8))
-    assert origin == (8, 1.5)
+    assert origin == (8, 2)
     assert cut.size == (24, 16)
-
-
-def test_a_fitted_window_may_miss_its_size_by_less_than_a_css_px():
-    assert scenes.near((678.2, 480), (678, 480))
-    assert not scenes.near((676.9, 480), (678, 480))
 
 
 def test_around_refuses_a_set_size_the_window_cannot_hold():

@@ -95,13 +95,13 @@ def named_panels() -> None:
 
 
 def view_flow() -> None:
-    """The GridViewer, FileViewer and MetaViewer of view_main, without a margin as they are several: a cell ringed (1), the
+    """The GridViewer, FileViewer and MetaViewer of view_main: a cell ringed (1), the
     FileViewer (2) and the MetaViewer (3) along the right edge."""
     g = record("view_main")
     boxes = [g[name][0][:4] for name in FLOW_PANELS]
     left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
     right, bottom = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
-    panels, (ox, oy) = around(load("view_main"), (left, top, right - left, bottom - top), margin=False)
+    panels, (ox, oy) = around(load("view_main"), (left, top, right - left, bottom - top))
     k = (PAGE_W - 2 * G) / (panels.width / 2)
     panels = panels.resize((round(panels.width * k), round(panels.height * k)), Image.LANCZOS)
 

@@ -6,7 +6,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import ORDER, App, split
-from wikitools.shoot.compose import THEMES, crop, inner, load, mat, poster, record, scene, small, video
+from wikitools.shoot.compose import THEMES, crop, load, mat, poster, record, scene, small, video
 from wikitools.shoot.frame import framed, phone, viewer, web
 from wikitools.shoot.photos import photo
 
@@ -17,8 +17,8 @@ GREEN = "#4E7A35"
 COLOR_TOLERANCE = 0.1
 FPS, HOLD, FADE = 30, 1.7, 0.5  # the film shows each arrangement HOLD s and crosses to the next in FADE s
 PICTURE = (420, 240)  # each picture of what Wafer can do, CSS px without the mat: as large as f_web
+COLUMNS = (190, 434, 356)  # the windows of the Search and the details: their middle column as wide as PICTURE, so that its cut holds no other panel
 PLUGIN_LIST = 28  # CSS px: the Plugin Manager's list of extensions below its title, in the window reduced to 430
-FEATURE = inner(PICTURE)  # the part of one widget it shows, with its margin round it
 
 
 def capture(app: App) -> None:
@@ -34,7 +34,7 @@ def features(app: App) -> None:
         return
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(split(H, (190, 420, 370), split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (84, 536), "Search", "GridViewer"), "FileViewer"), dormant=False)
+    app.layout(split(H, COLUMNS, split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (84, 536), "Search", "GridViewer"), "FileViewer"), dormant=False)
     app.open(photo(26), show_viewer=False, wait=2.5)
     app.go("ft.parent_folder", trigger_search=True, collapse=False)
     time.sleep(2)
@@ -55,7 +55,7 @@ def features(app: App) -> None:
     app.shot("feat_edit")
     app.go("win.toggle_layout_mode")
     time.sleep(1)
-    app.layout(split(H, (190, 420, 370), split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (24, 104, 492), "Search", "GridViewer", "MetaViewer"), "FileViewer"), dormant=False)
+    app.layout(split(H, COLUMNS, split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (24, 104, 492), "Search", "GridViewer", "MetaViewer"), "FileViewer"), dormant=False)
     app.open(photo(18), wait=2.5)
     app.go("ft.parent_folder", trigger_search=True, collapse=False)
     time.sleep(2)
@@ -65,12 +65,12 @@ def features(app: App) -> None:
 
 
 def compose() -> None:
-    crop(load("feat_info"), "f_info", (204, 296, *FEATURE), PICTURE)
-    crop(small(load("big_standard"), 780), "f_list", (134, 25, *FEATURE), PICTURE)
+    crop(load("feat_info"), "f_info", (204, 296, *PICTURE))
+    crop(small(load("big_standard"), 780), "f_list", (134, 25, *PICTURE))
     search = record("feat_filters")["SearchContainer"][0][:2]
-    crop(load("feat_filters"), "f_search", (*search, *PICTURE), margin=False)  # the Search and the GridViewer below it
-    crop(load("feat_edit"), "f_layout", (0, 0, *PICTURE), margin=False)  # the panels being arranged
-    crop(small(load("plugin_manager"), 430), "f_ext", (0, PLUGIN_LIST, *PICTURE), margin=False)  # its own window
+    crop(load("feat_filters"), "f_search", (*search, *PICTURE))  # the Search and the GridViewer below it
+    crop(load("feat_edit"), "f_layout", (0, 0, *PICTURE))  # the panels being arranged
+    crop(small(load("plugin_manager"), 430), "f_ext", (0, PLUGIN_LIST, *PICTURE))  # its own window
     pc, sp = web("web_feat"), web("web_feat_sp")
     scene("f_web", 532, 352, [(framed(pc[0], "browser", pc[1], 400, 264), 40, 40), (phone(*sp, 124, 256), 356, 56, 34)])
     for theme in THEMES:

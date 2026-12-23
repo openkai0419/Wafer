@@ -96,7 +96,7 @@ def inside(boxes: list[list], group: list) -> list:
 
 
 def toolbar(shot: str) -> tuple:
-    """The Toolbar of a shot with its margin (around), and the window's CSS px where the picture starts."""
+    """The Toolbar of a shot (around), and the window's CSS px where the picture starts."""
     g = record(shot)
     (x, y, w, _), (_, by, _, bh) = (g[name][0][:4] for name in TOOLBAR)
     bar, (ox, oy) = around(load(shot), (x, y, w, by + bh - y))

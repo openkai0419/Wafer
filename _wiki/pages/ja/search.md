@@ -57,7 +57,7 @@ lead: 収集したファイルの情報から、ファイルを検索・絞り�
 
 入力欄の右の ⇅ をクリックすると、メニューが表示されます。**Sort** で並べ替える基準を、**Order** で **Ascending**（昇順）か **Descending**（降順）を選択します。
 
-基準は **Name**（ファイル名）・**Path**・**Modified**（更新日時）・**Created**（作成日時）・**Size**・**Collected**（収集日時）・**Random** から選択できます。
+基準は **None**（並べ替えない。初期設定）・**Name**（ファイル名）・**Path**・**Modified**（更新日時）・**Created**（作成日時）・**Size**・**Collected**（収集日時）・**Random** から選択できます。
 
 ※ [メニュー](menu.md)の [**Query › Sort By**](commands-query.md#sort-by)・[**Query › Sort Order**](commands-query.md#sort-order) でも同じように選択できます。
 

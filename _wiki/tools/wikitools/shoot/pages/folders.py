@@ -95,16 +95,16 @@ def inside(boxes: list[list], group: list) -> list:
     return next(b[:4] for b in boxes if gx <= b[0] and b[0] + b[2] <= gx + gw and gy <= b[1] and b[1] + b[3] <= gy + gh)
 
 
-def toolbar(shot: str, name: str) -> tuple:
-    """The Toolbar of a shot with its margin (around) for the picture `name`, and the window's CSS px where the picture starts."""
+def toolbar(shot: str) -> tuple:
+    """The Toolbar of a shot with its margin (around), and the window's CSS px where the picture starts."""
     g = record(shot)
     (x, y, w, _), (_, by, _, bh) = (g[name][0][:4] for name in TOOLBAR)
-    bar, (ox, oy) = around(load(shot), (x, y, w, by + bh - y), name)
+    bar, (ox, oy) = around(load(shot), (x, y, w, by + bh - y))
     return bar, ox, oy
 
 
 def compose() -> None:
-    bar, ox, oy = toolbar("view_main", "folder_add")
+    bar, ox, oy = toolbar("view_main")
 
     def add(note, box):
         ring = (148 - ox, 32 - oy, 35, 31)
@@ -117,7 +117,7 @@ def compose() -> None:
     x, _, w, _ = g["LazyFolderTreeView"][0][:4]
     column = next(b for b in g["GripSplitter"] if b[0] == x and b[2] == w)
     top = 62 + DB_TOP
-    db, (ox, oy) = around(load("view_main"), (x, top, w, column[1] + column[3] - top), "folder_db")
+    db, (ox, oy) = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
 
     def base(note, box):
         y, h = 532 + 62 - oy, 19
@@ -134,7 +134,7 @@ def compose() -> None:
 def collecting_bar() -> None:
     """The Toolbar while collecting, its thin bar pointed at from the left: it runs in the gap between two rows of buttons,
     too narrow for a ring or an underline."""
-    bar, ox, oy = toolbar("collecting", "collecting")
+    bar, ox, oy = toolbar("collecting")
     x, y, w, h = record("collecting")[PROGRESS][0][:4]
 
     def draw(note):

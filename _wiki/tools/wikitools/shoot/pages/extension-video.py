@@ -11,14 +11,14 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
-from wikitools.shoot.compose import COLUMN, G, KEY_INK, MARGIN, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video, with_margin
 from wikitools.shoot.compose import SHOTS as SHOTS_DIR
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer"]
 FPS = 30
 FILM = 9.0  # s
-PICTURE = (COLUMN - 2 * G, 400 + 2 * MARGIN)  # the window each film shows round its panel, CSS px: as wide as a film of the text column allows
+PICTURE = (COLUMN - 2 * G, with_margin(400))  # the window each film shows round its panel, CSS px: as wide as a film of the text column allows
 GUESS = (1760, 1000)  # the window's outer size before it is fitted to PICTURE, screen px
 # each film's panel with a neighbor beside and above, so that the margin round it (around) shows which panel it is
 GRID_WINDOW = split(scenes.H, (200, 620), "Folder Tree", split(scenes.V, (24, 400), "Search", "GridViewer"))
@@ -69,7 +69,7 @@ def grid_shots(app: App) -> None:
     scenes.scope(app, GRID_WINDOW, 1, every_folder=True)
     app.query([{"filter": "text", "params": {"keywords": " ".join(VIDEO_TYPES)}}])
     app.layout(GRID_WINDOW, "justified", GRID_HEIGHT)
-    scenes.fit(app, lambda g: g["GridView"][0][:4], PICTURE, "ext_video_grid")
+    scenes.fit(app, lambda g: g["GridView"][0][:4], PICTURE)
     app.open(clips()[0], select_folder=False, scroll_grid=True, show_viewer=False)
     for _ in range(2):  # on to the end, so that the last row stands whole
         app.go("grid.scroll_down", multiplier=60)
@@ -100,7 +100,7 @@ def viewer_shots(app: App) -> None:
     app.size(*GUESS)
     app.layout(VIEWER_WINDOW, "justified", GRID_HEIGHT)
     app.open(viewer_clip(), select_folder=False, wait=4)
-    scenes.fit(app, lambda g: g[PLAYER][0][:4], PICTURE, "ext_video_viewer")
+    scenes.fit(app, lambda g: g[PLAYER][0][:4], PICTURE)
     defaults(app)
     time.sleep(1)
     app.shot("vview", settle=False)  # the window round the player; the film lays the clip's frames over mpv's black
@@ -187,7 +187,7 @@ def viewer_film() -> None:
     """The FileViewer playing the clip from its start, with the window round it. The mouse moves over it at MOVE: the control
     bar shows, its position going on with the video, and hides HIDE_AFTER s after the mouse stops."""
     box = record("vview")[PLAYER][0][:4]
-    window, (ox, oy) = around(load("vview"), box, "ext_video_viewer", PICTURE)
+    window, (ox, oy) = around(load("vview"), box, PICTURE)
     w, h = (v * 2 for v in box[2:])
     at = (round((box[0] - ox) * 2), round((box[1] - oy) * 2))  # the player's top left in the picture, 2x px
     bars = []
@@ -259,7 +259,7 @@ def grid_film() -> None:
     gx, gy = data["GridView"][0][:2]
     cells = sorted(data[CELL], key=lambda b: (b[1], b[0]))[:PICKED]
     starts, path, clicks = grid_plan(cells, gx, gy)
-    shots = [around(load(f"vgrid_{k}"), data["GridView"][0][:4], "ext_video_grid", PICTURE) for k in range(len(cells) + 1)]
+    shots = [around(load(f"vgrid_{k}"), data["GridView"][0][:4], PICTURE) for k in range(len(cells) + 1)]
     ox, oy = shots[0][1]
     players = [clip_frames(path_, (w * 2, h * 2), FPS, cover=True) for path_, (_, _, w, h, _) in zip(clips()[:PICKED], cells, strict=True)]
     arrow = cursor()

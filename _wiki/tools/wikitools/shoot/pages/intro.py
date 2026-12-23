@@ -6,7 +6,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import ORDER, App, split
-from wikitools.shoot.compose import MARGIN, THEMES, crop, load, mat, poster, record, scene, small, video
+from wikitools.shoot.compose import THEMES, crop, inner, load, mat, poster, record, scene, small, video
 from wikitools.shoot.frame import framed, phone, viewer, web
 from wikitools.shoot.photos import photo
 
@@ -18,7 +18,7 @@ COLOR_TOLERANCE = 0.1
 FPS, HOLD, FADE = 30, 1.7, 0.5  # the film shows each arrangement HOLD s and crosses to the next in FADE s
 PICTURE = (420, 240)  # each picture of what Wafer can do, CSS px without the mat: as large as f_web
 PLUGIN_LIST = 28  # CSS px: the Plugin Manager's list of extensions below its title, in the window reduced to 430
-FEATURE = (PICTURE[0] - 2 * MARGIN, PICTURE[1] - 2 * MARGIN)  # the part of one widget it shows, with its margin round it
+FEATURE = inner(PICTURE)  # the part of one widget it shows, with its margin round it
 
 
 def capture(app: App) -> None:

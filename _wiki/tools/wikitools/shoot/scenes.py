@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 from wafer.core.logs import AppLogger
 
 from wikitools.shoot.app import ORDER, App, split, widgets
-from wikitools.shoot.compose import SHOTS, neutral, sides, window_cut
+from wikitools.shoot.compose import SHOTS, neutral, window_cut
 from wikitools.shoot.photos import photo
 
 H, V = "horizontal", "vertical"
@@ -18,31 +18,38 @@ TINY_OUTER = (1456, 998)
 FIT_TRIES = 6  # resizes of the window until a film's part with its margin is the film's size
 
 
-def shown(app: App, part: Callable[[dict], tuple], name: str | None) -> tuple[float, float]:
-    """The size of the window a picture of the part `part(widgets)` picks shows round it (window_cut, the margin of `name`), CSS px."""
+def shown(app: App, part: Callable[[dict], tuple], margin: bool) -> tuple[float, float]:
+    """The size of the window a picture of the part `part(widgets)` picks shows round it (window_cut), CSS px."""
     root = next(n for n in app.tree() if n["class"] == "MainWindow")
-    return window_cut(root["geometry"][2:], part(widgets(root)), sides(name))[2:]
+    return window_cut(root["geometry"][2:], part(widgets(root)), margin=margin)[2:]
 
 
-def fit(app: App, part: Callable[[dict], tuple], size: tuple[int, int], name: str | None) -> None:
-    """Sizes the window so that the part `part(widgets)` picks with the window round it (window_cut, the margin of `name`,
-    as around takes it) is `size` CSS px: its margin stops at the window's edge, so the part grows to the edge there. The panels beside it share what the window
-    gains, so each resize steps by how much the last one moved the picture (2 screen px per CSS px)."""
+def near(now: tuple[float, float], size: tuple[int, int]) -> bool:
+    """Whether a picture `now` large is `size` to within a CSS px, the least step of the window: a margin that is a share of
+    the part is rarely a whole px, and the film cuts its picture to `size` (around) anyway."""
+    return all(abs(now[k] - size[k]) < 1 for k in (0, 1))
+
+
+def fit(app: App, part: Callable[[dict], tuple], size: tuple[int, int], margin: bool = True) -> None:
+    """Sizes the window so that the part `part(widgets)` picks with the window round it (window_cut, with or without its
+    margin as around takes it) is `size` CSS px (near): its margin stops at the window's edge, so the part grows to the edge
+    there. The panels beside it share what the window gains, so each resize steps by how much the last one moved the picture
+    (2 screen px per CSS px)."""
     left, top, right, bottom = app.window_bounds()
     outer = [right - left, bottom - top]
-    now = shown(app, part, name)
+    now = shown(app, part, margin)
     gain = [1.0, 1.0]  # CSS px the picture grows per CSS px of the window
     for _ in range(FIT_TRIES):
-        if tuple(now) == size:
+        if near(now, size):
             return
         step = [round((size[k] - now[k]) / gain[k]) * 2 for k in (0, 1)]
         app.size(outer[0] + step[0], outer[1] + step[1])
         app.idle()
-        moved = shown(app, part, name)
+        moved = shown(app, part, margin)
         gain = [(moved[k] - now[k]) / (step[k] / 2) if step[k] and moved[k] != now[k] else gain[k] for k in (0, 1)]
         outer = [outer[0] + step[0], outer[1] + step[1]]
         now = moved
-    if tuple(now) != size:
+    if not near(now, size):
         raise RuntimeError(f"the part with its margin is {now[0]:g}x{now[1]:g} CSS px, not {size[0]}x{size[1]}: the window could not be fitted")
 
 

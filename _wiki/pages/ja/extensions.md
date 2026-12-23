@@ -19,21 +19,21 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 ![Plugin Manager Panel](plugin_manager)
 
-## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Collector Parser 収集 Collectors Default for New Databases Per-Database Assignment Delete data Save Revert Restart"}
+## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Save Revert Restart"}
 
-[Plugin Manager Panel](panel-plugin-manager.md) で、インストールした拡張機能のプラグインと、データベースごとに使う [CollectorPlugin](kind-collector.md)・[ParserPlugin](kind-parser.md) を有効にできます。
+[Plugin Manager Panel](panel-plugin-manager.md) で、インストールした拡張機能のプラグインを有効にできます。
 
-拡張機能のカードには、プラグインの行（1）が並びます。チェックを付けたプラグインが Wafer で使われます。**Collectors** Tab の **Default for New Databases**（2）は、新しく追加するデータベースで使う CollectorPlugin・ParserPlugin の初期設定です。**Per-Database Assignment**（3）では、データベースごとに使う CollectorPlugin・ParserPlugin を選択します。
+拡張機能のカードには、プラグインの行（1）が並びます。チェックを付けたプラグインが Wafer で使われます。
 
-**Save**（4）をクリックすると変更が保存され、再起動の確認の画面が表示されます。**Restart** をクリックすると Wafer が再起動し、変更が反映されます。
+**Save**（2）をクリックすると変更が保存され、再起動の確認の画面が表示されます。**Restart** をクリックすると Wafer が再起動し、変更が反映されます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
 ※ 再起動の確認で **Not Now** をクリックしたときは、あとで Plugin Manager Panel の **Restart** をクリックすると反映されます。
 
-※ **Per-Database Assignment** で CollectorPlugin・ParserPlugin のチェックを外して保存するときは、確認の画面が表示されます。**Delete data** をオンにすると収集した情報が消え、そのプラグインをもう一度有効にしたときに収集し直されます。**Delete data** がオフなら情報は残り、もう一度有効にするとそのまま使えます。
+※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[ファイル情報の収集](metadata.md#collectors)」をご覧ください。
 
-![Plugin Manager Panel のプラグインの行と Collectors Tab](plugin_settings)
+![Plugin Manager Panel のプラグインの行と Save](plugin_settings)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 

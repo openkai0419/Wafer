@@ -44,6 +44,7 @@ PER_MONITOR_AWARE_V2 = -4
 SWP_NOZORDER_NOACTIVATE = 0x0014
 PRINT_FULL_CONTENT = 2
 WINDOW_AT = (20, 20)
+SHADOW_CLASS = "SysShadow"  # the drop shadow Windows draws under a popup: a window of the popup's thread, not of the app
 SETTLE_EVERY, SETTLE_TIMEOUT = 0.5, 20.0  # a shot is taken when two screenshots this far apart show the same; tiles still loading change it
 DORMANT_PANELS = (
     "Toolbar", "Folder Tree", "Search", "GridViewer", "FileViewer", "MetaViewer", "ExifTool Preview", "Florence-2 Settings", "AI Tagger Settings",
@@ -60,15 +61,21 @@ def user32() -> ctypes.WinDLL:
     return dll
 
 
+def window_class(hwnd: int) -> str:
+    name = ctypes.create_unicode_buffer(256)
+    user32().GetClassNameW(hwnd, name, 256)
+    return name.value
+
+
 def top_windows(pid: int | None = None) -> list[tuple[int, str]]:
-    """The visible top-level windows (of one process), in Z order."""
+    """The visible top-level windows (of one process), in Z order, less the shadows Windows draws under popups."""
     found = []
 
     @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
     def visit(hwnd, _):
         owner = wt.DWORD()
         user32().GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if user32().IsWindowVisible(hwnd) and (pid is None or owner.value == pid):
+        if user32().IsWindowVisible(hwnd) and (pid is None or owner.value == pid) and window_class(hwnd) != SHADOW_CLASS:
             n = user32().GetWindowTextLengthW(hwnd)
             title = ctypes.create_unicode_buffer(n + 1)
             user32().GetWindowTextW(hwnd, title, n + 1)

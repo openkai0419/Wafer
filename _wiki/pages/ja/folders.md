@@ -3,7 +3,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## フォルダを追加する {#add data-alias="追加 登録 フォルダを開く 読み込み Add Folder"}
 
-[Toolbar Panel](panel-toolbar.md) の **Add Folder** ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並びます。Folder Tree Panel でフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewer Panel](panel-grid.md) に表示されます。
+[Toolbar Panel](panel-toolbar.md) の **Add Folder** ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並びます。Folder Tree Panel でフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewer Panel](panel-grid.md) に表示されます。くわしくは「[検索・絞り込み](search.md#folder)」をご覧ください。
 
 ※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択すると、同じように追加できます。
 

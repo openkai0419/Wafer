@@ -293,7 +293,7 @@ def combine_picture() -> None:
         box(*one)
         box(*three)
         bottom = im.height / 2
-        note(1, one[0] - 40, bottom + 20, one)
+        note(1, one[0] + one[2] / 2 - 22, bottom + 24, one)
         note(3, three[0] + three[2] + 30, bottom + 20, three)
 
     annotate(im, "search_combine", 510, draw)
@@ -337,7 +337,7 @@ def sort_picture() -> None:
     def draw(note, box):
         ring = (x - ox - 2, y - oy - 2, w + 4, h + 4)
         box(*ring)
-        note(None, ring[0] + ring[2] / 2 - 40, -40, ring)
+        note(None, ring[0] + ring[2] / 2 - 22, -40, ring)
 
     annotate(im, "search_sort", 530, draw)
 
@@ -356,7 +356,7 @@ def preset_picture() -> None:
     def draw(note, box):
         one = (button[0] - ox - 2, button[1] - oy - 2, button[2] + 4, button[3] + 4)
         box(*one)
-        note(1, one[0] + one[2] + 40, -40, one)
+        note(1, one[0] - 5, -40, one)
         two = (sx - 2, sy - 2, save[2] + 4, save[3] + 4)
         box(*two)
         note(2, im.width / 2 + 30, two[1] + two[3] / 2 - 15.5, two, side="right")

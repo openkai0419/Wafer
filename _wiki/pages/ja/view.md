@@ -16,7 +16,7 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ※ 1 回クリックするとファイルが選択されます。FileViewer Panel には表示されません。
 
-※ 表示される情報について、くわしくは「[MetaViewer Panel](panel-meta-viewer.md)」をご覧ください。
+※ 表示される情報について、くわしくは「[ファイル情報の収集](metadata.md#view)」をご覧ください。
 
 ![GridViewer Panel でダブルクリックしたファイルが FileViewer Panel に表示され、その情報が MetaViewer Panel に表示されたところ](view_flow)
 

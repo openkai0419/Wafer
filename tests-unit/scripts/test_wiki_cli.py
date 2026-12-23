@@ -54,3 +54,13 @@ def test_lists_does_not_wait_for_the_photos_database(monkeypatch, tmp_path):
     assert wiki.main(["lists", "--root", str(tmp_path)]) == 0
     assert waits == [{"database": None}]
     assert (tmp_path / "lists" / "app.json").is_file()
+
+
+def test_check_fails_on_a_broken_rule_and_only_tells_a_notice(capsys):
+    from wikitools import check
+
+    notice = check.Finding("a", check.RULE_STILL_MOTION, "#s: 再生が始ま")
+    broken = check.Finding("b", check.RULE_BROKEN_LINK, "c.html#gone")
+    assert wiki.report([notice]) == 0
+    assert wiki.report([notice, broken]) == 1
+    assert capsys.readouterr().out.splitlines()[-2:] == ["b: リンク切れ: c.html#gone", f"{wiki.NOTICE_PREFIX}a: {check.RULE_STILL_MOTION}: #s: 再生が始ま"]

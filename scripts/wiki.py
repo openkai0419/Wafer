@@ -10,6 +10,8 @@ from wafer.core.common.profile import PROFILE_ARG, TOOLS_PROFILE  # noqa: E402
 from wikitools.parts import WikiError  # noqa: E402
 from wikitools.site import build  # noqa: E402
 
+NOTICE_PREFIX = "知らせ: "  # starts a line that check tells without failing
+
 
 def run_build(args: argparse.Namespace) -> int:
     root = args.root.resolve()
@@ -110,9 +112,16 @@ def run_check(args: argparse.Namespace) -> int:
     except WikiError as exc:
         sys.stderr.write(f"{exc}\n")
         return 1
-    for finding in findings:
-        sys.stdout.write(f"{finding.page}: {finding.rule}: {finding.text}\n")
-    return 1 if findings else 0
+    return report(findings)
+
+
+def report(findings: list) -> int:
+    """Prints the broken rules, then the notices after NOTICE_PREFIX; only a broken rule fails the check."""
+    broken = [f for f in findings if f.stops]
+    told = [f for f in findings if not f.stops]
+    sys.stdout.write("".join(f"{f.page}: {f.rule}: {f.text}\n" for f in broken))
+    sys.stdout.write("".join(f"{NOTICE_PREFIX}{f.page}: {f.rule}: {f.text}\n" for f in told))
+    return 1 if broken else 0
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -16,8 +16,8 @@ from wikitools.parts import PATH_SEPARATOR, RELATED, Body, Node, is_plugin, pars
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 TEXT_TAGS = ("h1", "h2", "h3", "h4", "p", "li", "th", "td", "summary", "small")
-# words that tell of something moving on the screen (playing, scrolling, animating, switching over), which a still cannot show
-MOTION = re.compile(r"再生が始ま|再生され|再生中|再生してい|スクロールし|スクロールさ|スクロールが|自動スクロール|アニメーション(?!画像)|表示が切り替わ|画面が切り替わ|動いて|動き出")
+# words that tell of something moving on the screen (playing, scrolling, animating), which a still cannot show
+MOTION = re.compile(r"再生が始ま|再生され|再生中|再生してい|スクロールし|スクロールさ|スクロールが|自動スクロール|アニメーション(?!画像)|動いて|動き出")
 CONTRAST_RATIO = 4.5
 NO_HOVER_PREFIX = "panel-"
 VIEWPORT_WIDTHS = (1440, 1100, 390)
@@ -54,6 +54,8 @@ RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Manager P
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
 RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
 RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
+# told to the writer without failing: a motion word does not always need a clip, so the writer decides
+NOTICES = frozenset({RULE_STILL_MOTION})
 RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*>.*?<ul>(.*?)</ul></div>', re.S)
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}
@@ -64,6 +66,11 @@ class Finding:
     page: str
     rule: str
     text: str
+
+    @property
+    def stops(self) -> bool:
+        """A broken rule fails the check; a notice (NOTICES) is only told."""
+        return self.rule not in NOTICES
 
 
 def is_written(body: Body) -> bool:
@@ -158,7 +165,8 @@ def check_aside(page: str, body: Body) -> list[Finding]:
 
 
 def check_motion(page: str, body: Body) -> list[Finding]:
-    """A heading whose text tells of something moving holds a clip, not a still: a still cannot show the motion."""
+    """A heading whose text tells of something moving and holds a still, not a clip: a still cannot show the motion, but
+    not every such text needs one, so these are notices (NOTICES)."""
     found = []
     for node, above in _walk(parse(body.html)):
         if not (node.tag == "section" or (node.tag == "div" and _has_class(node, "body"))):

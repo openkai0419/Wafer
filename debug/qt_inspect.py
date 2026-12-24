@@ -719,8 +719,42 @@ def _tree_node(widget: QtWidgets.QWidget, depth: int) -> dict:
         "text": next(iter(_texts(widget)), ""),
         "visible": widget.isVisible(),
         "geometry": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
-        "children": [_tree_node(child, depth - 1) for child in children] + (_menu_items(widget) + _list_items(widget) if depth > 0 else []),
+        "children": [_tree_node(child, depth - 1) for child in children] + (_menu_items(widget) + _list_items(widget) + _tree_items(widget) + _tabs(widget) if depth > 0 else []),
     }
+
+
+def _item_node(kind: str, text: str, box: QtCore.QRect) -> dict:
+    return {"class": kind, "object_name": "", "text": text, "visible": True, "geometry": [box.x(), box.y(), box.width(), box.height()], "children": []}
+
+
+def _tree_items(widget: QtWidgets.QWidget) -> list[dict]:
+    """The rows of a tree in sight, from the top down, with the box of their first column in the tree: a click there picks
+    the row, or its check box when the first column holds one. Its text is the texts of its columns, a tab between them."""
+    if not isinstance(widget, QtWidgets.QTreeView) or widget.model() is None:
+        return []
+    viewport = widget.viewport()
+    sight = viewport.rect()
+    model = widget.model()
+    items = []
+    index = widget.indexAt(QtCore.QPoint(1, 1))
+    while index.isValid():
+        box = widget.visualRect(index)
+        if box.top() > sight.bottom():
+            break
+        if not box.isEmpty():
+            box.translate(viewport.pos())
+            row = index.siblingAtColumn(0)
+            texts = (model.data(row.siblingAtColumn(c)) for c in range(model.columnCount(row.parent())))
+            items.append(_item_node("QTreeItem", "\t".join("" if text is None else str(text) for text in texts), box))
+        index = widget.indexBelow(index)
+    return items
+
+
+def _tabs(widget: QtWidgets.QWidget) -> list[dict]:
+    """The tabs of a tab bar, with their boxes in the bar."""
+    if not isinstance(widget, QtWidgets.QTabBar):
+        return []
+    return [_item_node("QTabBarTab", _plain_text(widget.tabText(k)), widget.tabRect(k)) for k in range(widget.count()) if widget.isTabVisible(k)]
 
 
 def _list_items(widget: QtWidgets.QWidget) -> list[dict]:
@@ -737,7 +771,7 @@ def _list_items(widget: QtWidgets.QWidget) -> list[dict]:
         if item.isHidden() or not box.intersects(sight):
             continue
         box.translate(viewport.pos())
-        items.append({"class": "QListWidgetItem", "object_name": "", "text": item.text(), "visible": True, "geometry": [box.x(), box.y(), box.width(), box.height()], "children": []})
+        items.append(_item_node("QListWidgetItem", item.text(), box))
     return items
 
 

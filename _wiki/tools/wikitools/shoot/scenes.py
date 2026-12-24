@@ -8,8 +8,8 @@ from playwright.sync_api import sync_playwright
 
 from wafer.core.logs import AppLogger
 
-from wikitools.shoot.app import ORDER, App, split, widgets
-from wikitools.shoot.compose import SHOTS, neutral, window_cut
+from wikitools.shoot.app import ORDER, TREE_DEPTH, App, split, widgets, windows_named
+from wikitools.shoot.compose import SHOTS, neutral, record, window_cut
 from wikitools.shoot.photos import photo
 
 H, V = "horizontal", "vertical"
@@ -242,6 +242,7 @@ def plugin_states(app: App) -> list[str]:
 MENU_TRIES = 3
 MENU = "StickyMenu"  # the class of every menu the Viewer and the Tray open
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
+OPENED = 1.5  # s for a popup to show after its click
 MENU_SLACK = 24  # how far, in screen px, a menu may stand from where it should: the click, or the right edge of its menu
 TRAY_MENU_AT = (900, 500)  # high enough on the screen for the whole menu to open below it
 
@@ -312,6 +313,62 @@ def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], wi
     return f"the menu at ({outside[0][0]}, {outside[0][1]}) runs out of the window {window}" if outside else ""
 
 
+def popups(app: App, name: str, window: str, before: set[int]) -> list[list]:
+    """The windows opened since `before` (App.print_popups: shots/<name>_<k>.png) as layers of a state: [shot, rect on the
+    screen, whether it is a menu, whose rim compose.menu cuts]."""
+    return [[f"{name}_{k}", list(rect), window == MENU] for k, rect in enumerate(app.print_popups(name, window, before))]
+
+
+def dialog(app: App, name: str, window: str) -> list[list]:
+    """The dialog `window` that just opened, without the frame Windows draws round it (shots/<name>.png), as a layer of a
+    state where it stands on the screen."""
+    app.shot(name, window)
+    x, y, w, h = windows_named(app.tree(), window)[0]["geometry"]
+    s = app.scale
+    return [[name, [round(x * s), round(y * s), round((x + w) * s), round((y + h) * s)], False]]
+
+
+def state(app: App, name: str, *layers: list[list], depth: int | None = None) -> None:
+    """shots/<name>.png of the main window, and in its record the layers (popups()) that compose.Layers lays over it where
+    they stood."""
+    app.shot(name, depth=depth or TREE_DEPTH, client=app.client_origin(), layers=[layer for group in layers for layer in group])
+
+
+def middle(b: list) -> tuple[int, int]:
+    return round(b[0] + b[2] / 2), round(b[1] + b[3] / 2)
+
+
+def open_popup(app: App, name: str, window: str, click: tuple[int, int], button: str = "left", target: str = "MainWindow") -> list[list]:
+    """A click on `target` that opens one `window`: its layer (scenes.popups)."""
+    before = app.open_windows()
+    app.mouse(target, *click, button=button)
+    time.sleep(OPENED)
+    opened = popups(app, name, window, before)
+    if len(opened) != 1:
+        app.close_menus()
+        raise RuntimeError(f"{name}: {len(opened)} {window} opened instead of 1")
+    return opened
+
+
+def shut(app: App, count: int = 1) -> None:
+    """Escape shuts the popups on top, one each; then any menu left."""
+    for _ in range(count):
+        app.key("Escape")
+        time.sleep(0.5)
+    app.close_menus()
+
+
+def menu_item(shot: str, text: str) -> list:
+    """The row of a menu shot that holds the label `text` (CSS px of the menu)."""
+    data = record(shot)
+    texts = data.get("QLabel", []) + data.get("QAction", [])
+    label = next((b for b in texts if b[4].replace("&", "") == text), None)
+    if label is None:
+        raise RuntimeError(f"{shot}: no item {text!r} in {[b[4] for b in texts]}")
+    y = label[1] + label[3] / 2
+    return next(b for b in data.get("commandMenuRow", []) + data.get("QAction", []) if b[1] <= y < b[1] + b[3])
+
+
 def tray_menu(app: App) -> None:
     """The menu of the Tray icon, opened by the Tray's own debug agent: shots/tray_0.png."""
     if "tray_0" in app.taken:
@@ -326,27 +383,3 @@ def tray_menu(app: App) -> None:
     app.close_menus(tray["target"])
     if wrong := misplaced(rects, (round(TRAY_MENU_AT[0] * app.scale), round(TRAY_MENU_AT[1] * app.scale)), None):
         raise RuntimeError(f"tray: {wrong}")
-
-
-def tree_menu(app: App, name: str, x: int, y: int) -> None:
-    """The window with the Folder Tree's menu opened at (x, y) of the tree: shots/<name>_win.png and shots/<name>_pop_0.png."""
-    if f"{name}_win" in app.taken:
-        return
-    app.at_scale(2.0)
-    app.size(*OUTER)
-    app.layout(STANDARD, dormant=False)
-    app.clear_query()
-    app.open(photo(18))
-    app.idle()
-    before = app.open_windows()
-    clicked = app.mouse("Folder Tree", x, y, button="right")
-    time.sleep(1.2)
-    if not app.op("modal_state"):
-        raise RuntimeError(f"no menu opened at {x}, {y} of the Folder Tree")
-    pops = app.print_popups(f"{name}_pop", MENU, before)
-    wrong = misplaced(pops, on_screen(app, clicked), app.window_bounds())
-    if not wrong:
-        app.shot(f"{name}_win", client=app.client_origin(), pop=pops)
-    app.close_menus()
-    if wrong:
-        raise RuntimeError(f"{name}: {wrong}")

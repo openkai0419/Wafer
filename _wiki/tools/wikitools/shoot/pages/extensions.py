@@ -1,46 +1,88 @@
-"""Installing extensions: the Plugin Manager with its parts numbered, before the install and after it."""
+"""Installing extensions: the Plugin Manager with its parts numbered before the install; a plugin turned off and saved,
+and Wafer restarting."""
+
+import time
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import annotate, load, record
+from wikitools.shoot.compose import Dialogs, Script, annotate, load, mouse_film, record, restarting
 
 SHOTS = ["plugin_manager", "plugin_settings"]
-FIRST_CARD = "animated"  # the card at the top, whose plugin rows are ringed
+FIRST_CARD = "animated"  # the card at the top, whose first plugin the film turns off
+FPS, FIRST, MOVE, RING, OPENED, STEP = 30, 1.2, 0.6, 0.18, 0.5, 0.8  # s: the first picture, a move of the mouse, a click's ring, a window just opened, a step's result
+DIALOG_TOP = 300  # CSS px from the top of the Plugin Manager to the window its Save opens: over its middle
 
 
 def capture(app: App) -> None:
     scenes.plugin_manager(app)
+    turned_off(app)
+
+
+def first_plugin(data: dict) -> list:
+    """The check box of the first plugin of the first card."""
+    card = min(data["extension_card"], key=lambda box: box[1])
+    if not any(box[4] == FIRST_CARD and card[1] < box[1] < card[1] + card[3] for box in data["QLabel"]):
+        raise RuntimeError(f"the first card of the Plugin Manager is not {FIRST_CARD}")
+    row = min((box for box in data["_PluginRow"] if card[1] < box[1] < card[1] + card[3]), key=lambda box: box[1])
+    return next(box for box in data["QCheckBox"] if row[1] <= box[1] < row[1] + row[3])
+
+
+def shoot(app: App, name: str) -> None:
+    app.shot(name, "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
+
+
+def turned_off(app: App) -> None:
+    """The Plugin Manager as it is (shots/ext_0.png), its first plugin unchecked (ext_1) and the call to restart its Save
+    makes (ext_ask); Not Now, then the plugin is checked and saved again."""
+    if "ext_ask" in app.taken:
+        return
+    app.at_scale(2.0)
+    app.go("setting.plugin_manager")
+    time.sleep(3)
+    app.idle()
+    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+    shoot(app, "ext_0")
+    box = first_plugin(record("ext_0"))
+    save = record("ext_0")["save_btn"][0]
+    for k in range(2):
+        app.mouse("FloatingWindow", *scenes.middle(box))
+        time.sleep(1)
+        if not k:
+            shoot(app, "ext_1")
+        app.mouse("FloatingWindow", *scenes.middle(save))
+        if not scenes.wait_menu(app):
+            raise RuntimeError("the Save of the Plugin Manager asked nothing")
+        if not k:
+            app.shot("ext_ask", "QMessageBox")
+        app.op("modal_click", text="Not Now")
+        time.sleep(1)
+    app.go("setting.plugin_manager")
+    time.sleep(1)
 
 
 def compose() -> None:
     installing()
-    settings()
+    settings_film()
 
 
-def settings() -> None:
-    """The Plugin Manager as it is: the plugin rows of the first card (1) and Save (2). The Collectors tab is told on the
-    page of collecting (metadata)."""
-    im = load("plugin_manager")
-    data = record("plugin_manager")
-    h = im.height / 2
-    card = min(data["extension_card"], key=lambda box: box[1])
-    if not any(box[4] == FIRST_CARD and card[1] < box[1] < card[1] + card[3] for box in data["QLabel"]):
-        raise RuntimeError(f"the first card of the Plugin Manager is not {FIRST_CARD}")
-    rows = [box for box in data["_PluginRow"] if card[1] < box[1] < card[1] + card[3]]
-
-    def draw(note, box):
-        left, top = rows[0][0], rows[0][1]
-        right = max(x + bw for x, _, bw, _, _ in rows)
-        bottom = max(y + bh for _, y, _, bh, _ in rows)
-        ring = (left - 2, top - 4, right - left + 4, bottom - top + 8)
-        box(*ring)
-        note(1, -30, ring[1] + ring[3] / 2 - 15.5, ring, side="left")
-        x, y, bw, bh, _ = data["save_btn"][0]
-        save = (x - 3, y - 3, bw + 6, bh + 6)
-        box(*save)
-        note(2, x - 24, h + 18, save)
-
-    annotate(im, "plugin_settings", 80, draw)
+def settings_film() -> None:
+    """The first plugin of the first card unchecked, Save clicked and Restart in its call: the window closes as Wafer
+    restarts."""
+    data = record("ext_0")
+    im = load("ext_0")
+    film = Dialogs("ext_0", (0, 0, im.width / 2, im.height / 2), top=DIALOG_TOP)
+    rest = film.spot(im.width / 4, im.height * 0.4)
+    s = Script(rest, MOVE, RING)
+    before, unchecked = film.add("ext_0"), film.add("ext_1")
+    s.hold(before, FIRST)
+    s.click(before, film.middle(first_plugin(data)))
+    s.hold(unchecked, STEP)
+    s.click(unchecked, film.middle(data["save_btn"][0]))
+    ask = film.add("ext_1", "ext_ask")
+    s.hold(ask, OPENED)
+    s.click(ask, film.at("ext_ask", next(b for b in record("ext_ask")["QPushButton"] if b[4] == "Restart")))
+    restarting(film, s, "ext_1", FPS)
+    mouse_film("plugin_settings", film.frames, s.plan, FPS)
 
 
 def installing() -> None:

@@ -1,33 +1,35 @@
-"""Searching and filtering: folders chosen in the Folder Tree, a word typed into the Search narrowing the GridViewer, the list
-of the keys to search in, three filters put together and the menu of a filter's row, the menu of the sort button, the saved
-searches of the Toolbar's Filter."""
+"""Searching and filtering: folders chosen in the Folder Tree, a word typed into the Search narrowing the GridViewer, LIKE
+chosen in the options of its gear, the keys to search in chosen below its Filter, three filters put together and the menu of a
+filter's row, the files sorted through the sort button, the search saved through the Toolbar's Filter."""
 
 import time
 from pathlib import Path
-from typing import NamedTuple
-
-from PIL import Image
 
 from wikitools.shoot import scenes
-from wikitools.shoot.app import CALL_TIMEOUT, App, split
-from wikitools.shoot.compose import G, KEY_INK, THEMES, Move, Script, annotate, around, key_cap, load, mat, menu, mouse_film, popup_over, poster, record, video
+from wikitools.shoot.app import CALL_TIMEOUT, App, split, widgets
+from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Move, Script, around, key_cap, load, mat, mouse_film, poster, record, video
 from wikitools.shoot.photos import photo
+from wafer.core.logs import AppLogger
 from wafer.core.store.workspace import QueryPreset
 
 SHOTS = ["search_folder", "search_text", "search_keys", "search_combine", "search_disable", "search_sort", "search_preset", "search_gear"]
 H, V = scenes.H, scenes.V
 WORD = "Flowers"  # the folder 2025 Flowers; a capital F stands nowhere else in the photos' paths
 TYPED = [WORD[:n] for n in range(len(WORD) + 1)]
+LOWER = WORD.lower()  # typed after LIKE is chosen: found though the folder's name has a capital F
 FILM = (678, 430)  # CSS px of the Search, the Folder Tree and the GridViewer in the film: the text column less its mat
 FILM_LAYOUT = split(V, (24, 500), "Search", split(H, (170, 508), "Folder Tree", "GridViewer"))
 FILM_PANELS = ("SearchContainer", "LazyFolderTreeView", "GridView")
+SIDE_FILM = (678, 470)  # CSS px of the films whose popups drop below the Search: the list of keys is tall
+SIDE_LAYOUT = split(H, (200, 478), "Folder Tree", split(V, (24, 406), "Search", "GridViewer"))  # no Toolbar: its Filter would stand beside the Search's
+TOOLBAR_LAYOUT = split(H, (200, 478), split(V, (54, 376), "Toolbar", "Folder Tree"), split(V, (24, 406), "Search", "GridViewer"))
+SIDE_PANELS = ("WorkspaceToolbarWidget", "IconButtonBar", "LazyFolderTreeView", "SearchContainer", "GridView")
 FPS, FIRST, PER_KEY, LAST = 30, 1.4, 0.16, 2.2  # s the empty field shows, each letter, the result
 FOLDER_X = 60  # CSS px into the Folder Tree where its rows are clicked, on the folders' names
 FOLDER_STEPS = (("", "", ()), ("2025 Flowers", "", ("2025 Flowers",)), ("2024 Coast", "Ctrl", ("2025 Flowers", "2024 Coast")))  # (folder clicked, modifiers, folders chosen after)
 FOLDER_ROWS = {"2024 Coast": 51, "2025 Flowers": 111}  # CSS y in the Folder Tree: the photo folder at 11, open, a row every 20 below
 MOVE, RING, REST, KEY_LIT = 0.6, 0.18, 1.4, 0.24  # s the mouse moves to a folder, the ring of its click spreads, the result shows, Ctrl is lit round its click
 POPUP_REST, STEP_REST = 0.4, 0.8  # s a popup shows before the mouse goes to its item, a step's result shows
-ROWS = split(H, (201, 454, 303), split(V, (54, 556), "Toolbar", "Folder Tree"), split(V, (84, 526), "Search", "GridViewer"), split(V, (303, 307), "FileViewer", "MetaViewer"))
 COMBINED = [
     {"filter": "text", "params": {"keywords": "2024"}},
     {"filter": "text", "op": "OR", "params": {"keywords": "Animals"}},
@@ -35,15 +37,18 @@ COMBINED = [
 ]
 OFF = [*COMBINED[:2], {**COMBINED[2], "enabled": False}]  # the last filter turned off through the menu of its row
 FLOW_LAYOUT = split(V, (90, 434), "Search", split(H, (170, 508), "Folder Tree", "GridViewer"))  # room for three rows
-ADD_MENU, OP_LIST = scenes.MENU, "QFrame"  # the menu of the +, the window of the list of a row's AND, OR and NOT
+ADD_MENU, OP_LIST = scenes.MENU, "QFrame"  # the menu of the +, the window of the list of a combo box (a row's join, GLOB or LIKE)
 OPS = ("AND", "OR", "NOT")  # the list of a row's join, top to bottom
-KEY = "name"  # the key the list of keys shows chosen
-DEFAULT_KEY = "path"  # the key the Search looks in by default; put back after the shot, as the profile keeps the choice
-FLOWERS = 1022  # a photo of 2025 Flowers: the Folder Tree beside the saved searches shows the folder of the first one
+MODES = ("GLOB", "LIKE")  # the list of the gear's box, top to bottom
+KEY, DEFAULT_KEY = "name", "path"  # the key the film of the keys chooses; the one the Search looks in by default, put back after
+SORT_BY, ORDER = "Size", "Ascending"  # the sort the film of sorting chooses, and the order: Descending is checked already
 SAVED = (("Flowers", [{"filter": "text", "params": {"keywords": "Flowers"}}]), ("2024 Coast", [{"filter": "text", "params": {"keywords": "Coast"}}]))
+NEW_PRESET = "Filter 1"  # the name Save current gives the first search it saves
 KEY_POPUP, SECTION_POPUP, GEAR_POPUP = "_KeySelectorPopup", "_SectionPopup", "_TextFilterPopup"
 ROW_SLACK = 6  # CSS px: buttons whose middles lie this close stand in one row
-PRESET_DEPTH = 16  # the rows of the saved searches sit deep in the Toolbar's popup
+PRESET_DEPTH = 16  # the Toolbar's buttons and the rows of the saved searches sit deep
+TOAST = 3.5  # s an info toast stays, and a little more
+CLICK_TRIES = 3
 
 
 def capture(app: App) -> None:
@@ -51,10 +56,10 @@ def capture(app: App) -> None:
     typing(app)
     flow(app)
     turned_off(app)
+    case(app)
     keys(app)
-    sort_menu(app)
-    gear_options(app)
-    presets(app)
+    sorting(app)
+    saving(app)
 
 
 def bounds(boxes: list) -> tuple:
@@ -66,16 +71,30 @@ def film_part(g: dict) -> tuple:
     return bounds([g[name][0][:4] for name in FILM_PANELS])
 
 
+def side_part(g: dict) -> tuple:
+    return bounds([g[name][0][:4] for name in SIDE_PANELS if name in g])
+
+
 def film_window(app: App) -> None:
     """The Search above the Folder Tree and the GridViewer, as large as a film, every folder chosen."""
+    every_folder(app, FILM_LAYOUT, film_part, FILM)
+
+
+def every_folder(app: App, layout: dict, part, size: tuple[int, int]) -> None:
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(FILM_LAYOUT, "justified", 80)
+    app.layout(layout, "justified", 80)
     app.clear_query()
     app.open(photo(26), show_viewer=False, wait=2.5)
     app.go("ft.parent_folder", trigger_search=True, collapse=False)
     time.sleep(2)
-    scenes.fit(app, film_part, FILM)
+    scenes.fit(app, part, size)
+
+
+def side_window(app: App, toolbar: bool = False) -> None:
+    """The Folder Tree (the Toolbar above it, if asked) beside the Search above the GridViewer, as large as a side film,
+    every folder chosen."""
+    every_folder(app, TOOLBAR_LAYOUT if toolbar else SIDE_LAYOUT, side_part, SIDE_FILM)
 
 
 def folders(app: App) -> None:
@@ -112,11 +131,23 @@ def typing(app: App) -> None:
 
 
 def search_tools(g: dict) -> list[list]:
-    """The tool buttons of the Search's last row, left to right: gear, sort, add, remove."""
+    """The tool buttons of the Search's last row, left to right: sort, add, remove."""
     x, y, w, h = g["SearchContainer"][0][:4]
     inside = [b for b in g.get("QToolButton", []) if x <= b[0] and b[0] + b[2] <= x + w and y <= b[1] and b[1] + b[3] <= y + h]
     low = max(b[1] + b[3] / 2 for b in inside)
     return sorted((b for b in inside if abs(b[1] + b[3] / 2 - low) < ROW_SLACK), key=lambda b: b[0])
+
+
+def gear(g: dict) -> list:
+    """The gear of the Search's first row, right of its Filter."""
+    combo = g["CheckableCombo"][0]
+    return min((b for b in g["QToolButton"] if b[0] >= combo[0] + combo[2] and abs(b[1] - combo[1]) < ROW_SLACK), key=lambda b: b[0])
+
+
+def field(g: dict) -> list:
+    """The text field of the Search's last row."""
+    x, y, w, h = g["SearchContainer"][0][:4]
+    return max((b for b in g["QLineEdit"] if x <= b[0] < x + w and y <= b[1] < y + h), key=lambda b: b[1])
 
 
 def text_row(op: str | None, keywords: str) -> dict:
@@ -140,14 +171,7 @@ OFF_STEPS = [("off_0", COMBINED, "menu"), ("off_1", OFF, "menu")]  # the last ro
 
 def flow_window(app: App) -> None:
     """The Search with room for three rows above the Folder Tree and the GridViewer, as large as a film, every folder chosen."""
-    app.at_scale(2.0)
-    app.size(*scenes.OUTER)
-    app.layout(FLOW_LAYOUT, "justified", 80)
-    app.clear_query()
-    app.open(photo(26), show_viewer=False, wait=2.5)
-    app.go("ft.parent_folder", trigger_search=True, collapse=False)
-    time.sleep(2)
-    scenes.fit(app, film_part, FILM)
+    every_folder(app, FLOW_LAYOUT, film_part, FILM)
 
 
 def op_combos(g: dict) -> list[list]:
@@ -159,29 +183,30 @@ def op_combos(g: dict) -> list[list]:
 def popup_click(g: dict, popup: str) -> tuple[tuple[int, int], str, str]:
     """Where the click that opens `popup` falls (CSS px of the window), which button, and the class of the window it opens."""
     if popup == "op":
-        x, y, w, h = op_combos(g)[-1][:4]
-        return (x + w // 2, y + h // 2), "left", OP_LIST
-    x, y, w, h = search_tools(g)[-2 if popup == "add" else -1][:4]
-    return (x + w // 2, y + h // 2), "left" if popup == "add" else "right", ADD_MENU
+        return scenes.middle(op_combos(g)[-1]), "left", OP_LIST
+    return scenes.middle(search_tools(g)[-2 if popup == "add" else -1]), "left" if popup == "add" else "right", ADD_MENU
 
 
 def shoot_steps(app: App, steps: list[tuple[str, list[dict], str | None]]) -> None:
-    """Each step's filters set, then the window shot, or the window and the popup the step opens: shots/<step>_win.png and
-    shots/<step>_pop_0.png."""
+    """Each step's filters set, then the window shot (scenes.state: shots/<step>.png), with the popup the step opens if any."""
     for name, bars, popup in steps:
         app.query(bars)
         app.top()
         if popup is None:
-            app.shot(f"{name}_win", client=app.client_origin())
+            scenes.state(app, name)
             continue
         click, button, window = popup_click(app.geo(), popup)
-        popup_shot(app, name, window, click=click, button=button)
+        opened = scenes.open_popup(app, f"{name}_pop", window, click, button)
+        scenes.state(app, name, opened)
+        app.key("Escape")
+        time.sleep(0.5)
+        app.close_menus()
 
 
 def flow(app: App) -> None:
     """The steps of flow_steps() under the Search, every folder chosen."""
     steps = flow_steps()
-    if f"{steps[-1][0]}_win" in app.taken:
+    if steps[-1][0] in app.taken:
         return
     flow_window(app)
     shoot_steps(app, steps)
@@ -189,8 +214,8 @@ def flow(app: App) -> None:
 
 
 def turned_off(app: App) -> None:
-    """The menu of the last row's x with the row on, then with it off: shots/off_<k>_win.png and shots/off_<k>_pop_0.png."""
-    if "off_1_win" in app.taken:
+    """The menu of the last row's x with the row on, then with it off: shots/off_<k>.png."""
+    if "off_1" in app.taken:
         return
     flow_window(app)
     app.to_right_edge()  # the menu of the x would hang off the film's right; against the screen's edge it opens leftward
@@ -199,71 +224,119 @@ def turned_off(app: App) -> None:
     app.clear_query()
 
 
-def popup_shot(app: App, name: str, window: str, click: tuple[float, float] | None = None, command: str | None = None, depth: int = 12, button: str = "left") -> None:
-    """The window (shots/<name>_win.png, with the screen's client origin and the popup's rect) and the popup that a click of
-    `button` at `click` or the command opened (shots/<name>_pop_0.png); then the popup is shut."""
-    before = app.open_windows()
-    if command:
-        app.go(command)
-    else:
-        app.mouse("MainWindow", *click, button=button)
-    time.sleep(1.5)
-    pops = app.print_popups(f"{name}_pop", window, before)
-    if len(pops) != 1:
-        app.close_menus()
-        raise RuntimeError(f"{name}: {len(pops)} {window} opened instead of 1")
-    app.shot(f"{name}_win", client=app.client_origin(), pop=pops, depth=depth)
-    app.key("Escape")
-    time.sleep(0.5)
-    app.close_menus()
+def mode_bars(mode: str, words: str = "") -> list[dict]:
+    return [{"filter": "text", "params": {"keywords": words, "query_mode": mode}}]
 
 
-def standard(app: App, n: int, bars: list[dict]) -> None:
-    app.at_scale(2.0)
-    app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, "justified", 100)
+def case(app: App) -> None:
+    """The gear's options opened, the list of its box opened, then LIKE chosen (shots/case_<k>.png); LOWER typed one letter
+    more in each shot after (shots/case_t<k>.png). LIKE is set through the saved search, as the list's rows are no widgets."""
+    if f"case_t{len(LOWER)}" in app.taken:
+        return
+    side_window(app)
+    app.query(mode_bars("GLOB"))
+    app.top()
+    scenes.state(app, "case_0")
+    options = scenes.open_popup(app, "case_gear", GEAR_POPUP, scenes.middle(gear(app.geo())))
+    scenes.state(app, "case_1", options)
+    combo = record(options[0][0])["QComboBox"][0]
+    listing = scenes.open_popup(app, "case_list", OP_LIST, scenes.middle(combo), target=GEAR_POPUP)
+    scenes.state(app, "case_2", options, listing)
+    scenes.shut(app, 2)
+    app.query(mode_bars("LIKE"))
+    scenes.state(app, "case_3", scenes.open_popup(app, "case_like", GEAR_POPUP, scenes.middle(gear(app.geo()))))
+    scenes.shut(app)
+    for k in range(len(LOWER) + 1):
+        app.query(mode_bars("LIKE", LOWER[:k]))
+        app.top()
+        scenes.state(app, f"case_t{k}")
     app.clear_query()
-    app.open(photo(n), wait=2.5)
-    app.query(bars)
+
+
+def labels(shot: str) -> list[str]:
+    return [b[4] for b in record(shot).get("QLabel", [])]
+
+
+def key_row(shot: str, key: str) -> list:
+    """The row of `key` in the list of keys of a shot of its popup."""
+    rows = record(shot).get("QTreeItem", [])
+    row = next((b for b in rows if any(column.startswith(f"{key} (") for column in b[4].split("\t"))), None)
+    if row is None:
+        raise RuntimeError(f"{shot}: the list of keys shows no {key!r}: {[b[4] for b in rows]}")
+    return row
 
 
 def keys(app: App) -> None:
-    """The list of keys opened by the Search's Filter, KEY chosen: shots/keys_win.png and shots/keys_pop_0.png."""
-    if "keys_win" in app.taken:
+    """The list of keys below the Search's Filter (shots/keys_1.png), KEY clicked in it and added (keys_2), DEFAULT_KEY
+    unchecked (keys_3), the list shut (keys_4); then the Search looks in DEFAULT_KEY again."""
+    if "keys_4" in app.taken:
         return
-    standard(app, 66, [{"filter": "text", "params": {"keys": [KEY], "keywords": ""}}])
-    x, y, w, h = app.geo()["CheckableCombo"][0][:4]
-    popup_shot(app, "keys", KEY_POPUP, click=(x + w // 2, y + h // 2))
+    side_window(app)
+    app.query([{"filter": "text", "params": {"keys": [DEFAULT_KEY], "keywords": ""}}])
+    app.top()
+    scenes.state(app, "keys_0")
+    before = app.open_windows()
+    opened = scenes.open_popup(app, "keys_a", KEY_POPUP, scenes.middle(app.geo()["CheckableCombo"][0]))
+    scenes.state(app, "keys_1", opened)
+    added = opened
+    for _ in range(CLICK_TRIES):  # now and then, in a whole shoot, a click on the row adds nothing (cause unknown)
+        row = key_row(added[0][0], KEY)
+        app.mouse(KEY_POPUP, row[0] + row[2] // 3, row[1] + row[3] // 2)
+        time.sleep(scenes.OPENED)  # 1 s is too short for the list to add the key
+        added = scenes.popups(app, "keys_b", KEY_POPUP, before)
+        if any(text.startswith(f"{KEY} (") for text in labels(added[0][0])):
+            break
+        AppLogger.warning(f"[wiki] keys: the click at {row[:2]} added nothing; the list shows {[b[4] for b in record(added[0][0]).get('QTreeItem', [])][:4]}")
+    else:
+        app.close_menus()
+        raise RuntimeError(f"keys: its row did not add {KEY!r}; the list holds {labels(added[0][0])}")
+    scenes.state(app, "keys_2", added)
+    item = next(b for b in record(added[0][0])["_ActiveKeyItem"] if any(lb[4].startswith(f"{DEFAULT_KEY} (") and b[1] <= lb[1] < b[1] + b[3] for lb in record(added[0][0])["QLabel"]))
+    app.mouse(KEY_POPUP, item[0] + item[2] // 3, item[1] + item[3] // 2)
+    time.sleep(scenes.OPENED)
+    scenes.state(app, "keys_3", scenes.popups(app, "keys_c", KEY_POPUP, before))
+    scenes.shut(app)
+    time.sleep(1)
+    scenes.state(app, "keys_4")
     app.query([{"filter": "text", "params": {"keys": [DEFAULT_KEY], "keywords": ""}}], search=False)
     app.clear_query()
 
 
-def gear_options(app: App) -> None:
-    """The options of the Search's gear, beside its Filter: shots/gear_win.png and shots/gear_pop_0.png."""
-    if "gear_win" in app.taken:
+def sorting(app: App) -> None:
+    """The menu of the sort button (shots/sort_1.png), the files after SORT_BY (sort_2), the menu again (sort_3), the files
+    after ORDER (sort_4). The window stands against the screen's right edge, so the menu opens leftward inside it."""
+    if "sort_4" in app.taken:
         return
-    standard(app, 7, [{"filter": "text", "params": {}}])
-    g = app.geo()
-    combo = g["CheckableCombo"][0]
-    x, y, w, h = min((b for b in g["QToolButton"] if b[0] >= combo[0] + combo[2] and abs(b[1] - combo[1]) < ROW_SLACK), key=lambda b: b[0])[:4]
-    popup_shot(app, "gear", GEAR_POPUP, click=(x + w // 2, y + h // 2))
+    side_window(app)
+    app.to_right_edge()
+    app.query([{"filter": "text", "params": {}}])
+    app.top()
+    scenes.state(app, "sort_0")
+    for k, item in ((1, SORT_BY), (3, ORDER)):
+        opened = scenes.open_popup(app, f"sort_m{k}", scenes.MENU, scenes.middle(search_tools(app.geo())[-3]))
+        scenes.state(app, f"sort_{k}", opened)
+        app.mouse(scenes.MENU, *scenes.middle(scenes.menu_item(opened[0][0], item)))
+        time.sleep(3)
+        app.idle()
+        app.top()
+        scenes.state(app, f"sort_{k + 1}")
+    app.size(*scenes.OUTER)
+    app.clear_query()
 
 
-def sort_menu(app: App) -> None:
-    """The menu of the Search's sort button: shots/sort_win.png and shots/sort_pop_0.png."""
-    if "sort_win" in app.taken:
+def toolbar_filter(app: App) -> list:
+    window = next(n for n in app.tree(depth=PRESET_DEPTH) if n["class"] == "MainWindow")
+    return next(b for b in widgets(window)["_SectionButton"] if b[4] == "Filter")
+
+
+def saving(app: App) -> None:
+    """The saved searches below the Toolbar's Filter, the SAVED ones alone (shots/preset_1.png), then Save current clicked
+    (preset_2) and the popup shut (preset_3). The profile's own saved searches are put back afterwards."""
+    if "preset_3" in app.taken:
         return
-    standard(app, 7, [{"filter": "text", "params": {}}])
-    x, y, w, h = search_tools(app.geo())[-3][:4]
-    popup_shot(app, "sort", scenes.MENU, click=(x + w // 2, y + h // 2))
-
-
-def presets(app: App) -> None:
-    """The saved searches of the Toolbar's Filter, the SAVED ones alone: shots/preset_win.png and shots/preset_pop_0.png.
-    The profile's own saved searches are put back afterwards."""
-    if "preset_win" in app.taken:
-        return
-    standard(app, FLOWERS, SAVED[0][1])
+    side_window(app, toolbar=True)
+    app.query(SAVED[0][1])
+    app.top()
     store = app.store()
     kept = store.list_presets(QueryPreset)
     for preset in kept:
@@ -271,10 +344,24 @@ def presets(app: App) -> None:
     for k, (name, bars) in enumerate(SAVED):
         store.save_preset(QueryPreset(preset_id=f"wiki-saved-{k}", name=name, bars=bars, sort_by="name", ascending=True))
     try:
-        popup_shot(app, "preset", SECTION_POPUP, command="ws.show_filter_popup", depth=PRESET_DEPTH)
+        scenes.state(app, "preset_0", depth=PRESET_DEPTH)
+        before = app.open_windows()
+        opened = scenes.open_popup(app, "preset_a", SECTION_POPUP, scenes.middle(toolbar_filter(app)))
+        scenes.state(app, "preset_1", opened, depth=PRESET_DEPTH)
+        save = next(b for b in record(opened[0][0])["QPushButton"] if b[4] == "Save current")
+        app.mouse(SECTION_POPUP, *scenes.middle(save))
+        time.sleep(TOAST)  # the toast that tells of the save is a window of its own: gone, the popup alone stays open
+        names = [p.name for p in store.list_presets(QueryPreset)]
+        if NEW_PRESET not in names:
+            raise RuntimeError(f"Save current saved no {NEW_PRESET!r}; the saved searches are {names}")
+        scenes.state(app, "preset_2", scenes.popups(app, "preset_b", SECTION_POPUP, before), depth=PRESET_DEPTH)
+        scenes.shut(app)
+        time.sleep(1)
+        scenes.state(app, "preset_3", depth=PRESET_DEPTH)
     finally:
-        for k in range(len(SAVED)):
-            store.delete_preset(QueryPreset, f"wiki-saved-{k}")
+        app.close_menus()
+        for preset in store.list_presets(QueryPreset):
+            store.delete_preset(QueryPreset, preset.preset_id)
         for preset in kept:
             store.save_preset(preset)
     app.clear_query()
@@ -285,10 +372,10 @@ def compose() -> None:
     typing_film()
     flow_film()
     off_film()
-    keys_picture()
-    sort_picture()
-    preset_picture()
-    gear_picture()
+    case_film()
+    keys_film()
+    sort_film()
+    preset_film()
 
 
 def folder_film() -> None:
@@ -310,10 +397,10 @@ def folder_film() -> None:
         to = spot(x, y)
         plan += [Move(k - 1, here, to, MOVE, lit=ctrl), Move(k - 1, to, to, RING, click=True, lit=ctrl), Move(k, to, to, REST if k < len(clicks) else LAST)]
         here = to
-    keys = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
+    caps = {theme: {lit: key_cap("Ctrl", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
 
     def ctrl_key(frame, theme, move, j, m):  # Ctrl lights while its click spreads and just before
-        cap = keys[theme][move.lit and (move.click or j >= m - round(KEY_LIT * FPS))]
+        cap = caps[theme][move.lit and (move.click or j >= m - round(KEY_LIT * FPS))]
         frame.paste(cap, ((frame.width - cap.width) // 2, (G + FILM[1] + 13) * 2), cap)
 
     mouse_film("search_folder", lambda theme: [mat(im, theme) for im, _ in shots], plan, FPS, ctrl_key)
@@ -333,79 +420,41 @@ def typing_film() -> None:
                     write(matted[k])
 
 
-class Picture(NamedTuple):
-    """A frame of a step film before its mat: the window cut to the film, and the popup laid over it at `at` (2x px on the
-    mat), if any."""
-
-    window: Image.Image
-    popup: Image.Image | None = None
-    at: tuple[int, int] = (0, 0)
-
-
-class StepFilm:
+class StepFilm(Layers):
     """The pictures of a film made of steps (flow_steps(), OFF_STEPS): each step's window, and for a step that opens a popup,
-    the window with it. Places are 2x px on the matted frame."""
+    the window with it (keyed <step>+)."""
 
     def __init__(self, steps: list[tuple[str, list[dict], str | None]]):
-        self.data = {name: record(f"{name}_win") for name, _, _ in steps}
-        self.box = film_part(self.data[steps[0][0]])
-        self.pictures: list[Picture] = []
-        self.index: dict[str, int] = {}
+        super().__init__(steps[0][0], film_part(record(steps[0][0])), FILM)
         for name, _, popup in steps:
-            window, (self.ox, self.oy) = around(load(f"{name}_win"), self.box, FILM)
-            self.add(name, Picture(window))
+            self.add(name, popups=False)
             if popup:
-                (cx, cy), (px, py, _, _) = self.data[name]["client"], self.data[name]["pop"][0]
-                inset = 0 if popup == "op" else 4  # a menu loses the rim Windows draws round it
-                pop = load(f"{name}_pop_0") if popup == "op" else menu(f"{name}_pop_0")
-                self.add(f"{name}+", Picture(window, pop, (round(G * 2 + px - cx + inset - self.ox * 2), round(G * 2 + py - cy + inset - self.oy * 2))))
-
-    def add(self, key: str, picture: Picture) -> None:
-        self.index[key] = len(self.pictures)
-        self.pictures.append(picture)
-
-    def frames(self, theme: str) -> list[Image.Image]:
-        out = []
-        for p in self.pictures:
-            frame = mat(p.window, theme)
-            if p.popup is not None:
-                popup_over(frame, p.popup, *p.at)
-            out.append(frame)
-        return out
-
-    def spot(self, x: float, y: float) -> tuple[int, int]:
-        """The window's CSS px to 2x px on the mat."""
-        return round((G + x - self.ox) * 2), round((G + y - self.oy) * 2)
-
-    def middle(self, b: list) -> tuple[int, int]:
-        return self.spot(b[0] + b[2] / 2, b[1] + b[3] / 2)
+                self.add(name, f"{name}+")
 
     def opener(self, name: str, popup: str) -> tuple[int, int]:
         """Where the click that opens the step's popup falls."""
-        (x, y), _, _ = popup_click(self.data[name], popup)
+        (x, y), _, _ = popup_click(record(name), popup)
         return self.spot(x, y)
 
     def remover(self, name: str) -> tuple[int, int]:
-        return self.middle(search_tools(self.data[name])[-1])
+        return self.middle(search_tools(record(name))[-1])
 
     def field(self, name: str) -> tuple[int, int]:
         """The middle of the text field of the step's last row."""
-        x, y, w, h = self.data[name]["SearchContainer"][0][:4]
-        fields = [b for b in self.data[name]["QLineEdit"] if x <= b[0] < x + w and y <= b[1] < y + h]
-        return self.middle(max(fields, key=lambda b: b[1]))
+        return self.middle(field(record(name)))
 
     def item(self, name: str, text: str) -> tuple[int, int]:
         """The middle of an item of the step's popup: a menu's action by its text, or a row of the list of joins."""
-        (cx, cy), (px, py, _, _) = self.data[name]["client"], self.data[name]["pop"][0]
-        pop = record(f"{name}_pop_0")
         if text in OPS:
-            x, y, w, h = next(boxes for kind, boxes in pop.items() if kind.endswith("ListView"))[0][:4]
-            row = h / len(OPS)
-            b = (x, y + row * OPS.index(text), w, row)
-        else:
-            label = next(b for b in pop.get("QLabel", []) + pop["QAction"] if b[4].replace("&", "") == text)
-            b = next(a for a in pop["QAction"] if a[1] <= label[1] + label[3] / 2 < a[1] + a[3])  # its row
-        return round(G * 2 + px - cx + (b[0] + b[2] / 2) * 2 - self.ox * 2), round(G * 2 + py - cy + (b[1] + b[3] / 2) * 2 - self.oy * 2)
+            return self.inside(name, list_row(record(name)["layers"][0][0], OPS, text))
+        return self.inside(name, scenes.menu_item(record(name)["layers"][0][0], text))
+
+
+def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:
+    """The row `text` of the list of a combo box (CSS px of its window), its rows being `rows` top to bottom."""
+    x, y, w, h = next(boxes for kind, boxes in record(shot).items() if kind.endswith("ListView"))[0][:4]
+    row = h / len(rows)
+    return (x, y + row * rows.index(text), w, row)
 
 
 class StepScript(Script):
@@ -416,7 +465,7 @@ class StepScript(Script):
         self.film = film
 
     def at(self, key: str) -> int:
-        return self.film.index[key]
+        return self.film.at(key)
 
     def choose(self, name: str, popup: str, item: str) -> None:
         """A click opens the step's popup, then a click on its item."""
@@ -431,12 +480,17 @@ class StepScript(Script):
             self.hold(self.at(name), PER_KEY)
 
 
+def rest_of(film: Layers) -> tuple[int, int]:
+    """Where the mouse waits: low on the right, over the files."""
+    return film.spot(film.box[0] + film.box[2] * 0.6, film.box[1] + film.box[3] * 0.7)
+
+
 def flow_film() -> None:
     """A row added with the + and Text, Animals typed and OR chosen; another row, Food and NOT; then the two rows removed
     with their x, back to the first picture."""
     steps = flow_steps()
     film = StepFilm(steps)
-    rest = film.spot(film.box[0] + film.box[2] * 0.6, film.box[1] + film.box[3] * 0.7)
+    rest = rest_of(film)
     s = StepScript(film, rest)
     s.hold(s.at("flow_0"), FIRST)
     s.choose("flow_0", "add", "Text")
@@ -458,7 +512,7 @@ def flow_film() -> None:
 def off_film() -> None:
     """The last row turned off with the Enabled of its x's menu, greyed, then turned on again."""
     film = StepFilm(OFF_STEPS)
-    rest = film.spot(film.box[0] + film.box[2] * 0.6, film.box[1] + film.box[3] * 0.7)
+    rest = rest_of(film)
     s = StepScript(film, rest)
     s.hold(s.at("off_0"), FIRST)
     s.choose("off_0", "menu", "Enabled")
@@ -469,112 +523,78 @@ def off_film() -> None:
     mouse_film("search_disable", film.frames, s.plan, FPS)
 
 
-def popup_at(g: dict, ox: float, oy: float) -> tuple[float, float]:
-    """Where the popup of a with_popup shot starts in its cut, CSS px."""
-    (cx, cy), (px, py, _, _) = g["client"], g["pop"][0]
-    return (px - cx) / 2 - ox, (py - cy) / 2 - oy
+def side_film(first: str, shots: list[str]) -> tuple[Layers, Script]:
+    """A Layers film of the side window over `shots`, and its Script with the mouse at rest on the first."""
+    film = Layers(first, side_part(record(first)), SIDE_FILM)
+    for shot in shots:
+        film.add(shot)
+    s = Script(rest_of(film), MOVE, RING)
+    s.hold(film.at(first), FIRST)
+    return film, s
 
 
-def with_popup(shot: str, part: tuple, rim: bool) -> tuple:
-    """The window of `shot` with its popup laid where it stood, cut to `part` (CSS px of the window) and the popup; the cut,
-    and the window's CSS px where it starts."""
-    data = record(f"{shot}_win")
-    (cx, cy), (px, py, _, _) = data["client"], data["pop"][0]
-    inset = 4 if rim else 0
-    window = load(f"{shot}_win")
-    pop = menu(f"{shot}_pop_0") if rim else load(f"{shot}_pop_0")
-    x, y = px - cx + inset, py - cy + inset
-    popup_over(window, pop, x, y)
-    left, top, w, h = part
-    right, bottom = max(left + w, (x + pop.width) / 2), max(top + h, (y + pop.height) / 2)
-    return around(window, (left, top, right - left, bottom - top))
+def case_film() -> None:
+    """The gear clicked, the box of its options opened and LIKE chosen; then LOWER typed into the field: the files of 2025
+    Flowers show though the word is lower-case."""
+    typed = [f"case_t{k}" for k in range(len(LOWER) + 1)]
+    film, s = side_film("case_0", ["case_0", "case_1", "case_2", "case_3", *typed])
+    s.click(film.at("case_0"), film.middle(gear(record("case_0"))))
+    s.hold(film.at("case_1"), POPUP_REST)
+    s.click(film.at("case_1"), film.inside("case_1", record("case_gear_0")["QComboBox"][0]))
+    s.hold(film.at("case_2"), POPUP_REST)
+    s.click(film.at("case_2"), film.inside("case_2", list_row("case_list_0", MODES, "LIKE"), k=1))
+    s.hold(film.at("case_3"), STEP_REST)
+    s.click(film.at("case_3"), film.middle(field(record("case_3"))))
+    for shot in typed[1:]:
+        s.hold(film.at(shot), PER_KEY)
+    s.hold(film.at(typed[-1]), LAST)
+    s.go(film.at(typed[-1]), rest_of(film))
+    mouse_film("search_gear", film.frames, s.plan, FPS)
 
 
-def keys_picture() -> None:
-    """The Search and the list of keys below its Filter, numbered in the order of the steps: the Filter (1), the keys to add
-    (2), the keys searched in (3)."""
-    g = record("keys_win")
-    im, (ox, oy) = with_popup("keys", g["SearchContainer"][0][:4], rim=False)
-    _, py = popup_at(g, ox, oy)
-    pop = record("keys_pop_0")
-    button = g["CheckableCombo"][0][:4]
-    chosen, catalog = pop["QGroupBox"][0], pop["KeyCatalogTree"][0]
-
-    def draw(note, box, brace):
-        one = (button[0] - ox - 2, button[1] - oy - 2, button[2] + 4, button[3] + 4)
-        box(*one)
-        note(1, -40, one[1] + one[3] / 2 - 15.5, one)
-        brace(3, "left", 0, py + chosen[1], py + chosen[1] + chosen[3])
-        brace(2, "left", 0, py + catalog[1], py + catalog[1] + catalog[3])
-
-    annotate(im, "search_keys", 525, draw)
-
-
-def sort_picture() -> None:
-    """The Search and the menu of its sort button: the button (1), the sort keys (2), the order (3)."""
-    g = record("sort_win")
-    im, (ox, oy) = with_popup("sort", g["SearchContainer"][0][:4], rim=True)
-    x, y, w, h = search_tools(g)[-3][:4]
-
-    _, py = popup_at(g, ox, oy)
-    rows = sorted(record("sort_pop_0")["commandMenuRow"], key=lambda b: b[1])
-    sorts, orders = rows[:-2], rows[-2:]
-
-    def draw(note, box, brace):
-        ring = (x - ox - 2, y - oy - 2, w + 4, h + 4)
-        box(*ring)
-        note(1, ring[0] + ring[2] / 2 - 22, -40, ring)
-        right = im.width / 2
-        brace(2, "right", right, py + sorts[0][1] - 18, py + sorts[-1][1] + sorts[-1][3])
-        brace(3, "right", right, py + orders[0][1] - 17, py + orders[-1][1] + orders[-1][3])
-
-    annotate(im, "search_sort", 530, draw)
+def keys_film() -> None:
+    """The Filter clicked, KEY clicked in the list below it and added checked, DEFAULT_KEY unchecked, the list shut by the
+    Filter."""
+    film, s = side_film("keys_0", ["keys_0", "keys_1", "keys_2", "keys_3", "keys_4"])
+    button = film.middle(record("keys_0")["CheckableCombo"][0])
+    s.click(film.at("keys_0"), button)
+    s.hold(film.at("keys_1"), POPUP_REST)
+    row = key_row("keys_a_0", KEY)
+    s.click(film.at("keys_1"), film.inside("keys_1", row, dx=row[2] / 3))
+    s.hold(film.at("keys_2"), STEP_REST)
+    data = record("keys_b_0")
+    item = next(b for b in data["_ActiveKeyItem"] if any(lb[4].startswith(f"{DEFAULT_KEY} (") and b[1] <= lb[1] < b[1] + b[3] for lb in data["QLabel"]))
+    s.click(film.at("keys_2"), film.inside("keys_2", item, dx=item[2] / 3))
+    s.hold(film.at("keys_3"), LAST)
+    s.click(film.at("keys_3"), button)
+    s.hold(film.at("keys_4"), STEP_REST)
+    s.go(film.at("keys_4"), rest_of(film))
+    mouse_film("search_keys", film.frames, s.plan, FPS)
 
 
-def gear_picture() -> None:
-    """The Search's gear and the options it opens below it, flush with its right edge: the gear (1) and the box of GLOB or
-    LIKE (2); the other options are told on the Search's page."""
-    g, pop = record("gear_win"), record("gear_pop_0")
-    (cx, cy), (px, py, _, pb) = g["client"], g["pop"][0]
-    left, top = (px - cx) / 2, (py - cy) / 2
-    search = g["SearchContainer"][0][:4]
-    window = load("gear_win")
-    popup_over(window, load("gear_pop_0"), px - cx, py - cy)
-    part = (left, search[1], search[0] + search[2] - left, top + (pb - py) / 2 - search[1])
-    im, (ox, oy) = around(window, part)
-    combo = g["CheckableCombo"][0]
-    gear = min((b for b in g["QToolButton"] if b[0] >= combo[0] + combo[2] and abs(b[1] - combo[1]) < ROW_SLACK), key=lambda b: b[0])
-    x0, y0 = left - ox, top - oy
-    like = pop["QComboBox"][0]
-
-    def draw(note, box):
-        one = (gear[0] - ox - 2, gear[1] - oy - 2, gear[2] + 4, gear[3] + 4)
-        box(*one)
-        note(1, one[0] + one[2] / 2 - 22, -40, one)
-        two = (x0 + like[0] - 2, y0 + like[1] - 2, like[2] + 4, like[3] + 4)
-        box(*two)
-        note(2, -40, two[1] + two[3] / 2 - 15.5, two)
-
-    annotate(im, "search_gear", 535, draw)
+def sort_film() -> None:
+    """The sort button clicked and SORT_BY chosen, the files sorted; the button again and ORDER, the files reversed."""
+    film, s = side_film("sort_0", [f"sort_{k}" for k in range(5)])
+    button = film.middle(search_tools(record("sort_0"))[-3])
+    for k, item in ((1, SORT_BY), (3, ORDER)):
+        s.click(film.at(f"sort_{k - 1}"), button)
+        s.hold(film.at(f"sort_{k}"), POPUP_REST)
+        s.click(film.at(f"sort_{k}"), film.inside(f"sort_{k}", scenes.menu_item(f"sort_m{k}_0", item)))
+        s.hold(film.at(f"sort_{k + 1}"), STEP_REST if k == 1 else LAST)
+    s.go(film.at("sort_4"), rest_of(film))
+    mouse_film("search_sort", film.frames, s.plan, FPS)
 
 
-def preset_picture() -> None:
-    """The Toolbar and the saved searches below its Filter: the Filter (1) and Save current (2) ringed."""
-    g = record("preset_win")
-    bar = g["WorkspaceToolbarWidget"][0][:4]
-    im, (ox, oy) = with_popup("preset", bar, rim=False)
-    (cx, cy), (px, py, _, _) = g["client"], g["pop"][0]
-    pop = record("preset_pop_0")
-    button = next(b for b in g["_SectionButton"] if b[4] == "Filter")[:4]
-    save = next(b for b in pop["QPushButton"] if b[4] == "Save current")[:4]
-    sx, sy = (px - cx) / 2 + save[0] - ox, (py - cy) / 2 + save[1] - oy
-
-    def draw(note, box):
-        one = (button[0] - ox - 2, button[1] - oy - 2, button[2] + 4, button[3] + 4)
-        box(*one)
-        note(1, one[0] - 5, -40, one)
-        two = (sx - 2, sy - 2, save[2] + 4, save[3] + 4)
-        box(*two)
-        note(2, im.width / 2 + 30, two[1] + two[3] / 2 - 15.5, two, side="right")
-
-    annotate(im, "search_preset", 540, draw)
+def preset_film() -> None:
+    """The Toolbar's Filter clicked, Save current clicked: NEW_PRESET joins the saved searches; the Filter shuts them."""
+    film, s = side_film("preset_0", [f"preset_{k}" for k in range(4)])
+    button = film.middle(next(b for b in record("preset_0")["_SectionButton"] if b[4] == "Filter"))
+    s.click(film.at("preset_0"), button)
+    s.hold(film.at("preset_1"), POPUP_REST)
+    save = next(b for b in record("preset_a_0")["QPushButton"] if b[4] == "Save current")
+    s.click(film.at("preset_1"), film.inside("preset_1", save))
+    s.hold(film.at("preset_2"), LAST)
+    s.click(film.at("preset_2"), button)
+    s.hold(film.at("preset_3"), STEP_REST)
+    s.go(film.at("preset_3"), rest_of(film))
+    mouse_film("search_preset", film.frames, s.plan, FPS)

@@ -1,19 +1,26 @@
-"""Collecting the details of files: the MetaViewer with a tag and a metadata added, the Metadata Filter, the Collectors tab
-of the Plugin Manager, the window that adds a tag."""
+"""Collecting the details of files: the MetaViewer with a tag and a metadata added, a collector turned off in the Collectors
+tab of the Plugin Manager, a key blocked in the Metadata Filter, a tag added, changed and deleted."""
 
 import time
 
-from PIL import Image
-
-from wikitools.shoot import pen, scenes
-from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, Script, annotate, around, load, mat, mouse_film, popup_over, record, scene
+from wikitools.shoot import scenes
+from wikitools.shoot.app import DATABASE, App, split
+from wikitools.shoot.compose import Dialogs, Script, annotate, around, load, mouse_film, record, restarting
 from wikitools.shoot.photos import photo
 
 SHOTS = ["meta_view", "meta_kinds", "meta_collectors", "meta_filter", "meta_add", "meta_edit", "meta_delete"]
 FILM = (678, 430)  # CSS px of a film: the MetaViewer at its right, the FileViewer beside it; the text column less its mat
 DIALOG_TOP = 60  # CSS px from the film's top to a window the MetaViewer opens, laid in the middle
-FPS, FIRST, MOVE, RING, PER_KEY, OPENED, LAST = 30, 1.2, 0.6, 0.18, 0.14, 0.5, 2.0  # s: the first picture, a move of the mouse, a click's ring, a letter, a window just opened, the result
+FPS, FIRST, MOVE, RING, PER_KEY, OPENED, STEP, LAST = (
+    30,
+    1.2,
+    0.6,
+    0.18,
+    0.14,
+    0.5,
+    0.8,
+    2.0,
+)  # s: the first picture, a move of the mouse, a click's ring, a letter, a window just opened, a step's result, the result
 H, V = scenes.H, scenes.V
 LAYOUT = split(H, (190, 430, 360), split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (24, 596), "Search", "GridViewer"), split(V, (60, 560), "FileViewer", "MetaViewer"))
 PHOTO = 1015  # orange tulips in 2025 Flowers
@@ -25,21 +32,21 @@ LISTS = "SearchableMetaWidget"  # a section of the MetaViewer that has a search 
 CARD = "collapsibleCard"  # a section of the MetaViewer
 FOLDED = 40  # CSS px: a section lower than this shows its title row only
 FILTER = "Metadata Filter"
-FILTER_SIZE = (1300, 760)
+FILTER_SIZE = (1240, 640)  # screen px of the Metadata Filter in the film: laid over the MetaViewer, below its gear
 EDIT_DIALOG = "SearchKvDetailDialog"  # the window a double-click on a row opens
 DELETE_DIALOG = ("ConfirmDialog", "Delete metadata")
 TITLE_LEFT, TITLE_WIDTH, TITLE_HEIGHT = 4, 84, 18  # CSS px: the fold arrow, the mark and the name at the top of a section
 MARK_WIDTH = 28  # CSS px from the left of a title row: the fold arrow and the mark (an arrow from the left can't pass the fold arrow)
 COLOR_ROW = 54  # CSS px: the color section, its title and its row of colors
-BLOCK_WIDTH = 46  # CSS px: the Block column of the Metadata Filter
-FILTER_GAP = 56  # CSS px between the strip and the Metadata Filter: the number of its tabs stands there
-STRIP, STRIP_GAP = 32, 16  # CSS px: the top row of the MetaViewer above the window its + opens, and the gap between them
+FILTER_TAB = 1  # the tab of the Metadata Filter the film chooses: the second plugin
+ASSIGNMENT = "Per-Database Assignment"
+PLUGIN_TOP = 40  # CSS px from the top of the Collectors tab's film to the windows its Save opens
 
 
 def capture(app: App) -> None:
-    scenes.plugin_manager(app)
+    filter_steps(app)  # first: the films of tags leave the MetaViewer scrolled down, its gear out of sight
+    collectors(app)
     tagged(app)
-    metadata_filter(app)
 
 
 def middle(box: list) -> tuple[int, int]:
@@ -207,25 +214,112 @@ def remove(app: App, keys: list[str]) -> None:
         app.idle()
 
 
-def metadata_filter(app: App) -> None:
-    """The Metadata Filter in its own window, as it is: shots/meta_filter.png."""
-    if "meta_filter" in app.taken:
+def main_view(app: App) -> None:
+    app.at_scale(2.0)
+    app.size(*scenes.OUTER)
+    app.layout(LAYOUT, "justified", 90)
+    app.clear_query()
+    app.open(photo(PHOTO), wait=2.5)
+    app.idle()
+
+
+def floating(app: App, name: str) -> None:
+    app.shot(name, "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
+
+
+def click_in(app: App, b: list, window: str = "FloatingWindow") -> None:
+    app.mouse(window, *middle(b))
+    time.sleep(1.5)
+    app.idle()
+
+
+def tab(data: dict, k: int | str) -> list:
+    """A tab of a window's tab bar: the k-th from the left, or the one named k."""
+    tabs = sorted(data["QTabBarTab"], key=lambda b: b[0])
+    return tabs[k] if isinstance(k, int) else next(b for b in tabs if b[4] == k)
+
+
+def filter_steps(app: App) -> None:
+    """The gear of the MetaViewer clicked (shots/mf_0.png): the Metadata Filter (mf_1), its FILTER_TAB chosen (mf_2), the
+    first key blocked (mf_3), the question its Save asks (mf_ask); cancelled and reverted, so nothing is saved."""
+    if "mf_ask" in app.taken:
+        return
+    main_view(app)
+    app.shot("mf_0")
+    click_in(app, top_tools(app.geo())[2], "MainWindow")
+    app.size_window(FILTER, *FILTER_SIZE)
+    floating(app, "mf_1")
+    click_in(app, tab(record("mf_1"), FILTER_TAB))
+    floating(app, "mf_2")
+    click_in(app, first_key(record("mf_2")))
+    floating(app, "mf_3")
+    app.mouse("FloatingWindow", *middle(button("mf_3", "Save")))
+    if not scenes.wait_menu(app):
+        raise RuntimeError("the Save of the Metadata Filter asked nothing")
+    app.shot("mf_ask", "FilterSaveConfirmDialog")
+    app.op("modal_click", text="Cancel")
+    time.sleep(0.5)
+    click_in(app, button("mf_3", "Revert"))
+    app.go("setting.metadata_filter")
+    time.sleep(1)
+
+
+def first_key(data: dict) -> list:
+    """The first column (Block) of the first key in the Metadata Filter's list: a row with a count in its last column (a group
+    of keys has none)."""
+    return min((b for b in data["QTreeItem"] if b[4].split("\t")[-1]), key=lambda b: b[1])
+
+
+def assignment_box(data: dict) -> list:
+    """The first check box of Per-Database Assignment: the first collector in the column of the database. Only the boxes
+    below the database's name count, as the cards scrolled out of sight above hold check boxes at the same places."""
+    header = next(h for h in data["section_header"] if h[4] == ASSIGNMENT)
+    column = next(b for b in data["QLabel"] if b[4] == DATABASE and b[1] > header[1])
+    return min((b for b in data["QCheckBox"] if column[0] <= b[0] + b[2] / 2 < column[0] + column[2] and b[1] > column[1]), key=lambda b: b[1])
+
+
+def collectors(app: App) -> None:
+    """The Plugin Manager on its Order tab (shots/coll_0.png), the Collectors tab (coll_1), the first collector of the database
+    unchecked (coll_2), the question Save asks (coll_ask) and Confirm's call to restart (coll_restart); Not Now, then the
+    collector is checked and saved again."""
+    if "coll_restart" in app.taken:
         return
     app.at_scale(2.0)
-    app.go("setting.metadata_filter")
+    app.go("setting.plugin_manager")
     time.sleep(3)
     app.idle()
-    app.size_window(FILTER, *FILTER_SIZE)
-    app.shot("meta_filter", "FloatingWindow")
-    app.go("setting.metadata_filter")
+    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+    floating(app, "coll_s")
+    click_in(app, tab(record("coll_s"), "Order"))
+    floating(app, "coll_0")
+    click_in(app, tab(record("coll_0"), "Collectors"))
+    floating(app, "coll_1")
+    box = assignment_box(record("coll_1"))
+    click_in(app, box)
+    floating(app, "coll_2")
+    save = record("coll_2")["save_btn"][0]
+    app.mouse("FloatingWindow", *middle(save))
+    modal(app, "Confirm Disable")
+    app.shot("coll_ask", "QDialog")
+    app.op("modal_click", text="Confirm")
+    modal(app, "Restart Required")
+    app.shot("coll_restart", "QMessageBox")
+    app.op("modal_click", text="Not Now")
+    time.sleep(1)
+    click_in(app, box)
+    app.mouse("FloatingWindow", *middle(save))
+    modal(app, "Restart Required")
+    app.op("modal_click", text="Not Now")
+    time.sleep(1)
+    app.go("setting.plugin_manager")
     time.sleep(1)
 
 
 def compose() -> None:
     view_picture()
     kinds_picture()
-    collectors_picture()
-    filter_picture()
+    collectors_film()
+    filter_film()
     add_film()
     edit_film()
     delete_film()
@@ -274,118 +368,13 @@ def kinds_picture() -> None:
     annotate(im, "meta_kinds", 620, draw)
 
 
-def strip_above(window, gap: int) -> tuple:
-    """The top row of the MetaViewer (its gear, reload and +) laid above a window, flush with the window's right edge: the
-    strip, where the strip and the window start on the mat, the mat's size, and the strip's CSS px in the main window."""
-    view = record("meta_view")
-    x, y, w, _ = view["MetaViewerWidget"][0][:4]
-    strip, origin = around(load("meta_view"), (x, y, w, STRIP))
-    sw, sh, ww, wh = strip.width // 2, strip.height // 2, window.width // 2, window.height // 2
-    strip_at = (G + ww - sw, G)
-    window_at = (G, G + sh + gap)
-    return strip, strip_at, window_at, (G + ww + G, window_at[1] + wh + G), origin
-
-
-def tool(n: int) -> list:
-    """The n-th tool button of the MetaViewer's top row in the shot meta_view, from the right: 0 is the +, 2 the gear."""
-    return top_tools(record("meta_view"))[n]
-
-
-def filter_picture() -> None:
-    """The gear of the MetaViewer above the Metadata Filter it opens: the gear (1), the plugins' tabs (2), Filter Mode (3),
-    Block (4), Save (5)."""
-    data, window = record("meta_filter"), load("meta_filter")
-    strip, strip_at, (wx, wy), size, (sx, sy) = strip_above(window, FILTER_GAP)
-    combo = data["QComboBox"][0]
-    label = next(b for b in data["QLabel"] if b[4] == "Filter Mode:")
-    save = next(b for b in data["QPushButton"] if b[4] == "Save")
-    head, tabs = data["QHeaderView"][0], data["qt_tabwidget_tabbar"][0]
-    bottom = wy + window.height // 2
-
-    def draw(p):
-        gear = ring_of(tool(2), sx - strip_at[0], sy - strip_at[1])
-        pen.loop(p, *gear, 630)
-        pen.note(p, 1, gear[0] - 22, gear[1] - 40, gear, 631)
-        two = (wx + tabs[0] - 2, wy + tabs[1] - 2, tabs[2] + 4, tabs[3] + 2)  # the tabs and Filter Mode stand 1 px apart:
-        three = (wx + label[0] - 2, wy + combo[1], combo[0] + combo[2] - label[0] + 4, combo[3] + 2)  # their rings keep apart
-        four = ring_of((head[0], head[1], BLOCK_WIDTH, head[3]), -wx, -wy)
-        five = ring_of(save, -wx, -wy, 3)
-        for k, r in enumerate((two, three, four, five)):
-            pen.loop(p, *r, 640 + k * 10)
-        pen.note(p, 2, two[0] + 10, two[1] - 40, two, 645)
-        pen.note(p, 3, G - 40, three[1] + three[3] / 2 - 15.5, three, 655)
-        pen.note(p, 4, G - 40, four[1] + four[3] / 2 - 15.5, four, 665)
-        pen.note(p, 5, five[0] - 24, bottom + 18, five, 675)
-
-    scene("meta_filter", *size, [(strip, *strip_at), (window, wx, wy)], draw, 630)
-
-
-def collectors_picture() -> None:
-    """The Collectors tab of the Plugin Manager and the buttons below it: Per-Database Assignment (1) and Save (2); Default for
-    New Databases above them is left unmarked."""
-    data = record("plugin_manager")
-    defaults = next(box for box in data["QGroupBox"] if box[4] == "Default for New Databases")
-    per_db = next(box for box in data["section_header"] if box[4] == "Per-Database Assignment")
-    collectors = next(box for box in data["QGroupBox"] if box[4] == "Collectors")
-    tabs = next(box for box in data["QTabWidget"] if box[1] < defaults[1] < box[1] + box[3])
-    save = data["save_btn"][0]
-    left, top = tabs[0], tabs[1]
-    part = (left, top, tabs[2], max(b[1] + b[3] for b in (save, data["restart_btn"][0])) - top)
-    im, (ox, oy) = around(load("plugin_manager"), part)
-    w, h = im.width / 2, im.height / 2
-
-    def draw(note, box, brace):
-        brace(1, "right", w, per_db[1] - oy, collectors[1] - oy + collectors[3] - 3)
-        x, y, bw, bh, _ = save
-        ring = (x - ox - 3, y - oy - 3, bw + 6, bh + 6)
-        box(*ring)
-        note(2, ring[0] - 24, h + 18, ring)
-
-    annotate(im, "meta_collectors", 90, draw)
-
-
-class Film:
-    """The pictures of a MetaViewer film: the window cut to FILM round the MetaViewer, with a window it opened laid in the
-    middle, and over that the question it asked. Places are 2x px on the matted frame."""
+class Film(Dialogs):
+    """A film of the MetaViewer: the window cut to FILM round the MetaViewer, the windows it opens laid in the middle."""
 
     def __init__(self, before: str):
         self.data = record(before)
         x, y, w, _ = self.data["MetaViewerWidget"][0][:4]
-        self.box = (x + w - FILM[0], y, FILM[0], FILM[1])
-        self.pictures: list[tuple[str, tuple[str, ...]]] = []  # (the main window's shot, the windows over it)
-        _, (self.ox, self.oy) = around(load(before), self.box, FILM)
-
-    def add(self, shot: str, *windows: str) -> int:
-        self.pictures.append((shot, windows))
-        return len(self.pictures) - 1
-
-    def dialog_at(self, name: str, over: str | None = None) -> tuple[int, int]:
-        """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it."""
-        w, h = (v // 2 for v in load(name).size)
-        if over is None:
-            return round((G + (FILM[0] - w) / 2) * 2), (G + DIALOG_TOP) * 2
-        (ux, uy), (uw, uh) = self.dialog_at(over), (v // 2 for v in load(over).size)
-        return round(ux + (uw - w)), round(uy + (uh - h))
-
-    def frames(self, theme: str) -> list[Image.Image]:
-        out, cut = [], {}
-        for shot, windows in self.pictures:
-            if shot not in cut:
-                cut[shot] = around(load(shot), self.box, FILM)[0]
-            frame = mat(cut[shot], theme)
-            for k, name in enumerate(windows):
-                popup_over(frame, load(name), *self.dialog_at(name, windows[k - 1] if k else None))
-            out.append(frame)
-        return out
-
-    def spot(self, x: float, y: float) -> tuple[int, int]:
-        """The main window's CSS px to 2x px on the mat."""
-        return round((G + x - self.ox) * 2), round((G + y - self.oy) * 2)
-
-    def at(self, name: str, b: list, over: str | None = None) -> tuple[int, int]:
-        """The middle of a widget `b` of the window `name` (its CSS px), on the mat."""
-        x, y = self.dialog_at(name, over)
-        return round(x + (b[0] + b[2] / 2) * 2), round(y + (b[1] + b[3] / 2) * 2)
+        super().__init__(before, (x + w - FILM[0], y, FILM[0], FILM[1]), FILM, DIALOG_TOP)
 
     def row(self) -> tuple[int, int]:
         return self.spot(*first_row(self.data))
@@ -460,3 +449,58 @@ def delete_film() -> None:
     s.hold(after, LAST)
     s.go(after, film.rest())
     mouse_film("meta_delete", film.frames, s.plan, FPS)
+
+
+def filter_film() -> None:
+    """The gear of the MetaViewer clicked: the Metadata Filter opens; a plugin's tab chosen, its first key blocked, Save
+    clicked and Save in its question."""
+    film = Film("mf_0")
+    s = Script(film.rest(), MOVE, RING)
+    before = film.add("mf_0")
+    s.hold(before, FIRST)
+    s.click(before, film.middle(top_tools(film.data)[2]))
+    steps = [film.add("mf_0", f"mf_{k}") for k in (1, 2, 3)]
+    s.hold(steps[0], OPENED)
+    s.click(steps[0], film.at("mf_1", tab(record("mf_1"), FILTER_TAB)))
+    s.hold(steps[1], STEP)
+    s.click(steps[1], film.at("mf_2", first_key(record("mf_2"))))
+    s.hold(steps[2], STEP)
+    s.click(steps[2], film.at("mf_3", button("mf_3", "Save")))
+    ask = film.add("mf_0", "mf_3", "mf_ask")
+    s.hold(ask, OPENED)
+    s.click(ask, film.at("mf_ask", button("mf_ask", "Save"), "mf_3"))
+    after = film.add("mf_0", "mf_3")
+    s.hold(after, LAST)
+    s.go(after, film.rest())
+    mouse_film("meta_filter", film.frames, s.plan, FPS)
+
+
+def plugin_tabs(data: dict) -> tuple:
+    """The part of the Plugin Manager from the top of its tabs (Collectors, Order) to the bottom of its buttons."""
+    defaults = next(box for box in data["QGroupBox"] if box[4] == "Default for New Databases")
+    tabs = next(box for box in data["QTabWidget"] if box[1] < defaults[1] < box[1] + box[3])
+    bottom = max(b[1] + b[3] for b in (data["save_btn"][0], data["restart_btn"][0]))
+    return tabs[0], tabs[1], tabs[2], bottom - tabs[1]
+
+
+def collectors_film() -> None:
+    """The Collectors tab chosen, the first collector of the database unchecked, Save clicked, Confirm in its question and
+    Restart in the next: the window closes as Wafer restarts."""
+    film = Dialogs("coll_0", plugin_tabs(record("coll_1")), top=PLUGIN_TOP)
+    rest = film.spot(film.box[0] + film.box[2] * 0.3, film.box[1] + film.box[3] * 0.8)
+    s = Script(rest, MOVE, RING)
+    order, chosen, unchecked = (film.add(f"coll_{k}") for k in range(3))
+    s.hold(order, FIRST)
+    s.click(order, film.middle(tab(record("coll_0"), "Collectors")))
+    s.hold(chosen, STEP)
+    s.click(chosen, film.middle(assignment_box(record("coll_1"))))
+    s.hold(unchecked, STEP)
+    s.click(unchecked, film.middle(record("coll_2")["save_btn"][0]))
+    ask = film.add("coll_2", "coll_ask")
+    s.hold(ask, OPENED)
+    s.click(ask, film.at("coll_ask", button("coll_ask", "Confirm")))
+    restart = film.add("coll_2", "coll_restart")
+    s.hold(restart, OPENED)
+    s.click(restart, film.at("coll_restart", button("coll_restart", "Restart")))
+    restarting(film, s, "coll_2", FPS)
+    mouse_film("meta_collectors", film.frames, s.plan, FPS)

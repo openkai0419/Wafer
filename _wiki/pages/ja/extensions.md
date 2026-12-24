@@ -29,11 +29,11 @@ Wafer が再起動し、インストールが始まります。
 
     [Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
 
-2. 拡張機能のカードで、プラグインの行（1）のチェックを付け外しする
+2. 拡張機能のカードで、プラグインの行のチェックを付け外しする
 
     ※ 拡張機能には、機能ごとのプラグインが入っています。チェックを外したプラグインは使われません。
 
-3. **Save**（2）をクリックする
+3. **Save** をクリックする
 
     再起動の確認の画面が表示されます。
 
@@ -47,7 +47,7 @@ Wafer が再起動し、チェックを付けたプラグインが使われま�
 
 ※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[ファイル情報の収集](metadata.md#collectors)」をご覧ください。
 
-![Plugin Manager Panel。1 はプラグインの行、2 は Save](plugin_settings)
+![Plugin Manager Panel でプラグインのチェックを外し、Save と Restart をクリックすると、Wafer が再起動するところ](plugin_settings)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 

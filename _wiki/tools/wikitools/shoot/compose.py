@@ -23,12 +23,16 @@ COLUMN = 790  # CSS px: the widest film of the text column, mat included
 THEMES = {"": ("#1b1c1f", "#565a63", (250, 250, 250), 110), "-light": ("#f1f2f4", "#9ea2aa", (28, 29, 32), 60)}  # mat, edge, ink, shadow
 KEY_INK = {"": ((243, 243, 244), "#777a81", "#1c1d1f"), "-light": ((28, 29, 32), "#8a8e96", "#f3f3f4")}  # key pictures: lit, idle, the letter on a lit key
 PAPER = (250, 250, 250)  # the ink over a picture is always white
-NEUTRAL_ROOT = "D:/Photos"
+NEUTRAL_DRIVE = "D:"
+NEUTRAL_ROOT = f"{NEUTRAL_DRIVE}/Photos"
 PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?([^\\/]+)[\\/]([^\\/]+)$")
 PHOTOS_PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?Photos((?:[\\/][^\\/]+)*)$")  # the photo folder of the shooting profile, or a path in it
+SCRATCH_PATH = re.compile(r"^[A-Za-z]:[\\/](?:.*[\\/])?scratch((?:[\\/][^\\/]+)+)$")  # another folder of the shooting profile's scratch
 PATH_FONT, PATH_SIZE, PATH_SPACING = "segoeui.ttf", 12, 4
 CHANGED_LEVEL = 24  # a pixel counts as changed when one of its channels moves more than this (0-255)
 CHANGED_PIXELS = 100  # a picture counts as changed when more pixels than this changed; a word changing on a button changes hundreds
+WINDOW_TOP = 40  # CSS px from the top of a film's cut to a window laid over it (Layers.add)
+RESTART_FADE, RESTART_GONE = 0.5, 1.2  # s a window takes to close when Wafer restarts, and the bare mat shows after
 VIDEO_COLOR = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 
 
@@ -37,9 +41,12 @@ def font(name: str, size: float) -> ImageFont.FreeTypeFont:
 
 
 def neutral(text: str) -> str:
-    """A path on this machine as the wiki shows it: the photo folder is D:/Photos, so a photo is D:/Photos/<folder>/<file>."""
+    """A path on this machine as the wiki shows it: the photo folder is D:/Photos, so a photo is D:/Photos/<folder>/<file>; another
+    folder of the profile's scratch stands on D: too."""
     if match := PHOTOS_PATH.match(text.strip()):
         return NEUTRAL_ROOT + match[1].replace("\\", "/")
+    if match := SCRATCH_PATH.match(text.strip()):
+        return NEUTRAL_DRIVE + match[1].replace("\\", "/")
     match = PATH.match(text.strip())
     return f"{NEUTRAL_ROOT}/{match[1]}/{match[2]}" if match else text
 
@@ -61,7 +68,7 @@ def wrap(text: str, width: float, face: ImageFont.FreeTypeFont) -> str:
 
 
 def load(name: str) -> Image.Image:
-    """A shot with every path it recorded painted over by its neutral form."""
+    """A shot with every path it recorded painted over by its neutral form, which the record holds."""
     image = Image.open(SHOTS / f"{name}.png").convert("RGB")
     record = SHOTS / f"{name}.json"
     if not record.is_file():
@@ -73,7 +80,7 @@ def load(name: str) -> Image.Image:
     for x, y, w, h, text in data.get("paths", []):
         fill = image.getpixel((max(0, round(x * s) - 5), min(image.height - 1, round(y * s) + 4)))
         draw.rectangle((x * s, y * s, (x + w) * s - 1, (y + h) * s - 1), fill=fill)
-        draw.multiline_text((x * s, y * s - 1), wrap(neutral(text), w * s, face), font=face, fill="#fff", spacing=PATH_SPACING * s)
+        draw.multiline_text((x * s, y * s - 1), wrap(text, w * s, face), font=face, fill="#fff", spacing=PATH_SPACING * s)
     return image
 
 
@@ -353,6 +360,136 @@ class Script:
     def click(self, frame: int, to: tuple[int, int], times: int = 1) -> None:
         self.go(frame, to)
         self.plan += [Move(frame, to, to, self.ring / times, click=True)] * times
+
+
+class Cut:
+    """A film of a window cut to `box` (CSS px of the window) and matted; places are 2x px on the matted frame."""
+
+    def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int] | None):
+        self.box, self.size = box, size
+        self.cut, (self.ox, self.oy) = around(load(first), box, size)
+
+    def spot(self, x: float, y: float) -> tuple[int, int]:
+        """The window's CSS px to 2x px on the mat."""
+        return round((G + x - self.ox) * 2), round((G + y - self.oy) * 2)
+
+    def middle(self, b: list) -> tuple[int, int]:
+        return self.spot(b[0] + b[2] / 2, b[1] + b[3] / 2)
+
+
+class Layers(Cut):
+    """The pictures of a film of the main window: shots of it (scenes.state) cut to `box` (CSS px of the window), each with the
+    popups it recorded laid where they stood, or without them. Places are 2x px on the matted frame."""
+
+    def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int]):
+        super().__init__(first, box, size)
+        self.width = self.cut.width + 4 * G  # of a frame, 2x px
+        self.pictures: list[tuple[str, bool, str | None]] = []  # (shot, with its popups, a window laid over it)
+        self.index: dict[str, int] = {}
+
+    def add(self, shot: str, key: str | None = None, popups: bool = True, window: str | None = None) -> int:
+        """A picture of the shot, with its popups or without; `window`, a window the shot opened, is laid over the cut
+        WINDOW_TOP CSS px below its top (window_at), and cut where the cut ends."""
+        self.index[key or shot] = len(self.pictures)
+        self.pictures.append((shot, popups, window))
+        return self.index[key or shot]
+
+    def at(self, key: str) -> int:
+        return self.index[key]
+
+    def popup_at(self, shot: str, k: int) -> tuple[int, int]:
+        """Where the k-th popup of the shot starts on the mat, its rim included."""
+        (cx, cy), (x, y, _, _) = record(shot)["client"], record(shot)["layers"][k][1]
+        return round(G * 2 + x - cx - self.ox * 2), round(G * 2 + y - cy - self.oy * 2)
+
+    def frames(self, theme: str) -> list[Image.Image]:
+        out, cut = [], {}
+        for shot, popups, window in self.pictures:
+            if shot not in cut:
+                cut[shot] = around(load(shot), self.box, self.size)[0]
+            frame = mat(cut[shot], theme)
+            for k, (name, _, rim) in enumerate(record(shot)["layers"] if popups else []):
+                x, y = self.popup_at(shot, k)
+                inset = 4 if rim else 0
+                popup_over(frame, menu(name) if rim else load(name), x + inset, y + inset)
+            if window:
+                x, y = self.window_at(window)
+                over = load(window)
+                popup_over(frame, over.crop((0, 0, min(over.width, frame.width - G * 2 - x), min(over.height, frame.height - G * 2 - y))), x, y)
+            out.append(frame)
+        return out
+
+    def window_at(self, name: str) -> tuple[int, int]:
+        """Where a window laid over the cut (add's `window`) starts on the mat: in the middle, or WINDOW_TOP from the left
+        when it is wider than the cut, cut at the cut's right (and bottom)."""
+        return max((self.width - load(name).width) // 2, (G + WINDOW_TOP) * 2), (G + WINDOW_TOP) * 2
+
+    def in_window(self, name: str, b: list) -> tuple[int, int]:
+        """The middle of a widget `b` (CSS px of the window `name` laid over the cut) on the mat."""
+        x, y = self.window_at(name)
+        return round(x + (b[0] + b[2] / 2) * 2), round(y + (b[1] + b[3] / 2) * 2)
+
+    def inside(self, shot: str, b: list, k: int = 0, dx: float | None = None) -> tuple[int, int]:
+        """A point of the widget `b` (CSS px of the shot's k-th popup) on the mat: its middle, or `dx` from its left."""
+        x, y = self.popup_at(shot, k)
+        return round(x + (b[0] + (b[2] / 2 if dx is None else dx)) * 2), round(y + (b[1] + b[3] / 2) * 2)
+
+
+class Dialogs(Cut):
+    """The pictures of a film of one window cut to `box` (CSS px of the window; `size`: as large as that, or the box's own
+    size), each with windows it opened laid over the middle of the cut, `top` CSS px below its top, and over each the question
+    it asked, in its middle; or the window fading into the bare mat, as when the app restarts. Places are 2x px on
+    the matted frame."""
+
+    def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int] | None = None, top: int = 60):
+        super().__init__(first, box, size)
+        self.top = top
+        self.width = self.cut.width // 2
+        self.pictures: list[tuple[str, tuple[str, ...], float]] = []  # (the window's shot, the windows over it, how far it faded)
+
+    def add(self, shot: str, *windows: str) -> int:
+        self.pictures.append((shot, windows, 0.0))
+        return len(self.pictures) - 1
+
+    def fade(self, shot: str, frames: int) -> list[int]:
+        """The window of `shot` fading out in `frames` pictures, the last the bare mat."""
+        start = len(self.pictures)
+        self.pictures += [(shot, (), (k + 1) / frames) for k in range(frames)]
+        return list(range(start, len(self.pictures)))
+
+    def dialog_at(self, name: str, over: str | None = None) -> tuple[int, int]:
+        """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it."""
+        w, h = (v // 2 for v in load(name).size)
+        if over is None:
+            return round((G + (self.width - w) / 2) * 2), (G + self.top) * 2
+        (ux, uy), (uw, uh) = self.dialog_at(over), (v // 2 for v in load(over).size)
+        return round(ux + (uw - w) / 2 * 2), round(uy + (uh - h) / 2 * 2)  # CSS px halved, then 2x px
+
+    def frames(self, theme: str) -> list[Image.Image]:
+        out, cut = [], {}
+        for shot, windows, faded in self.pictures:
+            if shot not in cut:
+                cut[shot] = around(load(shot), self.box, self.size)[0]
+            frame = mat(cut[shot], theme)
+            for k, name in enumerate(windows):
+                popup_over(frame, load(name), *self.dialog_at(name, windows[k - 1] if k else None))
+            if faded:
+                frame = Image.blend(frame, Image.new("RGB", frame.size, THEMES[theme][0]), faded)
+            out.append(frame)
+        return out
+
+    def at(self, name: str, b: list, over: str | None = None) -> tuple[int, int]:
+        """The middle of a widget `b` of the window `name` (its CSS px), on the mat."""
+        x, y = self.dialog_at(name, over)
+        return round(x + (b[0] + b[2] / 2) * 2), round(y + (b[1] + b[3] / 2) * 2)
+
+
+def restarting(film: Dialogs, script: "Script", shot: str, fps: int) -> None:
+    """The window of `shot` closing as Wafer restarts, then the bare mat for a while."""
+    faded = film.fade(shot, round(RESTART_FADE * fps))
+    for k in faded:
+        script.hold(k, 1 / fps)
+    script.hold(faded[-1], RESTART_GONE)
 
 
 def mouse_film(name: str, frames: Callable[[str], list[Image.Image]], plan: list[Move], fps: int = 30, under: Callable[[Image.Image, str, Move, int, int], None] | None = None) -> None:

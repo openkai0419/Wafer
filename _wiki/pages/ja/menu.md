@@ -23,11 +23,11 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ※ この wiki では、選択する順に「›」で区切って [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) と書きます。
 
-![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
+![メニューボタンでメニューを表示し、Widgets から Plugin Manager を選択するところ](menu_choose)
 
 ## オプションを指定して実行する {#options data-alias="オプション 右端 ボタン Execute Save Reset Cancel 保存 設定"}
 
-1. 項目（例：**Widgets › GridViewer › AutoScroll**）の右にある四角形のボタン（1）をクリックする
+1. 項目（例：**Query › Cycle Sort By**）の右にある四角形のボタンをクリックする
 
     オプションの画面が表示されます。
 
@@ -37,17 +37,17 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
     ※ **Reset** をクリックすると、画面のオプションが初期値に戻ります。
 
-3. **Execute**（2）をクリックする
+3. **Execute** をクリックする
 
     ※ オプションは保存されず、画面も閉じません。
 
 そのオプションで 1 回だけ実行されます。
 
-※ **Save**（3）をクリックすると、オプションが保存されて画面が閉じ、次からはそのオプションで実行されます。**Save** では実行されません。
+※ **Save** をクリックすると、オプションが保存されて画面が閉じ、次からはそのオプションで実行されます。**Save** では実行されません。
 
-※ 画像は **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+※ 動画は **Cycle Sort By** のオプションです。それぞれのオプションについて、くわしくは「[Query Commands](commands-query.md#qry.cycle_sort)」をご覧ください。
 
-![Widgets › GridViewer の AutoScroll の項目と、そのオプションの画面。1 は項目の右にある四角形のボタン、2 は Execute、3 は Save](menu_options)
+![Query の Cycle Sort By の右にある四角形のボタンでオプションの画面を表示し、reverse にチェックを付けて Execute をクリックするところ](menu_options)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
 

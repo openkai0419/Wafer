@@ -1,46 +1,135 @@
-"""Using the menu: the menu opened by its button, Widgets opened from it, and the options of AutoScroll opened by the button
-at the right end of its item."""
+"""Using the menu: the menu opened by its button; Widgets opened in it and Plugin Manager chosen; the options of an item
+opened by the button at the right end of its item, changed and executed."""
 
+import math
 import time
 
-from wikitools.shoot import pen, scenes
+from wafer.core.logs import AppLogger
+from wikitools.shoot import scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import G, annotate, load, menu, menus_with_ring, popup_over, record, scene
+from wikitools.shoot.compose import Layers, Script, annotate, load, menu, mouse_film, popup_over, record
 from wikitools.shoot.photos import photo
 
 SHOTS = ["menu", "menu_choose", "menu_options"]
 CORNER = (520, 280)  # the top left of the window the picture shows, CSS px
 MENU_AT = (28, 56)  # where the menu stands in the window, CSS px
-MANAGER_GROUP = 321 - 4  # the height of the Manager group of the Widgets menu, 2x px
-WIDGETS_DROP = 144  # how far the Widgets menu stands below the top of the menu, 2x px
-OPTIONS_ITEM = "AutoScroll"  # the item of Widgets > GridViewer whose options the picture opens
+OPTIONS_PATH, OPTIONS_ITEM = ("Query",), "Cycle Sort By"  # the item whose options the film opens, in a menu short and narrow
+# enough for the film to fit the text column (Widgets > GridViewer runs over the window's height)
 OPTIONS_TITLE = f"{OPTIONS_ITEM} Options"
 OPTIONS_DIALOG = "CommandOptionsDialog"
-ROWS_BELOW = 2  # rows of the GridViewer menu kept below the item
-RIM, RIM_RIGHT = 2, 3  # the rim Windows draws round a menu shot, left and top, right and bottom, CSS px (as compose.menu cuts)
-NUMBER_ABOVE = 30  # how far above a part its number stands, CSS px
-RING = 3  # how far a ring stands out of the button it rings, CSS px; Execute and Save stand 6 px apart, so their rings
-# stand out above and below only and keep 2 px in at the sides
-NUMBER_ASIDE = 6  # how far left of a ring its number stands, CSS px; the number 1 stands further, over the empty row start
-ONE_ASIDE, ONE_ABOVE = 14, 36
+CLICK_TRIES = 3
+OPTION = "reverse"  # the option of OPTIONS_ITEM the film turns on
+INDICATOR = 8  # CSS px from the left of a check box to the middle of its square
+FPS, FIRST, MOVE, RING, OPENED, STEP, LAST = 30, 1.2, 0.6, 0.18, 0.6, 0.8, 2.0  # s: the first picture, a move of the mouse, a click's ring, a menu or window just opened, a step's result, the result
+FILM_MARGIN = 24  # CSS px of the window kept right of and below the menus a film shows
 
 
 def capture(app: App) -> None:
     if "menu_root" not in app.taken:
-        app.at_scale(2.0)
-        app.size(*scenes.OUTER)
-        app.layout(scenes.STANDARD, dormant=False)
-        app.clear_query()
-        app.open(photo(18))
-        app.idle()
+        standard(app)
         app.shot("m_button")
         app.mouse("MainWindow", *scenes.MENU_BUTTON)
         if not scenes.wait_menu(app):
             raise RuntimeError("the menu button opened no menu")
         app.shot("menu_root", scenes.MENU)
         app.close_menus()
-    scenes.main_menu(app, "wmenu", "Widgets", keys=("Right",))
-    options_dialog(app)
+    choosing(app)
+    options_steps(app)
+
+
+def standard(app: App) -> None:
+    app.at_scale(2.0)
+    app.size(*scenes.OUTER)
+    app.layout(scenes.STANDARD, dormant=False)
+    app.clear_query()
+    app.open(photo(18))
+    app.idle()
+
+
+def submenu(app: App, name: str, text: str) -> list[list]:
+    """The item `text` of the menu on top opened: its submenu as a layer (scenes.popups)."""
+    before = app.open_windows()
+    app.op("modal_click", text=text)
+    time.sleep(1.2)
+    top = (app.op("modal_state") or {}).get("title")
+    opened = []
+    for _ in range(2) if top == text else ():
+        try:
+            opened = scenes.popups(app, name, scenes.MENU, before)
+            break
+        except OSError as e:  # a window that shuts while the windows are printed (seen once; cause unknown)
+            AppLogger.warning(f"[wiki] {name}: {e}; printing the menus again")
+            time.sleep(0.5)
+    if len(opened) != 1:
+        app.close_menus()
+        raise RuntimeError(f"{name}: {text} opened {len(opened)} menus; the menu on top is {top!r}")
+    return opened
+
+
+def choosing(app: App) -> None:
+    """The window (shots/mc_0.png), the menu its button opens (mc_1), Widgets opened in it (mc_2), and the Plugin Manager its
+    item opens (mc_pm), shut again."""
+    if "mc_pm" in app.taken:
+        return
+    standard(app)
+    scenes.state(app, "mc_0")
+    root = scenes.open_popup(app, "mc_root", scenes.MENU, scenes.MENU_BUTTON)
+    scenes.state(app, "mc_1", root)
+    widgets = submenu(app, "mc_w", "Widgets")
+    scenes.state(app, "mc_2", root, widgets)
+    row = scenes.middle(scenes.menu_item(widgets[0][0], "Plugin Manager"))  # a row of the menu, not an action
+    for _ in range(CLICK_TRIES):  # now and then a click on the row opens nothing (cause unknown)
+        app.mouse(scenes.MENU, *row)
+        time.sleep(3)
+        app.idle()
+        if app.titled("Plugin Manager"):
+            break
+        AppLogger.warning("[wiki] mc_pm: the click on Plugin Manager opened nothing; clicking again")
+    else:
+        app.close_menus()
+        raise RuntimeError(f"mc_pm: {CLICK_TRIES} clicks on Plugin Manager opened nothing")
+    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+    app.shot("mc_pm", "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
+    app.go("setting.plugin_manager")
+    time.sleep(1)
+
+
+def options_steps(app: App) -> None:
+    """The window (shots/mo_0.png), the menu (mo_1) and each menu of OPTIONS_PATH opened (mo_2...), the options of
+    OPTIONS_ITEM opened by the button at the right end of its item, and OPTION turned on: the last two shots. Cancelled, so
+    nothing is run or saved."""
+    shown_at = len(OPTIONS_PATH) + 1  # the step that shows OPTIONS_ITEM
+    if f"mo_{shown_at + 2}" in app.taken:
+        return
+    standard(app)
+    scenes.state(app, "mo_0")
+    menus = scenes.open_popup(app, "mo_root", scenes.MENU, scenes.MENU_BUTTON)
+    scenes.state(app, "mo_1", menus)
+    for k, text in enumerate(OPTIONS_PATH):
+        menus = [*menus, *submenu(app, f"mo_m{k}", text)]
+        scenes.state(app, f"mo_{k + 2}", menus)
+    before = app.open_windows()
+    _, button = item_row(menus[-1][0], OPTIONS_ITEM)
+    app.mouse(scenes.MENU, *scenes.middle(button))
+    time.sleep(1.5)
+    top = (app.op("modal_state") or {}).get("title")
+    if top != OPTIONS_TITLE:
+        app.close_menus()
+        raise RuntimeError(f"options: {top!r} opened instead of {OPTIONS_TITLE!r}")
+    shown = menus if not before - app.open_windows() else []  # the menus, if they stay open under the options
+    scenes.state(app, f"mo_{shown_at + 1}", shown, scenes.dialog(app, "mo_dlg", OPTIONS_DIALOG))
+    box = option_box("mo_dlg")
+    app.mouse(OPTIONS_DIALOG, box[0] + INDICATOR, box[1] + box[3] // 2)  # the box has no label of its own to name it by
+    time.sleep(0.8)
+    scenes.state(app, f"mo_{shown_at + 2}", shown, scenes.dialog(app, "mo_on", OPTIONS_DIALOG))
+    app.op("modal_click", text="Cancel")
+    time.sleep(0.5)
+    app.close_menus()
+
+
+def menu_shot(level: int) -> str:
+    """The shot of the menu at this level of the options' path: 0 the menu itself."""
+    return "mo_root_0" if level == 0 else f"mo_m{level - 1}_0"
 
 
 def item_row(shot: str, text: str) -> tuple[list, list]:
@@ -53,34 +142,6 @@ def item_row(shot: str, text: str) -> tuple[list, list]:
     return row, button
 
 
-def options_dialog(app: App) -> None:
-    """Widgets > GridViewer as the menus show it (shots/gmenu_<k>.png), then the options of its AutoScroll opened by the button
-    at the right end of the item (shots/options.png); cancelled, so nothing is saved."""
-    if "options" in app.taken:
-        return
-    scenes.main_menu(app, "gmenu", "Widgets", "GridViewer", tall=True)
-    _, (x, y, w, h, _) = item_row("gmenu_0", OPTIONS_ITEM)
-    app.mouse("MainWindow", *scenes.MENU_BUTTON)
-    time.sleep(1.2)
-    for text in ("Widgets", "GridViewer"):
-        app.op("modal_click", text=text)
-        time.sleep(1.2)
-    top = (app.op("modal_state") or {}).get("title")
-    if top != "GridViewer":
-        app.close_menus()
-        raise RuntimeError(f"options: the menu on top is {top!r}, not 'GridViewer'")
-    app.mouse(scenes.MENU, x + w // 2, y + h // 2)
-    time.sleep(1.5)
-    top = (app.op("modal_state") or {}).get("title")
-    if top != OPTIONS_TITLE:
-        app.close_menus()
-        raise RuntimeError(f"options: {top!r} opened instead of {OPTIONS_TITLE!r}")
-    app.shot("options", OPTIONS_DIALOG)
-    app.op("modal_click", text="Cancel")
-    time.sleep(0.5)
-    app.close_menus()
-
-
 def compose() -> None:
     window = popup_over(load("m_button").crop((0, 0, CORNER[0] * 2, CORNER[1] * 2)), menu("menu_root"), *(v * 2 for v in MENU_AT))
 
@@ -90,48 +151,65 @@ def compose() -> None:
         note(None, -50, ring[1] + ring[3] / 2 - 15.5, ring)
 
     annotate(window, "menu", 400, draw)
-    a, b = menu("wmenu_1"), menu("wmenu_0")
-    b = b.crop((0, 0, b.width, MANAGER_GROUP))
-    pb = (G * 2 + a.width + 12, G * 2 + WIDGETS_DROP)
-
-    size = ((a.width + b.width) // 2 + 6 + 2 * G, (WIDGETS_DROP + b.height) // 2 + 8 + 2 * G)
-
-    def ring(p):
-        item = (pb[0] / 2 + 26, pb[1] / 2 + 21, 100, 22)
-        pen.loop(p, *item, 230)
-        pen.note(p, None, size[0] - G / 2, item[1] + item[3] / 2 - 15.5, item, 231)
-
-    menus_with_ring("menu_choose", [(a, (G * 2, G * 2)), (b, pb)], size, ring, 230)
-    options()
+    choose_film()
+    options_film()
 
 
-def options() -> None:
-    """The rows of Widgets > GridViewer from AutoScroll down, in the menu's column, beside the options it opens: its button (1),
-    Execute (2), Save (3). The menu is too tall for one column, so AutoScroll heads the second; the band keeps the menu's top."""
-    data = record("gmenu_0")
-    row, button = item_row("gmenu_0", OPTIONS_ITEM)
-    column = sorted((b for b in data["commandMenuRow"] if b[0] == row[0]), key=lambda b: b[1])
-    last = column[column.index(row) + ROWS_BELOW]
-    left, top = row[0], RIM if row is column[0] else row[1]
-    right, bottom = data["StickyMenu"][0][2] - RIM_RIGHT, last[1] + last[3] + RIM
-    band = load("gmenu_0").crop((left * 2, top * 2, right * 2, bottom * 2))
-    dialog = load("options")
-    pushed = {b[4]: b for b in record("options")["QPushButton"]}
-    mw, mh, dw, dh = band.width // 2, band.height // 2, dialog.width // 2, dialog.height // 2
-    menu_at, dialog_at = (G, G), (G + mw + G, G)
-    w, h = dialog_at[0] + dw + G, G + max(mh, dh) + G
+def film_box(*shots: str) -> tuple[float, float, float, float]:
+    """The part of the window from its top left to FILM_MARGIN right of and below the windows the shots recorded (CSS px)."""
+    layers = [(record(shot), rect) for shot in shots for _, rect, _ in record(shot)["layers"]]
+    right = max((rect[2] - data["client"][0]) / data.get("scale", 2) for data, rect in layers)
+    bottom = max((rect[3] - data["client"][1]) / data.get("scale", 2) for data, rect in layers)
+    return 0, 0, math.ceil(right + FILM_MARGIN), math.ceil(bottom + FILM_MARGIN)
 
-    def ring(x, y, bw, bh, side=RING):
-        return (x - side, y - RING, bw + 2 * side, bh + 2 * RING)
 
-    def draw(p):
-        one = ring(menu_at[0] + button[0] - left, menu_at[1] + button[1] - top, button[2], button[3])
-        pen.loop(p, *one, 410)
-        pen.note(p, 1, one[0] - ONE_ASIDE, menu_at[1] - ONE_ABOVE, one, 420)
-        for n, text in ((2, "Execute"), (3, "Save")):
-            x, y, bw, bh, _ = pushed[text]
-            box = ring(dialog_at[0] + x, dialog_at[1] + y, bw, bh, side=-2)
-            pen.loop(p, *box, 430 + n * 10)
-            pen.note(p, n, box[0] - NUMBER_ASIDE, dialog_at[1] + dh + NUMBER_ABOVE - 10, box, 440 + n * 10)
+def choose_film() -> None:
+    """The menu button clicked, Widgets pointed at and Plugin Manager clicked in it: the Plugin Manager opens."""
+    box = film_box("mc_2")
+    film = Layers("mc_0", box, (round(box[2]), round(box[3])))
+    s = Script(film.spot(box[2] * 0.6, box[3] * 0.4), MOVE, RING)
+    window, menu_open, widgets = film.add("mc_0"), film.add("mc_1"), film.add("mc_2")
+    s.hold(window, FIRST)
+    s.click(window, film.spot(*scenes.MENU_BUTTON))
+    s.hold(menu_open, OPENED)
+    s.go(menu_open, film.inside("mc_1", scenes.menu_item("mc_root_0", "Widgets")))
+    s.hold(widgets, OPENED)
+    s.click(widgets, film.inside("mc_2", scenes.menu_item("mc_w_0", "Plugin Manager"), k=1))
+    after = film.add("mc_0", "pm", popups=False, window="mc_pm")
+    s.hold(after, LAST)
+    mouse_film("menu_choose", film.frames, s.plan, FPS)
 
-    scene("menu_options", w, h, [(band, *menu_at), (dialog, *dialog_at)], draw, 400)
+
+def option_box(shot: str) -> list:
+    """The check box of OPTION in a shot of the options."""
+    data = record(shot)
+    label = next(b for b in data["QLabel"] if b[4].lower() == OPTION)
+    y = label[1] + label[3] / 2
+    return next(b for b in data["QCheckBox"] if b[1] <= y < b[1] + b[3])
+
+
+def options_film() -> None:
+    """The menus of OPTIONS_PATH opened, the button at the right end of OPTIONS_ITEM clicked: its options open; OPTION turned
+    on and Execute clicked (the options stay open)."""
+    shown_at = len(OPTIONS_PATH) + 1
+    box = film_box(f"mo_{shown_at}", f"mo_{shown_at + 2}")
+    film = Layers("mo_0", box, (round(box[2]), round(box[3])))
+    s = Script(film.spot(box[2] * 0.6, box[3] * 0.4), MOVE, RING)
+    steps = [film.add(f"mo_{k}") for k in range(shown_at + 3)]
+    s.hold(steps[0], FIRST)
+    s.click(steps[0], film.spot(*scenes.MENU_BUTTON))
+    s.hold(steps[1], OPENED)
+    for k, text in enumerate(OPTIONS_PATH):
+        s.go(steps[k + 1], film.inside(f"mo_{k + 1}", scenes.menu_item(menu_shot(k), text), k=k))
+        s.hold(steps[k + 2], OPENED)
+    _, button = item_row(menu_shot(len(OPTIONS_PATH)), OPTIONS_ITEM)
+    s.click(steps[shown_at], film.inside(f"mo_{shown_at}", button, k=len(OPTIONS_PATH)))
+    opened, on = f"mo_{shown_at + 1}", f"mo_{shown_at + 2}"
+    dialog = len(record(opened)["layers"]) - 1
+    s.hold(steps[shown_at + 1], OPENED)
+    s.click(steps[shown_at + 1], film.inside(opened, option_box("mo_dlg"), k=dialog, dx=INDICATOR))
+    s.hold(steps[shown_at + 2], STEP)
+    execute = next(b for b in record("mo_on")["QPushButton"] if b[4] == "Execute")
+    s.click(steps[shown_at + 2], film.inside(on, execute, k=dialog))
+    s.hold(steps[shown_at + 2], LAST)
+    mouse_film("menu_options", film.frames, s.plan, FPS)

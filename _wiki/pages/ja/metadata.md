@@ -33,8 +33,8 @@ MetaViewer Panel では、まとまりの名前の左の印で見分けます。
 
 1. [メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択する
 2. [Plugin Manager Panel](panel-plugin-manager.md) の下半分の **Collectors** Tab を表示する
-3. **Per-Database Assignment**（1）で、データベースの列（画像では Photos）のチェックを付け外しする
-4. **Save**（2）をクリックする
+3. **Per-Database Assignment** で、データベースの列（動画では Photos）のチェックを付け外しする
+4. **Save** をクリックする
 
     ※ チェックを外したときは、**Confirm Disable** の画面が表示されます。**Delete data** で始まる項目にチェックを付けずに **Confirm** をクリックすると、収集した情報は残ります。
 
@@ -46,23 +46,23 @@ Wafer が再起動し、チェックを付けたプラグインで情報を集�
 
 ※ プラグインは、拡張機能をインストールすると増えます。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
-![Plugin Manager Panel の Collectors Tab。1 は Per-Database Assignment、2 は Save](meta_collectors)
+![Collectors Tab で Photos の列のチェックを外し、Save・Confirm・Restart をクリックすると、Wafer が再起動するところ](meta_collectors)
 
 ## 記録する項目を選ぶ {#filter data-alias="記録 項目 キー 除外 要らない 不要 歯車 Blacklist Whitelist ブラックリスト ホワイトリスト Filter Mode Block Re-collect Delete existing filtered data Metadata Filter"}
 
 収集する情報のうち、記録しない項目を選択できます。
 
-1. MetaViewer Panel の右上の歯車（1）をクリックする
+1. MetaViewer Panel の右上の歯車をクリックする
 
     [Metadata Filter Panel](panel-metadata-filter.md) が表示されます。
 
-2. 上のタブ（2）でプラグインを選択する
-3. **Filter Mode**（3）で **Blacklist (block selected)** を選択する
+2. 上のタブでプラグインを選択する
+3. **Filter Mode** で **Blacklist (block selected)** を選択する
 
     ※ **Whitelist (use selected only)** を選択すると、**Block** の欄が **Use** になり、チェックを付けた項目だけを記録します。
 
-4. 記録しない項目の **Block**（4）にチェックを付ける
-5. **Save**（5）をクリックする
+4. 記録しない項目の **Block** にチェックを付ける
+5. **Save** をクリックする
 6. 確認の画面の **Save** をクリックする
 
     ※ 確認の画面では、記録しなくなった項目の情報を消す **Delete existing filtered data** に、初めからチェックが付いています。情報を残したいときは、チェックを外します。
@@ -73,7 +73,7 @@ Wafer が再起動し、チェックを付けたプラグインで情報を集�
 
 ※ [メニュー](menu.md)の [**Widgets › Metadata Filter**](commands-widgets.md#setting.metadata_filter) を選択しても表示されます。
 
-![MetaViewer Panel の歯車と Metadata Filter Panel。1 は歯車、2 はプラグインのタブ、3 は Filter Mode、4 は Block、5 は Save](meta_filter)
+![MetaViewer Panel の歯車で Metadata Filter Panel を表示し、プラグインのタブを選択して、項目の Block にチェックを付けて保存するところ](meta_filter)
 
 ## タグ・メタデータを追加する {#add data-alias="追加 付ける タグ メタデータ Add tag or metadata Type Key Value"}
 

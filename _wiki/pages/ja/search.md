@@ -25,8 +25,8 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ## 大文字と小文字を区別せずに検索する {#case data-alias="大文字 小文字 区別 歯車 GLOB LIKE オプション 設定"}
 
-1. 入力欄の左の歯車（1）をクリックする
-2. プルダウン（2）で **LIKE** を選択する
+1. 入力欄の左の歯車をクリックする
+2. プルダウンで **LIKE** を選択する
 
     ※ 初期設定の **GLOB** では、`*` が何文字かの文字、`?` が 1 文字の代わりになります。**LIKE** では、`*` と `?` もふつうの文字として探します。
 
@@ -34,26 +34,26 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ※ 条件の行を増やしたとき（「条件を組み合わせる」）は、歯車は行ごとにあり、設定はその行にだけ効きます。＋ で足した行は、上の行の設定で始まります。
 
-![Search Panel の歯車をクリックして表示した設定。1 は歯車、2 は GLOB・LIKE のプルダウン](search_gear)
+![Search Panel の歯車をクリックし、プルダウンで LIKE を選択するところ](search_gear)
 
 ## 検索する情報を選ぶ {#keys data-alias="項目 キー 情報 範囲 ファイル名だけ name path 件数 Filter"}
 
-1. 入力欄の左の **Filter**（1）をクリックする
-2. **Search keys...** の下（2）の情報をクリックする
+1. 入力欄の左の **Filter** をクリックする
+2. **Search keys...** の下の一覧で、情報をクリックする
 
-    ※ クリックした情報は、チェックが付いた状態で上の枠（3）に加わります。もう一度クリックすると、枠から外れます。
+    ※ クリックした情報は、チェックが付いた状態で上の枠に加わります。もう一度クリックすると、枠から外れます。
 
-3. 枠（3）の中で、探す情報だけにチェックを付ける
+3. 上の枠の中で、探す情報だけにチェックを付ける
 
     ※ 初期設定では **path** だけにチェックが付いています。× をクリックすると、枠から外れます。
 
-チェックを付けた情報から探します。画像は **name** だけにチェックを付け、ファイル名だけから探す状態です。
+チェックを付けた情報から探します。動画では **name** を足して **path** のチェックを外し、ファイル名だけから探す状態にしています。
 
 ※ 情報の右の数字は、選択しているフォルダの中で、その情報があるファイルの数です。情報の種類について、くわしくは「[ファイル情報の収集](metadata.md#view)」をご覧ください。
 
 ※ チェックが 1 つもないと、ファイルは表示されません。
 
-![Search Panel の Filter で表示される情報の一覧。1 は Filter、2 は Search keys... の下の情報、3 は探す情報の枠](search_keys)
+![Search Panel の Filter をクリックし、一覧の name を足して path のチェックを外すところ](search_keys)
 
 ## 条件を組み合わせる {#combine data-alias="条件 追加 組み合わせ AND OR NOT 除外 複数 行 Mark Color Datetime Regex 色 日付 正規表現 マーク"}
 
@@ -87,26 +87,27 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ## 並べ替える {#sort data-alias="並べ替え ソート 順番 名前順 日付順 サイズ順 ランダム 昇順 降順 Sort Order Ascending Descending"}
 
-1. いちばん下の行の右の ⇅（1）をクリックする
-2. **Sort**（2）で、並べ替える基準を選択する
+1. いちばん下の行の右の ⇅ をクリックする
+2. メニューの **Sort** で、並べ替える基準を選択する
 
     ※ **None** は並べ替えない設定で、初期設定です。
 
-3. **Order**（3）で **Ascending**（昇順）か **Descending**（降順）を選択する
+3. もう一度 ⇅ をクリックする
+4. メニューの **Order** で **Ascending**（昇順）か **Descending**（降順）を選択する
 
 選択した基準と順で、ファイルが並びます。
 
 ※ [メニュー](menu.md)の [**Query › Sort By**](commands-query.md#sort-by)・[**Query › Sort Order**](commands-query.md#sort-order) でも選択できます。
 
-![Search Panel の ⇅ をクリックして表示したメニュー。1 は ⇅、2 は Sort、3 は Order](search_sort)
+![Search Panel の ⇅ のメニューで Size を選択し、もう一度 ⇅ から Ascending を選択するところ](search_sort)
 
 ## 検索条件を保存する {#preset data-alias="保存 プリセット 呼び出す 登録 お気に入り 切り替え Workspace Query Preset Save current"}
 
-1. [Toolbar Panel](panel-toolbar.md) の **Filter**（1）をクリックする
+1. [Toolbar Panel](panel-toolbar.md) の **Filter** をクリックする
 
     ※ Search Panel の **Filter** とは別のボタンです。
 
-2. **Save current**（2）をクリックする
+2. **Save current** をクリックする
 
 今の検索条件と並べ替えが、「Filter 1」のような名前で **Save current** の下に並びます。
 
@@ -114,7 +115,7 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ※ [メニュー](menu.md)の [**Workspace › Save Query Preset**](commands-workspace.md#query_preset.save_current) でも保存できます。
 
-![Toolbar Panel の Filter をクリックして表示した、保存した検索条件の一覧。1 は Filter、2 は Save current](search_preset)
+![Toolbar Panel の Filter をクリックし、Save current で Filter 1 を保存するところ](search_preset)
 
 ## その他の検索設定 {#settings data-alias="設定 ZIP 書庫 自動 再検索 オプション Re-query on Parameter Change Auto Execute Include Contained"}
 

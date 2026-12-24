@@ -150,14 +150,31 @@ def widgets(window: dict) -> dict:
         if not node["visible"]:
             return
         text = neutral(node["text"])
+        if text == node["text"]:  # a message with a path on a line of its own
+            text = "\n".join(neutral(line) for line in text.split("\n"))
         out.setdefault(node["object_name"] or node["class"], []).append([ox, oy, gw, gh, text])
         box = (max(clip[0], ox), max(clip[1], oy), min(clip[2], ox + gw), min(clip[3], oy + gh))
-        if text != node["text"] and box[2] > box[0] and box[3] > box[1]:
-            out["paths"].append([box[0], box[1], box[2] - box[0], box[3] - box[1], text])
+        if box[2] > box[0] and box[3] > box[1]:
+            out["paths"] += path_lines(node["text"], text, (ox, oy, gw, gh), box)
         for child in node["children"]:
             walk(child, ox, oy, box)
 
     walk(window, 0, 0, (0, 0, window["geometry"][2], window["geometry"][3]), top=True)
+    return out
+
+
+def path_lines(text: str, shown: str, rect: tuple[int, int, int, int], clip: tuple[int, int, int, int]) -> list[list]:
+    """The boxes to paint a widget's paths over, with their neutral forms: the whole widget when its text is a path, else each
+    line that is one (a message naming a folder), the lines taken as equally high."""
+    lines, shown_lines = text.split("\n"), shown.split("\n")
+    if len(lines) == 1 or len(shown_lines) != len(lines):
+        return [[clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1], shown]] if shown != text else []
+    y, h = rect[1], rect[3]
+    out = []
+    for k, (line, neutral_line) in enumerate(zip(lines, shown_lines, strict=True)):
+        top, bottom = max(clip[1], y + h * k / len(lines)), min(clip[3], y + h * (k + 1) / len(lines))
+        if neutral_line != line and bottom > top:
+            out.append([clip[0], round(top), clip[2] - clip[0], round(bottom - top), neutral_line])
     return out
 
 
@@ -279,10 +296,17 @@ class App:
         left, top, right, bottom = self.window_bounds()
         self.size(right - left, bottom - top, at=(area.right - (right - left), WINDOW_AT[1]))
 
+    def titled(self, title: str) -> int | None:
+        """The Viewer's window with this title (a floating panel), if it is open."""
+        viewer = self.processes("viewer")[0]["pid"]
+        return next((hwnd for hwnd, text in top_windows(viewer) if text.removeprefix(WINDOW_PREFIX) == title), None)
+
     def size_window(self, title: str, w: int, h: int) -> None:
         """The outer size of the Viewer's window with this title (a floating panel)."""
-        viewer = self.processes("viewer")[0]["pid"]
-        self.size(w, h, next(hwnd for hwnd, text in top_windows(viewer) if text.removeprefix(WINDOW_PREFIX) == title))
+        hwnd = self.titled(title)
+        if hwnd is None:
+            raise RuntimeError(f"no window {title!r} is open")
+        self.size(w, h, hwnd)
 
     def window_bounds(self) -> tuple[int, int, int, int]:
         """The Viewer window on the screen, frame included: left, top, right, bottom."""
@@ -343,6 +367,8 @@ class App:
         SHOTS.mkdir(parents=True, exist_ok=True)
         rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]
         nodes = windows_named(self.tree(process), window)
+        if len(nodes) > len(rects):  # some were open before, as the menu of a submenu: each new window is the one standing where it does
+            nodes = [min(nodes, key=lambda n, r=rect: abs(n["geometry"][0] * self.scale - r[0]) + abs(n["geometry"][1] * self.scale - r[1])) for rect, _ in rects]
         if len(nodes) != len(rects):
             raise RuntimeError(f"{name}: {len(rects)} windows opened but {len(nodes)} {window} are open; their paths could not be rewritten")
         for k, ((_, hwnd), node) in enumerate(zip(rects, nodes, strict=True)):

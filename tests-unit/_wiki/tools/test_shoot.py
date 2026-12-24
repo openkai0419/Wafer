@@ -158,7 +158,7 @@ def test_load_rewrites_user_path(tmp_path, monkeypatch):
     image = Image.new("RGB", (400, 60), (30, 30, 30))
     ImageDraw.Draw(image).text((10, 10), "C:/Users/x/Pictures/a.jpg", font=ImageFont.truetype("segoeui.ttf", 12), fill=RED)
     image.save(tmp_path / "window.png")
-    (tmp_path / "window.json").write_text(json.dumps({"scale": 1, "paths": [[8, 8, 300, 20, "C:/Users/x/Pictures/a.jpg"]]}), "utf-8")
+    (tmp_path / "window.json").write_text(json.dumps({"scale": 1, "paths": [[8, 8, 300, 20, "D:/Photos/Pictures/a.jpg"]]}), "utf-8")
 
     loaded = compose.load("window")
 
@@ -364,34 +364,6 @@ def test_misplaced_says_why_the_menus_do_not_stand_as_the_pictures_take_them(pop
 
 def test_misplaced_without_a_window_takes_menus_anywhere():
     assert scenes.misplaced([(20, 0, 30, 900), ROOT], (0, 0), None) == ""
-
-
-def tree_app(monkeypatch, popup):
-    """An app whose Folder Tree, right clicked at (50, 11), opens `popup`; the click lands at (0, 0) of the screen."""
-    monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
-    monkeypatch.setattr(scenes, "photo", lambda n: f"photo {n}")
-    app = SimpleNamespace(taken=set(), shots=[], closed=[], scale=2, at_scale=lambda scale: None, size=lambda w, h: None, clear_query=lambda: None, idle=lambda: None)
-    app.layout, app.open, app.open_windows = (lambda tree, dormant: None), (lambda path: None), (lambda: set())
-    app.client_origin, app.window_bounds = (lambda: (-100, -22)), (lambda: (-200, -200, 200, 200))
-    app.mouse = lambda target, x, y, button: {"position": [x, y], "window_position": [x, y]}
-    app.op = lambda op, **k: {"title": ""} if op == "modal_state" else None
-    app.print_popups = lambda name, window, before: [popup]
-    app.shot = lambda name, **extra: app.shots.append(name)
-    app.close_menus = lambda: app.closed.append(True)
-    return app
-
-
-def test_tree_menu_takes_the_menu_opened_at_the_click(monkeypatch):
-    app = tree_app(monkeypatch, (2, 1, 80, 150))
-    scenes.tree_menu(app, "fmenu", 50, 11)
-    assert app.shots == ["fmenu_win"] and app.closed
-
-
-def test_tree_menu_stops_when_the_menu_opens_away_from_the_click(monkeypatch):
-    app = tree_app(monkeypatch, (60, 1, 140, 150))
-    with pytest.raises(RuntimeError, match="fmenu: .*not at the click"):
-        scenes.tree_menu(app, "fmenu", 50, 11)
-    assert app.shots == [] and app.closed
 
 
 def tray_app(monkeypatch, popup):
@@ -641,7 +613,60 @@ def test_the_photo_folder_and_the_folders_in_it_are_shown_under_the_neutral_root
     assert compose.neutral(path) == shown
 
 
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        ("C:\\Users\\x\\AppData\\Local\\Wafer-debug\\debug-wiki\\scratch\\Camera", "D:/Camera"),
+        ("C:/Users/x/scratch/Camera/2026 Summer", "D:/Camera/2026 Summer"),
+    ],
+)
+def test_another_folder_of_the_scratch_is_shown_on_the_neutral_drive(path, shown):
+    assert compose.neutral(path) == shown
+
+
+def test_widgets_paints_over_only_the_line_of_a_message_that_is_a_path():
+    message = node("QLabel", (40, 10, 300, 40), "Are you sure to Ignore this folder?\n  C:/Users/x/scratch/Camera/2026 Summer")
+    geo = shoot_app.widgets(node("ConfirmDialog", (300, 300, 400, 100), "Confirm", [message]))
+    assert geo["paths"] == [[40, 30, 300, 20, "D:/Camera/2026 Summer"]]
+    assert geo["QLabel"] == [[40, 10, 300, 40, "Are you sure to Ignore this folder?\nD:/Camera/2026 Summer"]]
+
+
 def test_widgets_records_the_rows_of_a_list_that_show_the_photo_folder():
     rows = node("QListWidget", (0, 40, 300, 80), children=[node("QListWidgetItem", (2, 2, 290, 17), "C:/Users/x/scratch/Photos")])
     geo = shoot_app.widgets(node("FloatingWindow", (300, 300, 320, 200), "Database Manager", [rows]))
     assert geo["paths"] == [[2, 42, 290, 17, "D:/Photos"]]
+
+
+def shots(tmp_path, monkeypatch, **sizes):
+    """Plain shots (2x) of these CSS sizes, recorded with no paths."""
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
+    for name, (w, h) in sizes.items():
+        Image.new("RGB", (w * 2, h * 2), (90, 90, 90)).save(tmp_path / f"{name}.png")
+        (tmp_path / f"{name}.json").write_text(json.dumps({"scale": 2, "paths": [], "layers": []}), "utf-8")
+
+
+def test_a_dialog_stands_in_the_middle_of_the_window_and_its_question_in_the_middle_of_it(tmp_path, monkeypatch):
+    shots(tmp_path, monkeypatch, window=(400, 300), dialog=(100, 50), question=(60, 20))
+    film = compose.Dialogs("window", (0, 0, 400, 300), top=40)
+    G = compose.G
+    assert film.dialog_at("dialog") == ((G + 150) * 2, (G + 40) * 2)
+    assert film.dialog_at("question", "dialog") == ((G + 150 + 20) * 2, (G + 40 + 15) * 2)
+
+
+def test_a_window_fades_to_the_bare_mat(tmp_path, monkeypatch):
+    shots(tmp_path, monkeypatch, window=(40, 30))
+    film = compose.Dialogs("window", (0, 0, 40, 30))
+    film.add("window")
+    film.fade("window", 3)
+    frames = film.frames("")
+    assert len(frames) == 4
+    assert {frames[-1].getpixel((x, y)) for x in range(frames[-1].width) for y in range(frames[-1].height)} == {(0x1B, 0x1C, 0x1F)}
+
+
+@pytest.mark.parametrize(("width", "left"), [(100, "middle"), (500, "edge")])
+def test_a_window_laid_over_a_cut_stands_in_its_middle_or_from_its_left_when_wider(tmp_path, monkeypatch, width, left):
+    shots(tmp_path, monkeypatch, main=(300, 200), opened=(width, 80))
+    film = compose.Layers("main", (0, 0, 300, 200), (300, 200))
+    G, top = compose.G, compose.WINDOW_TOP
+    x = (film.width - width * 2) // 2 if left == "middle" else (G + top) * 2
+    assert film.window_at("opened") == (x, (G + top) * 2)

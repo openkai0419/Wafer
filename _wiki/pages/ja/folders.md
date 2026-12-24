@@ -40,7 +40,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
 
-![Folder Tree Panel で親フォルダを右クリックしたときのメニューの Remove from view](folder_remove)
+![Folder Tree Panel で親フォルダ Camera を右クリックし、Remove from view と Remove で外すところ](folder_remove)
 
 ## 一部のフォルダを除外する {#ignore data-alias="サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Ignore this folder"}
 
@@ -54,7 +54,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
 
-![Folder Tree Panel で親フォルダの中のフォルダを右クリックしたときのメニューの Ignore this folder](folder_ignore)
+![Folder Tree Panel で親フォルダの中の 2026 Summer を右クリックし、Ignore this folder と Ignore で除外するところ](folder_ignore)
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 

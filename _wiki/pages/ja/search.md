@@ -73,14 +73,15 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ![Search Panel で、＋ から行を 2 つ足し、Animals を OR、Food を NOT でつないだあと、× で 2 つの行を消すところ](search_combine)
 
-## 条件を一時的に外す {#disable data-alias="一時的 外す オフ 無効 戻す 右クリック 移動 並べ替え Enabled Filter Menu"}
+## 条件を右クリックで操作する {#row-menu data-alias="一時的 外す オフ 無効 戻す 右クリック 移動 並べ替え 上へ 下へ 追加 挿入 削除 Enabled Add filter after this Move up Move down Move to top Move to bottom Delete filter Filter Menu"}
 
-1. 外す行の × を右クリックする
-2. メニューの **Enabled** を選択して、チェックを外す
+行の右の × を右クリックすると、その行のメニューが表示されます。
 
-行が灰色になり、その条件は使われなくなります。もう一度 **Enabled** を選択してチェックを付けると、元に戻ります。
-
-※ 同じメニューで、行の移動と、その行の下への条件の追加もできます。
+- **Enabled**：チェックを外すと行が灰色になり、その条件が一時的に使われなくなります。もう一度選択すると戻ります。
+- **Add filter after this**：選んだ種類の条件を、その行のすぐ下に足します。
+- **Move up**・**Move down**：行を 1 つ上・下へ移します。
+- **Move to top**・**Move to bottom**：行をいちばん上・下へ移します。
+- **Delete filter**：行を消します。
 
 ![3 行目の × を右クリックし、Enabled を選択して行を灰色にしたあと、もう一度 Enabled で戻すところ](search_disable)
 

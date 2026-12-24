@@ -1,5 +1,5 @@
 title: フォルダの追加
-lead: 追加したフォルダと、バックグラウンドで収集したファイルの情報はデータベースに保存されます。Wafer がファイルをコピー・移動することはありません。
+lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と、バックグラウンドで収集したファイルの情報は、データベースに保存されます。フォルダを追加しても、ファイルがコピー・移動されることはありません。
 
 ## フォルダを追加する {#add data-alias="追加 登録 フォルダを開く 読み込み Add Folder"}
 
@@ -10,11 +10,9 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 2. 追加するフォルダを選択する
 3. **フォルダーの選択** をクリックする
 
-追加したフォルダが [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並び、収集が始まります。
+選択したフォルダが、ソースフォルダとして [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並び、収集が始まります。
 
 ※ Folder Tree Panel でフォルダをクリックすると、そのフォルダのファイルが [GridViewer Panel](panel-grid.md) に表示されます。くわしくは「[検索・絞り込み](search.md#folder)」をご覧ください。
-
-※ 追加したフォルダを、ソースフォルダと呼びます。
 
 ※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択しても追加できます。
 
@@ -30,7 +28,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## ソースフォルダを外す {#remove data-alias="ソースフォルダ 親フォルダ 追加したフォルダ ルート ルートフォルダ 外す 削除 取り消す Remove from view"}
 
-1. Folder Tree Panel で、外すソースフォルダ（追加したフォルダ）を右クリックする
+1. Folder Tree Panel で、外すソースフォルダを右クリックする
 2. メニューの **Remove from view** を選択する
 3. 確認の画面の **Remove** をクリックする
 
@@ -48,13 +46,27 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 2. メニューの **Ignore this folder** を選択する
 3. 確認の画面の **Ignore** をクリックする
 
-そのフォルダが収集の対象から外れ、そのファイルは GridViewer Panel に表示されなくなります。
+そのフォルダが収集の対象から外れて Folder Tree Panel から消え、中のファイルは GridViewer Panel に表示されなくなります。
 
-※ 収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。除外の解除は、このページの「Database Manager Panel で変更する」で行います。
+除外は、次の手順で解除できます。
 
-※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
+1. [メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択する
 
-![Folder Tree Panel でソースフォルダの中の 2026 Summer を右クリックし、Ignore this folder と Ignore で除外するところ](folder_ignore)
+    [Database Manager Panel](panel-database-manager.md) が表示されます。
+
+    ※ 初めは、Folder Tree Panel のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースの除外を解除するときは、**Databases** でそのデータベースを選択します。
+
+2. **Ignored Folders** で、除外を解除するフォルダを選択する
+3. **Ignored Folders** の下の － をクリックする
+4. **Save** をクリックする
+
+そのフォルダが Folder Tree Panel に戻り、中のファイルがもう一度収集されて GridViewer Panel に表示されます。
+
+※ 除外すると、そのフォルダのファイルについて収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
+
+※ Folder Tree Panel のメニューの **Delete** は除外ではなく、パソコン上のフォルダを中のファイルごとごみ箱へ移動します。
+
+![Folder Tree Panel でソースフォルダの中の 2026 Summer を右クリックし、Ignore this folder と Ignore で除外してから、Database Manager Panel の Ignored Folders で選択し、－ と Save で解除するところ](folder_ignore)
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
@@ -99,7 +111,7 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 新しいデータベースが追加され、表示がそのデータベースに切り替わります。
 
-※ 新しいデータベースには、フォルダがありません。**Add Folder** で追加したフォルダは、プルダウンで選択しているデータベースに入ります。
+※ 新しいデータベースには、ソースフォルダがありません。**Add Folder** で追加したフォルダは、プルダウンで選択しているデータベースのソースフォルダになります。
 
 プルダウンで別のデータベースを選択すると、表示がそのデータベースのフォルダとファイルに切り替わります。
 

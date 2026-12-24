@@ -1,5 +1,5 @@
 title: ファイルの表示
-lead: 追加したフォルダのファイルとその情報を、Viewer で表示できます。
+lead: ソースフォルダのファイルとその情報を、Viewer で表示できます。
 
 ## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
 

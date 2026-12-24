@@ -3,7 +3,13 @@ lead: 不具合の報告や感想は、Wafer をよくするための大切な�
 
 ## バージョンを確認する {#version data-alias="バージョン 版 Version Info About Copy コピー"}
 
-メニューの [**Setting › Version Info**](commands-setting.md#help.about) を選択すると、Wafer のバージョンが表示されます。**Copy** をクリックすると、表示された内容がコピーされます。
+1. メニューの [**Setting › Version Info**](commands-setting.md#help.about) を選択する
+
+    Wafer のバージョンが表示されます。
+
+2. **Copy** をクリックする
+
+表示された内容がコピーされます。
 
 ※ メニューの開き方について、くわしくは「[メニューの使い方](menu.md#open)」をご覧ください。
 
@@ -15,7 +21,9 @@ Wafer を起動し直すとログファイルはほとんど消えるので、�
 
 1. エクスプローラーのアドレスバーに **%LOCALAPPDATA%\Wafer** と入力して Enter キーを押す
 
-    **.log** という名前のフォルダがある場所が開きます。ログファイルはこのフォルダに入っています。ログファイルにはファイルのパスが含まれます。ここでログファイルをメモ帳などで開き、見られて困る部分を消してください。
+    **.log** という名前のフォルダがある場所が開きます。ログファイルはこのフォルダに入っています。
+
+    ※ ログファイルにはファイルのパスが含まれます。見られて困る部分は、メモ帳などで開いて消してください。
 
 2. **.log** のフォルダを右クリックする
 
@@ -29,10 +37,15 @@ Wafer を起動し直すとログファイルはほとんど消えるので、�
 
 ## 連絡先 {#contact data-alias="問い合わせ 連絡 送り先 GitHub Issues X Twitter DM 意見 要望 感想 質問 バグ 不具合"}
 
-[GitHub の Issues](https://github.com/openkai0419/Wafer/issues) で **New issue** をクリックし、本文の欄にコピーしたバージョンを貼り付けてください。ZIP ファイルは本文の欄にドラッグ & ドロップすると添付されます。
+1. [GitHub の Issues](https://github.com/openkai0419/Wafer/issues) の **New issue** をクリックする
+
+    ※ GitHub の Issues に書くには GitHub のアカウントが必要です。書いた内容は誰でも見られます。
+
+2. 本文の欄に、コピーしたバージョンを貼り付ける
+3. 本文の欄に、まとめた ZIP ファイルをドラッグ & ドロップする
+
+    ZIP ファイルが添付されます。
+
+    ※ 添付できるファイルは 1 つ 25 MB までです。
 
 [X](https://x.com/ookobara) の DM でも受け付けています。感想や質問、要望などもこちらへどうぞ。
-
-※ GitHub の Issues に書くには GitHub のアカウントが必要です。書いた内容は誰でも見られます。
-
-※ GitHub の Issues に添付できるファイルは 1 つ 25 MB までです。

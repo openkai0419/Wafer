@@ -250,6 +250,34 @@ def test_video_that_fails_halfway_keeps_the_last_film(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")
+def test_video_whose_ffmpeg_stops_names_the_film_and_keeps_the_last_one(tmp_path, monkeypatch):
+    """libx264 refuses an odd size, so ffmpeg ends before the frames are written."""
+    monkeypatch.setattr(compose, "MEDIA", tmp_path)
+    (tmp_path / "film.mp4").write_bytes(b"the last film")
+    with pytest.raises(RuntimeError, match=r"film\.mp4"), compose.video("film", (17, 15)) as write:
+        for _ in range(200):
+            write(Image.new("RGB", (17, 15)))
+    assert [p.name for p in tmp_path.iterdir()] == ["film.mp4"]
+    assert (tmp_path / "film.mp4").read_bytes() == b"the last film"
+
+
+def test_mouse_film_that_fails_keeps_the_last_poster(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def failing_video(name, size, fps=30):
+        yield lambda frame: None
+        raise RuntimeError(f"ffmpeg could not write {name}.mp4")
+
+    monkeypatch.setattr(compose, "MEDIA", tmp_path)
+    monkeypatch.setattr(compose, "video", failing_video)
+    pictures = [Image.new("RGB", (400, 400))]
+    with pytest.raises(RuntimeError, match="ffmpeg"):
+        compose.mouse_film("film", lambda theme: pictures, [compose.Move(0, (10, 10), (20, 20), 0.1)])
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg is not on PATH")
 def test_video_that_ends_replaces_the_last_film(tmp_path, monkeypatch):
     monkeypatch.setattr(compose, "MEDIA", tmp_path)
     (tmp_path / "film.mp4").write_bytes(b"the last film")

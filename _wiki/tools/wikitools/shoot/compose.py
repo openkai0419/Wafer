@@ -271,17 +271,24 @@ def video(name: str, size: tuple[int, int], crf: int = 20, fps: int = 30) -> Ite
     partial = MEDIA / f"{name}.partial.mp4"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size[0]}x{size[1]}", "-r", str(fps), "-i", "-", *VIDEO_COLOR]
     cmd += ["-c:v", "libx264", "-crf", str(crf), "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(partial)]
-    out = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    out = subprocess.Popen(cmd, stdin=subprocess.PIPE, bufsize=0)
+
+    def write(frame: Image.Image) -> None:
+        try:
+            out.stdin.write(frame.tobytes())
+        except OSError as e:
+            raise RuntimeError(f"ffmpeg stopped while writing {name}.mp4 (exit {out.poll()})") from e
+
     try:
-        yield lambda frame: out.stdin.write(frame.tobytes())
+        yield write
         out.stdin.close()
         if out.wait():
             raise RuntimeError(f"ffmpeg could not write {name}.mp4 (exit {out.returncode})")
         os.replace(partial, MEDIA / f"{name}.mp4")
     finally:
-        out.stdin.close()
         out.kill()
         out.wait()
+        out.stdin.close()
         partial.unlink(missing_ok=True)
 
 
@@ -510,8 +517,8 @@ def mouse_film(name: str, frames: Callable[[str], list[Image.Image]], plan: list
     arrow = cursor()
     for theme in THEMES:
         pictures = frames(theme)
+        first = None
         with video(f"{name}{theme}", pictures[0].size, fps=fps) as write:
-            first = True
             for move in plan:
                 m = round(move.seconds * fps)
                 for j in range(m):
@@ -526,7 +533,7 @@ def mouse_film(name: str, frames: Callable[[str], list[Image.Image]], plan: list
                     frame.paste(arrow, (int(x), int(y)), arrow)
                     if under:
                         under(frame, theme, move, j, m)
-                    if first:
-                        poster(frame, f"{name}{theme}")
-                        first = False
+                    if first is None:
+                        first = frame
                     write(frame)
+        poster(first, f"{name}{theme}")

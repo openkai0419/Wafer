@@ -1,6 +1,6 @@
 # The panel pages of the contents, in the order of the app's Panel menu (scripts/wiki.py check sees to it). Their folders
 # are the menu's labels (Core, Builtin, Plugin, named in lists.PANEL_FOLDERS); a panel is in the label above its item there. Each panel gets the page panel-<page>.
-# app: its name in the app (its item in the Panel menu), written "<app>パネル" in the wiki; alias: more words the search
+# app: its name in the app (its item in the Panel menu), written "<app> Panel" in the wiki; alias: more words the search
 # finds the page by.
 
 panels = [

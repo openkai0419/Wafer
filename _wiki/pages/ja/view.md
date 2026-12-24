@@ -22,7 +22,7 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
 
-FileViewer Panel で、GridViewer Panel に並んでいる順に次・前のファイルを表示できます。
+初期設定では、FileViewer Panel で、GridViewer Panel に並んでいる順に次・前のファイルを表示できます。
 
 - 次のファイル：FileViewer Panel の右半分をクリックするか、↓ キーを押します。
 - 前のファイル：FileViewer Panel の左半分をクリックするか、↑ キーを押します。

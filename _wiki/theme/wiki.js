@@ -10,6 +10,7 @@ function setLang(lang) {
   localStorage.setItem('lang', lang);
   q.placeholder = lang === 'ja' ? 'Wiki 内を検索' : 'Search the wiki';
   if (q.value) search();
+  stackShort();
 }
 $$('[data-set-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.setLang)));
 
@@ -130,4 +131,20 @@ q.addEventListener('keydown', (e) => {
 hits.addEventListener('click', () => { hits.hidden = true; q.blur(); });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#search')) hits.hidden = true; });
 document.addEventListener('keydown', (e) => { if (e.key === '/' && !e.target.closest('input')) { e.preventDefault(); q.focus(); q.select(); } });
+
+/* A heading's text lower than SHORT of its picture leaves the left column almost empty: the heading stacks instead
+   (.short, laid out as .stack in wiki.css). Measured beside the picture, so it follows the width and the language. */
+const SHORT = 0.4;
+const sides = $$('main section').filter((s) => s.querySelector(':scope > figure') && s.querySelector(':scope > :is(p, ol, ul)'));
+function stackShort() {
+  sides.forEach((s) => s.classList.remove('short'));
+  sides.filter((s) => getComputedStyle(s).display === 'grid').filter((s) => {
+    const text = [...s.children].filter((c) => !c.matches('h2, figure, .table'));
+    const height = text.at(-1).getBoundingClientRect().bottom - text[0].getBoundingClientRect().top;
+    return height < SHORT * s.querySelector(':scope > figure').getBoundingClientRect().height;
+  }).forEach((s) => s.classList.add('short'));
+}
+addEventListener('resize', stackShort);
+document.fonts.ready.then(stackShort);
+
 setLang('ja');

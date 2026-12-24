@@ -128,7 +128,7 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 #nav .toc a { position: relative; padding: 3px 0 3px 23px; color: var(--muted); font-size: var(--note); line-height: 1.6; } #nav .toc a::before { content: ""; position: absolute; left: 8px; top: 13px; width: 8px; height: 2px; background: var(--edge); } #nav .toc a:is(:hover, .now)::before { background: var(--green); }
 #nav .here > a { color: var(--strong); font-weight: 500; box-shadow: inset 2px 0 var(--blue); } #nav .toc { padding: 0 0 6px 25px; } #nav .toc a.now { color: var(--strong); font-weight: 500; }
 
-/* Page: a heading has its row to itself; below it, text on the left and a framed picture on the right. A table, or a picture with only notes beside it, goes under the text, and the notes under it */
+/* Page: a heading has its row to itself; below it, text on the left and a framed picture on the right. A table, a picture with only notes or a short text beside it (.short, set by wiki.js), goes under the text, and the notes under it */
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
@@ -136,8 +136,8 @@ section > h2 { grid-column: 1 / -1; } section > :is(p, ol, ul, .notes) + :is(p, 
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
 section > :is(figure, .table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, .table) ~ :is(figure, .table) { grid-row: auto; margin-top: var(--below); }
-section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack { display: block; }
-:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
+section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short { display: block; }
+:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }

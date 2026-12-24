@@ -33,6 +33,19 @@ def test_set_exclusions_sets_both_in_one_call(tmp_path):
     scanner.stop()
 
 
+def test_dropping_an_exclusion_rescans_the_roots(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path)
+    scanner._roots = ["/a"]
+    scanner.request_scan = MagicMock()
+    scanner.set_exclusions(["/a/b"], ["*cache*"])
+    scanner.set_exclusions(["/a/b", "/a/c"], ["*cache*"])
+    scanner.request_scan.assert_not_called()
+    scanner.set_exclusions(["/a/c"], ["*cache*"])
+    scanner.request_scan.assert_called_once_with(["/a"])
+    scanner.set_exclusions(["/a/c"], [])
+    assert scanner.request_scan.call_count == 2
+
+
 def test_scan_directory_skips_files_matching_ignore_pattern(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scan_dir = tmp_path / "data"

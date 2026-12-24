@@ -64,3 +64,24 @@ def test_check_fails_on_a_broken_rule_and_only_tells_a_notice(capsys):
     assert wiki.report([notice]) == 0
     assert wiki.report([notice, broken]) == 1
     assert capsys.readouterr().out.splitlines()[-2:] == ["b: リンク切れ: c.html#gone", f"{wiki.NOTICE_PREFIX}a: {check.RULE_STILL_MOTION}: #s: 再生が始ま"]
+
+
+@pytest.mark.parametrize(
+    ("argv", "opened"),
+    [([], {"changed"}), (["--all"], None), (["--root", "elsewhere"], None)],
+)
+def test_check_opens_the_changed_pages_unless_asked_for_all_or_another_wiki(monkeypatch, tmp_path, argv, opened):
+    from wikitools import changed, check, lists
+
+    asked = []
+    for name in ("check_text", "check_menu_names", "check_plugins", "check_media", "check_lists", "check_notes", "check_private", "check_related"):
+        monkeypatch.setattr(check, name, lambda *args: [])
+    monkeypatch.setattr(check, "check_browser", lambda out, only: asked.append(only) or [])
+    monkeypatch.setattr(changed, "changed_pages", lambda *args: {"changed"})
+    monkeypatch.setattr(lists, "load", lambda root: None)
+    monkeypatch.setattr(lists, "load_panels", lambda root: None)
+    monkeypatch.setattr(wiki, "build", lambda root, out: None)
+    argv = [str(tmp_path) if arg == "elsewhere" else arg for arg in argv]
+    use_cp932_console(monkeypatch)
+    assert wiki.main(["check", *argv]) == 0
+    assert asked == [opened]

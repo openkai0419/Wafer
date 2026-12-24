@@ -308,6 +308,24 @@ def test_the_light_theme_switched_in_place_finds_what_a_fresh_load_finds(tmp_pat
     assert not [f for f in in_place if "dark" in f.text or f.page.endswith("dark")]
 
 
+def test_the_browser_opens_only_the_pages_it_is_given(tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    theme = REPO / "_wiki" / "theme"
+    for name in ("wiki.js", "wiki.css"):
+        (tmp_path / name).write_text((theme / name).read_text("utf-8"), "utf-8")
+    (tmp_path / "search-index.js").write_text("window.WIKI_INDEX=[]", "utf-8")
+    (tmp_path / "media").mkdir()
+    for icon in ("icon.png", "icon@2x.png"):
+        (tmp_path / "media" / icon).write_bytes((REPO / "_wiki" / "media" / icon).read_bytes())
+    main = '<section><h2>見出し</h2><p>本文です。</p><figure class="shot"><img src="media/gone.webp" alt="図" width="40" height="20"></figure></section>'
+    for page in ("p", "q"):
+        html = (theme / "template.html").read_text("utf-8")
+        for field, value in {"title": page, "nav": "", "crumb": "", "main": main, "version": "test"}.items():
+            html = html.replace(f"{{{{{field}}}}}", value)
+        (tmp_path / f"{page}.html").write_text(html, "utf-8")
+    assert {f.page for f in check.check_browser(tmp_path, {"q"}) if f.rule == check.RULE_BROKEN_IMAGE} == {"q"}
+
+
 def plugin_page(text: str) -> Site:
     body = render_body("extension-pack", "title: pack\n\n" + text, {}, {"extension-pack"})
     return Site({"extension-pack": body}, [])

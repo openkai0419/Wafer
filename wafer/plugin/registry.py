@@ -6,13 +6,17 @@ from ..core.logs import AppLogger
 from ..core.profiling import profiler
 from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
+# Between the menus of a menu path on the screens (Widgets › Video), as the wiki writes menu paths; NAME keeps "/"
+MENU_PATH_DISPLAY_SEPARATOR = " › "  # noqa: RUF001
+
 
 class PluginBase:
     NAME: str = ""
     # The name the screens show (display_name); empty shows NAME
     DISPLAY_NAME: str = ""
     # What tells the plugin's Plugin Manager row from another of its kind in its extension under the same NAME (two menu groups
-    # filling one menu), shown in brackets after the name (plugin_title)
+    # filling one menu, TITLE "Grid" and "Viewer"), shown in brackets after the name (plugin_title); only that row and the
+    # wiki's frame of the plugin show it, and the wiki takes it off again to find the menu (wikitools.lists.plugin_menu)
     TITLE: str = ""
     PRIORITY: int = 0
     SCOPE: str = "viewer"
@@ -38,7 +42,10 @@ class PluginBase:
 
 
 def plugin_title(cls: type[PluginBase]) -> str:
-    """The plugin's Plugin Manager row: its name, with TITLE in brackets to tell it from a row of the same name."""
+    """The plugin's Plugin Manager row: its name, with TITLE in brackets to tell it from a row of the same name.
+
+    A menu group (CommandPlugin) reads "Widgets › Video (Grid)": its NAME Widgets/Video with MENU_PATH_DISPLAY_SEPARATOR
+    for "/", then " (TITLE)", so the brackets do not read as one more menu."""
     name = cls.display_name()
     return f"{name} ({cls.TITLE})" if cls.TITLE else name
 

@@ -12,7 +12,8 @@ from html import unescape
 from pathlib import Path
 
 from wikitools import lists, menus
-from wikitools.parts import PATH_SEPARATOR, RELATED, Body, Node, is_plugin, parse
+from wafer.plugin.registry import MENU_PATH_DISPLAY_SEPARATOR
+from wikitools.parts import RELATED, Body, Node, is_plugin, parse
 from wikitools.site import STUB_TEXT, Site, load_nav, scan_media
 
 TEXT_TAGS = ("h1", "h2", "h3", "h4", "p", "li", "th", "td", "summary", "small")
@@ -92,7 +93,7 @@ def _text(node: Node | str) -> str:
     if node.get("lang") == "en":
         return ""
     if "path" in (node.get("class") or "").split():
-        return PATH_SEPARATOR.join(_text(c).strip() for c in node.children)
+        return MENU_PATH_DISPLAY_SEPARATOR.join(_text(c).strip() for c in node.children)
     return "".join(_text(c) for c in node.children)
 
 
@@ -255,7 +256,7 @@ def check_menu_names(site: Site, app: lists.AppLists) -> list[Finding]:
                 continue
             names = tuple(_text(c).strip() for c in node.children)
             if names[0] in tops and names not in paths:
-                found.append(Finding(page, RULE_MENU_NAME, PATH_SEPARATOR.join(names)))
+                found.append(Finding(page, RULE_MENU_NAME, MENU_PATH_DISPLAY_SEPARATOR.join(names)))
     return found
 
 

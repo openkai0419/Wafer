@@ -11,11 +11,12 @@ import markdown
 from markdown.extensions import Extension
 from markdown.treeprocessors import Treeprocessor
 
+from wafer.plugin.registry import MENU_PATH_DISPLAY_SEPARATOR
+
 VOID = {"img", "br", "hr", "input", "meta", "link", "col", "source"}
 BLOCKS = {"p", "ul", "ol", "pre", "table", "blockquote", "div", "figure", "section"}
 PLAY_BUTTON = '<button class="play" type="button"><span class="stop">動画を停止</span><span class="go">動画を再生</span></button>'
 INLINE_NUMBER = re.compile(r"（(\d+)）")
-PATH_SEPARATOR = " › "
 PAGE_LINK = re.compile(r"([\w-]+)\.md(#[^\s#?/]+)?")
 # The fixed items of a plugin (#### under its ### name), in this order; a plugin leaves out the ones it has no use for.
 PLUGIN_ITEMS = ("概要", "対応拡張子", "追加されるもの", "できること")
@@ -196,9 +197,9 @@ class Converter:
     def bold(self, node):
         node.tag = "b"
         text = node.text()
-        if PATH_SEPARATOR not in text:
+        if MENU_PATH_DISPLAY_SEPARATOR not in text:
             return
-        names = [name.strip() for name in text.split(PATH_SEPARATOR)]
+        names = [name.strip() for name in text.split(MENU_PATH_DISPLAY_SEPARATOR)]
         node.attrs = [("class", "path")]
         node.children = [element("span", [name, element("i", [])]) for name in names[:-1]] + [element("span", [names[-1]])]
 
@@ -333,7 +334,11 @@ class Converter:
         return ident
 
     def plugin(self, node):
-        """### <plugin name>: a frame of its own, its name in the contents one step in under the kind's ##."""
+        """### <plugin name>: a frame of its own, its name in the contents one step in under the kind's ##.
+
+        Every page goes through here, so a ### is always a plugin's frame: the extension pages name a plugin with its
+        Plugin Manager row (Widgets › Video (Grid)), and a page of another kind has no ###. The frame takes its related
+        cards by that name (frames, from lists.related_pages)."""
         ident, title, default = self.heading(node), node.text(), node.get("data-default")
         attrs = [("id", ident), ("class", PLUGIN)] + [(k, node.get(k)) for k in ("data-alias",) if node.get(k) is not None]
         node.attrs = []

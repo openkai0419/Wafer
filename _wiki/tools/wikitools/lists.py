@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 
 from wafer.plugin.kinds import PLUGIN_KIND_COMMAND, PLUGIN_KIND_PANEL, PLUGIN_KINDS
+from wafer.plugin.registry import MENU_PATH_DISPLAY_SEPARATOR
 from wikitools.parts import WikiError, bilingual
 
 REPO = Path(__file__).resolve().parents[3]
@@ -405,8 +406,11 @@ class Related:
 
 
 def plugin_menu(name: str) -> str:
-    """The menu a CommandPlugin fills, from its Plugin Manager name: "Widgets › Video (Grid)" fills Widgets/Video."""
-    return re.sub(r" \([^)]*\)$", "", name).replace(" › ", "/")
+    """The menu a CommandPlugin fills, from its Plugin Manager name: "Widgets › Video (Grid)" fills Widgets/Video.
+
+    The app's lists give only that name (wafer.plugin.registry.plugin_title), so this undoes it: takes off the " (TITLE)"
+    that tells two rows of one menu apart, and puts "/" back for MENU_PATH_DISPLAY_SEPARATOR."""
+    return re.sub(r" \([^)]*\)$", "", name).replace(MENU_PATH_DISPLAY_SEPARATOR, "/")
 
 
 def related_pages(lists: AppLists, panels: list[dict]) -> Related:
@@ -444,7 +448,7 @@ def link_title(entry: CommandPage) -> tuple[str, str]:
     """The words of a link or card to a command page, (ja, en): its menu, then Commands."""
     if not entry.menu:
         return entry.ja, entry.en
-    path = " › ".join(entry.menu.split("/"))
+    path = MENU_PATH_DISPLAY_SEPARATOR.join(entry.menu.split("/"))
     return f"{path} {COMMANDS_WORD}", f"{path} {COMMANDS_WORD}"
 
 

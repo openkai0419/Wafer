@@ -5,10 +5,9 @@ from typing import Any
 from ....core.profiling import profiler
 from .core import register_command_defs, CommandMeta, CommandVisibility
 from ....core.logs import AppLogger
-from ....plugin.registry import PluginBase
+from ....plugin.registry import MENU_PATH_DISPLAY_SEPARATOR, PluginBase
 
 MENU_SEPARATOR = "-"
-MENU_PATH_DISPLAY_SEPARATOR = " › "
 MENU_SECTION_PREFIX = ":"
 
 

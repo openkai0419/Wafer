@@ -64,9 +64,11 @@ div,span{display:flex;align-items:center;flex:none;white-space:nowrap}.w{flex-di
 .k{justify-content:flex-end;gap:8px}.k div{height:30px;min-width:96px;padding:0 14px;justify-content:center;border-radius:4px;border:1px solid var(--l);background:var(--f)}.k .ok{background:var(--a);color:var(--at);border-color:var(--a)}"""
 PICKER_WORDS = {"organize": "整理 ▾", "new": "新しいフォルダー", "find": "{place} の検索", "name": "名前", "date": "更新日時", "kind": "種類",
                 "folder_kind": "ファイル フォルダー", "folder": "フォルダー:", "choose": "フォルダーの選択", "cancel": "キャンセル"}
+EXPLORER_SIZE = (560, 300)  # CSS px of the drawn Explorer window: cut by the film's top left, so its list alone shows whole
+MOSAIC = 8  # CSS px of a block of the mosaic over the drawn Explorer window, but for its list
 PICKER_MEASURE = """(() => {
   const box = (e, text) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, text] };
-  return {rows: [...document.querySelectorAll('.r')].map(e => box(e, e.dataset.name)),
+  return {rows: [...document.querySelectorAll('.r')].map(e => box(e, e.dataset.name)), list: box(document.querySelector('.list'), ''),
           QPushButton: [...document.querySelectorAll('.k div')].map(e => box(e, e.textContent))};
 })()"""
 
@@ -141,10 +143,34 @@ def taskbar(width: int) -> tuple[Image.Image, float]:
 
 def folder_picker(name: str, title: str, folders: list[str], chosen: str | None = None) -> None:
     """The folder dialog of Windows as Wafer opens it (its + of a list, Add Folder), drawn in both themes: shots/<name>.png and
-    <name>-light.png, and in shots/<name>.json its rows ("rows") and buttons ("QPushButton"), CSS px. `title` is the one the
-    app gave the dialog, `folders` the ones it shows at PICKER_PLACE, `chosen` the one selected. No logo of Windows is drawn."""
+    <name>-light.png, and in shots/<name>.json its rows ("rows"), list ("list") and buttons ("QPushButton"), CSS px. `title` is
+    the one the app gave the dialog, `folders` the ones it shows at PICKER_PLACE, `chosen` the one selected. No logo of Windows
+    is drawn."""
     words = PICKER_WORDS
-    place = PICKER_PLACE[-1]
+    foot = (f'<div class="foot"><div class="fld"><span>{words["folder"]}</span><div class="in">{chosen or ""}</div></div>'
+            f'<div class="k"><div class="ok">{words["choose"]}</div><div>{words["cancel"]}</div></div></div>')
+    draw_window(name, title, PICKER_PLACE, folders, chosen, foot, PICKER_SIZE)
+
+
+def explorer(name: str, path: tuple[str, ...], folders: list[str]) -> None:
+    """An Explorer window at `path` (under PICKER_PLACE) showing `folders`, drawn in both themes as folder_picker draws,
+    all but its list under a mosaic: it only shows that the folders are still on the PC, and nothing of a real one is drawn."""
+    draw_window(name, path[-1], (*PICKER_PLACE, *path), folders, None, "", EXPLORER_SIZE)
+    x, y, w, h, _ = json.loads((SHOTS / f"{name}.json").read_text("utf-8"))["list"]
+    for theme in THEMES:
+        image = Image.open(SHOTS / f"{name}{theme}.png")
+        keep = image.crop(box := tuple(round(v * 2) for v in (x, y, x + w, y + h)))
+        blocks = image.resize((image.width // (MOSAIC * 2), image.height // (MOSAIC * 2)), Image.BOX)
+        image = blocks.resize(image.size, Image.NEAREST)
+        image.paste(keep, box[:2])
+        image.save(SHOTS / f"{name}{theme}.png")
+
+
+def draw_window(name: str, title: str, place: tuple[str, ...], folders: list[str], chosen: str | None, foot: str, size: tuple[int, int]) -> None:
+    """A window of Windows' files at `place` showing `folders` (folder_picker, explorer): shots/<name>{theme}.png and the
+    places of its parts in shots/<name>.json."""
+    words = PICKER_WORDS
+    drive = PICKER_PLACE[-1]
     rows = "".join(
         f'<div class="r{" on" if folder == chosen else ""}" data-name="{folder}"><span class="nm">{FOLDER_ICON}{folder}</span>'
         f'<span class="dt">{PICKER_DATE}</span><span>{words["folder_kind"]}</span></div>'
@@ -152,25 +178,23 @@ def folder_picker(name: str, title: str, folders: list[str], chosen: str | None 
     )
     icons = ('<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg>',
              '<svg viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M4 9.5h3"/></svg>')
-    side = "".join(f'<div class="nv{" on" if label == place else ""}">{icon}{label}</div>' for label, icon in zip(PICKER_PLACE, icons))
+    side = "".join(f'<div class="nv{" on" if label == drive else ""}">{icon}{label}</div>' for label, icon in zip(PICKER_PLACE, icons))
     arrows = ARROWS.split("</svg>")[:2]  # back and forward, with nowhere to go
     arrows = "".join(a.replace('class="i"', 'class="i off"') + "</svg>" for a in arrows)
     up = '<svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>'
     close = f'<svg viewBox="0 0 10 10"><path {LINE} d="m.5.5 9 9m0-9-9 9"/></svg>'
     body = (
         f'<div class="w"><div class="t">{title}{close}</div>'
-        f'<div class="n">{arrows}{up}<div class="addr">{" › ".join(PICKER_PLACE)}</div><div class="find">{words["find"].format(place=place)}</div></div>'
+        f'<div class="n">{arrows}{up}<div class="addr">{" › ".join(place)}</div><div class="find">{words["find"].format(place=place[-1])}</div></div>'
         f'<div class="c"><span>{words["organize"]}</span><span>{words["new"]}</span></div>'
         f'<div class="b"><div class="side">{side}</div><div class="list"><div class="hd"><span class="nm">{words["name"]}</span>'
-        f'<span class="dt">{words["date"]}</span><span>{words["kind"]}</span></div>{rows}</div></div>'
-        f'<div class="foot"><div class="fld"><span>{words["folder"]}</span><div class="in">{chosen or ""}</div></div>'
-        f'<div class="k"><div class="ok">{words["choose"]}</div><div>{words["cancel"]}</div></div></div></div>'
+        f'<span class="dt">{words["date"]}</span><span>{words["kind"]}</span></div>{rows}</div></div>{foot}</div>'
     )
     measured = None
     for theme in THEMES:
         bg, lb, line, text, faint, field, selected, accent, accent_text = PICKER_INK[theme]
         ink = f":root{{--bg:{bg};--lb:{lb};--l:{line};--t:{text};--d:{faint};--f:{field};--s:{selected};--a:{accent};--at:{accent_text}}}.cap,svg{{color:{text}}}"
-        image, measured = render(f"<style>{PICKER_CSS}{ink}</style>{body}", *PICKER_SIZE, PICKER_MEASURE)
+        image, measured = render(f"<style>{PICKER_CSS}{ink}</style>{body}", *size, PICKER_MEASURE)
         image.save(SHOTS / f"{name}{theme}.png")
     (SHOTS / f"{name}.json").write_text(json.dumps(measured), "utf-8")
 

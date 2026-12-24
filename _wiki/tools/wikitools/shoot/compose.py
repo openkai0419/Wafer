@@ -427,7 +427,7 @@ class Layers(Cut):
         out, cut = [], {}
         for shot, popups, window in self.pictures:
             if shot not in cut:
-                cut[shot] = around(load(shot), self.box, self.size)[0]
+                cut[shot] = around(drawn(shot, theme), self.box, self.size)[0]
             frame = mat(cut[shot], theme)
             for k, (name, _, rim) in enumerate(record(shot)["layers"] if popups else []):
                 x, y = self.popup_at(shot, k)

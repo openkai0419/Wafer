@@ -28,33 +28,21 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
 ## フォルダを外す・除外する {#remove data-alias="ソースフォルダ 親フォルダ 追加したフォルダ ルート ルートフォルダ 外す 削除 取り消す Remove from view サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す 除外の解除 解除 Ignore this folder"}
 
-ソースフォルダは、Wafer から外せます。ソースフォルダの中のフォルダは、除外すると収集されなくなります。
+ソースフォルダを外すか、その中のフォルダを除外すると、そのフォルダは Wafer に表示されず、収集もされなくなります。
 
 1. Folder Tree Panel で、外すか除外するフォルダを右クリックする
 2. 表示されたメニューで、ソースフォルダなら **Remove from view**、その中のフォルダなら **Ignore this folder** を選択する
 3. 確認の画面の **Remove** か **Ignore** をクリックする
 
-    ※ 外すか除外すると、そのフォルダのファイルについて収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。外したソースフォルダは、もう一度追加すると収集し直されます。
+    ※ 外すか除外すると、そのフォルダのファイルについて収集した情報は消えます。外したソースフォルダはもう一度追加すると、除外したフォルダは除外を解除すると、収集し直されます。
 
-そのフォルダが Folder Tree Panel から消え、中のファイルは GridViewer Panel に表示されなくなります。
+そのフォルダが Folder Tree Panel から消え、中のファイルは GridViewer Panel に表示されなくなります。パソコン上のフォルダとファイルは削除されず、エクスプローラーには残っています。
 
-除外は、次の手順で解除できます。
+除外を解除するときは、Database Manager Panel の **Ignored Folders**（除外したフォルダの一覧）でそのフォルダを選択し、その下の － をクリックしてから **Save** をクリックします。Database Manager Panel の開き方は、下の「Database Manager Panel で変更する」にあります。
 
-1. [メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択する
+※ フォルダを右クリックしたときのメニューの [**Delete**](commands-file.md#file.delete) は、**Remove from view**・**Ignore this folder** とは別の操作です。パソコン上のフォルダを、中のファイルごとごみ箱へ移動します。
 
-    [Database Manager Panel](panel-database-manager.md) が表示されます。
-
-    ※ データベースが複数あるときは、**Databases** で、除外を解除するフォルダのあるデータベースを選択します。初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが選択されています。
-
-2. **Ignored Folders**（除外したフォルダの一覧）で、除外を解除するフォルダを選択する
-3. **Ignored Folders** の下の － をクリックする
-4. **Save** をクリックする
-
-そのフォルダが Folder Tree Panel に戻り、中のファイルがもう一度収集されて GridViewer Panel に表示されます。
-
-※ フォルダを右クリックしたときのメニューの [**Delete**](commands-file.md#file.delete) は、外す・除外とは別の操作です。パソコン上のフォルダを、中のファイルごとごみ箱へ移動します。
-
-![Folder Tree Panel で、ソースフォルダ Camera の中の 2026 Summer を Ignore this folder と Ignore で除外し、Database Manager Panel の Ignored Folders で選択して － と Save で解除してから、Camera を Remove from view と Remove で外すところ](folder_out)
+![Folder Tree Panel で、ソースフォルダ Camera の中の 2026 Summer を Ignore this folder と Ignore で除外すると Folder Tree Panel から消え、エクスプローラーには残っているところと、Camera を Remove from view と Remove で外すところ](folder_out)
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 

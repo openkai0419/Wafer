@@ -89,13 +89,18 @@ def test_a_picture_redrawn_at_the_same_size_opens_the_pages_showing_it(repo):
     assert changed(repo) == {"view", "intro"}
 
 
+def test_a_new_variant_of_a_picture_not_yet_in_git_opens_the_pages_showing_it(repo):
+    picture(repo / "_wiki" / "media" / "shot-light.webp", "white")
+    assert changed(repo) == {"view", "intro"}
+
+
 def test_a_new_page_is_opened(repo):
     (repo / "_wiki" / "nav.toml").write_text(NAV.replace('Other" },', 'Other" },\n  { page = "new", ja = "新しい", en = "New" },'), encoding="utf-8")
     (repo / "_wiki" / "pages" / "ja" / "new.md").write_text(page("新しい", "本文です。"), encoding="utf-8")
     assert "new" in changed(repo)
 
 
-@pytest.mark.parametrize("path", ["_wiki/theme/wiki.css", "_wiki/tools/wikitools/check.py", "scripts/wiki.py"])
+@pytest.mark.parametrize("path", ["_wiki/theme/wiki.css", "_wiki/tools/wikitools/check.py", "scripts/wiki.py", "wafer/plugin/kinds.py"])
 def test_the_theme_or_the_tools_open_every_page(repo, path):
     (repo / path).parent.mkdir(parents=True, exist_ok=True)
     (repo / path).write_text("changed", encoding="utf-8")

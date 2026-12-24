@@ -12,7 +12,7 @@ from wikitools.parts import WikiError
 from wikitools.site import build
 
 BASE = "main_develop"
-EVERY_PAGE = ("_wiki/theme/", "_wiki/tools/", "scripts/wiki.py")  # the look or the check itself changed
+EVERY_PAGE = ("_wiki/theme/", "_wiki/tools/", "scripts/wiki.py", "wafer/plugin/kinds.py")  # the look, the check itself or the contents of every page changed
 BUILD_INPUTS = ("_wiki", "_resources/key_bindings/standard.json", "_resources/mouse_bindings/standard.json")
 MEDIA = re.compile(r"media/[^\"'\s,)]+")
 LINK = re.compile(r"href=\"([\w-]+)\.html")

@@ -47,7 +47,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ※ 動画は **Cycle Sort By** のオプションです。それぞれのオプションについて、くわしくは「[Query Commands](commands-query.md#qry.cycle_sort)」をご覧ください。
 
-![Query の Cycle Sort By の右にある四角形のボタンでオプションの画面を表示し、reverse にチェックを付けて Execute をクリックすると、後ろのファイルが並べ替わるところ](menu_options)
+![Query の Cycle Sort By の右にある四角形のボタンでオプションの画面を表示し、reverse にチェックを付けて Execute をクリックすると、後ろのファイルがソートされるところ](menu_options)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
 
@@ -55,7 +55,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 |---|---|
 | [File](commands-file.md) | ファイルの表示、コピー、名前の変更など |
 | [Selection](commands-selection.md) | 選択したファイルの表示、マーク、名前の一括変更、ファイル情報の再収集 |
-| [Query](commands-query.md) | 検索・絞り込み・並べ替え |
+| [Query](commands-query.md) | 検索・絞り込み・ソート |
 | [Widgets](commands-widgets.md) | パネルごとの機能、Plugin Manager Panel など管理用のパネルの表示 |
 | [Panel](commands-panel.md) | パネルの表示／非表示、画面レイアウトの変更 |
 | [Workspace](commands-workspace.md) | ウィンドウの画面レイアウト、データベースとフォルダ、検索の保存と切り替え |

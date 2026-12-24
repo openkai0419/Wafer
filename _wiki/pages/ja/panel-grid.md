@@ -35,7 +35,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ **Reset Scale** について、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.scale_reset)」をご覧ください。
 
-※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更や並べ替えのあとにどのファイルを画面に残すかを選択できます。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#keep-position)」をご覧ください。
+※ メニューの **Widgets › GridViewer › Keep Position** から、サイズの変更やソートのあとにどのファイルを画面に残すかを選択できます。くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#keep-position)」をご覧ください。
 
 ![サムネイルを拡大・縮小したところ](zoom)
 
@@ -91,7 +91,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 
 ※ additional_layout のレイアウトのうち、Justified (Optimized)・Partition (Aspect) は初期設定では使えません。[Plugin Manager Panel](panel-plugin-manager.md) で Justified (Optimized) Plugin・Partition (Aspect) Plugin をオンにして **Save** をクリックし、表示された画面で **Restart** をクリックすると使えます。
 
-※ ファイルの並べ替えは Search Panel で行います。くわしくは「[Search Panel](panel-search.md)」をご覧ください。
+※ ファイルのソートは Search Panel で行います。くわしくは「[Search Panel](panel-search.md)」をご覧ください。
 
 ## 自動でスクロールする {#autoscroll data-alias="自動スクロール スライドショー 流す オートスクロール 速さ 速度 ループ 繰り返し speed loop query_on_loop AutoScroll"}
 

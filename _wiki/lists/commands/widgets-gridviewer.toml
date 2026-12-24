@@ -114,7 +114,7 @@ FileViewer Panel の List Mode にある Sync とは別の設定です。サム�
 
 ["Keep Position/"]
 ja = """
-サムネイルサイズやレイアウトを変更したときや、検索・並べ替えでファイルが変わったときに、どのファイルを GridViewer Panel に見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
+サムネイルサイズやレイアウトを変更したときや、検索・ソートでファイルが変わったときに、どのファイルを GridViewer Panel に見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
 
 GridViewer Panel のサイズを変更したときも同じです。Folder Tree Panel でフォルダを切り替えたときは、この設定によらず、最後に選択したファイルまでスクロールします。そのファイルが無ければ先頭を表示します。
 
@@ -125,7 +125,7 @@ FileViewer Panel のファイルに合わせてスクロールする **Sync with
 ja = """
 GridViewer Panel の中央にあったファイルと、先頭から数えて同じ順番のファイルを、同じ位置に表示します。
 
-並べ替えたあとは別のファイルがその位置に来ます。
+ソートしたあとは別のファイルがその位置に来ます。
 """
 
 ["grid.keep_center_path"]

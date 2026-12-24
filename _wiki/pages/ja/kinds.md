@@ -14,7 +14,7 @@ alias: プラグイン 種類 グループ 分類
 | Viewer のサムネイルの表示を変えるもの | [OverlayPlugin](kind-grid_overlay.md) | GridViewer Panel のセルに重ねて描くバッジなどの表示が増える |
 | | [LayoutPlugin](kind-layout.md) | GridViewer Panel のレイアウトが増える |
 | Viewer のクエリを増やすもの | [FilterPlugin](kind-filter.md) | [Search Panel](panel-search.md) の絞り込みの条件が増える |
-| | [SortPlugin](kind-sort.md) | [Search Panel](panel-search.md) と [Query Menu](commands-query.md) の並べ替えのしかたが増える。WebUI の並べ替えの一覧にも出る |
+| | [SortPlugin](kind-sort.md) | [Search Panel](panel-search.md) と [Query Menu](commands-query.md) のソートのしかたが増える。WebUI のソートの一覧にも出る |
 | Viewer の操作を増やすもの | [CommandPlugin](kind-command.md) | [メニュー](menu.md)のコマンドが増える |
 | Viewer の特定のパネルに機能を足すもの | [DataPlugin](kind-key_value_panel.md) | [MetaViewer Panel](panel-meta-viewer.md) の専用のカードが増える |
 | | [RenamePlugin](kind-rename_source.md) | [Batch Renamer Panel](panel-batch-renamer.md) の名前を組み立てる部品が増える |

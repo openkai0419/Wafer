@@ -53,6 +53,7 @@ class DirectoryScanner:
         self._request_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._current_token = CancelToken()
+        self._removal_token = CancelToken()
 
     def start(self):
         self._read_conn = open_readonly(self._db_path)
@@ -301,6 +302,8 @@ class DirectoryScanner:
         return pending
 
     def _submit_remove_excluded(self):
+        self._removal_token.cancel()
+        self._removal_token = CancelToken()
         if not self._exclude_paths and not self._ignore_patterns:
             return
         if not self._read_conn:
@@ -312,7 +315,7 @@ class DirectoryScanner:
         to_remove = [p for p in all_paths if self._is_excluded(p)]
         if not to_remove:
             return
-        token = self._current_token
+        token = self._removal_token
         chunks = list(chunked(to_remove, _CHUNK))
         last_idx = len(chunks) - 1
         with self._progress.open("remove_excluded", len(to_remove)) as ticket:

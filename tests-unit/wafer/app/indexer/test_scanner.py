@@ -46,6 +46,24 @@ def test_dropping_an_exclusion_rescans_the_roots(tmp_path):
     assert scanner.request_scan.call_count == 2
 
 
+def test_removing_newly_excluded_files_survives_the_rescan_of_a_dropped_exclusion(tmp_path):
+    import sqlite3
+
+    scanner, scheduler, _, _ = _make_scanner(tmp_path)
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        conn.execute("INSERT INTO sources (source, hash_id) VALUES (?, 0)", (normalize_path("/a/c/x.png"),))
+    scanner.start()
+    scanner._roots = ["/a"]
+    scanner.set_exclusions(["/a/b"], [])
+    scanner.set_exclusions(["/a/c"], [])
+    removal = scheduler.submit.call_args.args[0]
+    assert removal.name == "delete_sources"
+    assert not removal.cancel_token.is_cancelled
+    scanner.set_exclusions([], [])
+    assert removal.cancel_token.is_cancelled
+    scanner.stop()
+
+
 def test_scan_directory_skips_files_matching_ignore_pattern(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scan_dir = tmp_path / "data"

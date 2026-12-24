@@ -6,7 +6,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, G, THEMES, annotate, around, click_ring, cursor, load, mat, poster, record, video
+from wikitools.shoot.compose import COLUMN, G, Move, annotate, around, load, mat, mouse_film, record
 from wikitools.shoot.frame import viewer
 from wikitools.shoot.photos import photo
 
@@ -136,31 +136,12 @@ def next_film() -> None:
     def spot(side):  # 2x px on the mat: the middle of a half of the FileViewer
         return (G * 2 + (cx - ox + cw * (0.75 if side == "next" else 0.25)) * 2 * k, G * 2 + (cy - oy + ch * 0.5) * 2 * k)
 
-    arrow = cursor()
     pos = spot("next")
-    plan = [(0, pos, pos, False, 1.2)]  # (frame, cursor from, cursor to, click ring, seconds)
+    plan = [Move(0, pos, pos, 1.2)]
     for i, step in enumerate(STEPS[1:], 1):
         to = spot(step)
         if to != pos:
-            plan.append((i - 1, pos, to, False, 0.5))
-        plan += [(i - 1, to, to, True, 0.18), (i, to, to, False, 1.0)]
+            plan.append(Move(i - 1, pos, to, 0.5))
+        plan += [Move(i - 1, to, to, 0.18, click=True), Move(i, to, to, 1.0)]
         pos = to
-    for theme in THEMES:
-        frames = [mat(viewer_of(i), theme) for i in range(len(STEPS))]
-        first = True
-        with video(f"next{theme}", frames[0].size, fps=FPS) as write:
-            for i, p0, p1, click, seconds in plan:
-                m = round(seconds * FPS)
-                for j in range(m):
-                    t = (j + 1) / m
-                    e = t * t * (3 - 2 * t)
-                    x, y = p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e
-                    frame = frames[i].copy()
-                    if click:
-                        r = click_ring(10 + 22 * t)
-                        frame.paste(r, (int(x - 100), int(y - 100)), r)
-                    frame.paste(arrow, (int(x), int(y)), arrow)
-                    if first:
-                        poster(frame, f"next{theme}")
-                        first = False
-                    write(frame)
+    mouse_film("next", lambda theme: [mat(viewer_of(i), theme) for i in range(len(STEPS))], plan, FPS)

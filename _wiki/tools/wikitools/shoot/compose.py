@@ -8,6 +8,7 @@ import subprocess
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -322,3 +323,61 @@ def click_ring(r: float) -> Image.Image:
     layer = Image.new("RGBA", (200, 200))
     ImageDraw.Draw(layer).ellipse((100 - r, 100 - r, 100 + r, 100 + r), outline=(255, 255, 255, 230), width=5)
     return layer
+
+
+class Move(NamedTuple):
+    """One stretch of a mouse film: `frame` shows while the mouse goes from `start` to `end` (2x px on the picture, eased) in
+    `seconds`; `click` spreads the ring of a click round `end`; `lit` is for the caller's keys below the picture."""
+
+    frame: int
+    start: tuple[float, float]
+    end: tuple[float, float]
+    seconds: float
+    click: bool = False
+    lit: bool = False
+
+
+class Script:
+    """Builds the plan of a mouse film step by step, the mouse going on from where it stopped; frames are counted from 0."""
+
+    def __init__(self, rest: tuple[int, int], move: float = 0.6, ring: float = 0.18):
+        self.here, self.plan, self.move, self.ring = rest, [], move, ring
+
+    def hold(self, frame: int, seconds: float) -> None:
+        self.plan.append(Move(frame, self.here, self.here, seconds))
+
+    def go(self, frame: int, to: tuple[int, int], seconds: float | None = None) -> None:
+        self.plan.append(Move(frame, self.here, to, self.move if seconds is None else seconds))
+        self.here = to
+
+    def click(self, frame: int, to: tuple[int, int], times: int = 1) -> None:
+        self.go(frame, to)
+        self.plan += [Move(frame, to, to, self.ring / times, click=True)] * times
+
+
+def mouse_film(name: str, frames: Callable[[str], list[Image.Image]], plan: list[Move], fps: int = 30, under: Callable[[Image.Image, str, Move, int, int], None] | None = None) -> None:
+    """media/<name>{theme}.mp4 and its poster: frames(theme) are the matted pictures; the arrow of the mouse moves over them
+    by `plan`. under(frame, theme, move, j, m) may draw more on the j-th of the m frames of a move (keys below the picture)."""
+    arrow = cursor()
+    for theme in THEMES:
+        pictures = frames(theme)
+        with video(f"{name}{theme}", pictures[0].size, fps=fps) as write:
+            first = True
+            for move in plan:
+                m = round(move.seconds * fps)
+                for j in range(m):
+                    t = (j + 1) / m
+                    e = t * t * (3 - 2 * t)
+                    x = move.start[0] + (move.end[0] - move.start[0]) * e
+                    y = move.start[1] + (move.end[1] - move.start[1]) * e
+                    frame = pictures[move.frame].copy()
+                    if move.click:
+                        ring = click_ring(10 + 22 * t)
+                        frame.paste(ring, (int(x - 100), int(y - 100)), ring)
+                    frame.paste(arrow, (int(x), int(y)), arrow)
+                    if under:
+                        under(frame, theme, move, j, m)
+                    if first:
+                        poster(frame, f"{name}{theme}")
+                        first = False
+                    write(frame)

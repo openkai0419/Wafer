@@ -3,27 +3,25 @@ lead: 追加したフォルダのファイルから、名前・日時・サイ�
 
 ## 収集した情報を見る {#view data-alias="見る 情報 file source 折りたたむ 検索欄 絞り込む コピー MetaViewer"}
 
-ファイルの情報は、[MetaViewer Panel](panel-meta-viewer.md) で見られます。[GridViewer Panel](panel-grid.md) でファイルをダブルクリックして表示すると、そのファイルの情報が表示されます。
+[GridViewer Panel](panel-grid.md) でファイルをダブルクリックすると、そのファイルの情報が [MetaViewer Panel](panel-meta-viewer.md) に表示されます。
 
-情報はまとまりごとに並びます。**file** と **source** は、どのファイルにもあるまとまりです（名前・パス・サイズ・日時など）。ほかのまとまりは、情報を集めたプラグインごとに並びます。まとまりの名前（1）をクリックすると、折りたたみと展開が切り替わります。
+情報はまとまりごとに並びます。**file** と **source** はどのファイルにもあるまとまり（名前・パス・サイズ・日時など）、**tag**・**meta** は自分で追加する情報、ほかは情報を集めたプラグインごとのまとまりです。
 
-検索欄（2）のあるまとまりでは、入力した文字で項目と値を絞り込めます。
+まとまりの名前（1）をクリックすると、折りたたみと展開が切り替わります。まとまりによっては名前の下に検索欄（2）があり、文字を入力すると、項目と値を絞り込めます。
 
 ※ 検索欄のあるまとまりでは、行を右クリックすると、項目名や値をコピーできます。
 
-※ 収集した情報は、[Search Panel](panel-search.md) で検索する情報として選択できます。くわしくは「[検索・絞り込み](search.md#keys)」をご覧ください。
+※ 収集した情報は、[Search Panel](panel-search.md) で検索に使えます。くわしくは「[検索・絞り込み](search.md#keys)」をご覧ください。
 
 ![MetaViewer Panel。1 はまとまりの名前、2 は検索欄](meta_view)
 
-## タグとメタデータの違い {#kinds data-alias="タグ メタデータ Tag Metadata 違い 印 色 緑 青 tag meta コピー パス"}
+## タグとメタデータを見分ける {#kinds data-alias="タグ メタデータ Tag Metadata 違い 印 色 緑 青 tag meta コピー パス"}
 
-自分でファイルに付ける情報には、タグとメタデータの 2 種類があります。MetaViewer Panel では、**tag** と **meta** のまとまりに並びます。
+自分でファイルに付ける情報には、タグとメタデータがあります。タグは中身が同じファイルすべて（コピーしたファイルなど）に付き、メタデータはそのパスのファイルだけに付きます。
 
-タグは、中身が同じファイルすべて（コピーしたファイルなど）に付きます。メタデータは、そのパスのファイルだけに付きます。
+MetaViewer Panel では、まとまりの名前の左の印で見分けます。▼ の右の緑の印（1）はタグと同じく中身に付く情報、青の印（2）はメタデータと同じくパスに付く情報です。
 
-まとまりの名前の左の印で、どちらの種類の情報かが分かります。▼ の右の緑の印（1）はタグと同じく中身に付く情報、青の印（2）はメタデータと同じくパスに付く情報です。この印は、収集した情報のまとまり（**color** など）にも付きます。
-
-※ **tag**・**meta** の印の右上の橙の四角は、自分で追加するまとまりの印です。
+※ この印は、収集した情報のまとまり（**color** など）にも付きます。**tag**・**meta** の印の右上の橙の四角は、自分で項目を追加するまとまりの印です。
 
 ※ Metadata Filter Panel などの画面の名前の Metadata は、収集した情報も含む、ファイルの情報全体を指します。
 
@@ -31,33 +29,47 @@ lead: 追加したフォルダのファイルから、名前・日時・サイ�
 
 ## 収集に使うプラグインを選ぶ {#collectors data-alias="プラグイン 収集 有効 無効 オン オフ データベースごと Collector Parser Collectors Default for New Databases Per-Database Assignment Delete data"}
 
-情報を集めるのは [CollectorPlugin](kind-collector.md)、集めた情報から別の情報を作るのは [ParserPlugin](kind-parser.md) です。どれを使うかを、データベースごとに選択できます。
+情報を集めるプラグインを、データベースごとにオン・オフできます。
 
-[メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択し、[Plugin Manager Panel](panel-plugin-manager.md) の下にある **Collectors** Tab を表示します。**Per-Database Assignment**（1）で、データベースの列（画像では Photos）のチェックを付け外しします。
+1. [メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択する
+2. [Plugin Manager Panel](panel-plugin-manager.md) の下半分の **Collectors** Tab を表示する
+3. **Per-Database Assignment**（1）で、データベースの列（画像では Photos）のチェックを付け外しする
+4. **Save**（2）をクリックする
 
-**Save**（2）をクリックすると変更が保存され、再起動の確認の画面が表示されます。確認の画面の **Restart** をクリックすると Wafer が再起動し、変更が反映されます。
+    ※ チェックを外したときは、**Confirm Disable** の画面が表示されます。**Delete data** で始まる項目にチェックを付けずに **Confirm** をクリックすると、収集した情報は残ります。
+
+5. **Restart Required** の画面の **Restart** をクリックする
+
+Wafer が再起動し、チェックを付けたプラグインで情報を集めます。
 
 ※ 新しく追加するデータベースで使うプラグインは、上の **Default for New Databases** で選択します。
 
-※ チェックを外して保存するときは、確認の画面が表示されます。**Delete data** で始まる項目にチェックを付けて **Confirm** をクリックすると、そのプラグインがそのデータベースで収集した情報が消えます。チェックを付けなければ情報は残り、もう一度チェックを付けるとそのまま使えます。
-
-※ CollectorPlugin・ParserPlugin は、拡張機能をインストールすると増えます。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
+※ プラグインは、拡張機能をインストールすると増えます。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
 ![Plugin Manager Panel の Collectors Tab。1 は Per-Database Assignment、2 は Save](meta_collectors)
 
 ## 記録する項目を選ぶ {#filter data-alias="記録 項目 キー 除外 要らない 不要 歯車 Blacklist Whitelist ブラックリスト ホワイトリスト Filter Mode Block Re-collect Delete existing filtered data Metadata Filter"}
 
-収集する情報のうち、記録する項目を選択できます。MetaViewer Panel の右上の歯車（1）をクリックすると、[Metadata Filter Panel](panel-metadata-filter.md) が表示されます。
+収集する情報のうち、記録しない項目を選択できます。
 
-上のタブ（2）でプラグインを選択し、**Filter Mode**（3）を選択します。**Blacklist (block selected)** では **Block**（4）にチェックを付けた項目を記録せず、**Whitelist (use selected only)** ではチェックを付けた項目だけを記録します。
+1. MetaViewer Panel の右上の歯車（1）をクリックする
 
-**Save**（5）をクリックすると、確認の画面が表示されます。もう一度 **Save** をクリックすると保存されます。
+    [Metadata Filter Panel](panel-metadata-filter.md) が表示されます。
 
-※ 確認の画面の **Delete existing filtered data** は、記録しなくなった項目の情報を消します。**Re-collect** は、そのプラグインで収集し直して、記録するようになった項目を加えます。どちらも、変えた内容に合わせて初めからチェックが付いています。情報を残したいときは、チェックを外して **Save** をクリックします。
+2. 上のタブ（2）でプラグインを選択する
+3. **Filter Mode**（3）で **Blacklist (block selected)** を選択する
 
-※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
+    ※ **Whitelist (use selected only)** を選択すると、**Block** の欄が **Use** になり、チェックを付けた項目だけを記録します。
 
-※ 設定は、すべてのデータベースで共通です。Search Panel の **Filter**（検索する情報を選ぶ）とは別の設定で、ここで外した項目は記録されません。
+4. 記録しない項目の **Block**（4）にチェックを付ける
+5. **Save**（5）をクリックする
+6. 確認の画面の **Save** をクリックする
+
+    ※ 確認の画面では、記録しなくなった項目の情報を消す **Delete existing filtered data** に、初めからチェックが付いています。情報を残したいときは、チェックを外します。
+
+チェックを付けた項目は、以降は記録されなくなります。
+
+※ 設定は、すべてのデータベースで共通です。Search Panel の **Filter**（「[検索する情報を選ぶ](search.md#keys)」）とは別の設定です。
 
 ※ [メニュー](menu.md)の [**Widgets › Metadata Filter**](commands-widgets.md#setting.metadata_filter) を選択しても表示されます。
 
@@ -65,32 +77,50 @@ lead: 追加したフォルダのファイルから、名前・日時・サイ�
 
 ## タグ・メタデータを追加する {#add data-alias="追加 付ける タグ メタデータ Add tag or metadata Type Key Value"}
 
-ファイルに、タグとメタデータを追加できます。MetaViewer Panel の右上の ＋（1）をクリックすると、**Add tag or metadata** の画面が表示されます。
+1. MetaViewer Panel の右上の ＋ をクリックする
+2. **Type** でタグ（**Tag (links to filehash)**）かメタデータ（**Metadata (links to path)**）を選択する
 
-**Type**（2）でタグ（**Tag (links to filehash)**）かメタデータ（**Metadata (links to path)**）を選択します。**Key**（3）に項目名、**Value**（4）に値を入力し、**Save**（5）をクリックすると追加されます。
+    ※ 初めは **Tag (links to filehash)** が選択されています。
 
-※ 追加した項目は、Search Panel で検索する情報として選択できます。
+3. **Key** に項目名を入力する
+4. **Value** に値を入力する
+5. **Save** をクリックする
 
-![MetaViewer Panel の ＋ と、クリックすると表示される Add tag or metadata の画面](meta_add)
+MetaViewer Panel に表示しているファイルの **tag** か **meta** のまとまりに、追加した項目が並びます。
+
+※ 追加した項目も、Search Panel で検索に使えます。
+
+![MetaViewer Panel の ＋ から、Key に flower、Value に tulip を入力して追加すると、tag のまとまりに並ぶところ](meta_add)
 
 ## 値を変更する・上書きされないようにする {#edit data-alias="編集 変更 書き換え ロック 上書き 固定 Lock Unlock Edit"}
 
-検索欄のあるまとまり（**tag**・**meta** と、**exiftool** など収集した情報のまとまり）の値を変更できます。行をダブルクリックすると、値を変更する画面が表示されます。
+1. 検索欄のあるまとまり（**tag**・**meta** や **exiftool** など）の行をダブルクリックする
+2. **Value** の値を書き換える
 
-**Value**（1）の値を書き換えます。**Lock**（2）にチェックを付けると、収集し直してもその値は上書きされません。**Save**（3）をクリックすると、変更が保存されます。
+    ※ **Lock** にチェックを付けると、収集し直してもその値は上書きされません。
 
-※ 行を右クリックし、メニューの **Edit…** を選択しても表示されます。同じメニューの **Lock**・**Unlock** でも、**Lock** を付け外しできます。
+3. **Save** をクリックする
 
-![MetaViewer Panel の行をダブルクリックすると表示される画面。1 は Value、2 は Lock、3 は Save](meta_edit)
+その行の値が変わります。
+
+※ 行を右クリックし、メニューの **Edit…** を選択しても、同じ画面が表示されます。**Lock**・**Unlock** も同じメニューにあります。
+
+![tag の flower の行をダブルクリックし、Value を rose に書き換えて保存するところ](meta_edit)
 
 ## タグ・メタデータを消す {#delete data-alias="削除 消す 取り除く Delete Only from this file From All databases + filter"}
 
-タグ・メタデータと、収集した情報の項目を消せます。値を変更する画面の **Delete** をクリックすると、確認の画面が表示されます。**Only from this file** をクリックすると、そのファイルの項目が消えます（タグは、中身が同じファイルからも消えます）。
+1. 消す行をダブルクリックする
 
-※ **Lock** した値は消せません。先に、行を右クリックし、メニューの **Unlock** を選択します。
+    ※ **Lock** した値は消せません。先に、行を右クリックし、メニューの **Unlock** を選択します。
 
-※ 行を右クリックし、メニューの **Delete…** を選択しても、確認の画面が表示されます。
+2. **Delete** をクリックする
 
-※ **From All databases + filter** は、タグ・メタデータでは押せません。収集した情報の項目でクリックすると、すべてのデータベースからその項目が消え、それからは記録されなくなります（Metadata Filter Panel の設定が変わります）。
+3. 確認の画面の **Only from this file** をクリックする
 
-![値を変更する画面の Delete と、クリックすると表示される確認の画面](meta_delete)
+そのファイルから、その項目が消えます。タグは、中身が同じファイルからも消えます。
+
+※ 行を右クリックし、メニューの **Delete…** を選択しても消せます。
+
+※ 収集した情報の項目は、確認の画面の **From All databases + filter** で、すべてのデータベースから消せます。その項目は「記録する項目を選ぶ」の記録しない項目に加わります。
+
+![tag の flower の行をダブルクリックし、Delete と Only from this file をクリックして消すところ](meta_delete)

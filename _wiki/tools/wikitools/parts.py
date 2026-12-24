@@ -281,11 +281,14 @@ class Converter:
                     rest.append(child)
                 else:
                     main.append(child)
-            span = element("span", strip(main))
-            span.children += [element("small", strip(p)) for p in small]
-            span.children += rest
-            self.inline(span.children)
-            li.children = [element("i", [str(number)], class_="n"), span]
+            notes = [p for p in small if is_note(element("p", p))]
+            body = element("div", strip(main))
+            body.children += [element("small", strip(p)) for p in small if not is_note(element("p", p))]
+            if notes:  # a note under a step stays with it, styled as the section's notes
+                body.children.append(element("div", [element("p", strip(p)) for p in notes], class_="notes"))
+            body.children += rest
+            self.inline(body.children)
+            li.children = [element("i", [str(number)], class_="n"), body]
             number += 1
 
     def table(self, table):

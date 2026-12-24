@@ -100,10 +100,21 @@ def test_steps_number_and_small():
     html = render(text).html
     assert '<ol class="steps">' in html
     assert (
-        '<li><i class="n">1</i><span><b>Install</b> をクリックする'
-        "<small>再起動後に…</small></span></li>" in html
+        '<li><i class="n">1</i><div><b>Install</b> をクリックする'
+        "<small>再起動後に…</small></div></li>" in html
     )
-    assert '<li><i class="n">2</i><span>次へ</span></li>' in html
+    assert '<li><i class="n">2</i><div>次へ</div></li>' in html
+
+
+def test_steps_note_under_a_step():
+    """A ※ under a step stays with that step, styled as the section's notes; the steps after it go on numbering."""
+    text = "## S {#s}\n\n1. 開く\n2. **Save** をクリックする\n\n    ※ 確認の画面が出ます。\n\n    ※ 2 つ目。\n\n3. 閉じる\n\n※ 節全体の注。\n"
+    html = squash(render(text).html)
+    assert (
+        '<li><i class="n">2</i><div><b>Save</b> をクリックする'
+        '<div class="notes"><p>※ 確認の画面が出ます。</p><p>※ 2 つ目。</p></div></div></li>' in html
+    )
+    assert '<li><i class="n">3</i><div>閉じる</div></li></ol><div class="notes"><p>※ 節全体の注。</p></div>' in html
 
 
 def test_inline_number():
@@ -200,7 +211,7 @@ def test_toc_lists_sections_in_order():
 
 def test_tight_step_keeps_space_between_inline_parts():
     html = render("## S {#s}\n\n1. **A** **B** 末尾\n").html
-    assert "<span><b>A</b> <b>B</b> 末尾</span>" in html
+    assert "<div><b>A</b> <b>B</b> 末尾</div>" in html
 
 
 def test_image_mixed_with_text_raises():

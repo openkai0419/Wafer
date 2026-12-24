@@ -42,6 +42,7 @@ TREE_DEPTH = 12
 SHAPE_TOLERANCE = 0.02  # a picture shows a window when its sides are that window's times one scale, give or take rounding
 PER_MONITOR_AWARE_V2 = -4
 SWP_NOZORDER_NOACTIVATE = 0x0014
+SPI_GETWORKAREA = 0x0030
 PRINT_FULL_CONTENT = 2
 WINDOW_AT = (20, 20)
 SHADOW_CLASS = "SysShadow"  # the drop shadow Windows draws under a popup: a window of the popup's thread, not of the app
@@ -266,10 +267,17 @@ class App:
     def title(self) -> str:
         return dict(top_windows())[self.window()].removeprefix(WINDOW_PREFIX)
 
-    def size(self, w: int, h: int, hwnd: int | None = None) -> None:
-        """The outer size of the Viewer window (or of hwnd) in screen px."""
-        user32().SetWindowPos(hwnd or self.window(), 0, *WINDOW_AT, w, h, SWP_NOZORDER_NOACTIVATE)
+    def size(self, w: int, h: int, hwnd: int | None = None, at: tuple[int, int] = WINDOW_AT) -> None:
+        """The outer size of the Viewer window (or of hwnd) in screen px, its top left at `at`."""
+        user32().SetWindowPos(hwnd or self.window(), 0, *at, w, h, SWP_NOZORDER_NOACTIVATE)
         time.sleep(1.5)
+
+    def to_right_edge(self) -> None:
+        """The Viewer window against the right of the screen's work area, so a menu opened near its right opens leftward."""
+        area = wt.RECT()
+        user32().SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(area), 0)
+        left, top, right, bottom = self.window_bounds()
+        self.size(right - left, bottom - top, at=(area.right - (right - left), WINDOW_AT[1]))
 
     def size_window(self, title: str, w: int, h: int) -> None:
         """The outer size of the Viewer's window with this title (a floating panel)."""

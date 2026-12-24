@@ -3,16 +3,22 @@ of the Plugin Manager, the window that adds a tag."""
 
 import time
 
+from PIL import Image
+
 from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import G, annotate, around, load, record, scene
+from wikitools.shoot.compose import G, Script, annotate, around, load, mat, mouse_film, popup_over, record, scene
 from wikitools.shoot.photos import photo
 
 SHOTS = ["meta_view", "meta_kinds", "meta_collectors", "meta_filter", "meta_add", "meta_edit", "meta_delete"]
+FILM = (678, 430)  # CSS px of a film: the MetaViewer at its right, the FileViewer beside it; the text column less its mat
+DIALOG_TOP = 60  # CSS px from the film's top to a window the MetaViewer opens, laid in the middle
+FPS, FIRST, MOVE, RING, PER_KEY, OPENED, LAST = 30, 1.2, 0.6, 0.18, 0.14, 0.5, 2.0  # s: the first picture, a move of the mouse, a click's ring, a letter, a window just opened, the result
 H, V = scenes.H, scenes.V
 LAYOUT = split(H, (190, 430, 360), split(V, (54, 566), "Toolbar", "Folder Tree"), split(V, (24, 596), "Search", "GridViewer"), split(V, (60, 560), "FileViewer", "MetaViewer"))
 PHOTO = 1015  # orange tulips in 2025 Flowers
 ADDED = (("Tag (links to filehash)", "flower", "tulip"), ("Metadata (links to path)", "album", "Spring walk"))  # (Type, Key, Value)
+FILM_TAG, CHANGED = ADDED[0], "rose"  # the tag the films add, change to CHANGED and delete
 ADD_DIALOG = ("ScopedSearchKvAddDialog", "Add tag or metadata")  # its class and title
 ADD_SIZE = (960, 560)  # screen px of the window that adds a tag: its value box is tall by default
 LISTS = "SearchableMetaWidget"  # a section of the MetaViewer that has a search field; tag and meta come first
@@ -70,18 +76,18 @@ def toggle(app: App, card: list) -> None:
     time.sleep(1)
 
 
-def first_row(app: App) -> tuple[int, int]:
-    """The middle of the first row of the topmost section that has a search field."""
-    g = app.geo()
+def first_row(g: dict) -> tuple[int, int]:
+    """Where the first row of the topmost section that has a search field is clicked: a third into it, CSS px."""
     section = min(g[LISTS], key=lambda b: b[1])
     x, y, w, _ = next(b for b in g["QListView"] if section[1] <= b[1] < section[1] + section[3])[:4]
     return x + w // 3, y + 8
 
 
 def tagged(app: App) -> None:
-    """The MetaViewer of a photo with ADDED put on it through its +, the source section folded so that they show:
-    shots/meta_view.png, and the window of the first one filled in: shots/meta_add.png. Both are deleted again through
-    their rows and source unfolded, so no other shot shows them."""
+    """The films of a tag (FILM_TAG) added, its value changed and the tag deleted, each step's MetaViewer and window shot
+    (shots/<step>.png, add_steps(), edit_steps(), delete_steps()); between them the metadata of ADDED is put on too, and the
+    MetaViewer with both is shot (shots/meta_view.png). The source section stays folded so that they show; then the
+    metadata is deleted again and source unfolded, so no other shot shows them."""
     if "meta_view" in app.taken:
         return
     app.at_scale(2.0)
@@ -91,54 +97,103 @@ def tagged(app: App) -> None:
     app.open(photo(PHOTO), wait=2.5)
     app.idle()
     added = []
+    toggle(app, cards(app)[1])
     try:
-        for k, (kind, key, value) in enumerate(ADDED):
-            app.mouse("MainWindow", *middle(header_add(app.geo())))
-            modal(app, ADD_DIALOG[1])
-            app.op("modal_input", field="Type:", value=kind)
-            app.op("modal_input", field="Key:", value=key)
-            app.op("modal_input", field="Value:", value=value)
-            if k == 0:
-                app.size_window(ADD_DIALOG[1], *ADD_SIZE)
-                app.shot("meta_add", ADD_DIALOG[0])
-            app.op("modal_click", text="Save")
-            added.append(key)
-            time.sleep(2)
-            app.idle()
-        toggle(app, cards(app)[1])
-        time.sleep(1)
+        shoot_add(app)
+        added.append(FILM_TAG[1])
+        kind, key, value = ADDED[1]
+        open_add(app)
+        for field, text in (("Type:", kind), ("Key:", key), ("Value:", value)):
+            app.op("modal_input", field=field, value=text)
+        save(app)
+        added.append(key)
         app.shot("meta_view")
-        edited(app, added[0])
-        added.pop(0)
+        shoot_edit(app)
+        shoot_delete(app)
+        added.remove(FILM_TAG[1])
     finally:
         source = cards(app)[1]
         if source[3] < FOLDED:
             toggle(app, source)
-        remove(app, added)
+        remove(app, added)  # tag rows come first, so the film's tag goes before the metadata
     app.clear_query()
+
+
+def add_steps() -> list[tuple[str, str, str]]:
+    """The window that adds a tag as the film shows it, as (shot, Key, Value): empty, the key typed, then the value."""
+    _, key, value = FILM_TAG
+    return [("add_0", "", ""), *[(f"add_k{n}", key[:n], "") for n in range(1, len(key) + 1)], *[(f"add_v{n}", key, value[:n]) for n in range(1, len(value) + 1)]]
+
+
+def edit_values() -> list[str]:
+    """The value as the film of changing it shows it: the old one cleared letter by letter, the new one typed."""
+    old, new = FILM_TAG[2], CHANGED
+    return [old[:n] for n in range(len(old), -1, -1)] + [new[:n] for n in range(1, len(new) + 1)]
+
+
+def open_add(app: App) -> None:
+    app.mouse("MainWindow", *middle(header_add(app.geo())))
+    modal(app, ADD_DIALOG[1])
+
+
+def save(app: App) -> None:
+    app.op("modal_click", text="Save")
+    time.sleep(2)
+    app.idle()
+
+
+def shoot_add(app: App) -> None:
+    """The MetaViewer before (shots/add_before.png) and after (shots/add_after.png) FILM_TAG is added through its +, and the
+    window that adds it at each step of add_steps()."""
+    app.shot("add_before")
+    open_add(app)
+    app.size_window(ADD_DIALOG[1], *ADD_SIZE)
+    app.op("modal_input", field="Type:", value=FILM_TAG[0])
+    for name, key, value in add_steps():
+        if key:
+            app.op("modal_input", field="Key:" if not value else "Value:", value=value or key)
+        app.shot(name, ADD_DIALOG[0])
+    save(app)
+    app.shot("add_after")
+
+
+def shoot_edit(app: App) -> None:
+    """The MetaViewer before (shots/edit_before.png) and after (shots/edit_after.png) the value of FILM_TAG changes to CHANGED
+    through the window its row opens, and that window at each value of edit_values() (shots/edit_<n>.png)."""
+    app.shot("edit_before")
+    edit_window(app, FILM_TAG[1])
+    app.size_window(f"Edit metadata - {FILM_TAG[1]}", *ADD_SIZE)
+    for n, value in enumerate(edit_values()):
+        if n:
+            app.op("modal_input", field="Value:", value=value)
+        app.shot(f"edit_{n}", EDIT_DIALOG)
+    save(app)
+    app.shot("edit_after")
+
+
+def shoot_delete(app: App) -> None:
+    """The MetaViewer before (shots/delete_before.png) and after (shots/delete_after.png) FILM_TAG is deleted from this file
+    through the window its row opens (shots/delete_window.png) and the question its Delete asks (shots/delete_ask.png)."""
+    app.shot("delete_before")
+    edit_window(app, FILM_TAG[1])
+    app.size_window(f"Edit metadata - {FILM_TAG[1]}", *ADD_SIZE)
+    app.shot("delete_window", EDIT_DIALOG)
+    app.op("modal_click", text="Delete")
+    modal(app, DELETE_DIALOG[1])
+    app.shot("delete_ask", DELETE_DIALOG[0])
+    app.op("modal_click", text="Only from this file")
+    time.sleep(2)
+    app.idle()
+    app.shot("delete_after")
 
 
 def edit_window(app: App, key: str) -> None:
     """Double-clicks the first row and checks that it opened the window that edits `key`."""
-    app.mouse("MainWindow", *first_row(app), kind="double")
+    app.mouse("MainWindow", *first_row(app.geo()), kind="double")
     state = scenes.wait_menu(app)
     if not state or state["title"] != f"Edit metadata - {key}":
         app.close_menus()
         raise RuntimeError(f"the topmost row is not {key!r} ({state and state['title']!r} opened); it stays on {photo(PHOTO).name}")
-
-
-def edited(app: App, key: str) -> None:
-    """The window that edits `key` (shots/meta_edit.png) and the question its Delete asks (shots/meta_delete.png); the key is
-    deleted from this file only."""
-    edit_window(app, key)
-    app.size_window(f"Edit metadata - {key}", *ADD_SIZE)
-    app.shot("meta_edit", EDIT_DIALOG)
-    app.op("modal_click", text="Delete")
-    modal(app, DELETE_DIALOG[1])
-    app.shot("meta_delete", DELETE_DIALOG[0])
-    app.op("modal_click", text="Only from this file")
-    time.sleep(2)
-    app.idle()
 
 
 def remove(app: App, keys: list[str]) -> None:
@@ -171,9 +226,9 @@ def compose() -> None:
     kinds_picture()
     collectors_picture()
     filter_picture()
-    add_picture()
-    edit_picture()
-    delete_picture()
+    add_film()
+    edit_film()
+    delete_film()
 
 
 def ring_of(b, ox: float = 0, oy: float = 0, pad: float = 2) -> tuple:
@@ -265,59 +320,6 @@ def filter_picture() -> None:
     scene("meta_filter", *size, [(strip, *strip_at), (window, wx, wy)], draw, 630)
 
 
-def add_picture() -> None:
-    """The top of the MetaViewer above the window its + opens: the + (1), Type (2), Key (3), Value (4), Save (5)."""
-    data, dialog = record("meta_add"), load("meta_add")
-    strip, strip_at, dialog_at, size, (sx, sy) = strip_above(dialog, STRIP_GAP)
-    dw, dh = dialog.width // 2, dialog.height // 2
-    fields = [data["QComboBox"][0], data["QLineEdit"][0], data["QPlainTextEdit"][0]]
-    save = next(b for b in data["QPushButton"] if b[4] == "Save")
-    lift = (-9, -3, -15.5)  # the numbers of Type and Key stand close: Type's goes up, so they keep apart
-
-    def draw(p):
-        one = ring_of(tool(0), sx - strip_at[0], sy - strip_at[1])
-        pen.loop(p, *one, 640)
-        pen.note(p, 1, size[0] - G + 24, one[1] + one[3] / 2 - 15.5, one, 641)
-        right = dialog_at[0] + dw + 24
-        for n, (b, up) in enumerate(zip(fields, lift), start=2):
-            r = ring_of(b, -dialog_at[0], -dialog_at[1], 1)
-            pen.loop(p, *r, 640 + n * 10)
-            pen.note(p, n, right, r[1] + r[3] / 2 - 15.5 + up, r, 641 + n * 10)
-        five = ring_of(save, -dialog_at[0], -dialog_at[1], 3)
-        pen.loop(p, *five, 700)
-        pen.note(p, 5, five[0] - 24, dialog_at[1] + dh + 18, five, 701)
-
-    scene("meta_add", *size, [(strip, *strip_at), (dialog, *dialog_at)], draw, 640)
-
-
-def edit_picture() -> None:
-    """The window a double-click on a row opens: Value (1), Lock (2), Save (3); its Delete is not ringed."""
-    data = record("meta_edit")
-    im = load("meta_edit")
-    w, h = im.width / 2, im.height / 2
-    value = data["QPlainTextEdit"][0]
-    lock = data["QCheckBox"][0]
-    save = next(b for b in data["QPushButton"] if b[4] == "Save")
-
-    def draw(note, box):
-        one, two, three = ring_of(value), ring_of(lock), ring_of(save, pad=3)
-        for r in (one, two, three):
-            box(*r)
-        note(1, w + 24, one[1] + one[3] / 2 - 15.5, one)
-        note(2, two[0] - 24, h + 18, two)
-        note(3, three[0] - 24, h + 18, three)
-
-    annotate(im, "meta_edit", 710, draw)
-
-
-def delete_picture() -> None:
-    """The window a double-click on a row opens, its Delete not ringed, above the question that Delete asks."""
-    edit, ask = load("meta_edit"), load("meta_delete")
-    ew, eh, aw, ah = edit.width // 2, edit.height // 2, ask.width // 2, ask.height // 2
-    ask_at = (G + ew - aw, G + eh + STRIP_GAP)
-    scene("meta_delete", ew + 2 * G, ask_at[1] + ah + G, [(edit, G, G), (ask, *ask_at)])
-
-
 def collectors_picture() -> None:
     """The Collectors tab of the Plugin Manager and the buttons below it: Per-Database Assignment (1) and Save (2); Default for
     New Databases above them is left unmarked."""
@@ -340,3 +342,121 @@ def collectors_picture() -> None:
         note(2, ring[0] - 24, h + 18, ring)
 
     annotate(im, "meta_collectors", 90, draw)
+
+
+class Film:
+    """The pictures of a MetaViewer film: the window cut to FILM round the MetaViewer, with a window it opened laid in the
+    middle, and over that the question it asked. Places are 2x px on the matted frame."""
+
+    def __init__(self, before: str):
+        self.data = record(before)
+        x, y, w, _ = self.data["MetaViewerWidget"][0][:4]
+        self.box = (x + w - FILM[0], y, FILM[0], FILM[1])
+        self.pictures: list[tuple[str, tuple[str, ...]]] = []  # (the main window's shot, the windows over it)
+        _, (self.ox, self.oy) = around(load(before), self.box, FILM)
+
+    def add(self, shot: str, *windows: str) -> int:
+        self.pictures.append((shot, windows))
+        return len(self.pictures) - 1
+
+    def dialog_at(self, name: str, over: str | None = None) -> tuple[int, int]:
+        """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it."""
+        w, h = (v // 2 for v in load(name).size)
+        if over is None:
+            return round((G + (FILM[0] - w) / 2) * 2), (G + DIALOG_TOP) * 2
+        (ux, uy), (uw, uh) = self.dialog_at(over), (v // 2 for v in load(over).size)
+        return round(ux + (uw - w)), round(uy + (uh - h))
+
+    def frames(self, theme: str) -> list[Image.Image]:
+        out, cut = [], {}
+        for shot, windows in self.pictures:
+            if shot not in cut:
+                cut[shot] = around(load(shot), self.box, FILM)[0]
+            frame = mat(cut[shot], theme)
+            for k, name in enumerate(windows):
+                popup_over(frame, load(name), *self.dialog_at(name, windows[k - 1] if k else None))
+            out.append(frame)
+        return out
+
+    def spot(self, x: float, y: float) -> tuple[int, int]:
+        """The main window's CSS px to 2x px on the mat."""
+        return round((G + x - self.ox) * 2), round((G + y - self.oy) * 2)
+
+    def at(self, name: str, b: list, over: str | None = None) -> tuple[int, int]:
+        """The middle of a widget `b` of the window `name` (its CSS px), on the mat."""
+        x, y = self.dialog_at(name, over)
+        return round(x + (b[0] + b[2] / 2) * 2), round(y + (b[1] + b[3] / 2) * 2)
+
+    def row(self) -> tuple[int, int]:
+        return self.spot(*first_row(self.data))
+
+    def rest(self) -> tuple[int, int]:
+        return self.spot(self.box[0] + FILM[0] * 0.25, self.box[1] + FILM[1] * 0.75)
+
+
+def button(name: str, text: str) -> list:
+    return next(b for b in record(name)["QPushButton"] if b[4] == text)
+
+
+def add_film() -> None:
+    """The + clicked, the key and the value typed into the window it opens, Save clicked; the tag shows in tag."""
+    film, steps = Film("add_before"), add_steps()
+    s = Script(film.rest(), MOVE, RING)
+    before = film.add("add_before")
+    s.hold(before, FIRST)
+    s.click(before, film.spot(*middle(header_add(film.data))))
+    windows = {name: film.add("add_before", name) for name, _, _ in steps}
+    first = steps[0][0]
+    s.hold(windows[first], OPENED)
+    s.click(windows[first], film.at(first, record(first)["QLineEdit"][0]))
+    typed = first
+    for name, _, value in steps[1:]:
+        if len(value) == 1:  # the key is whole: a click in Value
+            s.click(windows[typed], film.at(first, record(first)["QPlainTextEdit"][0]))
+        s.hold(windows[name], PER_KEY)
+        typed = name
+    last = steps[-1][0]
+    s.click(windows[last], film.at(last, button(last, "Save")))
+    after = film.add("add_after")
+    s.hold(after, LAST)
+    s.go(after, film.rest())
+    mouse_film("meta_add", film.frames, s.plan, FPS)
+
+
+def edit_film() -> None:
+    """A double-click on the tag's row, its value cleared and CHANGED typed in the window it opens, Save clicked."""
+    film, values = Film("edit_before"), edit_values()
+    s = Script(film.rest(), MOVE, RING)
+    before = film.add("edit_before")
+    s.hold(before, FIRST)
+    s.click(before, film.row(), times=2)
+    windows = [film.add("edit_before", f"edit_{n}") for n in range(len(values))]
+    s.hold(windows[0], OPENED)
+    s.click(windows[0], film.at("edit_0", record("edit_0")["QPlainTextEdit"][0]))
+    for frame in windows[1:]:
+        s.hold(frame, PER_KEY)
+    last = f"edit_{len(values) - 1}"
+    s.click(windows[-1], film.at(last, button(last, "Save")))
+    after = film.add("edit_after")
+    s.hold(after, LAST)
+    s.go(after, film.rest())
+    mouse_film("meta_edit", film.frames, s.plan, FPS)
+
+
+def delete_film() -> None:
+    """A double-click on the tag's row, Delete in the window it opens, Only from this file in the question; the tag is gone."""
+    film = Film("delete_before")
+    s = Script(film.rest(), MOVE, RING)
+    before = film.add("delete_before")
+    s.hold(before, FIRST)
+    s.click(before, film.row(), times=2)
+    window = film.add("delete_before", "delete_window")
+    s.hold(window, OPENED)
+    s.click(window, film.at("delete_window", button("delete_window", "Delete")))
+    ask = film.add("delete_before", "delete_window", "delete_ask")
+    s.hold(ask, OPENED)
+    s.click(ask, film.at("delete_ask", button("delete_ask", "Only from this file"), "delete_window"))
+    after = film.add("delete_after")
+    s.hold(after, LAST)
+    s.go(after, film.rest())
+    mouse_film("meta_delete", film.frames, s.plan, FPS)

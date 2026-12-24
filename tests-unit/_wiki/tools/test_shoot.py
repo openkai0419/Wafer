@@ -670,3 +670,11 @@ def test_a_window_laid_over_a_cut_stands_in_its_middle_or_from_its_left_when_wid
     G, top = compose.G, compose.WINDOW_TOP
     x = (film.width - width * 2) // 2 if left == "middle" else (G + top) * 2
     assert film.window_at("opened") == (x, (G + top) * 2)
+
+
+def test_a_popup_stands_where_it_opened_from_its_window(tmp_path, monkeypatch):
+    shots(tmp_path, monkeypatch, window=(400, 300), dialog=(200, 100), listing=(80, 40))
+    film = compose.Dialogs("window", (0, 0, 400, 300), top=40)
+    film.offsets["listing"] = (30, 50)
+    x, y = film.dialog_at("dialog")
+    assert film.dialog_at("listing", "dialog") == (x + 30, y + 50)

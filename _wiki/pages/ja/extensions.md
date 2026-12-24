@@ -47,7 +47,7 @@ Wafer が再起動し、チェックを付けたプラグインが使われま�
 
 ※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[ファイル情報の収集](metadata.md#collectors)」をご覧ください。
 
-![Plugin Manager Panel でプラグインのチェックを外し、Save と Restart をクリックすると、Wafer が再起動するところ](plugin_settings)
+![Plugin Manager Panel でプラグインにチェックを付け、Save と Restart をクリックすると、Wafer が再起動するところ](plugin_settings)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 

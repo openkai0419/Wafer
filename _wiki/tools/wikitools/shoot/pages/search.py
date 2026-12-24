@@ -37,7 +37,7 @@ COMBINED = [
 ]
 OFF = [*COMBINED[:2], {**COMBINED[2], "enabled": False}]  # the last filter turned off through the menu of its row
 FLOW_LAYOUT = split(V, (90, 434), "Search", split(H, (170, 508), "Folder Tree", "GridViewer"))  # room for three rows
-ADD_MENU, OP_LIST = scenes.MENU, "QFrame"  # the menu of the +, the window of the list of a combo box (a row's join, GLOB or LIKE)
+ADD_MENU, OP_LIST = scenes.MENU, scenes.COMBO_LIST  # the menu of the +, the list of a combo box (a row's join, GLOB or LIKE)
 OPS = ("AND", "OR", "NOT")  # the list of a row's join, top to bottom
 MODES = ("GLOB", "LIKE")  # the list of the gear's box, top to bottom
 KEY, DEFAULT_KEY = "name", "path"  # the key the film of the keys chooses; the one the Search looks in by default, put back after
@@ -446,15 +446,8 @@ class StepFilm(Layers):
     def item(self, name: str, text: str) -> tuple[int, int]:
         """The middle of an item of the step's popup: a menu's action by its text, or a row of the list of joins."""
         if text in OPS:
-            return self.inside(name, list_row(record(name)["layers"][0][0], OPS, text))
+            return self.inside(name, scenes.list_row(record(name)["layers"][0][0], OPS, text))
         return self.inside(name, scenes.menu_item(record(name)["layers"][0][0], text))
-
-
-def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:
-    """The row `text` of the list of a combo box (CSS px of its window), its rows being `rows` top to bottom."""
-    x, y, w, h = next(boxes for kind, boxes in record(shot).items() if kind.endswith("ListView"))[0][:4]
-    row = h / len(rows)
-    return (x, y + row * rows.index(text), w, row)
 
 
 class StepScript(Script):
@@ -542,7 +535,7 @@ def case_film() -> None:
     s.hold(film.at("case_1"), POPUP_REST)
     s.click(film.at("case_1"), film.inside("case_1", record("case_gear_0")["QComboBox"][0]))
     s.hold(film.at("case_2"), POPUP_REST)
-    s.click(film.at("case_2"), film.inside("case_2", list_row("case_list_0", MODES, "LIKE"), k=1))
+    s.click(film.at("case_2"), film.inside("case_2", scenes.list_row("case_list_0", MODES, "LIKE"), k=1))
     s.hold(film.at("case_3"), STEP_REST)
     s.click(film.at("case_3"), film.middle(field(record("case_3"))))
     for shot in typed[1:]:

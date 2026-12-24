@@ -4,6 +4,9 @@ import json
 import time
 from collections.abc import Callable
 
+import numpy as np
+from PIL import Image
+
 from playwright.sync_api import sync_playwright
 
 from wafer.core.logs import AppLogger
@@ -212,9 +215,7 @@ def plugin_manager(app: App) -> None:
     if "plugin_install" in app.taken:
         return
     app.at_scale(2.0)
-    app.go("setting.plugin_manager")
-    time.sleep(3)
-    app.idle()
+    show_window(app, "Plugin Manager", "setting.plugin_manager")
     app.size_window("Plugin Manager", *PLUGIN_MANAGER)
     real = plugin_states(app)
     app.shot("plugin_manager", "FloatingWindow", depth=PLUGIN_DEPTH)
@@ -243,8 +244,44 @@ MENU_TRIES = 3
 MENU = "StickyMenu"  # the class of every menu the Viewer and the Tray open
 MENU_BUTTON = (18, 47)  # the menu button at the top left of the Viewer window, in CSS px
 OPENED = 1.5  # s for a popup to show after its click
+COMBO_LIST = "QFrame"  # the window of the list a combo box opens
+CHECK_SQUARE, CHECKED_LEVEL = 16, 100  # CSS px of a check box's square; its mean gray: about 177 checked, 30 empty
 MENU_SLACK = 24  # how far, in screen px, a menu may stand from where it should: the click, or the right edge of its menu
 TRAY_MENU_AT = (900, 500)  # high enough on the screen for the whole menu to open below it
+
+
+def restart(app: App) -> None:
+    """Wafer quit and started again: a saved plugin setting takes effect, and no call to restart is left over. The Plugin
+    Manager is shut first, as the profile would open it again."""
+    shut_window(app, "Plugin Manager", "setting.plugin_manager")
+    app.stop()
+    app.start(app.scale)
+    app.idle()
+
+
+def show_window(app: App, title: str, command: str) -> None:
+    """The floating window `title` opened by its command, which shuts it when it is open."""
+    if not app.titled(title):
+        app.go(command)
+        time.sleep(3)
+    app.idle()
+
+
+def shut_window(app: App, title: str, command: str) -> None:
+    if app.titled(title):
+        app.go(command)
+        time.sleep(1)
+
+
+def is_checked(shot: str, box: list) -> bool:
+    """Whether the check box `box` (CSS px of the shot) shows its check: a checked square is light, an empty one dark."""
+    data = record(shot)
+    s = data.get("scale", 2)
+    x, y = round((box[0] + CHECK_SQUARE / 2) * s), round((box[1] + box[3] / 2) * s)
+    square = np.asarray(Image.open(SHOTS / f"{shot}.png").convert("L"), dtype=float)[y - 8 : y + 8, x - 8 : x + 8]
+    if not square.size:
+        raise RuntimeError(f"{shot}: the check box at {box[:2]} is out of the picture")
+    return square.mean() > CHECKED_LEVEL
 
 
 def wait_menu(app: App, process: str | None = None) -> dict | None:
@@ -356,6 +393,13 @@ def shut(app: App, count: int = 1) -> None:
         app.key("Escape")
         time.sleep(0.5)
     app.close_menus()
+
+
+def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:
+    """The row `text` of the list of a combo box (CSS px of its window), its rows being `rows` top to bottom."""
+    x, y, w, h = next(boxes for kind, boxes in record(shot).items() if kind.endswith("ListView"))[0][:4]
+    row = h / len(rows)
+    return (x, y + row * rows.index(text), w, row)
 
 
 def menu_item(shot: str, text: str) -> list:

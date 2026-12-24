@@ -445,6 +445,7 @@ class Dialogs(Cut):
         super().__init__(first, box, size)
         self.top = top
         self.width = self.cut.width // 2
+        self.offsets: dict[str, tuple[int, int]] = {}  # a popup's place from the top left of the window it opened from, 2x px
         self.pictures: list[tuple[str, tuple[str, ...], float]] = []  # (the window's shot, the windows over it, how far it faded)
 
     def add(self, shot: str, *windows: str) -> int:
@@ -458,8 +459,12 @@ class Dialogs(Cut):
         return list(range(start, len(self.pictures)))
 
     def dialog_at(self, name: str, over: str | None = None) -> tuple[int, int]:
-        """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it."""
+        """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it, a popup
+        (`offsets`) where it opened from that window."""
         w, h = (v // 2 for v in load(name).size)
+        if over is not None and name in self.offsets:
+            (ux, uy), (dx, dy) = self.dialog_at(over), self.offsets[name]
+            return ux + dx, uy + dy
         if over is None:
             return round((G + (self.width - w) / 2) * 2), (G + self.top) * 2
         (ux, uy), (uw, uh) = self.dialog_at(over), (v // 2 for v in load(over).size)

@@ -46,34 +46,38 @@ Wafer が再起動し、チェックを付けたプラグインで情報を集�
 
 ※ プラグインは、拡張機能をインストールすると増えます。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
-![Collectors Tab で Photos の列のチェックを外し、Save・Confirm・Restart をクリックすると、Wafer が再起動するところ](meta_collectors)
+![Collectors Tab で Photos の列にチェックを付け、Save と Restart をクリックすると、Wafer が再起動するところ](meta_collectors)
 
 ## 記録する項目を選ぶ {#filter data-alias="記録 項目 キー 除外 要らない 不要 歯車 Blacklist Whitelist ブラックリスト ホワイトリスト Filter Mode Block Re-collect Delete existing filtered data Metadata Filter"}
 
-収集する情報のうち、記録しない項目を選択できます。
+収集する情報のうち、記録する項目を選択できます。
 
 1. MetaViewer Panel の右上の歯車をクリックする
 
     [Metadata Filter Panel](panel-metadata-filter.md) が表示されます。
 
 2. 上のタブでプラグインを選択する
-3. **Filter Mode** で **Blacklist (block selected)** を選択する
+3. **Filter Mode** で **Whitelist (use selected only)** を選択する
 
-    ※ **Whitelist (use selected only)** を選択すると、**Block** の欄が **Use** になり、チェックを付けた項目だけを記録します。
+    ※ **Blacklist (block selected)** を選択すると、**Use** の欄が **Block** になり、チェックを付けた項目を記録しなくなります。
 
-4. 記録しない項目の **Block** にチェックを付ける
-5. **Save** をクリックする
-6. 確認の画面の **Save** をクリックする
+4. **Uncheck All** をクリックする
+
+    ※ Whitelist を選択すると、初めはすべての項目にチェックが付いています。
+
+5. 記録する項目の **Use** にチェックを付ける
+6. **Save** をクリックする
+7. 確認の画面の **Save** をクリックする
 
     ※ 確認の画面では、記録しなくなった項目の情報を消す **Delete existing filtered data** に、初めからチェックが付いています。情報を残したいときは、チェックを外します。
 
-チェックを付けた項目は、以降は記録されなくなります。
+以降は、チェックを付けた項目だけが記録されます。
 
 ※ 設定は、すべてのデータベースで共通です。Search Panel の **Filter**（「[検索する情報を選ぶ](search.md#keys)」）とは別の設定です。
 
 ※ [メニュー](menu.md)の [**Widgets › Metadata Filter**](commands-widgets.md#setting.metadata_filter) を選択しても表示されます。
 
-![MetaViewer Panel の歯車で Metadata Filter Panel を表示し、プラグインのタブを選択して、項目の Block にチェックを付けて保存するところ](meta_filter)
+![MetaViewer Panel の歯車で Metadata Filter Panel を表示し、プラグインのタブで Whitelist を選択し、Uncheck All のあと項目の Use にチェックを付けて保存するところ](meta_filter)
 
 ## タグ・メタデータを追加する {#add data-alias="追加 付ける タグ メタデータ Add tag or metadata Type Key Value"}
 

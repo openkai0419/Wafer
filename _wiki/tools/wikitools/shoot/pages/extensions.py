@@ -15,7 +15,7 @@ DIALOG_TOP = 300  # CSS px from the top of the Plugin Manager to the window its 
 
 def capture(app: App) -> None:
     scenes.plugin_manager(app)
-    turned_off(app)
+    switched_on(app)
 
 
 def first_plugin(data: dict) -> list:
@@ -31,33 +31,47 @@ def shoot(app: App, name: str) -> None:
     app.shot(name, "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
 
 
-def turned_off(app: App) -> None:
-    """The Plugin Manager as it is (shots/ext_0.png), its first plugin unchecked (ext_1) and the call to restart its Save
-    makes (ext_ask); Not Now, then the plugin is checked and saved again."""
+def open_manager(app: App, name: str) -> None:
+    """The Plugin Manager opened and sized as the films show it: shots/<name>.png."""
+    app.at_scale(2.0)
+    scenes.show_window(app, "Plugin Manager", "setting.plugin_manager")
+    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+    shoot(app, name)
+
+
+def click_and_save(app: App, box: list, save: list) -> None:
+    """A click on a plugin's check box, then on Save: the call to restart is left open."""
+    app.mouse("FloatingWindow", *scenes.middle(box))
+    time.sleep(1)
+    app.mouse("FloatingWindow", *scenes.middle(save))
+    if not scenes.wait_menu(app):
+        raise RuntimeError("the Save of the Plugin Manager asked nothing")
+
+
+def switched_on(app: App) -> None:
+    """The first plugin of the first card turned off and saved before the shots, and Wafer restarted; the Plugin Manager
+    with it off (shots/ext_0.png), the plugin checked (ext_1) and the call to restart its Save makes (ext_ask). Not Now, and
+    Wafer restarted: the plugin is on as before, and no call to restart is left over."""
     if "ext_ask" in app.taken:
         return
-    app.at_scale(2.0)
-    app.go("setting.plugin_manager")
-    time.sleep(3)
-    app.idle()
-    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
-    shoot(app, "ext_0")
-    box = first_plugin(record("ext_0"))
-    save = record("ext_0")["save_btn"][0]
-    for k in range(2):
-        app.mouse("FloatingWindow", *scenes.middle(box))
-        time.sleep(1)
-        if not k:
-            shoot(app, "ext_1")
-        app.mouse("FloatingWindow", *scenes.middle(save))
-        if not scenes.wait_menu(app):
-            raise RuntimeError("the Save of the Plugin Manager asked nothing")
-        if not k:
-            app.shot("ext_ask", "QMessageBox")
+    open_manager(app, "ext_on")
+    if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):  # off already, if a shoot stopped before turning it on
+        click_and_save(app, first_plugin(record("ext_on")), record("ext_on")["save_btn"][0])
         app.op("modal_click", text="Not Now")
-        time.sleep(1)
-    app.go("setting.plugin_manager")
+        scenes.restart(app)
+    open_manager(app, "ext_0")
+    box, save = first_plugin(record("ext_0")), record("ext_0")["save_btn"][0]
+    if scenes.is_checked("ext_0", box):
+        raise RuntimeError("the first plugin is still on")
+    app.mouse("FloatingWindow", *scenes.middle(box))
     time.sleep(1)
+    shoot(app, "ext_1")
+    app.mouse("FloatingWindow", *scenes.middle(save))
+    if not scenes.wait_menu(app):
+        raise RuntimeError("the Save of the Plugin Manager asked nothing")
+    app.shot("ext_ask", "QMessageBox")
+    app.op("modal_click", text="Not Now")
+    scenes.restart(app)
 
 
 def compose() -> None:
@@ -66,18 +80,18 @@ def compose() -> None:
 
 
 def settings_film() -> None:
-    """The first plugin of the first card unchecked, Save clicked and Restart in its call: the window closes as Wafer
+    """The first plugin of the first card, off, checked; Save clicked and Restart in its call: the window closes as Wafer
     restarts."""
     data = record("ext_0")
     im = load("ext_0")
     film = Dialogs("ext_0", (0, 0, im.width / 2, im.height / 2), top=DIALOG_TOP)
     rest = film.spot(im.width / 4, im.height * 0.4)
     s = Script(rest, MOVE, RING)
-    before, unchecked = film.add("ext_0"), film.add("ext_1")
+    before, checked = film.add("ext_0"), film.add("ext_1")
     s.hold(before, FIRST)
     s.click(before, film.middle(first_plugin(data)))
-    s.hold(unchecked, STEP)
-    s.click(unchecked, film.middle(data["save_btn"][0]))
+    s.hold(checked, STEP)
+    s.click(checked, film.middle(data["save_btn"][0]))
     ask = film.add("ext_1", "ext_ask")
     s.hold(ask, OPENED)
     s.click(ask, film.at("ext_ask", next(b for b in record("ext_ask")["QPushButton"] if b[4] == "Restart")))

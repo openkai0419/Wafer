@@ -1,11 +1,14 @@
-"""Collecting the details of files: the MetaViewer with a tag and a metadata added, a collector turned off in the Collectors
-tab of the Plugin Manager, a key blocked in the Metadata Filter, a tag added, changed and deleted."""
+"""Collecting the details of files: the MetaViewer with a tag and a metadata added, a collector turned on in the Collectors
+tab of the Plugin Manager, a key kept in the Metadata Filter, a tag added, changed and deleted."""
 
 import time
 
+import numpy as np
+from PIL import Image
+
 from wikitools.shoot import scenes
 from wikitools.shoot.app import DATABASE, App, split
-from wikitools.shoot.compose import Dialogs, Script, annotate, around, load, mouse_film, record, restarting
+from wikitools.shoot.compose import Dialogs, Script, annotate, around, changed_pixels, load, mouse_film, record, restarting
 from wikitools.shoot.photos import photo
 
 SHOTS = ["meta_view", "meta_kinds", "meta_collectors", "meta_filter", "meta_add", "meta_edit", "meta_delete"]
@@ -39,6 +42,8 @@ TITLE_LEFT, TITLE_WIDTH, TITLE_HEIGHT = 4, 84, 18  # CSS px: the fold arrow, the
 MARK_WIDTH = 28  # CSS px from the left of a title row: the fold arrow and the mark (an arrow from the left can't pass the fold arrow)
 COLOR_ROW = 54  # CSS px: the color section, its title and its row of colors
 FILTER_TAB = 1  # the tab of the Metadata Filter the film chooses: the second plugin
+MODES = ("Blacklist (block selected)", "Whitelist (use selected only)")  # the Filter Mode's list, top to bottom
+MODE = MODES[1]  # the film chooses the keys to keep, as its section does
 ASSIGNMENT = "Per-Database Assignment"
 PLUGIN_TOP = 40  # CSS px from the top of the Collectors tab's film to the windows its Save opens
 
@@ -240,10 +245,25 @@ def tab(data: dict, k: int | str) -> list:
 
 
 def filter_steps(app: App) -> None:
-    """The gear of the MetaViewer clicked (shots/mf_0.png): the Metadata Filter (mf_1), its FILTER_TAB chosen (mf_2), the
-    first key blocked (mf_3), the question its Save asks (mf_ask); cancelled and reverted, so nothing is saved."""
+    """The gear of the MetaViewer clicked (shots/mf_0.png): the Metadata Filter (mf_1), its FILTER_TAB chosen (mf_2), the list
+    of its Filter Mode opened (mf_m and mf_list_0, mf_open recording where both stood), MODE chosen (mf_3), every key
+    unchecked (mf_4), the first key used (mf_5), the question its Save asks (mf_ask); cancelled and reverted, so nothing is
+    saved."""
     if "mf_ask" in app.taken:
         return
+    close_filter(app)
+    try:
+        filtering(app)
+    finally:
+        close_filter(app)
+
+
+def close_filter(app: App) -> None:
+    """The Metadata Filter shut if it is open: left open, the profile opens it again with Wafer."""
+    scenes.shut_window(app, FILTER, "setting.metadata_filter")
+
+
+def filtering(app: App) -> None:
     main_view(app)
     app.shot("mf_0")
     click_in(app, top_tools(app.geo())[2], "MainWindow")
@@ -251,17 +271,44 @@ def filter_steps(app: App) -> None:
     floating(app, "mf_1")
     click_in(app, tab(record("mf_1"), FILTER_TAB))
     floating(app, "mf_2")
-    click_in(app, first_key(record("mf_2")))
+    before = app.open_windows()
+    app.mouse("FloatingWindow", *middle(mode_combo(record("mf_2"))))
+    time.sleep(scenes.OPENED)
+    listing = scenes.popups(app, "mf_list", scenes.COMBO_LIST, before)
+    if len(listing) != 1:
+        app.close_menus()
+        raise RuntimeError(f"the Filter Mode opened {len(listing)} lists")
+    scenes.state(app, "mf_open", scenes.dialog(app, "mf_m", "FloatingWindow"), listing)
+    app.key("Escape")
+    time.sleep(0.5)
+    app.key("Down")  # the list's rows are no widgets; the box keeps the focus and steps to the next mode
+    time.sleep(1)
+    app.idle()
     floating(app, "mf_3")
-    app.mouse("FloatingWindow", *middle(button("mf_3", "Save")))
+    if not changed(load("mf_2"), load("mf_3"), mode_combo(record("mf_3"))):
+        raise RuntimeError(f"the Filter Mode did not change to {MODE!r}")
+    click_in(app, button("mf_3", "Uncheck All"))  # Whitelist starts with every key used
+    floating(app, "mf_4")
+    click_in(app, first_key(record("mf_4")))
+    floating(app, "mf_5")
+    app.mouse("FloatingWindow", *middle(button("mf_5", "Save")))
     if not scenes.wait_menu(app):
         raise RuntimeError("the Save of the Metadata Filter asked nothing")
     app.shot("mf_ask", "FilterSaveConfirmDialog")
     app.op("modal_click", text="Cancel")
     time.sleep(0.5)
-    click_in(app, button("mf_3", "Revert"))
-    app.go("setting.metadata_filter")
-    time.sleep(1)
+    click_in(app, button("mf_5", "Revert"))
+
+
+def mode_combo(data: dict) -> list:
+    """The Filter Mode of a shot of the Metadata Filter: its only combo box (the record holds no text of it)."""
+    return data["QComboBox"][0]
+
+
+def changed(a: Image.Image, b: Image.Image, box: list) -> bool:
+    """Whether the part `box` (CSS px) of two shots of one window differs visibly."""
+    crop = tuple(round(v * 2) for v in (box[0], box[1], box[0] + box[2], box[1] + box[3]))
+    return changed_pixels(np.asarray(a.crop(crop), dtype=np.int16), np.asarray(b.crop(crop), dtype=np.int16)) > 0
 
 
 def first_key(data: dict) -> list:
@@ -278,41 +325,43 @@ def assignment_box(data: dict) -> list:
     return min((b for b in data["QCheckBox"] if column[0] <= b[0] + b[2] / 2 < column[0] + column[2] and b[1] > column[1]), key=lambda b: b[1])
 
 
+def collectors_tab(app: App, name: str) -> None:
+    """The Plugin Manager opened on its Order tab (shots/<name>_s.png, then <name>_0), and its Collectors tab (<name>_1)."""
+    app.at_scale(2.0)
+    scenes.show_window(app, "Plugin Manager", "setting.plugin_manager")
+    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+    floating(app, f"{name}_s")
+    click_in(app, tab(record(f"{name}_s"), "Order"))
+    floating(app, f"{name}_0")
+    click_in(app, tab(record(f"{name}_0"), "Collectors"))
+    floating(app, f"{name}_1")
+
+
 def collectors(app: App) -> None:
-    """The Plugin Manager on its Order tab (shots/coll_0.png), the Collectors tab (coll_1), the first collector of the database
-    unchecked (coll_2), the question Save asks (coll_ask) and Confirm's call to restart (coll_restart); Not Now, then the
-    collector is checked and saved again."""
+    """The first collector of the database turned off and saved before the shots (the data it collected kept), and Wafer
+    restarted; then the Plugin Manager on its Order tab (shots/coll_0.png), the Collectors tab (coll_1), the collector
+    checked (coll_2) and Save's call to restart (coll_restart). Not Now, and Wafer restarted: the collector is on as before."""
     if "coll_restart" in app.taken:
         return
-    app.at_scale(2.0)
-    app.go("setting.plugin_manager")
-    time.sleep(3)
-    app.idle()
-    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
-    floating(app, "coll_s")
-    click_in(app, tab(record("coll_s"), "Order"))
-    floating(app, "coll_0")
-    click_in(app, tab(record("coll_0"), "Collectors"))
-    floating(app, "coll_1")
-    box = assignment_box(record("coll_1"))
-    click_in(app, box)
+    collectors_tab(app, "off")
+    if scenes.is_checked("off_1", assignment_box(record("off_1"))):  # off already, if a shoot stopped before turning it on
+        click_in(app, assignment_box(record("off_1")))
+        app.mouse("FloatingWindow", *middle(record("off_1")["save_btn"][0]))
+        modal(app, "Confirm Disable")
+        app.op("modal_click", text="Confirm")
+        modal(app, "Restart Required")
+        app.op("modal_click", text="Not Now")
+        scenes.restart(app)
+    collectors_tab(app, "coll")
+    if scenes.is_checked("coll_1", assignment_box(record("coll_1"))):
+        raise RuntimeError("the collector is still on")
+    click_in(app, assignment_box(record("coll_1")))
     floating(app, "coll_2")
-    save = record("coll_2")["save_btn"][0]
-    app.mouse("FloatingWindow", *middle(save))
-    modal(app, "Confirm Disable")
-    app.shot("coll_ask", "QDialog")
-    app.op("modal_click", text="Confirm")
+    app.mouse("FloatingWindow", *middle(record("coll_2")["save_btn"][0]))
     modal(app, "Restart Required")
     app.shot("coll_restart", "QMessageBox")
     app.op("modal_click", text="Not Now")
-    time.sleep(1)
-    click_in(app, box)
-    app.mouse("FloatingWindow", *middle(save))
-    modal(app, "Restart Required")
-    app.op("modal_click", text="Not Now")
-    time.sleep(1)
-    app.go("setting.plugin_manager")
-    time.sleep(1)
+    scenes.restart(app)
 
 
 def compose() -> None:
@@ -452,24 +501,34 @@ def delete_film() -> None:
 
 
 def filter_film() -> None:
-    """The gear of the MetaViewer clicked: the Metadata Filter opens; a plugin's tab chosen, its first key blocked, Save
-    clicked and Save in its question."""
+    """The gear of the MetaViewer clicked: the Metadata Filter opens; a plugin's tab chosen, MODE chosen in the Filter Mode,
+    Uncheck All clicked and the first key used, Save clicked and Save in its question."""
     film = Film("mf_0")
+    window, listing = (layer[1] for layer in record("mf_open")["layers"])
+    film.offsets["mf_list_0"] = (listing[0] - window[0], listing[1] - window[1])
     s = Script(film.rest(), MOVE, RING)
     before = film.add("mf_0")
     s.hold(before, FIRST)
     s.click(before, film.middle(top_tools(film.data)[2]))
-    steps = [film.add("mf_0", f"mf_{k}") for k in (1, 2, 3)]
-    s.hold(steps[0], OPENED)
-    s.click(steps[0], film.at("mf_1", tab(record("mf_1"), FILTER_TAB)))
-    s.hold(steps[1], STEP)
-    s.click(steps[1], film.at("mf_2", first_key(record("mf_2"))))
-    s.hold(steps[2], STEP)
-    s.click(steps[2], film.at("mf_3", button("mf_3", "Save")))
-    ask = film.add("mf_0", "mf_3", "mf_ask")
+    opened, chosen = film.add("mf_0", "mf_1"), film.add("mf_0", "mf_2")
+    s.hold(opened, OPENED)
+    s.click(opened, film.at("mf_1", tab(record("mf_1"), FILTER_TAB)))
+    s.hold(chosen, STEP)
+    s.click(chosen, film.at("mf_2", mode_combo(record("mf_2"))))
+    listed = film.add("mf_0", "mf_m", "mf_list_0")
+    s.hold(listed, OPENED)
+    s.click(listed, film.at("mf_list_0", scenes.list_row("mf_list_0", MODES, MODE), "mf_m"))
+    mode, none, used = (film.add("mf_0", f"mf_{k}") for k in (3, 4, 5))
+    s.hold(mode, STEP)
+    s.click(mode, film.at("mf_3", button("mf_3", "Uncheck All")))
+    s.hold(none, STEP)
+    s.click(none, film.at("mf_4", first_key(record("mf_4"))))
+    s.hold(used, STEP)
+    s.click(used, film.at("mf_5", button("mf_5", "Save")))
+    ask = film.add("mf_0", "mf_5", "mf_ask")
     s.hold(ask, OPENED)
-    s.click(ask, film.at("mf_ask", button("mf_ask", "Save"), "mf_3"))
-    after = film.add("mf_0", "mf_3")
+    s.click(ask, film.at("mf_ask", button("mf_ask", "Save"), "mf_5"))
+    after = film.add("mf_0", "mf_5")
     s.hold(after, LAST)
     s.go(after, film.rest())
     mouse_film("meta_filter", film.frames, s.plan, FPS)
@@ -484,21 +543,18 @@ def plugin_tabs(data: dict) -> tuple:
 
 
 def collectors_film() -> None:
-    """The Collectors tab chosen, the first collector of the database unchecked, Save clicked, Confirm in its question and
-    Restart in the next: the window closes as Wafer restarts."""
+    """The Collectors tab chosen, the first collector of the database, off, checked; Save clicked and Restart in its call:
+    the window closes as Wafer restarts."""
     film = Dialogs("coll_0", plugin_tabs(record("coll_1")), top=PLUGIN_TOP)
     rest = film.spot(film.box[0] + film.box[2] * 0.3, film.box[1] + film.box[3] * 0.8)
     s = Script(rest, MOVE, RING)
-    order, chosen, unchecked = (film.add(f"coll_{k}") for k in range(3))
+    order, chosen, checked = (film.add(f"coll_{k}") for k in range(3))
     s.hold(order, FIRST)
     s.click(order, film.middle(tab(record("coll_0"), "Collectors")))
     s.hold(chosen, STEP)
     s.click(chosen, film.middle(assignment_box(record("coll_1"))))
-    s.hold(unchecked, STEP)
-    s.click(unchecked, film.middle(record("coll_2")["save_btn"][0]))
-    ask = film.add("coll_2", "coll_ask")
-    s.hold(ask, OPENED)
-    s.click(ask, film.at("coll_ask", button("coll_ask", "Confirm")))
+    s.hold(checked, STEP)
+    s.click(checked, film.middle(record("coll_2")["save_btn"][0]))
     restart = film.add("coll_2", "coll_restart")
     s.hold(restart, OPENED)
     s.click(restart, film.at("coll_restart", button("coll_restart", "Restart")))

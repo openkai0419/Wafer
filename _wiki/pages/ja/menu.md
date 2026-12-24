@@ -3,11 +3,11 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## メニューを表示する {#open data-alias="メニューを開く 出す 右クリック 右クリックメニュー ハンバーガー 三本線 All Menu menu"}
 
-Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボタンをクリックすると、メニューが表示されます。[GridViewer Panel](panel-grid.md) と [FileViewer Panel](panel-content-viewer.md) では右クリックでも同じメニューを表示できます。
+Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボタンをクリックすると、メニューが表示されます。ファイルが並ぶ [GridViewer Panel](panel-grid.md) と、ファイルを大きく表示する [FileViewer Panel](panel-content-viewer.md) では、右クリックでも同じメニューを表示できます。
 
-※ [Folder Tree Panel](panel-folder-tree.md) では右クリックでフォルダ用のメニューが表示されます。
+※ フォルダが並ぶ [Folder Tree Panel](panel-folder-tree.md) では、右クリックでフォルダ用のメニューが表示されます。
 
-※ メニューの呼び出しはほかのボタンやキーにも割り当てられます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
+※ メニューの呼び出しは、ほかのボタンやキーに割り当てることもできます。くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
 ![メニューボタンをクリックしてメニューを表示したところ](menu)
 
@@ -27,7 +27,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ## オプションを指定して実行する {#options data-alias="オプション 右端 ボタン Execute Save Reset Cancel 保存 設定"}
 
-1. 項目の右にあるボタン（1）をクリックする
+1. 項目（例：**Widgets › GridViewer › AutoScroll**）の右にあるボタン（1）をクリックする
 
     オプションの画面が表示されます。
 
@@ -45,7 +45,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ※ **Save**（3）をクリックすると、オプションが保存されて画面が閉じ、次からはそのオプションで実行されます。**Save** では実行されません。
 
-※ 画像は **Widgets › GridViewer** の **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+※ 画像は **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
 ![Widgets › GridViewer の AutoScroll の項目と、そのオプションの画面。1 は項目の右にあるボタン、2 は Execute、3 は Save](menu_options)
 

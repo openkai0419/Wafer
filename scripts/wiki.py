@@ -117,11 +117,11 @@ def run_check(args: argparse.Namespace) -> int:
 
 def report(findings: list) -> int:
     """Prints the broken rules, then the notices after NOTICE_PREFIX; only a broken rule fails the check."""
-    broken = [f for f in findings if f.stops]
-    told = [f for f in findings if not f.stops]
-    sys.stdout.write("".join(f"{f.page}: {f.rule}: {f.text}\n" for f in broken))
-    sys.stdout.write("".join(f"{NOTICE_PREFIX}{f.page}: {f.rule}: {f.text}\n" for f in told))
-    return 1 if broken else 0
+    errors = [f for f in findings if f.fails]
+    notices = [f for f in findings if not f.fails]
+    sys.stdout.write("".join(f"{f.page}: {f.rule}: {f.text}\n" for f in errors))
+    sys.stdout.write("".join(f"{NOTICE_PREFIX}{f.page}: {f.rule}: {f.text}\n" for f in notices))
+    return 1 if errors else 0
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -135,7 +135,7 @@ def nav_html(groups: list[Group], current: str, toc: list[tuple[str, ...]]) -> s
         here = item.page == current
         sub = ""
         if here and toc:
-            sub = '<ul class="toc">' + "".join(f'<li{" class=sub" if sub else ""}><a href="#{i}">{t}</a></li>' for i, t, *sub in toc) + "</ul>"
+            sub = '<ul class="toc">' + "".join(f'<li{" class=sub" if mark else ""}><a href="#{i}">{t}</a></li>' for i, t, *mark in toc) + "</ul>"
         return f'<li class="page{" here" if here else ""}"><a href="{item.page}.html"{" aria-current=page" if here else ""}>{bilingual(item.ja, item.en)}</a>{sub}</li>'
 
     return "".join(f"<div class=group><h2>{bilingual(g.ja, g.en)}</h2><ul>{''.join(entry(i) for i in g.items)}</ul></div>" for g in groups)

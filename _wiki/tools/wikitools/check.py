@@ -68,7 +68,7 @@ class Finding:
     text: str
 
     @property
-    def stops(self) -> bool:
+    def fails(self) -> bool:
         """A broken rule fails the check; a notice (NOTICES) is only told."""
         return self.rule not in NOTICES
 
@@ -198,7 +198,7 @@ def check_extension_order(page: str, body: Body) -> list[Finding]:
 
 
 def check_text(site: Site, panels: list[dict]) -> list[Finding]:
-    """The links to a part of a page, and on every written page the panel names, and one picture, clip or table beside
+    """The links to a part of a page, and on every written page the panel names, and at most one picture or clip beside
     each heading's text, a clip beside a text that tells of motion, tables of extensions in the contents' order."""
     found = check_links(site)
     for page, body in site.pages.items():

@@ -351,7 +351,7 @@ CLIP = '<figure class="shot"><video src="media/a.mp4" poster="media/a.webp" widt
 @pytest.mark.parametrize("text", ["カーソルを合わせると、そのセルの中で再生が始まります。", "ホイールクリックで自動スクロールします。", "アニメーションが繰り返されます。"])
 def test_a_still_beside_a_text_of_motion_is_told_without_failing(text):
     found = check_text(site_of(f'<section id="s"><h2>見出し</h2><p>{text}</p>{STILL}</section>'), [])
-    assert [(f.rule, f.text.split(":")[0], f.stops) for f in found] == [("動きを説明する見出しの横が静止画", "#s", False)]
+    assert [(f.rule, f.text.split(":")[0], f.fails) for f in found] == [("動きを説明する見出しの横が静止画", "#s", False)]
 
 
 def test_a_plugin_item_is_read_by_its_own_text_and_named_by_its_item():

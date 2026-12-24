@@ -254,6 +254,39 @@ class TestDatabaseManagerWidget:
         dlg._on_save()
         assert not (tmp_path / "del_me.db").exists()
 
+    def test_save_shows_its_notice_on_the_manager(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        notices = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.info", lambda text, source=None, **kw: notices.append((text, source)))
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+
+        dlg._on_save()
+
+        assert notices == [("Database settings saved (1 changed)", dlg)]
+
+    def test_shown_again_it_reads_what_changed_elsewhere(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert [ignored.item(i).text() for i in range(ignored.count())] == [normalize_path("/src/del_me/skip")]
+        assert not dlg.has_changes()
+
+    def test_shown_again_it_keeps_what_is_not_saved(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+        dlg.hide()
+
+        dlg.show()
+
+        sources = dlg._detail_widget._source_list
+        assert "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+
     def test_delete_failure_is_reported(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
         warnings = []

@@ -474,7 +474,7 @@ def test_mouse_input_reaches_its_widget_under_a_window_that_covers_it(monkeypatc
     manager = BindingManager.instance()
     spot = pad.mapToGlobal(QtCore.QPoint(10, 10))
     seen = []
-    qt_inspect._with_cursor_at(spot, pad, lambda: seen.extend([manager.find_binding_widget_at(spot), manager.find_binding_widget_at(spot + QtCore.QPoint(1, 0))]))
+    qt_inspect._as_if_mouse_at(spot, pad, lambda: seen.extend([manager.find_binding_widget_at(spot), manager.find_binding_widget_at(spot + QtCore.QPoint(1, 0))]))
     assert seen == [pad, window]
     assert manager.find_binding_widget_at(spot) is window
 
@@ -1033,3 +1033,18 @@ def test_rescan_extensions_builds_the_cards_again_from_the_disk(qtbot, tmp_path,
 
     assert qt_inspect.rescan_extensions() == 1
     qtbot.waitUntil(lambda: shown() == real)
+
+
+def test_answer_folder_dialog_answers_the_next_folder_dialog_only(qtbot, monkeypatch):
+    opened = []
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getExistingDirectory", staticmethod(lambda *args, **kwargs: opened.append(args) or ""))
+    widget = QtWidgets.QWidget()
+    qtbot.addWidget(widget)
+
+    qt_inspect.answer_folder_dialog("D:/Camera")
+    assert QtWidgets.QFileDialog.getExistingDirectory(widget, "Select folder", "") == "D:/Camera"
+    assert QtWidgets.QFileDialog.getExistingDirectory(widget, "Again") == ""
+
+    assert opened == [(widget, "Again")]
+    assert qt_inspect.folder_dialog_asked() == ["Select folder"]
+    assert qt_inspect.folder_dialog_asked() == []

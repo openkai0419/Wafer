@@ -206,6 +206,17 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if not self._did_auto_select_current_db:
             self._did_auto_select_current_db = True
             self._select_current_db()
+        elif not self.has_changes():  # closed, the panel lives on: the Folder Tree may have added or ignored folders since
+            self._refresh_db_list()
+            self._reread()
+
+    def _reread(self):
+        """The lists as the databases hold them now."""
+        self._snapshot_all()
+        self._detail_widget.reset(self._initial_paths)
+        current = self._db_list.currentItem()
+        if current:
+            self._detail_widget.load(current.text())
 
     def _select_current_db(self):
         name = getattr(InstanceRegistry.instance().get_host_window(), "database_name", None)
@@ -352,12 +363,8 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         node = InstanceRegistry.instance().resolve_node()
         if node and changed:
             node.send("rescan", coalesce=True)
-        self._snapshot_all()
-        self._detail_widget.reset(self._initial_paths)
-        current = self._db_list.currentItem()
-        if current:
-            self._detail_widget.load(current.text())
-        Notifier.info(f"Database settings saved ({len(changed)} changed)", detail=", ".join(sorted(changed)))
+        self._reread()
+        Notifier.info(f"Database settings saved ({len(changed)} changed)", source=self, detail=", ".join(sorted(changed)))
 
     def _on_revert(self):
         if not self.has_changes():

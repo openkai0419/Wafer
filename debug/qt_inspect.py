@@ -30,6 +30,7 @@ PANEL_NAME_PROPERTY = "layout_panel_name"
 KEYABLE_CHARS = frozenset(map(chr, range(0x20, 0x7F)))
 EXTENSION_PACKAGE_PREFIX = "_plugins_"
 TRAY_INSTANCE = "Tray"
+_folder_asked: list[str] = []  # the titles of the folder dialogs answer_folder_dialog answered
 _pressed_widget: dict[str, QtWidgets.QWidget] = {}
 MOUSE_BUTTONS = {
     "left": QtCore.Qt.LeftButton,
@@ -145,6 +146,26 @@ def show_not_installed(extensions: list[str]) -> list[str]:
         card.set_plugins([], None)
         card.set_status(CardStatus.NOT_INSTALLED)
     return sorted(card.folder_name for card in cards)
+
+
+def answer_folder_dialog(path: str) -> None:
+    """The next QFileDialog.getExistingDirectory returns `path` at once instead of opening the system's folder dialog, which
+    no shot can take and the agent cannot answer; folder_dialog_asked tells what title the app gave it."""
+    original = vars(QtWidgets.QFileDialog)["getExistingDirectory"]
+
+    def answer(parent=None, caption="", *args, **kwargs):
+        setattr(QtWidgets.QFileDialog, "getExistingDirectory", original)
+        _folder_asked.append(caption)
+        return path
+
+    setattr(QtWidgets.QFileDialog, "getExistingDirectory", staticmethod(answer))
+
+
+def folder_dialog_asked() -> list[str]:
+    """The titles the folder dialogs answered by answer_folder_dialog were given since the last call, oldest first."""
+    asked = list(_folder_asked)
+    _folder_asked.clear()
+    return asked
 
 
 def rescan_extensions() -> int:
@@ -343,14 +364,15 @@ def mouse(target: str, kind: str = "click", button: str = "left", x: int | None 
     qt_modifiers = _modifiers(modifiers)
     widget, point, receiver, local = _pointer_target(target, x, y)
     receiver, local = _follow_press(kind, widget, point, receiver, local)
-    _later(receiver, lambda: _with_cursor_at(receiver.mapToGlobal(local), receiver, lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
+    _later(receiver, lambda: _as_if_mouse_at(receiver.mapToGlobal(local), receiver, lambda: send(receiver, qt_button, qt_modifiers, local)), f"mouse {kind} {target!r}")
     in_window = widget.mapTo(widget.window(), point)
     return {**_describe(widget), "position": [point.x(), point.y()], "window_position": [in_window.x(), in_window.y()], "deferred": True}
 
 
-def _with_cursor_at(spot: QtCore.QPoint, under: QtWidgets.QWidget, action: Callable[[], Any]) -> None:
-    """QCursor.pos() answers `spot`, and the mouse bindings find `under`, the widget the input went to, at `spot`, while the
-    synthetic input is handled (and the menus it opens stay open), as they would under a real mouse: a menu opened at the
+def _as_if_mouse_at(spot: QtCore.QPoint, under: QtWidgets.QWidget, action: Callable[[], Any]) -> None:
+    """As if the real mouse stood at `spot` over `under` while `action` runs: replaces QCursor.pos (it answers `spot`) and
+    BindingManager.find_binding_widget_at (at `spot` it finds `under`, the widget the input went to), while the synthetic input
+    is handled (and the menus it opens stay open), as they would be under a real mouse: a menu opened at the
     cursor opens where the input went, and a window that covers `under` on the screen (the bindings ask the screen through
     QApplication.widgetAt) does not take the input. The real cursor never moves."""
     real_pos, real_find = vars(QtGui.QCursor)["pos"], BindingManager.find_binding_widget_at

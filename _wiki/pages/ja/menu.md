@@ -27,7 +27,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ## オプションを指定して実行する {#options data-alias="オプション 右端 ボタン Execute Save Reset Cancel 保存 設定"}
 
-1. 項目（例：**Widgets › GridViewer › AutoScroll**）の右にあるボタン（1）をクリックする
+1. 項目（例：**Widgets › GridViewer › AutoScroll**）の右にある四角形のボタン（1）をクリックする
 
     オプションの画面が表示されます。
 
@@ -47,7 +47,7 @@ Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボ�
 
 ※ 画像は **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
 
-![Widgets › GridViewer の AutoScroll の項目と、そのオプションの画面。1 は項目の右にあるボタン、2 は Execute、3 は Save](menu_options)
+![Widgets › GridViewer の AutoScroll の項目と、そのオプションの画面。1 は項目の右にある四角形のボタン、2 は Execute、3 は Save](menu_options)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
 

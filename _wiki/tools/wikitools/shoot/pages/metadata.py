@@ -109,10 +109,11 @@ def tagged(app: App) -> None:
     app.open(photo(PHOTO), wait=2.5)
     app.idle()
     added = []
-    toggle(app, cards(app)[1])
+    source = cards(app)[1]
+    if source[3] >= FOLDED:
+        toggle(app, source)
     try:
-        shoot_add(app)
-        added.append(FILM_TAG[1])
+        shoot_add(app, added)
         kind, key, value = ADDED[1]
         open_add(app)
         for field, text in (("Type:", kind), ("Key:", key), ("Value:", value)):
@@ -154,9 +155,9 @@ def save(app: App) -> None:
     app.idle()
 
 
-def shoot_add(app: App) -> None:
+def shoot_add(app: App, added: list[str]) -> None:
     """The MetaViewer before (shots/add_before.png) and after (shots/add_after.png) FILM_TAG is added through its +, and the
-    window that adds it at each step of add_steps()."""
+    window that adds it at each step of add_steps(); its key goes on `added` as soon as it is saved."""
     app.shot("add_before")
     open_add(app)
     app.size_window(ADD_DIALOG[1], *ADD_SIZE)
@@ -166,6 +167,7 @@ def shoot_add(app: App) -> None:
             app.op("modal_input", field="Key:" if not value else "Value:", value=value or key)
         app.shot(name, ADD_DIALOG[0])
     save(app)
+    added.append(FILM_TAG[1])
     app.shot("add_after")
 
 

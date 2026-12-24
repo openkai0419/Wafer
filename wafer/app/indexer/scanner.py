@@ -82,10 +82,9 @@ class DirectoryScanner:
             self._request_queue.append(("update", paths))
         self._request_event.set()
 
-    def set_exclusions(self, exclude_paths: list[str], ignore_patterns: list[str]):
-        """Set exclude paths and ignore patterns together, submitting a single removal scan. Files let in again come back only
-        by a scan, so dropping an exclusion rescans the roots (a rescan asked with the change, as Save in the Database
-        Manager does, may have run before the change arrived)."""
+    def set_exclusions(self, exclude_paths: list[str], ignore_patterns: list[str]) -> bool:
+        """Set exclude paths and ignore patterns together, submitting a single removal scan. Returns whether an exclusion
+        was dropped: files let in again come back only by a scan, which the caller asks for with the current folders."""
         paths = normalize_prefixes(exclude_paths)
         let_in = bool(set(self._exclude_paths) - set(paths) or set(self._ignore_patterns) - set(ignore_patterns))
         self._exclude_paths = paths
@@ -93,8 +92,7 @@ class DirectoryScanner:
         self._ignore_pattern_re = compile_ignore_patterns(ignore_patterns)
         AppLogger.info(f"[Scanner] Exclusions: {len(self._exclude_paths)} folders, {len(self._ignore_patterns)} patterns")
         self._submit_remove_excluded()
-        if let_in and self._roots:
-            self.request_scan(self._roots)
+        return let_in
 
     def set_parsers(self, parsers: list[tuple[str, tuple[str, ...]]]):
         self._parsers = parsers

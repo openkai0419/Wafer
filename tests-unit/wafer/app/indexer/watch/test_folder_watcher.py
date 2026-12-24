@@ -540,6 +540,43 @@ def test_start_and_refresh_watch_the_existing_roots_and_rescan_all(mock_observer
     assert first == second and len(first) == 2
 
 
+@patch("wafer.app.indexer.watch.folder_watcher.Observer")
+def test_dropping_an_exclusion_with_a_removed_folder_rescans_only_the_new_folders(_mock_observer_cls, tmp_path):
+    from wafer.app.indexer.scanner import DirectoryScanner
+    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
+    from wafer.core.common.paths import normalize_path
+
+    kept, removed = tmp_path / "kept", tmp_path / "removed"
+    scanner = DirectoryScanner(tmp_path / "test.db", MagicMock(), MagicMock(), MagicMock())
+    scanner.request_scan = MagicMock()
+    wf = FolderWatcher(MagicMock(), MagicMock(), scanner, MagicMock())
+    try:
+        wf.set_ignore([str(kept / "skip")], [])
+        wf.start([str(kept), str(removed)])
+        _wait(lambda: scanner.request_scan.call_count == 1)
+        scanner._roots = [normalize_path(str(kept)), normalize_path(str(removed))]
+        wf.start([str(kept)])
+        _wait(lambda: scanner.request_scan.call_count == 2)
+        wf.set_ignore([], [])
+        _wait(lambda: scanner.request_scan.call_count == 3)
+    finally:
+        wf.stop()
+
+    assert [c.args[0] for c in scanner.request_scan.call_args_list[1:]] == [[normalize_path(str(kept))]] * 2
+
+
+def test_an_exclusion_set_before_start_asks_for_no_rescan():
+    from wafer.app.indexer.watch.folder_watcher import FolderWatcher
+
+    scanner = MagicMock()
+    scanner.set_exclusions.return_value = True
+    wf = FolderWatcher(MagicMock(), MagicMock(), scanner, MagicMock())
+    wf.stop()
+    wf.set_ignore([], [])
+
+    assert "rescan" not in [wf._q.get_nowait()[0] for _ in range(wf._q.qsize())]
+
+
 def test_request_cleanup_deletes_orphans_in_the_background():
     from wafer.app.indexer.watch.folder_watcher import FolderWatcher
 

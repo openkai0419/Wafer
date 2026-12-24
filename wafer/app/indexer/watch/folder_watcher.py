@@ -277,7 +277,7 @@ class FolderWatcher:
         self.rescan_all()
 
     def rescan_all(self):
-        self._q.put(("rescan", self._folders))
+        self._q.put(("rescan", None))
 
     def refresh_watch(self):
         self._q.put(("refresh", None))
@@ -285,7 +285,8 @@ class FolderWatcher:
     def set_ignore(self, paths, patterns):
         self._ignore_paths = normalize_prefixes(paths)
         self._ignore_pattern_re = compile_ignore_patterns(patterns)
-        self._scanner.set_exclusions(paths, patterns)
+        if self._scanner.set_exclusions(paths, patterns) and self._folders:
+            self.rescan_all()
 
     def request_cleanup(self):
         self._q.put(("cleanup", None))
@@ -341,8 +342,8 @@ class FolderWatcher:
                     if kind == "refresh":
                         self._start_observer()
                         AppLogger.debug(f"watch refreshed: {len(self._watch_roots)} folders")
-                        kind, data = "rescan", self._folders
-                    self._exec(kind, data)
+                        kind = "rescan"
+                    self._exec(kind, self._folders if kind == "rescan" else None)
                 elif kind == "__stop__":
                     return
             self._notice_folders(acc)

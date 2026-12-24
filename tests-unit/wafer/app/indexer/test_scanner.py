@@ -33,17 +33,14 @@ def test_set_exclusions_sets_both_in_one_call(tmp_path):
     scanner.stop()
 
 
-def test_dropping_an_exclusion_rescans_the_roots(tmp_path):
+def test_set_exclusions_tells_whether_an_exclusion_was_dropped(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
-    scanner._roots = ["/a"]
     scanner.request_scan = MagicMock()
-    scanner.set_exclusions(["/a/b"], ["*cache*"])
-    scanner.set_exclusions(["/a/b", "/a/c"], ["*cache*"])
+    assert not scanner.set_exclusions(["/a/b"], ["*cache*"])
+    assert not scanner.set_exclusions(["/a/b", "/a/c"], ["*cache*"])
+    assert scanner.set_exclusions(["/a/c"], ["*cache*"])
+    assert scanner.set_exclusions(["/a/c"], [])
     scanner.request_scan.assert_not_called()
-    scanner.set_exclusions(["/a/c"], ["*cache*"])
-    scanner.request_scan.assert_called_once_with(["/a"])
-    scanner.set_exclusions(["/a/c"], [])
-    assert scanner.request_scan.call_count == 2
 
 
 def test_removing_newly_excluded_files_survives_the_rescan_of_a_dropped_exclusion(tmp_path):
@@ -53,11 +50,11 @@ def test_removing_newly_excluded_files_survives_the_rescan_of_a_dropped_exclusio
     with sqlite3.connect(tmp_path / "test.db") as conn:
         conn.execute("INSERT INTO sources (source, hash_id) VALUES (?, 0)", (normalize_path("/a/c/x.png"),))
     scanner.start()
-    scanner._roots = ["/a"]
     scanner.set_exclusions(["/a/b"], [])
     scanner.set_exclusions(["/a/c"], [])
     removal = scheduler.submit.call_args.args[0]
     assert removal.name == "delete_sources"
+    scanner.request_scan(["/a"])
     assert not removal.cancel_token.is_cancelled
     scanner.set_exclusions([], [])
     assert removal.cancel_token.is_cancelled

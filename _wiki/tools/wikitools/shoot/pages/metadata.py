@@ -8,7 +8,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import DATABASE, App, split
-from wikitools.shoot.compose import Dialogs, Script, annotate, around, changed_pixels, load, mouse_film, record, restarting
+from wikitools.shoot.compose import Dialogs, Script, annotate, around, changed_pixels, list_row, load, mouse_film, record, restarting
 from wikitools.shoot.photos import photo
 
 SHOTS = ["meta_view", "meta_kinds", "meta_collectors", "meta_filter", "meta_add", "meta_edit", "meta_delete"]
@@ -518,7 +518,7 @@ def filter_film() -> None:
     s.click(chosen, film.at("mf_2", mode_combo(record("mf_2"))))
     listed = film.add("mf_0", "mf_m", "mf_list_0")
     s.hold(listed, OPENED)
-    s.click(listed, film.at("mf_list_0", scenes.list_row("mf_list_0", MODES, MODE), "mf_m"))
+    s.click(listed, film.at("mf_list_0", list_row("mf_list_0", MODES, MODE), "mf_m"))
     mode, none, used = (film.add("mf_0", f"mf_{k}") for k in (3, 4, 5))
     s.hold(mode, STEP)
     s.click(mode, film.at("mf_3", button("mf_3", "Uncheck All")))

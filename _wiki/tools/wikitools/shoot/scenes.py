@@ -426,13 +426,6 @@ def shut(app: App, count: int = 1) -> None:
     app.close_menus()
 
 
-def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:
-    """The row `text` of the list of a combo box (CSS px of its window), its rows being `rows` top to bottom."""
-    x, y, w, h = next(boxes for kind, boxes in record(shot).items() if kind.endswith("ListView"))[0][:4]
-    row = h / len(rows)
-    return (x, y + row * rows.index(text), w, row)
-
-
 def menu_item(shot: str, text: str) -> list:
     """The row of a menu shot that holds the label `text` (CSS px of the menu)."""
     data = record(shot)

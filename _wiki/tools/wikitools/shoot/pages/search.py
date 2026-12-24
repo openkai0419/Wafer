@@ -446,7 +446,7 @@ class StepFilm(Layers):
     def item(self, name: str, text: str) -> tuple[int, int]:
         """The middle of an item of the step's popup: a menu's action by its text, or a row of the list of joins."""
         if text in OPS:
-            return self.inside(name, scenes.list_row(record(name)["layers"][0][0], OPS, text))
+            return self.inside(name, list_row(record(name)["layers"][0][0], OPS, text))
         return self.inside(name, scenes.menu_item(record(name)["layers"][0][0], text))
 
 
@@ -535,7 +535,7 @@ def case_film() -> None:
     s.hold(film.at("case_1"), POPUP_REST)
     s.click(film.at("case_1"), film.inside("case_1", record("case_gear_0")["QComboBox"][0]))
     s.hold(film.at("case_2"), POPUP_REST)
-    s.click(film.at("case_2"), film.inside("case_2", scenes.list_row("case_list_0", MODES, "LIKE"), k=1))
+    s.click(film.at("case_2"), film.inside("case_2", list_row("case_list_0", MODES, "LIKE"), k=1))
     s.hold(film.at("case_3"), STEP_REST)
     s.click(film.at("case_3"), film.middle(field(record("case_3"))))
     for shot in typed[1:]:

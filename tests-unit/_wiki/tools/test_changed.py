@@ -105,3 +105,12 @@ def test_the_theme_or_the_tools_open_every_page(repo, path):
     (repo / path).parent.mkdir(parents=True, exist_ok=True)
     (repo / path).write_text("changed", encoding="utf-8")
     assert changed(repo) is None
+
+
+def test_the_shooting_scripts_open_only_the_changed_pages(repo):
+    script = repo / "_wiki" / "tools" / "wikitools" / "shoot" / "pages" / "view.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("changed", encoding="utf-8")
+    assert changed(repo) == set()
+    (repo / "_wiki" / "pages" / "ja" / "other.md").write_text(page("ほか", "書き直しました。"), encoding="utf-8")
+    assert changed(repo) == {"other"}

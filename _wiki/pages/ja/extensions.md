@@ -3,37 +3,53 @@ lead: 拡張機能をインストールすると、対応するファイル形�
 
 ## 拡張機能をインストールする {#install data-alias="インストール 入れ方 導入 plugin manager プラグイン"}
 
-[メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
+1. [メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択する
 
-1. インストールする拡張機能を探す
+    [Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
 
-    ★ の付いた拡張機能は推奨です。
+2. インストールする拡張機能を探す
 
-2. **Install** をクリックする
+    ※ ★ の付いた拡張機能（1）は推奨です。
 
-    ボタンが **Restart Required** に変わり、押せなくなります。インストールは次の再起動で行われます。
+3. 拡張機能の **Install**（2）をクリックする
 
-3. Plugin Manager Panel の **Restart** をクリックする
+    ボタンが **Restart Required** に変わります。
 
-    再起動後にインストールが始まります。完了まで数分かかる場合があります。
+4. Plugin Manager Panel の **Restart**（3）をクリックする
 
-![Plugin Manager Panel](plugin_manager)
+Wafer が再起動し、インストールが始まります。
 
-## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Save Revert Restart"}
+※ 完了まで数分かかる場合があります。
 
-[Plugin Manager Panel](panel-plugin-manager.md) で、インストールした拡張機能のプラグインを有効にできます。
+![Plugin Manager Panel。1 は推奨の拡張機能、2 は Install、3 は Restart](plugin_manager)
 
-拡張機能のカードには、プラグインの行（1）が並びます。チェックを付けたプラグインが Wafer で使われます。
+## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Save Revert Restart Not Now"}
 
-**Save**（2）をクリックすると変更が保存され、再起動の確認の画面が表示されます。**Restart** をクリックすると Wafer が再起動し、変更が反映されます。
+1. [メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択する
+
+    [Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
+
+    ※ Plugin Manager Panel を表示しているときは要りません。
+
+2. 拡張機能のカードで、プラグインの行（1）のチェックを付け外しする
+
+    ※ 拡張機能には、機能ごとのプラグインが入っています。チェックを外したプラグインは使われません。
+
+3. **Save**（2）をクリックする
+
+    再起動の確認の画面が表示されます。
+
+4. 確認の画面の **Restart** をクリックする
+
+    ※ **Not Now** をクリックしたときは、あとで Plugin Manager Panel の **Restart** をクリックすると反映されます。
+
+Wafer が再起動し、チェックを付けたプラグインが使われます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
-※ 再起動の確認で **Not Now** をクリックしたときは、あとで Plugin Manager Panel の **Restart** をクリックすると反映されます。
-
 ※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[ファイル情報の収集](metadata.md#collectors)」をご覧ください。
 
-![Plugin Manager Panel のプラグインの行と Save](plugin_settings)
+![Plugin Manager Panel。1 はプラグインの行、2 は Save](plugin_settings)
 
 ## 推奨の拡張機能 {#recommended .cards data-alias="必須 推奨 おすすめ まず入れる プラグイン image video animated"}
 

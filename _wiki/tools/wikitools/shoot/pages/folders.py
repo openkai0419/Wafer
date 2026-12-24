@@ -1,5 +1,5 @@
 """Adding folders: the Add Folder button, the bar of a running collection, the Folder Tree's menus, the Database Manager, the
-database selector."""
+buttons and selector of databases."""
 
 import time
 
@@ -9,19 +9,19 @@ from wikitools.shoot import pen, scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, widgets
 from wikitools.shoot.compose import G, annotate, around, load, menu, popup_over, record, scene
 
-SHOTS = ["folder_add", "collecting", "folder_menus", "db_manager", "folder_db"]
+SHOTS = ["folder_add", "collecting", "folder_remove", "folder_ignore", "db_manager", "folder_db_add", "folder_db_switch", "folder_db_delete"]
 TOOLBAR = ("WorkspaceToolbarWidget", "IconButtonBar")  # the Toolbar above the Folder Tree: its two rows of buttons
 DB_TOP = 420  # the CSS y in the Folder Tree where the picture of the database selector starts
 ITEM_Y = 378  # the CSS y of the marked item inside the Folder Tree's menu
 PROGRESS = "ThinProgressBar"
 SHOWN = 0.3  # the share of the collection done when the bar is taken: enough of the bar to see
 COLLECT_TIMEOUT = 120.0
-MENUS_GAP = 28  # CSS px between the two windows of the Folder Tree's menus
-FOOD_ROW = 71  # the CSS y of 2024 Food in the Folder Tree: its photos lie dark beside the menu, under the white arrow 2
+FOOD_ROW = 71  # the CSS y of 2024 Food in the Folder Tree: its photos lie dark beside the menu, under the white arrow
 DB_MANAGER = (1000, 1400)  # the Database Manager's floating window on the screen, frame included
 PATTERN = "*.tmp"  # typed into the Ignore Patterns of the Database Manager for its picture, never saved
 GROUPS = ("Source Folders", "Ignored Folders", "Ignore Patterns")
 DB_DEPTH = 20  # the lists of the Database Manager sit about 16 levels below its window; their rows hold paths to rewrite
+DB_PARTS = {"folder_db_add": (7, 19, -22), "folder_db_delete": (31, 20, 78), "folder_db_switch": (54, 151, 196)}  # the + , the - and the selector: x, width and the arrow's start (CSS px)
 POLL = 0.3  # s between looks at the bar; the collection moves on in steps several seconds apart
 
 
@@ -119,16 +119,22 @@ def compose() -> None:
     top = 62 + DB_TOP
     db, (ox, oy) = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
 
-    def base(note, box):
-        y, h = 532 + 62 - oy, 19
-        for n, (bx, bw, nx) in enumerate(((7, 19, -22), (31, 20, 78), (54, 151, 196)), 1):
-            ring = (bx - ox - 1, y - 2, bw + 2, h + 4)
-            box(*ring)
-            note(n, nx - ox, 558 + 62 - oy + 30, ring)
-
-    annotate(db, "folder_db", 90, base)
+    for name, part in DB_PARTS.items():
+        annotate(db, name, 90, db_part(part, ox, oy))
     tree_menus()
     manager()
+
+
+def db_part(part: tuple[int, int, int], ox: float, oy: float):
+    """The drawing of one part below the Folder Tree, ringed and pointed at from below: x, width and the arrow's start."""
+    bx, bw, nx = part
+    ring = (bx - ox - 1, 532 + 62 - oy - 2, bw + 2, 19 + 4)
+
+    def draw(note, box):
+        box(*ring)
+        note(None, nx - ox, 558 + 62 - oy + 30, ring)
+
+    return draw
 
 
 def collecting_bar() -> None:
@@ -154,20 +160,18 @@ def with_menu(shot: str, corner: tuple[int, int]) -> tuple[Image.Image, float, f
 
 
 def tree_menus() -> None:
-    """The menus of a parent folder (1, Remove from view) and of a folder in it (2, Ignore this folder) side by side, each
-    item ringed and pointed at from the outer side."""
-    (a, ax, ay), (b, bx, by) = with_menu("fmenu", (280, 500)), with_menu("smenu", (300, 570))
-    left, right = G, G + a.width // 2 + MENUS_GAP
-    w, h = right + b.width // 2 + G, G + max(a.height, b.height) // 2 + G
+    """The menu of a parent folder with Remove from view ringed, and of a folder in it with Ignore this folder ringed, each
+    pointed at from the outer side."""
+    for name, shot, corner, item_w, side in (("folder_remove", "fmenu", (280, 500), 112, -1), ("folder_ignore", "smenu", (300, 570), 104, 1)):
+        im, x, y = with_menu(shot, corner)
+        w, h = G + im.width // 2 + G, G + im.height // 2 + G
 
-    def draw(p):
-        for n, (x, y, item_w, side) in enumerate(((left + ax, G + ay, 112, -1), (right + bx, G + by, 104, 1)), 1):
-            ring_x, ring_y = x + 30, y + ITEM_Y
-            ring = (ring_x, ring_y, item_w, 22)
-            pen.loop(p, *ring, 120 + n)
-            pen.note(p, n, G / 2 if side < 0 else w - G / 2, ring_y + 11 - 15.5, ring, 130 + n)
+        def draw(p, x=x, y=y, item_w=item_w, side=side, w=w):
+            ring = (G + x + 30, G + y + ITEM_Y, item_w, 22)
+            pen.loop(p, *ring, 121)
+            pen.note(p, None, G / 2 if side < 0 else w - G / 2, ring[1] + 11 - 15.5, ring, 131)
 
-    scene("folder_menus", w, h, [(a, left, G), (b, right, G)], draw, 120)
+        scene(name, w, h, [(im, G, G)], draw, 120)
 
 
 def manager() -> None:

@@ -1,5 +1,5 @@
 title: ファイルの表示
-lead: バックグラウンドで収集したファイルとその情報を、Viewer で表示できます。
+lead: 追加したフォルダのファイルと、収集した情報を、Viewer で表示できます。
 
 ## Viewer の画面 {#panels .stack data-alias="パネル 画面 部分 名前 Toolbar FolderTree Search GridViewer FileViewer MetaViewer"}
 
@@ -22,7 +22,12 @@ Viewer の画面はいくつかのパネルでできています。パネルご�
 
 ## 次・前のファイルを表示する {#next data-alias="前後 次 前 送る 戻る 矢印 キー クリック 切り替え"}
 
-初期設定では GridViewer Panel に並んでいる順に FileViewer Panel で次・前のファイルを表示できます。FileViewer Panel にカーソルを合わせて ↓ キーを押すと次のファイル、↑ キーを押すと前のファイルを表示します。FileViewer Panel の右半分をクリックすると次のファイル、左半分をクリックすると前のファイルに切り替わります。
+FileViewer Panel で、GridViewer Panel に並んでいる順に次・前のファイルを表示できます。
+
+- 次のファイル：FileViewer Panel の右半分をクリックするか、↓ キーを押します。
+- 前のファイル：FileViewer Panel の左半分をクリックするか、↑ キーを押します。
+
+※ キーは、FileViewer Panel にカーソルを合わせて押します。
 
 ![FileViewer Panel の右半分と左半分をクリックして次・前のファイルを表示したところ](next)
 
@@ -36,7 +41,7 @@ FileViewer Panel はファイルの種類に合わせた拡張機能で表示し
 | 動画<br>（MP4・MKV・WebM・AVI・MOV など） | [video](extension-video.md#viewer-video) | 開くと自動で再生<br>ホイールで音量を変更<br>ホイールクリックで再生／一時停止<br>マウスを動かすと操作バーを表示 |
 | アニメーション画像<br>（動く GIF・WebP、拡張子が .apng の APNG） | [animated](extension-animated.md) | 開くと自動で繰り返し再生<br>拡大・移動・一時停止はできない |
 
-※ 拡張機能の image をインストールしていないと、画像はサムネイル用の小さいもので表示されます。video をインストールしていないと、動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
+※ 拡張機能 image をインストールしていないと、画像はサムネイル用の小さいもので表示されます。video をインストールしていないと、動画は再生できません。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
 
 ## FileViewer Panel で操作する {#controls data-alias="スライドショー 大きく 全画面 最大化 Space"}
 
@@ -47,6 +52,6 @@ FileViewer Panel では次の操作ができます。
 | Space キー | FileViewer Panel だけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
 | [メニュー](menu.md)の [**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を選択 | スライドショーを開始<br>もう一度選択すると止まる |
 
-※ キーの操作はカーソルのあるパネルに効きます。
+※ キーは、FileViewer Panel にカーソルを合わせて押します。
 
 ※ くわしくは「[FileViewer Panel](panel-content-viewer.md)」をご覧ください。

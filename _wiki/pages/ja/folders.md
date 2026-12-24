@@ -3,56 +3,116 @@ lead: 追加したフォルダと、バックグラウンドで収集したフ�
 
 ## フォルダを追加する {#add data-alias="追加 登録 フォルダを開く 読み込み Add Folder"}
 
-[Toolbar Panel](panel-toolbar.md) の **Add Folder** ボタンをクリックします。フォルダを選択する画面が開くので、追加するフォルダを選択します。追加したフォルダ（親フォルダ）は [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並びます。Folder Tree Panel でフォルダをクリックすると、そのフォルダから収集したファイルが [GridViewer Panel](panel-grid.md) に表示されます。くわしくは「[検索・絞り込み](search.md#folder)」をご覧ください。
+1. [Toolbar Panel](panel-toolbar.md) の **Add Folder** ボタンをクリックする
 
-※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択すると、同じように追加できます。
+    フォルダを選択する画面が表示されます。
+
+2. 追加するフォルダを選択する
+
+追加したフォルダ（親フォルダ）が [Folder Tree Panel](panel-folder-tree.md) のいちばん上の階層に並び、収集が始まります。
+
+※ Folder Tree Panel でフォルダをクリックすると、そのフォルダのファイルが [GridViewer Panel](panel-grid.md) に表示されます。くわしくは「[検索・絞り込み](search.md#folder)」をご覧ください。
+
+※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択しても追加できます。
 
 ![Toolbar Panel の Add Folder ボタン](folder_add)
 
 ## 収集の進み具合を確認する {#progress data-alias="収集 バックグラウンド 進み具合 進捗 スキャン インデックス 状況 バー 反映 監視"}
 
-収集はバックグラウンドで自動で進みます。そのあいだもほかの操作を続けられます。収集中は Toolbar Panel のアイコンボタンの並びのすぐ上に、細いバーが表示されます。バーにカーソルを合わせると、収集した件数と全体の件数が表示されます。
+収集はバックグラウンドで進み、そのあいだもほかの操作を続けられます。収集中は、Toolbar Panel のボタンの 2 段の間に細いバーが表示されます。バーにカーソルを合わせると、収集した件数と全体の件数が表示されます。
 
-エクスプローラーなどでフォルダの中のファイルを追加・変更すると、自動で収集し直されます。
+※ エクスプローラーなどでフォルダの中のファイルを追加・変更すると、自動で収集し直されます。
 
 ※ 収集される情報について、くわしくは「[ファイル情報の収集](metadata.md)」をご覧ください。
 
 ![収集中に Toolbar Panel に表示されるバー](collecting)
 
-## 親フォルダを外す・一部のフォルダを除外する {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 取り消す サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Remove from view Ignore this folder"}
+## 親フォルダを外す {#remove data-alias="親フォルダ 追加したフォルダ ルート 外す 削除 取り消す Remove from view"}
 
-Folder Tree Panel で親フォルダ（追加したフォルダ）を右クリックし、メニューの **Remove from view**（1）を選択すると、親フォルダを外せます。親フォルダの中のフォルダを右クリックし、メニューの **Ignore this folder**（2）を選択すると、そのフォルダを収集の対象から除外できます。どちらも確認の画面が表示されるので、**Remove** か **Ignore** をクリックします。
+1. Folder Tree Panel で、親フォルダ（追加したフォルダ）を右クリックする
+2. メニューの **Remove from view** を選択する
+3. 確認の画面の **Remove** をクリックする
 
-外したフォルダと除外したフォルダのファイルは GridViewer Panel に表示されなくなり、収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
+親フォルダが外れ、そのファイルは GridViewer Panel に表示されなくなります。
 
-※ 外した親フォルダをもう一度追加すると、収集し直されます。除外の解除は [Database Manager Panel](panel-database-manager.md) で行います。
+※ 収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。もう一度追加すると、収集し直されます。
 
 ※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
 
-![Folder Tree Panel で親フォルダを右クリックしたときのメニューと、その中のフォルダを右クリックしたときのメニュー](folder_menus)
+![Folder Tree Panel で親フォルダを右クリックしたときのメニューの Remove from view](folder_remove)
+
+## 一部のフォルダを除外する {#ignore data-alias="サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Ignore this folder"}
+
+1. Folder Tree Panel で、親フォルダの中の除外するフォルダを右クリックする
+2. メニューの **Ignore this folder** を選択する
+3. 確認の画面の **Ignore** をクリックする
+
+そのフォルダが収集の対象から外れ、そのファイルは GridViewer Panel に表示されなくなります。
+
+※ 収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。除外の解除は、このページの「Database Manager Panel で変更する」で行います。
+
+※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
+
+![Folder Tree Panel で親フォルダの中のフォルダを右クリックしたときのメニューの Ignore this folder](folder_ignore)
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
-[メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択すると、[Database Manager Panel](panel-database-manager.md) が表示されます。**Databases** の一覧で選択したデータベースについて、フォルダの追加・除外・除外の解除と、親フォルダを外す操作をまとめて行えます。
+1. [メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択する
 
-**Source Folders**（1）は追加したフォルダ、**Ignored Folders**（2）は除外したフォルダの一覧です。一覧の下の ＋ をクリックするとフォルダを選択する画面が開き、選択したフォルダが一覧に加わります。一覧でフォルダを選択して － をクリックすると、一覧から外れます。
+    [Database Manager Panel](panel-database-manager.md) が表示されます。
 
-**Ignore Patterns**（3）では、パスがパターンに合うファイルを除外します。＋ をクリックし、\*.tmp や \*cache\* のようなパターンを入力してください。
+2. **Databases** で、変更するデータベースを選択する
 
-変更は **Save**（4）をクリックすると反映されます。**Ignored Folders** から外したフォルダは、もう一度収集されます。**Source Folders** から外したフォルダと、パターンに合うファイルについて収集した情報は消えます。
+    ※ データベースは、追加しなければ 1 つだけです。
+
+3. **Source Folders**（1）か **Ignored Folders**（2）の下の ＋ か － をクリックする
+
+    ※ － は、選択したフォルダを外します。行をダブルクリックすると、フォルダを変更できます。
+
+4. ＋ のときは、表示された画面でフォルダを選択する
+5. **Save**（4）をクリックする
+
+追加したフォルダ（**Source Folders**）と除外したフォルダ（**Ignored Folders**）の変更が反映されます。
+
+※ **Ignored Folders** から外したフォルダは、もう一度収集されます。**Source Folders** から外したフォルダの情報は消えます。
+
+※ **Ignore Patterns**（3）の ＋ で \*.tmp や \*cache\* のようなパターンを加えると、パスがパターンに合うファイルを除外できます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
-※ **Source Folders**・**Ignored Folders**・**Ignore Patterns** の行をダブルクリックすると、フォルダやパターンを変更できます。
+![Database Manager Panel。1 は Source Folders、2 は Ignored Folders、3 は Ignore Patterns、4 は Save](db_manager)
 
-![Database Manager Panel](db_manager)
+## データベースを追加する {#database data-alias="データベース 追加 新しい 分ける 複数 組み合わせ Create New Create"}
 
-## データベースを切り替える {#database data-alias="データベース 切り替え 分ける 複数 追加 削除 組み合わせ"}
+1. Folder Tree Panel のいちばん下の ＋ をクリックする
 
-データベースを切り替えると、仕事用と趣味用のようにフォルダの組み合わせを切り替えられます。Folder Tree Panel のいちばん下の ＋（1）をクリックし、名前を入力します。新しいデータベースが追加され、切り替わります。－（2）をクリックし、確認の画面で **Delete** をクリックすると、選択中のデータベースが削除されます。＋・－の右のプルダウン（3）でデータベースを選択すると切り替わります。
+    **Create New** の画面が表示されます。
 
-※ データベースを削除すると、そこに登録したフォルダの一覧と収集した情報が消えます。パソコン上のフォルダとファイルは削除されません。
+2. 新しいデータベースの名前を入力する
+3. **Create** をクリックする
+
+新しいデータベースが追加され、表示がそのデータベースに切り替わります。
+
+※ フォルダはデータベースごとに追加するので、仕事用と趣味用のようにフォルダの組み合わせを分けられます。
+
+![Folder Tree Panel のいちばん下の ＋](folder_db_add)
+
+## データベースを切り替える {#switch data-alias="データベース 切り替え 選択 プルダウン"}
+
+Folder Tree Panel のいちばん下の、＋・－ の右のプルダウンでデータベースを選択すると、表示がそのデータベースのフォルダとファイルに切り替わります。
+
+![Folder Tree Panel のいちばん下のデータベースのプルダウン](folder_db_switch)
+
+## データベースを削除する {#delete-database data-alias="データベース 削除 消す Delete"}
+
+1. Folder Tree Panel のいちばん下のプルダウンで、削除するデータベースを選択する
+2. － をクリックする
+3. 確認の画面の **Delete** をクリックする
+
+選択していたデータベースが削除されます。
+
+※ データベースに追加したフォルダの一覧と収集した情報が消えます。パソコン上のフォルダとファイルは削除されません。
 
 ※ データベースが 1 つだけのときは削除できません。
 
-![Folder Tree Panel のいちばん下のデータベースの追加・削除のボタンと切り替えのプルダウン](folder_db)
+![Folder Tree Panel のいちばん下の －](folder_db_delete)

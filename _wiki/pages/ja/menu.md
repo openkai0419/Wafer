@@ -3,7 +3,7 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## メニューを表示する {#open data-alias="メニューを開く 出す 右クリック 右クリックメニュー ハンバーガー 三本線 All Menu menu"}
 
-[Toolbar Panel](panel-toolbar.md) のメニューボタンをクリックすると、メニューが表示されます。[GridViewer Panel](panel-grid.md) と [FileViewer Panel](panel-content-viewer.md) では右クリックでも同じメニューを表示できます。
+Viewer の左上にある [Toolbar Panel](panel-toolbar.md) のメニューボタンをクリックすると、メニューが表示されます。[GridViewer Panel](panel-grid.md) と [FileViewer Panel](panel-content-viewer.md) では右クリックでも同じメニューを表示できます。
 
 ※ [Folder Tree Panel](panel-folder-tree.md) では右クリックでフォルダ用のメニューが表示されます。
 
@@ -13,19 +13,41 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 
 ## 項目を選択する {#choose data-alias="サブメニュー 選択 たどる 矢印 表記 見方"}
 
-項目にカーソルを合わせると、下の階層の項目が表示されます。この wiki では選択する順に「›」で区切って表記します。たとえばメニューの [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択すると、[Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
+1. メニューの **Widgets** にカーソルを合わせる
+
+    下の階層の項目が表示されます。
+
+2. **Plugin Manager** をクリックする
+
+[Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
+
+※ この wiki では、選択する順に「›」で区切って [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) と書きます。
 
 ![メニューの Widgets を開き、Plugin Manager を選択するところ](menu_choose)
 
 ## オプションを指定して実行する {#options data-alias="オプション 右端 ボタン Execute Save Reset Cancel 保存 設定"}
 
-項目によっては、オプションを変えて実行できます。項目の右にあるボタン（1）をクリックすると、オプションの画面が表示されます。**Execute**（2）をクリックすると、そのオプションで 1 回だけ実行します。オプションは保存されず、画面も閉じません。**Save**（3）をクリックするとオプションが保存されて画面が閉じ、次からはそのオプションで実行されます。
+1. 項目の右にあるボタン（1）をクリックする
 
-※ **Save** では実行されません。**Reset** をクリックすると、画面のオプションが初期値に戻ります。
+    オプションの画面が表示されます。
 
-※ 画像は GridViewer Panel の **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+    ※ ボタンは、オプションのある項目にだけあります。
 
-![Widgets › GridViewer の AutoScroll の項目の右にあるボタンと、クリックすると表示されるオプションの画面](menu_options)
+2. オプションを変更する
+
+    ※ **Reset** をクリックすると、画面のオプションが初期値に戻ります。
+
+3. **Execute**（2）をクリックする
+
+    ※ オプションは保存されず、画面も閉じません。
+
+そのオプションで 1 回だけ実行されます。
+
+※ **Save**（3）をクリックすると、オプションが保存されて画面が閉じ、次からはそのオプションで実行されます。**Save** では実行されません。
+
+※ 画像は **Widgets › GridViewer** の **AutoScroll** のオプションです。それぞれのオプションについて、くわしくは「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md#grid.toggle_autoscroll)」をご覧ください。
+
+![Widgets › GridViewer の AutoScroll の項目と、そのオプションの画面。1 は項目の右にあるボタン、2 は Execute、3 は Save](menu_options)
 
 ## メニューの項目 {#items data-alias="File Selection Query Widgets Panel Workspace Process Setting 項目 一覧 種類"}
 
@@ -36,6 +58,6 @@ lead: Wafer のほとんどの操作はメニューから呼び出せます。
 | [Query](commands-query.md) | 検索・絞り込み・並べ替え |
 | [Widgets](commands-widgets.md) | パネルごとの機能、Plugin Manager Panel など管理用のパネルの表示 |
 | [Panel](commands-panel.md) | パネルの表示／非表示、画面レイアウトの変更 |
-| [Workspace](commands-workspace.md) | ウィンドウの画面レイアウト・データベースとフォルダ・検索の保存と切り替え |
+| [Workspace](commands-workspace.md) | ウィンドウの画面レイアウト、データベースとフォルダ、検索の保存と切り替え |
 | [Process](commands-process.md) | Viewer・WebUI の起動、Wafer の再起動と終了 |
 | [Setting](commands-setting.md) | 操作の割り当て、表示言語などの設定、更新の確認 |

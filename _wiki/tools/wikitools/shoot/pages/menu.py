@@ -94,10 +94,13 @@ def compose() -> None:
     b = b.crop((0, 0, b.width, MANAGER_GROUP))
     pb = (G * 2 + a.width + 12, G * 2 + WIDGETS_DROP)
 
-    def ring(p):
-        pen.loop(p, pb[0] / 2 + 26, pb[1] / 2 + 21, 100, 22, 230)
-
     size = ((a.width + b.width) // 2 + 6 + 2 * G, (WIDGETS_DROP + b.height) // 2 + 8 + 2 * G)
+
+    def ring(p):
+        item = (pb[0] / 2 + 26, pb[1] / 2 + 21, 100, 22)
+        pen.loop(p, *item, 230)
+        pen.note(p, None, size[0] - G / 2, item[1] + item[3] / 2 - 15.5, item, 231)
+
     menus_with_ring("menu_choose", [(a, (G * 2, G * 2)), (b, pb)], size, ring, 230)
     options()
 

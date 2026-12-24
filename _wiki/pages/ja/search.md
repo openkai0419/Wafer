@@ -3,12 +3,9 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ## フォルダで絞り込む {#folder data-alias="フォルダ 選択 範囲 複数 まとめて サブフォルダ 中のフォルダ Ctrl Shift Folder Tree Include Subfolders"}
 
-1. [Folder Tree Panel](panel-folder-tree.md) でフォルダをクリックする
-2. ほかのフォルダも足すときは、Ctrl + クリックする
+[Folder Tree Panel](panel-folder-tree.md) でフォルダをクリックすると、そのフォルダのファイルが [GridViewer Panel](panel-grid.md) に表示されます。
 
-    ※ Shift + クリックでは、間のフォルダもまとめて選択できます。
-
-選択したフォルダのファイルが、[GridViewer Panel](panel-grid.md) にまとめて表示されます。
+複数のフォルダを表示したいときは、Ctrl + クリックでフォルダを足します。Shift + クリックでは、間のフォルダもまとめて選択できます。
 
 ※ 初期設定では、下の階層のファイルも表示されます。[メニュー](menu.md)の [**Query › Include Subfolders**](commands-query.md#qry.toggle_include_subfolders) で切り替えられます。
 

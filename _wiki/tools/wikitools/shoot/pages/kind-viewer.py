@@ -30,9 +30,7 @@ def order_tab(app: App) -> None:
     if "plugin_order" in app.taken:
         return
     app.at_scale(2.0)
-    app.go("setting.plugin_manager")
-    time.sleep(3)
-    app.idle()
+    scenes.show_window(app, "Plugin Manager", "setting.plugin_manager")
     try:
         app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
         found = plugin_window(app)
@@ -50,8 +48,7 @@ def order_tab(app: App) -> None:
         app.mouse(PANEL, bx - px + TAB_END, by - py + bh // 2)
         time.sleep(0.5)
     finally:
-        app.go("setting.plugin_manager")
-        time.sleep(1)
+        scenes.shut_window(app, "Plugin Manager", "setting.plugin_manager")
 
 
 def plugin_window(app: App) -> dict:

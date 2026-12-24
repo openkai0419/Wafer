@@ -77,26 +77,28 @@ def choosing(app: App) -> None:
     if "mc_pm" in app.taken:
         return
     standard(app)
+    scenes.shut_window(app, "Plugin Manager", "setting.plugin_manager")
     scenes.state(app, "mc_0")
     root = scenes.open_popup(app, "mc_root", scenes.MENU, scenes.MENU_BUTTON)
     scenes.state(app, "mc_1", root)
     widgets = submenu(app, "mc_w", "Widgets")
     scenes.state(app, "mc_2", root, widgets)
     row = scenes.middle(scenes.menu_item(widgets[0][0], "Plugin Manager"))  # a row of the menu, not an action
-    for _ in range(CLICK_TRIES):  # now and then a click on the row opens nothing (cause unknown)
-        app.mouse(scenes.MENU, *row)
-        time.sleep(3)
-        app.idle()
-        if app.titled("Plugin Manager"):
-            break
-        AppLogger.warning("[wiki] mc_pm: the click on Plugin Manager opened nothing; clicking again")
-    else:
-        app.close_menus()
-        raise RuntimeError(f"mc_pm: {CLICK_TRIES} clicks on Plugin Manager opened nothing")
-    app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
-    app.shot("mc_pm", "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
-    app.go("setting.plugin_manager")
-    time.sleep(1)
+    try:
+        for _ in range(CLICK_TRIES):  # now and then a click on the row opens nothing (cause unknown)
+            app.mouse(scenes.MENU, *row)
+            time.sleep(3)
+            app.idle()
+            if app.titled("Plugin Manager"):
+                break
+            AppLogger.warning("[wiki] mc_pm: the click on Plugin Manager opened nothing; clicking again")
+        else:
+            app.close_menus()
+            raise RuntimeError(f"mc_pm: {CLICK_TRIES} clicks on Plugin Manager opened nothing")
+        app.size_window("Plugin Manager", *scenes.PLUGIN_MANAGER)
+        app.shot("mc_pm", "FloatingWindow", depth=scenes.PLUGIN_DEPTH)
+    finally:
+        scenes.shut_window(app, "Plugin Manager", "setting.plugin_manager")
 
 
 def options_steps(app: App) -> None:

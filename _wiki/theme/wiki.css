@@ -137,7 +137,7 @@ section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-templ
 h2 em { margin-left: 10px; }
 section > :is(figure, .table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, .table) ~ :is(figure, .table) { grid-row: auto; margin-top: var(--below); }
 section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack { display: block; }
-:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
+:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }

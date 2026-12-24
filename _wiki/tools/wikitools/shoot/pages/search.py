@@ -7,11 +7,11 @@ from pathlib import Path
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, split
-from wikitools.shoot.compose import G, KEY_INK, THEMES, annotate, around, click_ring, cursor, key_cap, load, mat, menu, popup_over, poster, record, scene, video
+from wikitools.shoot.compose import G, KEY_INK, THEMES, annotate, around, click_ring, cursor, key_cap, load, mat, menu, popup_over, poster, record, video
 from wikitools.shoot.photos import photo
 from wafer.core.store.workspace import QueryPreset
 
-SHOTS = ["search_folder", "search_text", "search_keys", "search_combine", "search_row_menu", "search_sort", "search_preset"]
+SHOTS = ["search_folder", "search_text", "search_keys", "search_combine", "search_row_menu", "search_sort", "search_preset", "search_gear"]
 H, V = scenes.H, scenes.V
 WORD = "Flowers"  # the folder 2025 Flowers; a capital F stands nowhere else in the photos' paths
 TYPED = [WORD[:n] for n in range(len(WORD) + 1)]
@@ -34,7 +34,7 @@ KEY = "name"  # the key the list of keys shows chosen
 DEFAULT_KEY = "path"  # the key the Search looks in by default; put back after the shot, as the profile keeps the choice
 FLOWERS = 1022  # a photo of 2025 Flowers: the Folder Tree beside the saved searches shows the folder of the first one
 SAVED = (("Flowers", [{"filter": "text", "params": {"keywords": "Flowers"}}]), ("2024 Coast", [{"filter": "text", "params": {"keywords": "Coast"}}]))
-KEY_POPUP, SECTION_POPUP = "_KeySelectorPopup", "_SectionPopup"
+KEY_POPUP, SECTION_POPUP, GEAR_POPUP = "_KeySelectorPopup", "_SectionPopup", "_TextFilterPopup"
 ROW_SLACK = 6  # CSS px: buttons whose middles lie this close stand in one row
 PRESET_DEPTH = 16  # the rows of the saved searches sit deep in the Toolbar's popup
 
@@ -45,6 +45,7 @@ def capture(app: App) -> None:
     combined(app)
     keys(app)
     sort_menu(app)
+    gear_options(app)
     presets(app)
 
 
@@ -169,6 +170,17 @@ def keys(app: App) -> None:
     app.clear_query()
 
 
+def gear_options(app: App) -> None:
+    """The options of the Search's gear, beside its Filter: shots/gear_win.png and shots/gear_pop_0.png."""
+    if "gear_win" in app.taken:
+        return
+    standard(app, 7, [{"filter": "text", "params": {}}])
+    g = app.geo()
+    combo = g["CheckableCombo"][0]
+    x, y, w, h = min((b for b in g["QToolButton"] if b[0] >= combo[0] + combo[2] and abs(b[1] - combo[1]) < ROW_SLACK), key=lambda b: b[0])[:4]
+    popup_shot(app, "gear", GEAR_POPUP, click=(x + w // 2, y + h // 2))
+
+
 def sort_menu(app: App) -> None:
     """The menu of the Search's sort button: shots/sort_win.png and shots/sort_pop_0.png."""
     if "sort_win" in app.taken:
@@ -208,6 +220,7 @@ def compose() -> None:
     keys_picture()
     sort_picture()
     preset_picture()
+    gear_picture()
 
 
 def folder_film() -> None:
@@ -299,11 +312,25 @@ def combine_picture() -> None:
     annotate(im, "search_combine", 510, draw)
 
 
+def popup_at(g: dict, ox: float, oy: float) -> tuple[float, float]:
+    """Where the popup of a with_popup shot starts in its cut, CSS px."""
+    (cx, cy), (px, py, _, _) = g["client"], g["pop"][0]
+    return (px - cx) / 2 - ox, (py - cy) / 2 - oy
+
+
 def row_picture() -> None:
-    """The Search with its last filter off, greyed, and the menu of that row's remove button."""
+    """The Search with its last filter off, greyed, and the menu of that row's remove button, its Enabled ringed."""
     g = record("row_win")
-    im, _ = with_popup("row", g["SearchContainer"][0][:4], rim=True)
-    scene("search_row_menu", im.width // 2 + 2 * G, im.height // 2 + 2 * G, [(im, G, G)])
+    im, (ox, oy) = with_popup("row", g["SearchContainer"][0][:4], rim=True)
+    px, py = popup_at(g, ox, oy)
+    enabled = next(b for b in record("row_pop_0")["QAction"] if b[1] > 10)[:4]
+
+    def draw(note, box):
+        ring = (px + enabled[0] + 2, py + enabled[1], enabled[2] - 4, enabled[3])
+        box(*ring)
+        note(None, im.width / 2 + 30, ring[1] + ring[3] / 2 - 8, ring)
+
+    annotate(im, "search_row_menu", 520, draw)
 
 
 def with_popup(shot: str, part: tuple, rim: bool) -> tuple:
@@ -322,24 +349,79 @@ def with_popup(shot: str, part: tuple, rim: bool) -> tuple:
 
 
 def keys_picture() -> None:
-    """The Search and the list of keys below its Filter."""
+    """The Search and the list of keys below its Filter: the Filter (1), the keys searched in (2), the keys to add (3)."""
     g = record("keys_win")
-    im, _ = with_popup("keys", g["SearchContainer"][0][:4], rim=False)
-    scene("search_keys", im.width // 2 + 2 * G, im.height // 2 + 2 * G, [(im, G, G)])
+    im, (ox, oy) = with_popup("keys", g["SearchContainer"][0][:4], rim=False)
+    _, py = popup_at(g, ox, oy)
+    pop = record("keys_pop_0")
+    button = g["CheckableCombo"][0][:4]
+    chosen, catalog = pop["QGroupBox"][0], pop["KeyCatalogTree"][0]
+
+    def draw(note, box, brace):
+        one = (button[0] - ox - 2, button[1] - oy - 2, button[2] + 4, button[3] + 4)
+        box(*one)
+        note(1, -40, one[1] + one[3] / 2 - 15.5, one)
+        brace(2, "left", 0, py + chosen[1], py + chosen[1] + chosen[3])
+        brace(3, "left", 0, py + catalog[1], py + catalog[1] + catalog[3])
+
+    annotate(im, "search_keys", 525, draw)
 
 
 def sort_picture() -> None:
-    """The Search and the menu of its sort button, the button ringed."""
+    """The Search and the menu of its sort button: the button (1), the sort keys (2), the order (3)."""
     g = record("sort_win")
     im, (ox, oy) = with_popup("sort", g["SearchContainer"][0][:4], rim=True)
     x, y, w, h = search_tools(g)[-3][:4]
 
-    def draw(note, box):
+    _, py = popup_at(g, ox, oy)
+    rows = sorted(record("sort_pop_0")["commandMenuRow"], key=lambda b: b[1])
+    sorts, orders = rows[:-2], rows[-2:]
+
+    def draw(note, box, brace):
         ring = (x - ox - 2, y - oy - 2, w + 4, h + 4)
         box(*ring)
-        note(None, ring[0] + ring[2] / 2 - 22, -40, ring)
+        note(1, ring[0] + ring[2] / 2 - 22, -40, ring)
+        right = im.width / 2
+        brace(2, "right", right, py + sorts[0][1] - 18, py + sorts[-1][1] + sorts[-1][3])
+        brace(3, "right", right, py + orders[0][1] - 17, py + orders[-1][1] + orders[-1][3])
 
     annotate(im, "search_sort", 530, draw)
+
+
+def gear_picture() -> None:
+    """The Search's gear and the options it opens below it, flush with its right edge: the gear (1), GLOB or LIKE (2), AND or
+    OR (3), Split by (4), Trim spaces (5)."""
+    g, pop = record("gear_win"), record("gear_pop_0")
+    (cx, cy), (px, py, _, pb) = g["client"], g["pop"][0]
+    left, top = (px - cx) / 2, (py - cy) / 2
+    search = g["SearchContainer"][0][:4]
+    window = load("gear_win")
+    popup_over(window, load("gear_pop_0"), px - cx, py - cy)
+    part = (left, search[1], search[0] + search[2] - left, top + (pb - py) / 2 - search[1])
+    im, (ox, oy) = around(window, part)
+    combo = g["CheckableCombo"][0]
+    gear = min((b for b in g["QToolButton"] if b[0] >= combo[0] + combo[2] and abs(b[1] - combo[1]) < ROW_SLACK), key=lambda b: b[0])
+    x0, y0 = left - ox, top - oy
+    split = next(b for b in pop["QLabel"] if b[4] == "Split by:")
+    edit = pop["QLineEdit"][0]
+    radios = pop["QRadioButton"]
+    parts = [
+        pop["QComboBox"][0],
+        (radios[0][0], radios[0][1], radios[-1][0] + radios[-1][2] - radios[0][0], radios[0][3]),
+        (split[0], edit[1], edit[0] + edit[2] - split[0], edit[3]),
+        pop["QCheckBox"][0],
+    ]
+
+    def draw(note, box):
+        one = (gear[0] - ox - 2, gear[1] - oy - 2, gear[2] + 4, gear[3] + 4)
+        box(*one)
+        note(1, one[0] + one[2] / 2 - 22, -40, one)
+        for n, b in enumerate(parts, start=2):
+            r = (x0 + b[0] - 2, y0 + b[1] - 2, b[2] + 4, b[3] + 4)
+            box(*r)
+            note(n, -40, r[1] + r[3] / 2 - 15.5, r)
+
+    annotate(im, "search_gear", 535, draw)
 
 
 def preset_picture() -> None:

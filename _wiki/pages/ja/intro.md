@@ -10,7 +10,7 @@ lead: Wafer はパソコン内のファイルを表示・検索できるアプ�
 
 <ul class="feats">
 <li><div class="shot"><img data-themed src="media/f_list.webp" srcset="media/f_list@2x.webp 2x" width="532" height="352" loading="lazy" alt="写真をサムネイルで表示したところ"></div><a href="view.md">ファイルの表示</a><p>追加したフォルダのファイルを並べて表示できます。</p></li>
-<li><div class="shot"><img data-themed src="media/f_info.webp" srcset="media/f_info@2x.webp 2x" width="532" height="352" loading="lazy" alt="収集したファイルの情報"></div><a href="metadata.md">バックグラウンドでの収集</a><p>ファイルを自動で収集し、ファイルが変わると情報も更新します。</p></li>
+<li><div class="shot"><img data-themed src="media/f_info.webp" srcset="media/f_info@2x.webp 2x" width="532" height="352" loading="lazy" alt="収集したファイルの情報"></div><a href="metadata.md">バックグラウンドでの収集</a><p>ファイルの情報を自動で収集し、ファイルが変わると更新します。</p></li>
 <li><div class="shot"><img data-themed src="media/f_search.webp" srcset="media/f_search@2x.webp 2x" width="532" height="352" loading="lazy" alt="3 つの検索条件を組み合わせたところ"></div><a href="search.md">収集した情報での絞り込みと並べ替え</a><p>収集した情報を使って絞り込みや並べ替えができます。</p></li>
 <li><div class="shot"><img data-themed src="media/f_web.webp" srcset="media/f_web@2x.webp 2x" width="532" height="352" loading="lazy" alt="ブラウザとスマートフォンで表示したところ"></div><a href="structure.md#webui">ブラウザやスマートフォンでの表示</a><p>WebUI を使用すると、ブラウザやスマートフォンでもファイルを表示できます。</p></li>
 <li><div class="shot"><img data-themed src="media/f_ext.webp" srcset="media/f_ext@2x.webp 2x" width="532" height="352" loading="lazy" alt="拡張機能の一覧"></div><a href="extensions.md">拡張機能による機能の追加</a><p>対応するファイル形式や検索条件、AI によるタグ付けなどが加わります。</p></li>

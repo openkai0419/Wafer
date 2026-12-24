@@ -73,7 +73,7 @@ Wafer が再起動し、チェックを付けたプラグインで情報を集�
 
 以降は、チェックを付けた項目だけが記録されます。
 
-※ 設定は、すべてのデータベースで共通です。Search Panel の **Filter**（「[検索する情報を選ぶ](search.md#keys)」）とは別の設定です。
+※ 設定は、すべてのデータベースで共通です。Search Panel の **Filter**（「[検索する項目を選ぶ](search.md#keys)」）とは別の設定です。
 
 ※ [メニュー](menu.md)の [**Widgets › Metadata Filter**](commands-widgets.md#setting.metadata_filter) を選択しても表示されます。
 
@@ -102,6 +102,7 @@ MetaViewer Panel に表示しているファイルの **tag** か **meta** の�
 2. **Value** の値を書き換える
 
     ※ **Lock** にチェックを付けると、収集し直してもその値は上書きされません。
+    **tag**・**meta** の値はもともと上書きされませんが、Lock すると Unlock するまで削除できなくなります。
 
 3. **Save** をクリックする
 

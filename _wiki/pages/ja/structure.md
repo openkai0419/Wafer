@@ -7,8 +7,8 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 <div class="node n-tray"><img src="media/flow_tray.webp" srcset="media/flow_tray@2x.webp 2x" width="104" height="48" alt=""><b>Tray</b><small>全体を管理</small></div>
 <div class="node n-viewer"><img src="media/flow_viewer.webp" srcset="media/flow_viewer@2x.webp 2x" width="210" height="147" alt=""><b>Viewer</b><small>ウィンドウで表示</small></div>
 <div class="node n-webui"><img src="media/flow_webui.webp" srcset="media/flow_webui@2x.webp 2x" width="210" height="147" alt=""><b>WebUI</b><small>ブラウザで表示</small></div>
-<div class="node n-db"><img data-themed src="media/s_database.png" width="72" height="60" alt=""><b>データベース</b><small>ファイル情報</small></div>
-<div class="node n-indexer"><img data-themed src="media/s_indexer.png" width="72" height="60" alt=""><b>Indexer</b><small>ファイル情報を収集</small></div>
+<div class="node n-db"><img data-themed src="media/s_database.png" width="72" height="60" alt=""><b>データベース</b><small>ファイルの情報</small></div>
+<div class="node n-indexer"><img data-themed src="media/s_indexer.png" width="72" height="60" alt=""><b>Indexer</b><small>ファイルの情報を収集</small></div>
 <div class="node n-folder"><img data-themed src="media/s_folder.png" width="72" height="60" alt=""><b>フォルダ</b><small>ファイル</small></div>
 <small class="t1">通信</small>
 <small class="t2">通信</small>
@@ -48,7 +48,7 @@ Wafer のアイコンはタスクバー右端の通知領域にあります。�
 
 ## Indexer {#indexer data-alias="インデクサ インデックス 収集 記録 データベース 自動 更新"}
 
-[追加したフォルダ](folders.md)のファイル情報を収集し、データベースに記録します。ファイルを追加・変更すると自動で収集し直します。画面は表示されません。
+[追加したフォルダ](folders.md)のファイルの情報を収集し、データベースに記録します。ファイルを追加・変更すると自動で収集し直します。画面は表示されません。
 
 ※ Tray が終了すると Indexer も終了します。
 

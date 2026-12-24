@@ -1,5 +1,5 @@
 title: GridViewer Panel
-lead: Folder Tree Panel で選択したフォルダから収集したファイルを、サムネイルで並べて表示します。Search Panel で検索・絞り込みした結果もここに表示されます。
+lead: Folder Tree Panel で選択したフォルダのファイルを、サムネイルで並べて表示します。Search Panel で検索・絞り込みした結果もここに表示されます。
 
 <figure class="full">
 <div class="shot"><img data-themed src="media/panels.webp" srcset="media/panels@2x.webp 2x" width="992" height="690" alt="Viewer の画面。1 Toolbar Panel、2 Folder Tree Panel、3 Search Panel、4 GridViewer Panel、5 FileViewer Panel、6 MetaViewer Panel"></div>

@@ -35,9 +35,9 @@ Wafer が再起動し、インストールが始まります。
 
 3. **Save** をクリックする
 
-    再起動の確認の画面が表示されます。
+    **Restart Required** の画面が表示されます。
 
-4. 確認の画面の **Restart** をクリックする
+4. **Restart Required** の画面の **Restart** をクリックする
 
     ※ **Not Now** をクリックしたときは、あとで Plugin Manager Panel の **Restart** をクリックすると反映されます。
 

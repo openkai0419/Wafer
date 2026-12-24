@@ -54,7 +54,7 @@ Wafer のアイコンはタスクバー右端の通知領域にあります。�
 
 ## Wafer を終了する {#quit data-alias="終了 閉じる 止める やめる Quit All 再起動 Restart"}
 
-[メニュー](menu.md#open)の [**Process › Quit All**](commands-process.md#win.close_all) を選択すると、すべてのプログラムが終了します。
+[メニュー](menu.md)の [**Process › Quit All**](commands-process.md#win.close_all) を選択すると、すべてのプログラムが終了します。
 
 ※ Viewer の閉じるボタンをクリックした場合は、その Viewer だけが終了します。
 

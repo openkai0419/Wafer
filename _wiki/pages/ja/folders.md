@@ -16,7 +16,7 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
 ※ [メニュー](menu.md)の [**Widgets › FolderTree › Add Folder**](commands-widgets-foldertree.md#ft.add_folder) を選択しても追加できます。
 
-![Toolbar Panel の Add Folder ボタン](folder_add)
+![Toolbar Panel の Add Folder ボタンをクリックし、フォルダを選択する画面で Camera を選択して フォルダーの選択 をクリックすると、Folder Tree Panel に Camera が並ぶところ](folder_add)
 
 ## 収集の進み具合を確認する {#progress data-alias="収集 バックグラウンド 進み具合 進捗 スキャン インデックス 状況 バー"}
 
@@ -26,27 +26,20 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
 ![収集中に Toolbar Panel に表示されるバー](collecting)
 
-## ソースフォルダを外す {#remove data-alias="ソースフォルダ 親フォルダ 追加したフォルダ ルート ルートフォルダ 外す 削除 取り消す Remove from view"}
+## フォルダを外す・除外する {#remove data-alias="ソースフォルダ 親フォルダ 追加したフォルダ ルート ルートフォルダ 外す 削除 取り消す Remove from view サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す 除外の解除 解除 Ignore this folder"}
 
-1. Folder Tree Panel で、外すソースフォルダを右クリックする
-2. メニューの **Remove from view** を選択する
-3. 確認の画面の **Remove** をクリックする
+ソースフォルダは、Wafer から外せます。ソースフォルダの中のフォルダは、除外すると収集されなくなります。
 
-ソースフォルダが外れ、そのファイルは GridViewer Panel に表示されなくなります。
+1. Folder Tree Panel で、外すか除外するフォルダを右クリックする
+2. メニューの項目を選択する
 
-※ 収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。もう一度追加すると、収集し直されます。
+    ソースフォルダは **Remove from view**、その中のフォルダは **Ignore this folder** です。
 
-※ 同じメニューの **Delete** を選択すると、パソコン上のフォルダが中のファイルごとごみ箱へ移動します。
+3. 確認の画面の **Remove** か **Ignore** をクリックする
 
-![Folder Tree Panel でソースフォルダ Camera を右クリックし、Remove from view と Remove で外すところ](folder_remove)
+    ※ 外すか除外すると、そのフォルダのファイルについて収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。外したソースフォルダは、もう一度追加すると収集し直されます。
 
-## 一部のフォルダを除外する {#ignore data-alias="サブフォルダ 子フォルダ 中のフォルダ 一部 除外 無視 隠す Ignore this folder"}
-
-1. Folder Tree Panel で、ソースフォルダの中の除外するフォルダを右クリックする
-2. メニューの **Ignore this folder** を選択する
-3. 確認の画面の **Ignore** をクリックする
-
-そのフォルダが収集の対象から外れて Folder Tree Panel から消え、中のファイルは GridViewer Panel に表示されなくなります。
+そのフォルダが Folder Tree Panel から消え、中のファイルは GridViewer Panel に表示されなくなります。
 
 除外は、次の手順で解除できます。
 
@@ -54,7 +47,7 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
     [Database Manager Panel](panel-database-manager.md) が表示されます。
 
-    ※ 初めは、Folder Tree Panel のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースの除外を解除するときは、**Databases** でそのデータベースを選択します。
+    ※ 初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースの除外を解除するときは、**Databases** でそのデータベースを選択します。
 
 2. **Ignored Folders** で、除外を解除するフォルダを選択する
 3. **Ignored Folders** の下の － をクリックする
@@ -62,39 +55,39 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
 そのフォルダが Folder Tree Panel に戻り、中のファイルがもう一度収集されて GridViewer Panel に表示されます。
 
-※ 除外すると、そのフォルダのファイルについて収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。
+※ フォルダを右クリックしたときのメニューの [**Delete**](commands-file.md#file.delete) は、外す・除外とは別の操作です。パソコン上のフォルダを、中のファイルごとごみ箱へ移動します。
 
-※ Folder Tree Panel のメニューの **Delete** は除外ではなく、パソコン上のフォルダを中のファイルごとごみ箱へ移動します。
-
-![Folder Tree Panel でソースフォルダの中の 2026 Summer を右クリックし、Ignore this folder と Ignore で除外してから、Database Manager Panel の Ignored Folders で選択し、－ と Save で解除するところ](folder_ignore)
+![Folder Tree Panel で、ソースフォルダ Camera の中の 2026 Summer を Ignore this folder と Ignore で除外し、Database Manager Panel の Ignored Folders で選択して － と Save で解除してから、Camera を Remove from view と Remove で外すところ](folder_out)
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
+
+Database Manager Panel では、ソースフォルダと除外するフォルダをまとめて変更できます。
 
 1. [メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択する
 
     [Database Manager Panel](panel-database-manager.md) が表示されます。
 
-2. **Databases** で、変更するデータベースを選択する
+    ※ 初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースを変更するときは、**Databases** でそのデータベースを選択します。
 
-    ※ データベースは、初めは 1 つだけです。
+2. **Source Folders** か **Ignored Folders** の下の ＋ をクリックする
 
-3. **Source Folders**（1）か **Ignored Folders**（2）の下の ＋ をクリックする
+    フォルダを選択する画面が表示されます。
 
-    ※ － は、選択したフォルダを外します。行をダブルクリックすると、別のフォルダに置き換えられます。
+    ※ － は、**Source Folders** では選択したフォルダを外し、**Ignored Folders** では除外を解除します。行をダブルクリックすると、フォルダを選び直せます。
 
-4. 表示された画面で、追加するか除外するフォルダを選択する
-5. **フォルダーの選択** をクリックする
-6. **Save**（4）をクリックする
+3. 追加するか除外するフォルダを選択する
+4. **フォルダーの選択** をクリックする
+5. **Save** をクリックする
 
-ソースフォルダ（**Source Folders**）と除外したフォルダ（**Ignored Folders**）の変更が反映されます。
+ソースフォルダ（**Source Folders**）と除外したフォルダ（**Ignored Folders**）の変更が、Folder Tree Panel に反映されます。
 
-※ **Ignored Folders** から外したフォルダは、もう一度収集されます。**Source Folders** から外したフォルダの情報は消えます。
+※ 除外を解除したフォルダは、もう一度収集されます。外したソースフォルダは、収集した情報が消えます。
 
-※ **Ignore Patterns**（3）の ＋ で \*.tmp や \*cache\* のようなパターンを加えると、パスがパターンに合うファイルを除外できます。
+※ **Ignore Patterns** の ＋ をクリックして \*.tmp や \*cache\* のようなパターンを入力すると、パスがパターンに合うファイルを除外できます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
-![Database Manager Panel。1 は Source Folders、2 は Ignored Folders、3 は Ignore Patterns、4 は Save](db_manager)
+![Database Manager Panel で Source Folders の ＋ をクリックし、フォルダを選択する画面で Camera を選択して フォルダーの選択 をクリックしてから、Save をクリックするところ](db_manager)
 
 ## データベースを使い分ける {#database data-alias="データベース 追加 新しい 分ける 複数 組み合わせ 切り替え 選択 プルダウン 削除 消す Create New Create Delete"}
 

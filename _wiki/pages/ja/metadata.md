@@ -23,7 +23,7 @@ MetaViewer Panel では、まとまりの名前の左の印で見分けます。
 
 ※ この印は、収集した情報のまとまり（**color** など）にも付きます。**tag**・**meta** の印の右上の橙の四角は、自分で項目を追加するまとまりの印です。
 
-※ Metadata Filter Panel などの画面の名前の Metadata は、収集した情報も含む、ファイルの情報全体を指します。
+※ [Metadata Filter Panel](panel-metadata-filter.md) などの画面の名前の Metadata は、収集した情報も含む、ファイルの情報全体を指します。
 
 ![MetaViewer Panel の tag・meta・color のまとまり。1 は緑の印、2 は青の印](meta_kinds)
 
@@ -32,7 +32,10 @@ MetaViewer Panel では、まとまりの名前の左の印で見分けます。
 情報を集めるプラグインを、データベースごとにオン・オフできます。
 
 1. [メニュー](menu.md)の [**Widgets › Plugin Manager**](commands-widgets.md#setting.plugin_manager) を選択する
-2. [Plugin Manager Panel](panel-plugin-manager.md) の下半分の **Collectors** Tab を表示する
+
+    [Plugin Manager Panel](panel-plugin-manager.md) が表示されます。
+
+2. 下半分の **Collectors** Tab を表示する
 3. **Per-Database Assignment** で、データベースの列（動画では Photos）のチェックを付け外しする
 4. **Save** をクリックする
 

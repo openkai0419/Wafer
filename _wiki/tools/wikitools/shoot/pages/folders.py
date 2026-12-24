@@ -1,5 +1,6 @@
-"""Adding folders: the Add Folder button, the bar of a running collection, a folder ignored and a source folder removed in
-the Folder Tree, the Database Manager, a database added, switched to and deleted below the Folder Tree."""
+"""Adding folders: a folder added by the Add Folder button, the bar of a running collection, a folder ignored and a source
+folder removed in the Folder Tree, a folder added in the Database Manager, a database added, switched to and deleted below the
+Folder Tree. The folder dialog of Windows, which no shot can take, is answered by the debug agent and drawn (frame.folder_picker)."""
 
 import shutil
 import time
@@ -7,23 +8,26 @@ import time
 from wafer.core.common.paths import profile_data_root
 from wafer.core.db.setting_db import SettingDB
 from wikitools.shoot import photos, scenes
-from wikitools.shoot.app import CALL_TIMEOUT, DATABASE, PROFILE, App, split, widgets
-from wikitools.shoot.compose import Layers, Script, annotate, around, list_row, load, mouse_film, record
+from wikitools.shoot.app import CALL_TIMEOUT, DATABASE, PROFILE, App, split, windows_named
+from wikitools.shoot.compose import SHOTS as SHOT_DIR, Dialogs, Layers, Script, annotate, around, list_row, load, mouse_film, popup_over, record
+from wikitools.shoot.frame import PICKER_WORDS, folder_picker
 
-SHOTS = ["folder_add", "collecting", "folder_remove", "folder_ignore", "db_manager", "folder_db"]
+SHOTS = ["folder_add", "collecting", "folder_out", "db_manager", "folder_db"]
 TOOLBAR = ("WorkspaceToolbarWidget", "IconButtonBar")  # the Toolbar above the Folder Tree: its two rows of buttons
 PROGRESS = "ThinProgressBar"
 SHOWN = 0.3  # the share of the collection done when the bar is taken: enough of the bar to see
 COLLECT_TIMEOUT = 120.0
 DB_MANAGER = (1000, 1400)  # the Database Manager's floating window on the screen, frame included
-PATTERN = "*.tmp"  # typed into the Ignore Patterns of the Database Manager for its picture, never saved
-GROUPS = ("Source Folders", "Ignored Folders", "Ignore Patterns")
+ADD_FOLDER = (148, 32, 35, 31)  # the Add Folder button of the Toolbar, window CSS px in scenes.STANDARD
+SAVED = 0.8  # s from Save to the shot of its notice, which fades in and goes in 3 s
+PICKER_TOP = 90  # CSS px from the top of the Database Manager to the folder dialog laid over it in its film
 DB_DEPTH = 20  # the lists of the Database Manager sit about 16 levels below its window; their rows hold paths to rewrite
 POLL = 0.3  # s between looks at the bar; the collection moves on in steps several seconds apart
 EXTRA = photos.ROOT / "Camera"  # a second source folder, added for the films that take folders out and removed by them
 EXTRA_FOLDERS = {"2026 Spring": "2025 Flowers", "2026 Summer": "2024 Coast"}  # its folders, and where their photos come from
 EXTRA_PHOTOS = 4  # photos in each of its folders
 IGNORED = "2026 Summer"
+PICKED = sorted([EXTRA.name, photos.PHOTOS.name])  # the folders the drawn folder dialog shows: those of the neutral drive
 FILM_SIZE = (678, 470)  # CSS px of the films (the text column less its mat): the Folder Tree and the left of the GridViewer, wide enough for the question
 FILM_LAYOUT = split(scenes.H, (200, 760), "Folder Tree", "GridViewer")
 FPS, FIRST, MOVE, RING, OPENED, LAST = 30, 1.2, 0.6, 0.18, 0.6, 2.0  # s: the first picture, a move of the mouse, a click's ring, a menu or window just opened, the result
@@ -33,14 +37,16 @@ DB_SELECTOR = "ComboBoxWithButtons"  # below the Folder Tree: the + and the - of
 DB_LIST = "QFrame"  # the window of the list of the box
 DB_SHORTER = 150  # CSS px the window loses for the film of databases, so that the whole Folder Tree fits its height
 DB_TIMEOUT = 20.0  # s for a database to appear or go
-RESTORER = (1060, 1170)  # the Database Manager's window on the screen, frame included, for the film of a folder ignored and let in again: tall enough not to scroll, and it fits IGNORE_FILM below WINDOW_TOP
-IGNORE_FILM = (678, 610)  # CSS px of the film of a folder ignored and let in again: taller than FILM_SIZE, for the Database Manager laid over it, down to the bottom of the Folder Tree Panel with its databases
+RESTORER = (1060, 1170)  # the Database Manager's window on the screen, frame included, for the film of folders taken out: it fits OUT_FILM below WINDOW_TOP
+OUT_FILM = (678, 610)  # CSS px of the film of folders taken out: taller than FILM_SIZE, for the Database Manager laid over it, down to the bottom of the Folder Tree Panel with its databases
+OUTS = (("ig", IGNORED, "Ignore this folder", "Ignore"), ("rm", EXTRA.name, "Remove from view", "Remove"))  # the film's steps: the folder, the item of its menu, the button of the question
 RESTORE_TIMEOUT = 30.0  # s for the folder let in again to come back to the tree
 
 
 def capture(app: App) -> None:
     scenes.view_main(app)
-    database_manager(app)
+    adding(app)
+    managing(app)
     collecting(app)
     taking_out(app)
     databases(app)
@@ -76,27 +82,133 @@ def collecting(app: App) -> None:
     app.idle()
 
 
-def database_manager(app: App) -> None:
-    """The Database Manager in its own window with a pattern typed into Ignore Patterns, then reverted: shots/db_manager.png."""
-    if "db_manager" in app.taken:
+def adding(app: App) -> None:
+    """EXTRA added by the Add Folder button, its folder dialog answered: the window before (shots/add_0.png) and after (add_1),
+    the dialog drawn (add_pick_0, add_pick_1). EXTRA is then taken off again."""
+    if "add_1" in app.taken:
         return
+    extra_files()
     app.at_scale(2.0)
+    app.size(*scenes.OUTER)
+    app.layout(scenes.STANDARD, dormant=False)
+    app.idle()
+    scenes.state(app, "add_0")
+    app.op("answer_folder_dialog", path=str(EXTRA))
+    app.go("ft.add_folder")
+    pickers(app, "add_pick")
+    wait_tree(app, EXTRA.name, True)
+    time.sleep(1)
+    scenes.state(app, "add_1")
+    app.idle()
+    drop_extra(app)
+
+
+def managing(app: App) -> None:
+    """EXTRA added in the Database Manager: the manager (shots/dm_0.png), the + of Source Folders clicked and the folder dialog
+    answered (dm_1; the dialog drawn as dm_pick_0 and dm_pick_1), Save clicked (dm_2) and its notice (saved_notice). EXTRA is then
+    taken off again."""
+    if "dm_2" in app.taken:
+        return
+    extra_files()
+    app.at_scale(2.0)
+    open_manager(app)
+    try:
+        app.shot("dm_0", "FloatingWindow", depth=DB_DEPTH)
+        app.op("answer_folder_dialog", path=str(EXTRA))
+        manager_click(app, plus("dm_0", "Source Folders"))
+        pickers(app, "dm_pick")
+        app.shot("dm_1", "FloatingWindow", depth=DB_DEPTH)
+        if len(group_rows("dm_1", "Source Folders", EXTRA.name)) != 1:
+            raise RuntimeError(f"Source Folders does not show {EXTRA.name!r} after its +")
+        before = app.open_windows()
+        app.mouse("FloatingWindow", *scenes.middle(record("dm_1")["save_btn"][0][:4]))
+        time.sleep(SAVED)
+        saved_notice(app, before, "dm")
+        app.shot("dm_2", "FloatingWindow", depth=DB_DEPTH)
+    finally:
+        scenes.shut_window(app, "Database Manager", "setting.database_manager")
+    wait_tree(app, EXTRA.name, True)
+    app.idle()
+    drop_extra(app)
+
+
+def saved_notice(app: App, before: set[int], name: str) -> None:
+    """The notice Save showed, a window of its own (shots/<name>_toast_0.png), and where it stands from the Database
+    Manager's top left, 2x px (<name>_toast.json)."""
+    toast = app.print_popups(f"{name}_toast", "Toast", before)
+    if len(toast) != 1:
+        raise RuntimeError(f"Save showed {len(toast)} notices, not 1")
+    x, y, _, _ = next(n for n in windows_named(app.tree(), "FloatingWindow") if n["text"] == "Database Manager")["geometry"]
+    app.record(f"{name}_toast", {"offset": [round(toast[0][0] - x * app.scale), round(toast[0][1] - y * app.scale)]})
+
+
+def with_notice(shot: str, name: str) -> str:
+    """shots/<shot>_notice.png: the Database Manager's shot with the notice of its Save (saved_notice) laid where it stood."""
+    im = load(shot)
+    popup_over(im, load(f"{name}_toast_0"), *record(f"{name}_toast")["offset"])
+    im.save(SHOT_DIR / f"{shot}_notice.png")
+    return f"{shot}_notice"
+
+
+def open_manager(app: App) -> None:
     scenes.show_window(app, "Database Manager", "setting.database_manager")
     app.size_window("Database Manager", *DB_MANAGER)
-    window = next(n for n in app.tree(depth=DB_DEPTH) if n["class"] == "FloatingWindow" and n["text"] == "Database Manager")
-    parts = widgets(window)
-    x, y, w, h = inside(parts["folder_add_btn"], next(g for g in parts["QGroupBox"] if g[4] == "Ignore Patterns"))
-    app.mouse("FloatingWindow", x + w // 2, y + h // 2)
-    if not scenes.wait_menu(app):
-        raise RuntimeError("the + of Ignore Patterns asked nothing")
-    app.op("modal_input", field="Please enter text...", value=PATTERN)
-    app.op("modal_click", text="OK")
     time.sleep(1)
-    app.shot("db_manager", "FloatingWindow", depth=DB_DEPTH)
-    x, y, w, h = parts["cancel_btn"][0][:4]
-    app.mouse("FloatingWindow", x + w // 2, y + h // 2)
-    time.sleep(0.5)
-    scenes.shut_window(app, "Database Manager", "setting.database_manager")
+    app.idle()
+
+
+def manager_click(app: App, b: list, settle: float = 0.6) -> None:
+    app.mouse("FloatingWindow", *scenes.middle(b))
+    time.sleep(settle)
+    app.idle()
+
+
+def pickers(app: App, name: str) -> None:
+    """The folder dialog the app has just asked for (answer_folder_dialog), drawn before EXTRA is chosen (<name>_0) and after
+    (<name>_1), with the title the app gave it."""
+    asked = app.op("folder_dialog_asked")
+    if len(asked) != 1:
+        raise RuntimeError(f"the app asked for {len(asked)} folder dialogs, not 1")
+    for k, chosen in enumerate((None, EXTRA.name)):
+        folder_picker(f"{name}_{k}", asked[0], PICKED, chosen)
+
+
+def picker_clicks(name: str) -> tuple[list, list]:
+    """What choosing EXTRA in the drawn folder dialog clicks: its row in <name>_0, then the button that chooses in <name>_1."""
+    row = next(r for r in record(f"{name}_0")["rows"] if r[4] == EXTRA.name)
+    return row, next(b for b in record(f"{name}_1")["QPushButton"] if b[4] == PICKER_WORDS["choose"])
+
+
+def drop_extra(app: App) -> None:
+    """EXTRA taken off Source Folders in the Database Manager and saved, so that the profile knows the Photos folder alone."""
+    open_manager(app)
+    try:
+        app.shot("drop", "FloatingWindow", depth=DB_DEPTH)
+        rows = group_rows("drop", "Source Folders", EXTRA.name)
+        if len(rows) != 1:
+            raise RuntimeError(f"Source Folders shows {len(rows)} rows of {EXTRA.name!r}")
+        group = next(g for g in record("drop")["QGroupBox"] if g[4] == "Source Folders")
+        for target in (rows[0][:4], inside(record("drop")["remove_btn"], group), record("drop")["save_btn"][0][:4]):
+            manager_click(app, target)
+    finally:
+        scenes.shut_window(app, "Database Manager", "setting.database_manager")
+    wait_tree(app, EXTRA.name, False)
+    app.idle()
+
+
+def wait_tree(app: App, folder: str, shown: bool) -> None:
+    """Until the Folder Tree shows `folder` (or no longer does)."""
+    deadline = time.monotonic() + RESTORE_TIMEOUT
+    while any(b[4].split("\t")[0] == folder for b in app.geo().get("QTreeItem", [])) != shown:
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"{folder!r} did not {'come to' if shown else 'leave'} the Folder Tree")
+        time.sleep(POLL)
+
+
+def plus(shot: str, title: str) -> list:
+    """The + of the group `title` in a shot of the Database Manager."""
+    data = record(shot)
+    return inside(data["folder_add_btn"], next(g for g in data["QGroupBox"] if g[4] == title))
 
 
 def inside(boxes: list[list], group: list) -> list:
@@ -105,11 +217,11 @@ def inside(boxes: list[list], group: list) -> list:
     return next(b[:4] for b in boxes if gx <= b[0] and b[0] + b[2] <= gx + gw and gy <= b[1] and b[1] + b[3] <= gy + gh)
 
 
-def ignored_rows(shot: str, folder: str) -> list[list]:
-    """The rows of Ignored Folders that end in `folder`, in a shot of the Database Manager (a row runs on under the scroll bar,
-    past the group's right)."""
+def group_rows(shot: str, title: str, folder: str) -> list[list]:
+    """The rows of the list of the group `title` that end in `folder`, in a shot of the Database Manager (a row runs on under
+    the scroll bar, past the group's right)."""
     data = record(shot)
-    group = next(g for g in data["QGroupBox"] if g[4] == "Ignored Folders")
+    group = next(g for g in data["QGroupBox"] if g[4] == title)
     gx, gy, gw, gh = group[:4]
     return [b for b in data.get("QListWidgetItem", []) if gx <= b[0] < gx + gw and gy <= b[1] and b[1] + b[3] <= gy + gh and b[4].endswith(folder)]
 
@@ -123,18 +235,10 @@ def toolbar(shot: str) -> tuple:
 
 
 def compose() -> None:
-    bar, ox, oy = toolbar("view_main")
-
-    def add(note, box):
-        ring = (148 - ox, 32 - oy, 35, 31)
-        box(*ring)
-        note(None, ring[0] + ring[2] / 2 + 30, ring[1] + ring[3] + 36, ring)
-
-    annotate(bar, "folder_add", 80, add)
+    add_film()
     collecting_bar()
-    manager()
-    out_film("folder_ignore", "ig", IGNORED, "Ignore this folder", "Ignore")
-    out_film("folder_remove", "rm", EXTRA.name, "Remove from view", "Remove")
+    manager_film()
+    out_film()
     db_film()
 
 
@@ -150,23 +254,41 @@ def collecting_bar() -> None:
     annotate(bar, "collecting", 85, draw)
 
 
-def manager() -> None:
-    """The Database Manager: its three lists (1-3) marked along the right edge, Save (4) ringed."""
-    im = load("db_manager")
-    data = record("db_manager")
-    w, h = im.width / 2, im.height / 2
-    groups = {g[4]: g for g in data["QGroupBox"]}
+def add_film() -> None:
+    """The Add Folder button clicked, EXTRA chosen in the folder dialog and its button clicked: EXTRA joins the Folder Tree and
+    its collection begins."""
+    film = Layers("add_0", (0, 0, *FILM_SIZE), FILM_SIZE)
+    s = Script(film.spot(FILM_SIZE[0] * 0.7, FILM_SIZE[1] * 0.6), MOVE, RING)
+    before = film.add("add_0")
+    s.hold(before, FIRST)
+    s.click(before, film.middle(ADD_FOLDER))
+    for k, target in enumerate(picker_clicks("add_pick")):
+        shown = film.add("add_0", f"add_pick_{k}", popups=False, window=f"add_pick_{k}")
+        s.hold(shown, OPENED)
+        s.click(shown, film.in_window(f"add_pick_{k}", target))
+    s.hold(film.add("add_1"), LAST)
+    mouse_film("folder_add", film.frames, s.plan, FPS)
 
-    def draw(note, box, brace):
-        for n, title in enumerate(GROUPS, 1):
-            _, y, _, gh, _ = groups[title]
-            brace(n, "right", w, y + 3, y + gh - 3)
-        x, y, bw, bh, _ = data["save_btn"][0]
-        ring = (x - 3, y - 3, bw + 6, bh + 6)
-        box(*ring)
-        note(4, x - 24, h + 18, ring)
 
-    annotate(im, "db_manager", 150, draw)
+def manager_film() -> None:
+    """The + of Source Folders clicked, EXTRA chosen in the folder dialog and its button clicked, Save clicked: its notice
+    tells the settings are saved."""
+    im = load("dm_0")
+    film = Dialogs("dm_0", (0, 0, im.width / 2, im.height / 2), top=PICKER_TOP)
+    s = Script(film.spot(im.width / 4, im.height * 0.4), MOVE, RING)
+    before = film.add("dm_0")
+    s.hold(before, FIRST)
+    s.click(before, film.middle(plus("dm_0", "Source Folders")))
+    for k, target in enumerate(picker_clicks("dm_pick")):
+        shown = film.add("dm_0", f"dm_pick_{k}")
+        s.hold(shown, OPENED)
+        s.click(shown, film.at(f"dm_pick_{k}", target))
+    added = film.add("dm_1")
+    s.hold(added, STEP)
+    s.click(added, film.middle(record("dm_1")["save_btn"][0]))
+    film.offsets["dm_toast_0"] = tuple(record("dm_toast")["offset"])
+    s.hold(film.add("dm_2", "dm_toast_0"), LAST)
+    mouse_film("db_manager", film.frames, s.plan, FPS)
 
 
 def settings() -> SettingDB:
@@ -174,15 +296,20 @@ def settings() -> SettingDB:
 
 
 def make_extra() -> None:
-    """EXTRA with EXTRA_PHOTOS photos in each of its folders, copied from the Photos folder, and known to the profile."""
+    """EXTRA (extra_files), known to the profile."""
+    extra_files()
+    if not settings().add_parent_folder(str(EXTRA)):
+        raise RuntimeError(f"could not add {EXTRA}")
+
+
+def extra_files() -> None:
+    """EXTRA with EXTRA_PHOTOS photos in each of its folders, copied from the Photos folder."""
     for name, source in EXTRA_FOLDERS.items():
         folder = EXTRA / name
         folder.mkdir(parents=True, exist_ok=True)
         for photo in sorted((photos.PHOTOS / source).glob("photo_*.jpg"), key=photos.number)[:EXTRA_PHOTOS]:
             if not (folder / photo.name).exists():
                 shutil.copy2(photo, folder / photo.name)
-    if not settings().add_parent_folder(str(EXTRA)):
-        raise RuntimeError(f"could not add {EXTRA}")
 
 
 def row_of(data: dict, text: str) -> list:
@@ -222,7 +349,7 @@ def taking_out(app: App) -> None:
         app.key("Right", target="LazyFolderTreeView")  # the clicked tree, whether or not the window is active
         time.sleep(1.5)
         app.idle()
-        for step, folder, item, button in (("ig", IGNORED, "Ignore this folder", "Ignore"), ("rm", EXTRA.name, "Remove from view", "Remove")):
+        for step, folder, item, button in OUTS:
             scenes.state(app, f"{step}_0")
             menu = scenes.open_popup(app, f"{step}_m", scenes.MENU, scenes.middle(tree_row(app, folder)), "right", "LazyFolderTreeView")
             scenes.state(app, f"{step}_1", menu)
@@ -236,42 +363,43 @@ def taking_out(app: App) -> None:
             scenes.state(app, f"{step}_3")
             if step == "ig":
                 letting_in(app)
-    finally:
-        scenes.shut_window(app, "Database Manager", "setting.database_manager")
+    finally:  # the settings first: they need no Viewer, which a stopped film may have left hung
         db = settings()
         for path in db.get_all_ignore_folders():
             db.remove_ignore_folder(path)
         db.remove_parent_folder(str(EXTRA))
+        scenes.shut_window(app, "Database Manager", "setting.database_manager")
         app.close_menus()
 
 
 def letting_in(app: App) -> None:
     """The Database Manager opened (shots/ig_db0.png), the row of IGNORED in Ignored Folders selected (ig_db1), its - clicked
-    (ig_db2) and Save clicked (ig_db3); the manager shut and IGNORED back in the tree (ig_4)."""
+    (ig_db2) and Save clicked (ig_db3) with its notice (saved_notice); IGNORED back in the tree behind it (ig_4), then the
+    manager shut."""
     scenes.show_window(app, "Database Manager", "setting.database_manager")
     app.size_window("Database Manager", *RESTORER)
     time.sleep(1)
     app.idle()
     app.shot("ig_db0", "FloatingWindow", depth=DB_DEPTH)
-    rows = ignored_rows("ig_db0", IGNORED)
+    rows = group_rows("ig_db0", "Ignored Folders", IGNORED)
     if len(rows) != 1:
         raise RuntimeError(f"Ignored Folders shows {len(rows)} rows of {IGNORED!r}")
     for k, target in enumerate(manager_clicks("ig_db0", rows[0]), 1):
+        before = app.open_windows()
         app.mouse("FloatingWindow", *scenes.middle(target))
-        time.sleep(1.5 if k == 3 else 0.6)
+        if k == 3:
+            time.sleep(SAVED)
+            saved_notice(app, before, "ig")
+        time.sleep(0.6)
         app.idle()
         app.shot(f"ig_db{k}", "FloatingWindow", depth=DB_DEPTH)
-    if ignored_rows("ig_db3", IGNORED):
+    if group_rows("ig_db3", "Ignored Folders", IGNORED):
         raise RuntimeError(f"{IGNORED!r} is still in Ignored Folders after Save")
-    scenes.shut_window(app, "Database Manager", "setting.database_manager")
-    deadline = time.monotonic() + RESTORE_TIMEOUT
-    while not any(b[4].split("\t")[0] == IGNORED for b in app.geo().get("QTreeItem", [])):
-        if time.monotonic() > deadline:
-            raise RuntimeError(f"{IGNORED!r} did not come back to the Folder Tree")
-        time.sleep(POLL)
+    wait_tree(app, IGNORED, True)
     time.sleep(1)
     app.idle()
     scenes.state(app, "ig_4")
+    scenes.shut_window(app, "Database Manager", "setting.database_manager")
 
 
 def manager_clicks(shot: str, row: list) -> tuple[list, list, list]:
@@ -281,35 +409,34 @@ def manager_clicks(shot: str, row: list) -> tuple[list, list, list]:
     return row[:4], inside(data["remove_btn"], group), data["save_btn"][0][:4]
 
 
-def out_film(name: str, step: str, folder: str, item: str, button: str) -> None:
-    """A folder right-clicked, `item` chosen in its menu and `button` clicked in the question: the folder leaves the tree.
-    The folder ignored is then let in again: the Database Manager laid over the tree, its row selected, - and Save clicked,
-    and the folder back in the tree."""
-    data = record(f"{step}_0")
-    x, y = data["LazyFolderTreeView"][0][:2]
-    size = IGNORE_FILM if step == "ig" else FILM_SIZE
-    film = Layers(f"{step}_0", (x, y, *size), size)
-    s = Script(film.spot(x + size[0] * 0.7, y + size[1] * 0.6), MOVE, RING)
-    question = f"{step}_ask"
-    before, menu = film.add(f"{step}_0"), film.add(f"{step}_1")
-    ask = film.add(f"{step}_2", popups=False, window=question)  # in the middle: where it opens runs out of the film
-    after = film.add(f"{step}_3")
-    s.hold(before, FIRST)
-    s.click(before, film.middle(row_of(data, folder)))
-    s.hold(menu, OPENED)
-    s.click(menu, film.inside(f"{step}_1", scenes.menu_item(record(f"{step}_1")["layers"][0][0], item)))
-    s.hold(ask, OPENED)
-    s.click(ask, film.in_window(question, next(b for b in record(question)["QPushButton"] if b[4] == button)))
-    if step == "ig":
+def out_film() -> None:
+    """IGNORED right-clicked, Ignore this folder chosen and Ignore clicked: it leaves the tree. Let in again: the Database
+    Manager laid over the tree, its row selected, - and Save clicked, and it is back. Then EXTRA right-clicked, Remove from
+    view chosen and Remove clicked: it leaves the tree."""
+    x, y = record("ig_0")["LazyFolderTreeView"][0][:2]
+    film = Layers("ig_0", (x, y, *OUT_FILM), OUT_FILM)
+    s = Script(film.spot(x + OUT_FILM[0] * 0.7, y + OUT_FILM[1] * 0.6), MOVE, RING)
+    for step, folder, item, button in OUTS:
+        question = f"{step}_ask"
+        before, menu = film.add(f"{step}_0"), film.add(f"{step}_1")
+        ask = film.add(f"{step}_2", popups=False, window=question)  # in the middle: where it opens runs out of the film
+        after = film.add(f"{step}_3")
+        s.hold(before, FIRST if step == "ig" else STEP)
+        s.click(before, film.middle(row_of(record(f"{step}_0"), folder)))
+        s.hold(menu, OPENED)
+        s.click(menu, film.inside(f"{step}_1", scenes.menu_item(record(f"{step}_1")["layers"][0][0], item)))
+        s.hold(ask, OPENED)
+        s.click(ask, film.in_window(question, next(b for b in record(question)["QPushButton"] if b[4] == button)))
+        if step == "rm":
+            s.hold(after, LAST)
+            break
         s.hold(after, STEP)
-        for k, target in enumerate(manager_clicks("ig_db0", ignored_rows("ig_db0", folder)[0])):
+        for k, target in enumerate(manager_clicks("ig_db0", group_rows("ig_db0", "Ignored Folders", folder)[0])):
             shown = film.add(f"{step}_3", f"db{k}", window=f"ig_db{k}")
             s.hold(shown, OPENED)
             s.click(shown, film.in_window(f"ig_db{k}", target))
-        s.hold(film.add(f"{step}_3", "db3", window="ig_db3"), STEP)
-        after = film.add(f"{step}_4")
-    s.hold(after, LAST)
-    mouse_film(name, film.frames, s.plan, FPS)
+        s.hold(film.add(f"{step}_4", "db3", window=with_notice("ig_db3", "ig")), LAST)
+    mouse_film("folder_out", film.frames, s.plan, FPS)
 
 
 def db_parts(g: dict) -> tuple[list, list, list]:

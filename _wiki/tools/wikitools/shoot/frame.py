@@ -1,5 +1,8 @@
 """What surrounds a window on a real screen, drawn round a shot: a Windows 11 title bar, a browser, a phone, the right end of
-the taskbar. They are drawn as HTML in Chromium (Playwright), so none of them shows a real product or the user's desktop."""
+the taskbar; and the folder dialog of Windows, which no shot can take. They are drawn as HTML in Chromium (Playwright), so
+none of them shows a real product or the user's desktop."""
+
+import json
 
 import base64
 import io
@@ -8,7 +11,7 @@ from functools import cache
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
-from wikitools.shoot.compose import MEDIA, load, record
+from wikitools.shoot.compose import MEDIA, SHOTS, THEMES, load, record
 
 LINE = 'fill="none" stroke="currentColor" stroke-width="1"'
 CAPTION = (
@@ -39,6 +42,33 @@ TRAY_CSS = """*{box-sizing:border-box;margin:0}body{background:transparent;font-
 .b{display:flex;align-items:center;justify-content:center;height:40px;min-width:32px;padding:0 6px;border-radius:4px}.b svg{width:16px;height:16px}.on{background:#2d2d2d}
 .b img{width:18px;height:18px}.sys{gap:10px;padding:0 10px}.clock{flex-direction:column;align-items:flex-end;font-size:12px;line-height:16px;padding:0 8px}"""
 TASKBAR_HEIGHT = 48
+PICKER_SIZE = (500, 340)  # CSS px of the drawn folder dialog: small enough to lie over the Database Manager
+PICKER_PLACE = ("PC", "D:")  # where the drawn folder dialog stands: the drive of the neutral paths (compose.NEUTRAL_DRIVE)
+PICKER_DATE = "2026/07/01 10:00"
+PICKER_INK = {  # per theme: window, list, line, text, faint text, a field, the selected row, the button that chooses, its text
+    "": ("#202020", "#191919", "#3a3a3a", "#ffffff", "#c5c5c5", "#2d2d2d", "#3d3d3d", "#4cc2ff", "#000000"),
+    "-light": ("#f3f3f3", "#ffffff", "#e0e0e0", "#1b1b1b", "#5c5c5c", "#ffffff", "#cce8ff", "#005fb8", "#ffffff"),
+}
+FOLDER_ICON = '<svg class="fi" viewBox="0 0 16 16"><path d="M1.5 3.5h4.5l1.5 1.5h7v8.5h-13z" fill="#e8b84a"/><path d="M1.5 6h13v7.5h-13z" fill="#f5cf6b"/></svg>'
+PICKER_CSS = """*{box-sizing:border-box;margin:0}body{font-family:"Segoe UI","Yu Gothic UI",sans-serif;font-size:12px}
+div,span{display:flex;align-items:center;flex:none;white-space:nowrap}.w{flex-direction:column;align-items:stretch;width:100vw;height:100vh;border:1px solid var(--l);background:var(--bg);color:var(--t)}
+.t{height:32px;padding-left:12px}.t svg{width:46px;height:10px;margin-left:auto;overflow:visible}
+.n{height:40px;padding:0 10px;gap:12px}.n .i{width:14px;height:14px;fill:none;stroke:var(--t);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.off{opacity:.4}
+.addr,.find{height:28px;padding:0 10px;border:1px solid var(--l);border-radius:4px;background:var(--f)}.addr{flex:1;gap:6px}.find{width:130px;color:var(--d)}
+.c{height:36px;padding:0 14px;gap:22px;border-top:1px solid var(--l);border-bottom:1px solid var(--l)}
+.b{flex:1;align-items:stretch}.side{width:120px;flex-direction:column;align-items:stretch;padding:6px 4px;gap:2px;border-right:1px solid var(--l)}
+.nv{height:26px;padding:0 8px;gap:8px;border-radius:4px}.nv.on{background:var(--s)}.nv svg{width:16px;height:16px;fill:none;stroke:var(--t);stroke-width:1.2}
+.list{flex:1;flex-direction:column;align-items:stretch;background:var(--lb)}.hd,.r{height:26px;padding:0 10px}.hd{color:var(--d);border-bottom:1px solid var(--l)}
+.r{margin:2px 4px;padding:0 6px;border-radius:4px}.r.on{background:var(--s)}.nm{width:140px;gap:8px}.dt{width:120px}.fi{width:16px;height:16px}
+.foot{flex-direction:column;align-items:stretch;padding:10px 14px;gap:10px;border-top:1px solid var(--l)}.fld{gap:10px}.in{flex:1;height:28px;padding:0 8px;border:1px solid var(--l);border-bottom-color:var(--d);border-radius:4px;background:var(--f)}
+.k{justify-content:flex-end;gap:8px}.k div{height:30px;min-width:96px;padding:0 14px;justify-content:center;border-radius:4px;border:1px solid var(--l);background:var(--f)}.k .ok{background:var(--a);color:var(--at);border-color:var(--a)}"""
+PICKER_WORDS = {"organize": "整理 ▾", "new": "新しいフォルダー", "find": "{place} の検索", "name": "名前", "date": "更新日時", "kind": "種類",
+                "folder_kind": "ファイル フォルダー", "folder": "フォルダー:", "choose": "フォルダーの選択", "cancel": "キャンセル"}
+PICKER_MEASURE = """(() => {
+  const box = (e, text) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height, text] };
+  return {rows: [...document.querySelectorAll('.r')].map(e => box(e, e.dataset.name)),
+          QPushButton: [...document.querySelectorAll('.k div')].map(e => box(e, e.textContent))};
+})()"""
 
 
 @cache
@@ -107,6 +137,42 @@ def taskbar(width: int) -> tuple[Image.Image, float]:
 <svg viewBox="0 0 16 16"><rect {s} x="1.5" y="4.5" width="11.5" height="7" rx="1.5"/><path {s} d="M14.6 6.8v2.4"/><rect x="3" y="6" width="6.5" height="4" rx=".6" fill="#fff"/></svg></div>
 <div class="b clock"><span>12:00</span><span>2026/01/01</span></div></div>"""
     return render(html, width, TASKBAR_HEIGHT, "(() => { const r = document.querySelector('.on').getBoundingClientRect(); return r.left + r.width / 2 })()")
+
+
+def folder_picker(name: str, title: str, folders: list[str], chosen: str | None = None) -> None:
+    """The folder dialog of Windows as Wafer opens it (its + of a list, Add Folder), drawn in both themes: shots/<name>.png and
+    <name>-light.png, and in shots/<name>.json its rows ("rows") and buttons ("QPushButton"), CSS px. `title` is the one the
+    app gave the dialog, `folders` the ones it shows at PICKER_PLACE, `chosen` the one selected. No logo of Windows is drawn."""
+    words = PICKER_WORDS
+    place = PICKER_PLACE[-1]
+    rows = "".join(
+        f'<div class="r{" on" if folder == chosen else ""}" data-name="{folder}"><span class="nm">{FOLDER_ICON}{folder}</span>'
+        f'<span class="dt">{PICKER_DATE}</span><span>{words["folder_kind"]}</span></div>'
+        for folder in folders
+    )
+    icons = ('<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="9" rx="1"/><path d="M5.5 14h5M8 11.5V14"/></svg>',
+             '<svg viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7" rx="1"/><path d="M4 9.5h3"/></svg>')
+    side = "".join(f'<div class="nv{" on" if label == place else ""}">{icon}{label}</div>' for label, icon in zip(PICKER_PLACE, icons))
+    arrows = ARROWS.split("</svg>")[:2]  # back and forward, with nowhere to go
+    arrows = "".join(a.replace('class="i"', 'class="i off"') + "</svg>" for a in arrows)
+    up = '<svg class="i" viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg>'
+    close = f'<svg viewBox="0 0 10 10"><path {LINE} d="m.5.5 9 9m0-9-9 9"/></svg>'
+    body = (
+        f'<div class="w"><div class="t">{title}{close}</div>'
+        f'<div class="n">{arrows}{up}<div class="addr">{" › ".join(PICKER_PLACE)}</div><div class="find">{words["find"].format(place=place)}</div></div>'
+        f'<div class="c"><span>{words["organize"]}</span><span>{words["new"]}</span></div>'
+        f'<div class="b"><div class="side">{side}</div><div class="list"><div class="hd"><span class="nm">{words["name"]}</span>'
+        f'<span class="dt">{words["date"]}</span><span>{words["kind"]}</span></div>{rows}</div></div>'
+        f'<div class="foot"><div class="fld"><span>{words["folder"]}</span><div class="in">{chosen or ""}</div></div>'
+        f'<div class="k"><div class="ok">{words["choose"]}</div><div>{words["cancel"]}</div></div></div></div>'
+    )
+    measured = None
+    for theme in THEMES:
+        bg, lb, line, text, faint, field, selected, accent, accent_text = PICKER_INK[theme]
+        ink = f":root{{--bg:{bg};--lb:{lb};--l:{line};--t:{text};--d:{faint};--f:{field};--s:{selected};--a:{accent};--at:{accent_text}}}.cap,svg{{color:{text}}}"
+        image, measured = render(f"<style>{PICKER_CSS}{ink}</style>{body}", *PICKER_SIZE, PICKER_MEASURE)
+        image.save(SHOTS / f"{name}{theme}.png")
+    (SHOTS / f"{name}.json").write_text(json.dumps(measured), "utf-8")
 
 
 def viewer(name: str, width: int, height: int | None = None) -> Image.Image:

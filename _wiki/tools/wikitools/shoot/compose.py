@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -78,10 +79,16 @@ def load(name: str) -> Image.Image:
     draw = ImageDraw.Draw(image)
     face = font(PATH_FONT, PATH_SIZE * s)
     for x, y, w, h, text in data.get("paths", []):
-        fill = image.getpixel((max(0, round(x * s) - 5), min(image.height - 1, round(y * s) + 4)))
-        draw.rectangle((x * s, y * s, (x + w) * s - 1, (y + h) * s - 1), fill=fill)
+        box = (round(x * s), round(y * s), round((x + w) * s), round((y + h) * s))
+        fill = Counter(image.crop(box).getdata()).most_common(1)[0][0]  # the ground of the text: a selected row's band too
+        draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=fill)
         draw.multiline_text((x * s, y * s - 1), wrap(text, w * s, face), font=face, fill="#fff", spacing=PATH_SPACING * s)
     return image
+
+
+def drawn(name: str, theme: str) -> Image.Image:
+    """A window laid over a film: a shot, or the picture of `theme` of a window drawn in both (frame.folder_picker)."""
+    return load(name + theme) if theme and (SHOTS / f"{name}{theme}.png").is_file() else load(name)
 
 
 def record(name: str) -> dict:
@@ -428,7 +435,7 @@ class Layers(Cut):
                 popup_over(frame, menu(name) if rim else load(name), x + inset, y + inset)
             if window:
                 x, y = self.window_at(window)
-                over = load(window)
+                over = drawn(window, theme)
                 popup_over(frame, over.crop((0, 0, min(over.width, frame.width - G * 2 - x), min(over.height, frame.height - G * 2 - y))), x, y)
             out.append(frame)
         return out
@@ -474,10 +481,10 @@ class Dialogs(Cut):
 
     def dialog_at(self, name: str, over: str | None = None) -> tuple[int, int]:
         """Where a window starts on the mat: the first in the middle, a question in the middle of the window below it, a popup
-        (`offsets`) where it opened from that window."""
+        (`offsets`) where it opened from that window, or from the film's window when it is the first."""
         w, h = (v // 2 for v in load(name).size)
-        if over is not None and name in self.offsets:
-            (ux, uy), (dx, dy) = self.dialog_at(over), self.offsets[name]
+        if name in self.offsets:
+            (ux, uy), (dx, dy) = self.dialog_at(over) if over is not None else self.spot(0, 0), self.offsets[name]
             return ux + dx, uy + dy
         if over is None:
             return round((G + (self.width - w) / 2) * 2), (G + self.top) * 2
@@ -491,7 +498,7 @@ class Dialogs(Cut):
                 cut[shot] = around(load(shot), self.box, self.size)[0]
             frame = mat(cut[shot], theme)
             for k, name in enumerate(windows):
-                popup_over(frame, load(name), *self.dialog_at(name, windows[k - 1] if k else None))
+                popup_over(frame, drawn(name, theme), *self.dialog_at(name, windows[k - 1] if k else None))
             if faded:
                 frame = Image.blend(frame, Image.new("RGB", frame.size, THEMES[theme][0]), faded)
             out.append(frame)

@@ -516,6 +516,16 @@ def test_print_popups_stops_when_a_new_window_is_not_a_menu(calls, monkeypatch, 
         app.print_popups("m", "StickyMenu", before=set(), pid=7)
 
 
+def test_print_popups_takes_for_each_new_window_the_menu_standing_where_it_does(calls, monkeypatch, tmp_path):
+    """A menu open before keeps its window; the submenu that opens beside it is the menu standing where the new window does."""
+    menu = node("StickyMenu", (5, 5, 100, 200), children=[node("QAction", (3, 3, 90, 20), "File")])
+    submenu = node("StickyMenu", (105, 20, 150, 430), children=[node("QAction", (3, 3, 140, 20), "Plugin Manager")])
+    popups(monkeypatch, tmp_path, {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}, [menu, submenu])
+    with App.launch(tmp_path) as app:
+        assert app.print_popups("m", "StickyMenu", before={1}, pid=7) == [(210, 40, 510, 900)]
+    assert json.loads((tmp_path / "m_0.json").read_text("utf-8"))["QAction"][0][4] == "Plugin Manager"
+
+
 def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_path):
     monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
     rects = {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}
@@ -732,9 +742,56 @@ def test_the_plugin_settings_are_written_back_when_the_shots_stop(tmp_path, monk
     assert events == ["stop", "start"]
 
 
+def test_a_plugin_settings_file_that_was_not_there_is_removed_when_the_shots_stop(tmp_path, monkeypatch):
+    app, _, events = kept_settings(tmp_path, monkeypatch)
+    (tmp_path / scenes.PLUGIN_INI).unlink()
+    with pytest.raises(RuntimeError), scenes.plugins_kept(app):
+        (tmp_path / scenes.PLUGIN_INI).write_text("[plugins]\nrestart = true\n", "utf-8")
+        raise RuntimeError("stopped")
+    assert not (tmp_path / scenes.PLUGIN_INI).exists()
+    assert events == ["stop", "start"]
+
+
 def test_the_plugin_settings_stay_as_the_shots_left_them_when_they_end(tmp_path, monkeypatch):
     app, database, events = kept_settings(tmp_path, monkeypatch)
     with scenes.plugins_kept(app):
         database.set_setting(scenes.COLLECTORS, ["exiftool"])
     assert database.get_enabled_collectors() == ["exiftool"]
     assert events == []
+
+
+class Panels:
+    """A window whose part takes `share` of each CSS px the window gains, as panels beside it share the rest; `limit` is the
+    largest the part grows."""
+
+    def __init__(self, share, limit=(10_000, 10_000)):
+        self.outer, self.share, self.limit, self.sizes = [1000, 800], share, limit, []
+
+    def window_bounds(self):
+        return (0, 0, *self.outer)
+
+    def size(self, w, h):
+        self.outer = [w, h]
+        self.sizes.append((w, h))
+
+    def idle(self):
+        pass
+
+    def part(self):
+        return tuple(min(self.limit[k], 200 + (self.outer[k] - (1000, 800)[k]) / 2 * self.share) for k in (0, 1))
+
+
+def test_fit_steps_by_how_much_the_last_resize_moved_the_part(monkeypatch):
+    app = Panels(share=0.5)
+    monkeypatch.setattr(scenes, "shown", lambda app, part: app.part())
+    scenes.fit(app, None, (300, 260))
+    assert app.part() == (300, 260)
+    assert len(app.sizes) == 2
+
+
+def test_fit_stops_when_the_part_never_reaches_the_size(monkeypatch):
+    app = Panels(share=0.5, limit=(250, 250))
+    monkeypatch.setattr(scenes, "shown", lambda app, part: app.part())
+    with pytest.raises(RuntimeError, match="could not be fitted"):
+        scenes.fit(app, None, (300, 260))
+    assert len(app.sizes) == scenes.FIT_TRIES

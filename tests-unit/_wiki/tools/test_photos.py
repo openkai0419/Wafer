@@ -53,3 +53,14 @@ def test_the_animation_loops_from_a_photo_and_follows_the_video_in_the_shots_ord
         assert im.is_animated and im.n_frames > 10 and im.info["loop"] == 0
     names = ["photo_1001.jpg", "clip_1.mp4", made.name]
     assert sorted(names, key=natural_key, reverse=True) == names
+
+
+def test_a_clip_whose_video_changed_is_copied_again(tmp_path, monkeypatch):
+    source, root = tmp_path / "source", tmp_path / "Photos"
+    (source / "mountains").mkdir(parents=True)
+    monkeypatch.setattr(photos, "PHOTOS", root)
+    (source / "mountains" / "fall.mp4").write_bytes(b"video")
+    photos.place_videos(source)
+    (source / "mountains" / "fall.mp4").write_bytes(b"another video")
+    photos.place_videos(source)
+    assert (root / "2025 Mountains" / "clip_1.mp4").read_bytes() == b"another video"

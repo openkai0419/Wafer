@@ -343,25 +343,26 @@ def collectors(app: App) -> None:
     checked (coll_2) and Save's call to restart (coll_restart). Not Now, and Wafer restarted: the collector is on as before."""
     if "coll_restart" in app.taken:
         return
-    collectors_tab(app, "off")
-    if scenes.is_checked("off_1", assignment_box(record("off_1"))):  # off already, if a shoot stopped before turning it on
-        click_in(app, assignment_box(record("off_1")))
-        app.mouse("FloatingWindow", *middle(record("off_1")["save_btn"][0]))
-        modal(app, "Confirm Disable")
-        app.op("modal_click", text="Confirm")
+    with scenes.plugins_kept(app):
+        collectors_tab(app, "off")
+        if scenes.is_checked("off_1", assignment_box(record("off_1"))):  # off already, if a shoot stopped before turning it on
+            click_in(app, assignment_box(record("off_1")))
+            app.mouse("FloatingWindow", *middle(record("off_1")["save_btn"][0]))
+            modal(app, "Confirm Disable")
+            app.op("modal_click", text="Confirm")
+            modal(app, "Restart Required")
+            app.op("modal_click", text="Not Now")
+            scenes.restart(app)
+        collectors_tab(app, "coll")
+        if scenes.is_checked("coll_1", assignment_box(record("coll_1"))):
+            raise RuntimeError("the collector is still on")
+        click_in(app, assignment_box(record("coll_1")))
+        floating(app, "coll_2")
+        app.mouse("FloatingWindow", *middle(record("coll_2")["save_btn"][0]))
         modal(app, "Restart Required")
+        app.shot("coll_restart", "QMessageBox")
         app.op("modal_click", text="Not Now")
         scenes.restart(app)
-    collectors_tab(app, "coll")
-    if scenes.is_checked("coll_1", assignment_box(record("coll_1"))):
-        raise RuntimeError("the collector is still on")
-    click_in(app, assignment_box(record("coll_1")))
-    floating(app, "coll_2")
-    app.mouse("FloatingWindow", *middle(record("coll_2")["save_btn"][0]))
-    modal(app, "Restart Required")
-    app.shot("coll_restart", "QMessageBox")
-    app.op("modal_click", text="Not Now")
-    scenes.restart(app)
 
 
 def compose() -> None:

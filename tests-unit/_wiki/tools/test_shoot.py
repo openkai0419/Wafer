@@ -8,6 +8,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 from debug import mcp_server
 from debug.mcp_server import DebugError
+from wafer.core.db.setting_db import SettingDB
 from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
 from wikitools.shoot import app as shoot_app
@@ -678,3 +679,34 @@ def test_a_popup_stands_where_it_opened_from_its_window(tmp_path, monkeypatch):
     film.offsets["listing"] = (30, 50)
     x, y = film.dialog_at("dialog")
     assert film.dialog_at("listing", "dialog") == (x + 30, y + 50)
+
+
+def kept_settings(tmp_path, monkeypatch):
+    """A profile with plugin settings and a database naming two collectors, and an app that records its stops and starts."""
+    monkeypatch.setattr(scenes, "profile_data_root", lambda profile: tmp_path)
+    monkeypatch.setattr(scenes.profile_setup, "settings_db_path", lambda root, database: tmp_path / "settings.db")
+    (tmp_path / scenes.PLUGIN_INI).write_text("[plugins]\nenabled_overrides = {}\n", "utf-8")
+    database = SettingDB(str(tmp_path / "settings.db"))
+    database.set_setting(scenes.COLLECTORS, ["Color", "exiftool"])
+    events = []
+    app = SimpleNamespace(scale=2, stop=lambda: events.append("stop"), start=lambda scale: events.append("start"))
+    return app, database, events
+
+
+def test_the_plugin_settings_are_written_back_when_the_shots_stop(tmp_path, monkeypatch):
+    app, database, events = kept_settings(tmp_path, monkeypatch)
+    with pytest.raises(RuntimeError), scenes.plugins_kept(app):
+        (tmp_path / scenes.PLUGIN_INI).write_text('[plugins]\nenabled_overrides = {"a": false}\n', "utf-8")
+        database.set_setting(scenes.COLLECTORS, ["exiftool"])
+        raise RuntimeError("stopped")
+    assert (tmp_path / scenes.PLUGIN_INI).read_text("utf-8") == "[plugins]\nenabled_overrides = {}\n"
+    assert database.get_enabled_collectors() == ["Color", "exiftool"]
+    assert events == ["stop", "start"]
+
+
+def test_the_plugin_settings_stay_as_the_shots_left_them_when_they_end(tmp_path, monkeypatch):
+    app, database, events = kept_settings(tmp_path, monkeypatch)
+    with scenes.plugins_kept(app):
+        database.set_setting(scenes.COLLECTORS, ["exiftool"])
+    assert database.get_enabled_collectors() == ["exiftool"]
+    assert events == []

@@ -54,24 +54,25 @@ def switched_on(app: App) -> None:
     Wafer restarted: the plugin is on as before, and no call to restart is left over."""
     if "ext_ask" in app.taken:
         return
-    open_manager(app, "ext_on")
-    if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):  # off already, if a shoot stopped before turning it on
-        click_and_save(app, first_plugin(record("ext_on")), record("ext_on")["save_btn"][0])
+    with scenes.plugins_kept(app):
+        open_manager(app, "ext_on")
+        if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):  # off already, if a shoot stopped before turning it on
+            click_and_save(app, first_plugin(record("ext_on")), record("ext_on")["save_btn"][0])
+            app.op("modal_click", text="Not Now")
+            scenes.restart(app)
+        open_manager(app, "ext_0")
+        box, save = first_plugin(record("ext_0")), record("ext_0")["save_btn"][0]
+        if scenes.is_checked("ext_0", box):
+            raise RuntimeError("the first plugin is still on")
+        app.mouse("FloatingWindow", *scenes.middle(box))
+        time.sleep(1)
+        shoot(app, "ext_1")
+        app.mouse("FloatingWindow", *scenes.middle(save))
+        if not scenes.wait_menu(app):
+            raise RuntimeError("the Save of the Plugin Manager asked nothing")
+        app.shot("ext_ask", "QMessageBox")
         app.op("modal_click", text="Not Now")
         scenes.restart(app)
-    open_manager(app, "ext_0")
-    box, save = first_plugin(record("ext_0")), record("ext_0")["save_btn"][0]
-    if scenes.is_checked("ext_0", box):
-        raise RuntimeError("the first plugin is still on")
-    app.mouse("FloatingWindow", *scenes.middle(box))
-    time.sleep(1)
-    shoot(app, "ext_1")
-    app.mouse("FloatingWindow", *scenes.middle(save))
-    if not scenes.wait_menu(app):
-        raise RuntimeError("the Save of the Plugin Manager asked nothing")
-    app.shot("ext_ask", "QMessageBox")
-    app.op("modal_click", text="Not Now")
-    scenes.restart(app)
 
 
 def compose() -> None:

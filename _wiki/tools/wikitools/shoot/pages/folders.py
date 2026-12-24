@@ -1,5 +1,5 @@
-"""Adding folders: the Add Folder button, the bar of a running collection, a folder ignored and a parent folder removed in
-the Folder Tree, the Database Manager, the buttons and selector of databases."""
+"""Adding folders: the Add Folder button, the bar of a running collection, a folder ignored and a source folder removed in
+the Folder Tree, the Database Manager, a database added, switched to and deleted below the Folder Tree."""
 
 import shutil
 import time
@@ -8,11 +8,10 @@ from wafer.core.common.paths import profile_data_root
 from wafer.core.db.setting_db import SettingDB
 from wikitools.shoot import photos, scenes
 from wikitools.shoot.app import CALL_TIMEOUT, DATABASE, PROFILE, App, split, widgets
-from wikitools.shoot.compose import Layers, Script, annotate, around, load, mouse_film, record
+from wikitools.shoot.compose import Layers, Script, annotate, around, list_row, load, mouse_film, record
 
-SHOTS = ["folder_add", "collecting", "folder_remove", "folder_ignore", "db_manager", "folder_db_add", "folder_db_switch", "folder_db_delete"]
+SHOTS = ["folder_add", "collecting", "folder_remove", "folder_ignore", "db_manager", "folder_db"]
 TOOLBAR = ("WorkspaceToolbarWidget", "IconButtonBar")  # the Toolbar above the Folder Tree: its two rows of buttons
-DB_TOP = 420  # the CSS y in the Folder Tree where the picture of the database selector starts
 PROGRESS = "ThinProgressBar"
 SHOWN = 0.3  # the share of the collection done when the bar is taken: enough of the bar to see
 COLLECT_TIMEOUT = 120.0
@@ -20,15 +19,20 @@ DB_MANAGER = (1000, 1400)  # the Database Manager's floating window on the scree
 PATTERN = "*.tmp"  # typed into the Ignore Patterns of the Database Manager for its picture, never saved
 GROUPS = ("Source Folders", "Ignored Folders", "Ignore Patterns")
 DB_DEPTH = 20  # the lists of the Database Manager sit about 16 levels below its window; their rows hold paths to rewrite
-DB_PARTS = {"folder_db_add": (7, 19, -22), "folder_db_delete": (31, 20, 78), "folder_db_switch": (54, 151, 196)}  # the + , the - and the selector: x, width and the arrow's start (CSS px)
 POLL = 0.3  # s between looks at the bar; the collection moves on in steps several seconds apart
-EXTRA = photos.ROOT / "Camera"  # a second parent folder, added for the films that take folders out and removed by them
+EXTRA = photos.ROOT / "Camera"  # a second source folder, added for the films that take folders out and removed by them
 EXTRA_FOLDERS = {"2026 Spring": "2025 Flowers", "2026 Summer": "2024 Coast"}  # its folders, and where their photos come from
 EXTRA_PHOTOS = 4  # photos in each of its folders
 IGNORED = "2026 Summer"
 FILM_SIZE = (678, 470)  # CSS px of the films (the text column less its mat): the Folder Tree and the left of the GridViewer, wide enough for the question
 FILM_LAYOUT = split(scenes.H, (200, 760), "Folder Tree", "GridViewer")
 FPS, FIRST, MOVE, RING, OPENED, LAST = 30, 1.2, 0.6, 0.18, 0.6, 2.0  # s: the first picture, a move of the mouse, a click's ring, a menu or window just opened, the result
+PER_KEY, STEP = 0.16, 0.8  # s: each letter typed, a step's result
+NEW_DB = "Work"  # the database the film adds, switches away from and deletes
+DB_SELECTOR = "ComboBoxWithButtons"  # below the Folder Tree: the + and the - of databases, then the box that chooses one
+DB_LIST = "QFrame"  # the window of the list of the box
+DB_SHORTER = 150  # CSS px the window loses for the film of databases, so that the whole Folder Tree fits its height
+DB_TIMEOUT = 20.0  # s for a database to appear or go
 
 
 def capture(app: App) -> None:
@@ -36,6 +40,7 @@ def capture(app: App) -> None:
     database_manager(app)
     collecting(app)
     taking_out(app)
+    databases(app)
 
 
 def bar_state(app: App) -> tuple[int, int]:
@@ -118,29 +123,10 @@ def compose() -> None:
 
     annotate(bar, "folder_add", 80, add)
     collecting_bar()
-    g = record("view_main")
-    x, _, w, _ = g["LazyFolderTreeView"][0][:4]
-    column = next(b for b in g["GripSplitter"] if b[0] == x and b[2] == w)
-    top = 62 + DB_TOP
-    db, (ox, oy) = around(load("view_main"), (x, top, w, column[1] + column[3] - top))
-
-    for name, part in DB_PARTS.items():
-        annotate(db, name, 90, db_part(part, ox, oy))
     manager()
     out_film("folder_ignore", "ig", IGNORED, "Ignore this folder", "Ignore")
     out_film("folder_remove", "rm", EXTRA.name, "Remove from view", "Remove")
-
-
-def db_part(part: tuple[int, int, int], ox: float, oy: float):
-    """The drawing of one part below the Folder Tree, ringed and pointed at from below: x, width and the arrow's start."""
-    bx, bw, nx = part
-    ring = (bx - ox - 1, 532 + 62 - oy - 2, bw + 2, 19 + 4)
-
-    def draw(note, box):
-        box(*ring)
-        note(None, nx - ox, 558 + 62 - oy + 30, ring)
-
-    return draw
+    db_film()
 
 
 def collecting_bar() -> None:
@@ -224,7 +210,7 @@ def taking_out(app: App) -> None:
         extra = tree_row(app, EXTRA.name)
         app.mouse("LazyFolderTreeView", *scenes.middle(extra))
         time.sleep(1)
-        app.key("Right")
+        app.key("Right", target="LazyFolderTreeView")  # the clicked tree, whether or not the window is active
         time.sleep(1.5)
         app.idle()
         for step, folder, item, button in (("ig", IGNORED, "Ignore this folder", "Ignore"), ("rm", EXTRA.name, "Remove from view", "Remove")):
@@ -265,3 +251,126 @@ def out_film(name: str, step: str, folder: str, item: str, button: str) -> None:
     s.click(ask, film.in_window(question, next(b for b in record(question)["QPushButton"] if b[4] == button)))
     s.hold(after, LAST)
     mouse_film(name, film.frames, s.plan, FPS)
+
+
+def db_parts(g: dict) -> tuple[list, list, list]:
+    """The + , the - and the box of the selector of databases in a record (CSS px of the window)."""
+    x, y, w, h = g[DB_SELECTOR][0][:4]
+    buttons = sorted((b for b in g["QPushButton"] if x <= b[0] < x + w and y <= b[1] < y + h), key=lambda b: b[0])
+    box = next(b for kind in ("NoWheelComboBox", "QComboBox") for b in g.get(kind, []) if x <= b[0] < x + w and y <= b[1] < y + h)
+    return buttons[0], buttons[1], box
+
+
+def db_names() -> list[str]:
+    dirs = profile_data_root(PROFILE) / "dirs"
+    return sorted(p.stem for p in dirs.glob("*.db"))
+
+
+def wait_names(names: list[str]) -> bool:
+    """Whether the profile has the databases `names` within DB_TIMEOUT: the indexer deletes one a moment after its question."""
+    deadline = time.monotonic() + DB_TIMEOUT
+    while db_names() != names:
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(POLL)
+    return True
+
+
+def choose_db(app: App, n: int, name: str) -> None:
+    """The list of the selector opened (shots/db_<n>.png with it), shut, and `name` chosen: shots/db_<n + 1>.png."""
+    listing = scenes.open_popup(app, f"db_list{n}", DB_LIST, scenes.middle(db_parts(app.geo())[2]))
+    scenes.state(app, f"db_{n}", listing)
+    scenes.shut(app)
+    app.go("db.set_database", name=name)
+    time.sleep(2)
+    app.idle(database=None)
+    scenes.state(app, f"db_{n + 1}")
+
+
+def databases(app: App) -> None:
+    """NEW_DB added through the + below the Folder Tree (shots/db_0.png before, the Create New window at each letter of its
+    name: db_ask_<k>, db_1 after), the box of the selector opened and DATABASE chosen (db_2, db_3), opened again and NEW_DB
+    chosen (db_4, db_5), then deleted through the - and the question (db_del, db_6). The profile then has DATABASE alone."""
+    if "db_6" in app.taken:
+        return
+    if db_names() != [DATABASE]:
+        raise RuntimeError(f"{PROFILE} has other databases ({', '.join(db_names())}); forget the profile (python -m debug.profile_setup forget {PROFILE}) and shoot again")
+    app.at_scale(2.0)
+    app.size(scenes.OUTER[0], scenes.OUTER[1] - round(DB_SHORTER * app.scale))
+    app.layout(FILM_LAYOUT, "justified", 90)
+    app.clear_query()
+    app.idle()
+    try:
+        scenes.state(app, "db_0")
+        app.mouse("MainWindow", *scenes.middle(db_parts(app.geo())[0]))
+        if not scenes.wait_menu(app):
+            raise RuntimeError("the + of databases asked nothing")
+        for k in range(len(NEW_DB) + 1):
+            if k:
+                app.op("modal_input", field="Please enter text...", value=NEW_DB[:k])
+            app.shot(f"db_ask_{k}", "InputDialog")
+        app.op("modal_click", text="Create")
+        time.sleep(3)
+        app.idle(database=None)
+        if not wait_names(sorted([DATABASE, NEW_DB])):
+            raise RuntimeError(f"Create made no {NEW_DB}: {db_names()}")
+        scenes.state(app, "db_1")
+        choose_db(app, 2, DATABASE)
+        choose_db(app, 4, NEW_DB)
+        app.mouse("MainWindow", *scenes.middle(db_parts(app.geo())[1]))
+        if not scenes.wait_menu(app):
+            raise RuntimeError("the - of databases asked nothing")
+        app.shot("db_del", "ConfirmDialog")
+        app.op("modal_click", text="Delete")
+        time.sleep(3)
+        app.idle()
+        scenes.state(app, "db_6")
+    finally:
+        app.close_menus()
+        app.size(*scenes.OUTER)
+        if not wait_names([DATABASE]) and NEW_DB in db_names():  # the film stopped before its Delete
+            app.go("db.set_database", name=NEW_DB)
+            time.sleep(2)
+            app.go("db.remove_database")
+            if scenes.wait_menu(app):
+                app.op("modal_click", text="Delete")
+        if not wait_names([DATABASE]):
+            raise RuntimeError(f"{NEW_DB} is left in {PROFILE}: {db_names()}; forget the profile (python -m debug.profile_setup forget {PROFILE})")
+
+
+def db_film() -> None:
+    """The + clicked, NEW_DB typed and Create clicked; the selector's list opened and DATABASE chosen, opened again and NEW_DB
+    chosen; the - clicked and Delete clicked: the Folder Tree and the GridViewer show each database in turn."""
+    data = record("db_0")
+    add, remove, box = db_parts(data)
+    tree = data["LazyFolderTreeView"][0]
+    bottom = load("db_0").height / 2  # the window's bottom, just below the selector
+    film = Layers("db_0", (tree[0], bottom - FILM_SIZE[1], *FILM_SIZE), FILM_SIZE)
+    rows = tuple(sorted([DATABASE, NEW_DB]))
+    s = Script(film.spot(tree[0] + FILM_SIZE[0] * 0.7, bottom - FILM_SIZE[1] * 0.4), MOVE, RING)
+    before = film.add("db_0")
+    s.hold(before, FIRST)
+    s.click(before, film.middle(add))
+    asks = [f"db_ask_{k}" for k in range(len(NEW_DB) + 1)]
+    frames = [film.add("db_0", ask, popups=False, window=ask) for ask in asks]
+    s.hold(frames[0], OPENED)
+    s.click(frames[0], film.in_window(asks[0], record(asks[0])["QLineEdit"][0]))
+    for frame in frames[1:]:
+        s.hold(frame, PER_KEY)
+    s.click(frames[-1], film.in_window(asks[-1], next(b for b in record(asks[-1])["QPushButton"] if b[4] == "Create")))
+    for n, name in ((2, DATABASE), (4, NEW_DB)):
+        shown = film.add(f"db_{n - 1}")
+        s.hold(shown, STEP)
+        s.click(shown, film.middle(box))
+        listing = film.add(f"db_{n}")
+        s.hold(listing, OPENED)
+        s.click(listing, film.inside(f"db_{n}", list_row(f"db_list{n}_0", rows, name)))
+    chosen = film.add("db_5")
+    s.hold(chosen, STEP)
+    s.click(chosen, film.middle(remove))
+    ask = film.add("db_5", "db_del", popups=False, window="db_del")
+    s.hold(ask, OPENED)
+    s.click(ask, film.in_window("db_del", next(b for b in record("db_del")["QPushButton"] if b[4] == "Delete")))
+    after = film.add("db_6")
+    s.hold(after, LAST)
+    mouse_film("folder_db", film.frames, s.plan, FPS)

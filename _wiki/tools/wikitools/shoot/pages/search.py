@@ -7,7 +7,7 @@ from pathlib import Path
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, split, widgets
-from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Move, Script, around, key_cap, load, mat, mouse_film, poster, record, video
+from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Move, Script, around, key_cap, list_row, load, mat, mouse_film, poster, record, video
 from wikitools.shoot.photos import photo
 from wafer.core.logs import AppLogger
 from wafer.core.store.workspace import QueryPreset

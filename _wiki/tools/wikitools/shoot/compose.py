@@ -88,6 +88,13 @@ def record(name: str) -> dict:
     return json.loads((SHOTS / f"{name}.json").read_text("utf-8"))
 
 
+def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:
+    """The row `text` of the list of a combo box (CSS px of its window), its rows being `rows` top to bottom."""
+    x, y, w, h = next(boxes for kind, boxes in record(shot).items() if kind.endswith("ListView"))[0][:4]
+    row = h / len(rows)
+    return (x, y + row * rows.index(text), w, row)
+
+
 def mask(w: int, h: int, r: float) -> Image.Image:
     m = Image.new("L", (w * 4, h * 4), 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, w * 4 - 1, h * 4 - 1), r * 4, fill=255)

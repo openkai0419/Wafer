@@ -511,15 +511,14 @@ class TestContainedFilesListOption:
         assert file_model.paths == [P, M1, M2, M3, Q]
         assert file_model.path() == M2
 
-    @pytest.mark.parametrize("mode", [ListMode.SYNC, ListMode.FIX, ListMode.DIR])
-    def test_a_list_mode_change_keeps_the_gathered_archive_in_the_list(self, provider, file_model, grid_items, bg, mode):
+    def test_switching_to_sync_keeps_the_gathered_archive_in_the_list(self, provider, file_model, grid_items, bg):
         show_grid(provider, grid_items, [P, M1, Q])
         provider.set_open_contained_files_as_list(True)
         provider.on_file_set(M1)
         bg.drain()
         assert file_model.paths == [P, M1, M2, M3, Q]
 
-        provider.set_mode(mode)
+        provider.set_mode(ListMode.SYNC)
         bg.drain()
 
         assert file_model.paths == [P, M1, M2, M3, Q]

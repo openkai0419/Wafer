@@ -1,13 +1,15 @@
 """Using the menu: the menu opened by its button; Widgets opened in it and Plugin Manager chosen; the options of an item
-opened by the button at the right end of its item, changed and executed."""
+opened by the button at the right end of its item, changed and executed: the files behind it sorted again."""
 
 import math
 import time
 
+import numpy as np
+
 from wafer.core.logs import AppLogger
 from wikitools.shoot import scenes
-from wikitools.shoot.app import App
-from wikitools.shoot.compose import Layers, Script, annotate, load, menu, mouse_film, popup_over, record
+from wikitools.shoot.app import ORDER, App
+from wikitools.shoot.compose import Layers, Script, annotate, changed_pixels, load, menu, mouse_film, popup_over, record
 from wikitools.shoot.photos import photo
 
 SHOTS = ["menu", "menu_choose", "menu_options"]
@@ -19,6 +21,9 @@ OPTIONS_TITLE = f"{OPTIONS_ITEM} Options"
 OPTIONS_DIALOG = "CommandOptionsDialog"
 CLICK_TRIES = 3
 OPTION = "reverse"  # the option of OPTIONS_ITEM the film turns on
+SORT_FROM = "modified"  # the sort the film starts from: OPTION steps back to name. From name it would step back to path,
+# which sorts the files of one folder as name does, and nothing would seem to happen
+SORTED_AGAIN = 0.05  # the least part of the window that changes when the files are sorted again
 INDICATOR = 8  # CSS px from the left of a check box to the middle of its square
 FPS, FIRST, MOVE, RING, OPENED, STEP, LAST = 30, 1.2, 0.6, 0.18, 0.6, 0.8, 2.0  # s: the first picture, a move of the mouse, a click's ring, a menu or window just opened, a step's result, the result
 FILM_MARGIN = 24  # CSS px of the window kept right of and below the menus a film shows
@@ -95,13 +100,15 @@ def choosing(app: App) -> None:
 
 
 def options_steps(app: App) -> None:
-    """The window (shots/mo_0.png), the menu (mo_1) and each menu of OPTIONS_PATH opened (mo_2...), the options of
-    OPTIONS_ITEM opened by the button at the right end of its item, and OPTION turned on: the last two shots. Cancelled, so
-    nothing is run or saved."""
+    """The files sorted by SORT_FROM: the window (shots/mo_0.png), the menu (mo_1) and each menu of OPTIONS_PATH opened
+    (mo_2...), the options of OPTIONS_ITEM opened by the button at the right end of its item, OPTION turned on, and Execute
+    clicked: the files sorted again behind the options, the last three shots. Cancelled, so nothing is saved, and the files
+    sorted by ORDER again."""
     shown_at = len(OPTIONS_PATH) + 1  # the step that shows OPTIONS_ITEM
-    if f"mo_{shown_at + 2}" in app.taken:
+    if f"mo_{shown_at + 3}" in app.taken:
         return
     standard(app)
+    sort_by(app, SORT_FROM)
     scenes.state(app, "mo_0")
     menus = scenes.open_popup(app, "mo_root", scenes.MENU, scenes.MENU_BUTTON)
     scenes.state(app, "mo_1", menus)
@@ -122,9 +129,24 @@ def options_steps(app: App) -> None:
     app.mouse(OPTIONS_DIALOG, box[0] + INDICATOR, box[1] + box[3] // 2)  # the box has no label of its own to name it by
     time.sleep(0.8)
     scenes.state(app, f"mo_{shown_at + 2}", shown, scenes.dialog(app, "mo_on", OPTIONS_DIALOG))
+    app.op("modal_click", text="Execute")
+    time.sleep(3)
+    app.idle()
+    scenes.state(app, f"mo_{shown_at + 3}", shown, scenes.dialog(app, "mo_run", OPTIONS_DIALOG))
     app.op("modal_click", text="Cancel")
     time.sleep(0.5)
     app.close_menus()
+    sort_by(app, ORDER)
+    before, after = (np.asarray(load(f"mo_{k}").convert("RGB"), dtype=np.int16) for k in (shown_at + 2, shown_at + 3))
+    if changed_pixels(before, after) < SORTED_AGAIN * before.shape[0] * before.shape[1]:
+        raise RuntimeError(f"options: Execute did not sort the files again behind {OPTIONS_TITLE!r}")
+
+
+def sort_by(app: App, key: str) -> None:
+    app.go(f"qry.sort_{key}")
+    app.go("qry.search", force=True)
+    time.sleep(2.5)
+    app.idle()
 
 
 def menu_shot(level: int) -> str:
@@ -190,12 +212,12 @@ def option_box(shot: str) -> list:
 
 def options_film() -> None:
     """The menus of OPTIONS_PATH opened, the button at the right end of OPTIONS_ITEM clicked: its options open; OPTION turned
-    on and Execute clicked (the options stay open)."""
+    on and Execute clicked: the files behind are sorted again (the options stay open)."""
     shown_at = len(OPTIONS_PATH) + 1
     box = film_box(f"mo_{shown_at}", f"mo_{shown_at + 2}")
     film = Layers("mo_0", box, (round(box[2]), round(box[3])))
     s = Script(film.spot(box[2] * 0.6, box[3] * 0.4), MOVE, RING)
-    steps = [film.add(f"mo_{k}") for k in range(shown_at + 3)]
+    steps = [film.add(f"mo_{k}") for k in range(shown_at + 4)]
     s.hold(steps[0], FIRST)
     s.click(steps[0], film.spot(*scenes.MENU_BUTTON))
     s.hold(steps[1], OPENED)
@@ -211,5 +233,5 @@ def options_film() -> None:
     s.hold(steps[shown_at + 2], STEP)
     execute = next(b for b in record("mo_on")["QPushButton"] if b[4] == "Execute")
     s.click(steps[shown_at + 2], film.inside(on, execute, k=dialog))
-    s.hold(steps[shown_at + 2], LAST)
+    s.hold(steps[shown_at + 3], LAST)
     mouse_film("menu_options", film.frames, s.plan, FPS)

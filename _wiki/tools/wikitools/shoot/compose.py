@@ -33,7 +33,7 @@ PATH_FONT, PATH_SIZE, PATH_SPACING = "segoeui.ttf", 12, 4
 CHANGED_LEVEL = 24  # a pixel counts as changed when one of its channels moves more than this (0-255)
 CHANGED_PIXELS = 100  # a picture counts as changed when more pixels than this changed; a word changing on a button changes hundreds
 WINDOW_TOP = 40  # CSS px from the top of a film's cut to a window laid over it (Layers.add)
-RESTART_FADE, RESTART_GONE = 0.5, 1.2  # s a window takes to close when Wafer restarts, and the bare mat shows after
+RESTART_FADE, RESTART_GONE = 1 / 6, 0.4  # s a window takes to close when Wafer restarts, and the bare mat shows after
 VIDEO_COLOR = ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 
 

@@ -31,10 +31,7 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 ソースフォルダは、Wafer から外せます。ソースフォルダの中のフォルダは、除外すると収集されなくなります。
 
 1. Folder Tree Panel で、外すか除外するフォルダを右クリックする
-2. メニューの項目を選択する
-
-    ソースフォルダは **Remove from view**、その中のフォルダは **Ignore this folder** です。
-
+2. 表示されたメニューで、ソースフォルダなら **Remove from view**、その中のフォルダなら **Ignore this folder** を選択する
 3. 確認の画面の **Remove** か **Ignore** をクリックする
 
     ※ 外すか除外すると、そのフォルダのファイルについて収集した情報は消えます。パソコン上のフォルダとファイルは削除されません。外したソースフォルダは、もう一度追加すると収集し直されます。
@@ -47,9 +44,9 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
     [Database Manager Panel](panel-database-manager.md) が表示されます。
 
-    ※ 初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースの除外を解除するときは、**Databases** でそのデータベースを選択します。
+    ※ データベースが複数あるときは、**Databases** で、除外を解除するフォルダのあるデータベースを選択します。初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが選択されています。
 
-2. **Ignored Folders** で、除外を解除するフォルダを選択する
+2. **Ignored Folders**（除外したフォルダの一覧）で、除外を解除するフォルダを選択する
 3. **Ignored Folders** の下の － をクリックする
 4. **Save** をクリックする
 
@@ -61,29 +58,29 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）の一覧と�
 
 ## Database Manager Panel で変更する {#manager data-alias="DatabaseManager データベースマネージャー 管理 除外の解除 解除 パターン 拡張子 Source Folders Ignored Folders Ignore Patterns Database Manager"}
 
-Database Manager Panel では、ソースフォルダと除外するフォルダをまとめて変更できます。
+Database Manager Panel では、**Source Folders**（ソースフォルダの一覧）と **Ignored Folders**（除外したフォルダの一覧）をまとめて変更できます。
 
 1. [メニュー](menu.md)の [**Widgets › Database Manager**](commands-widgets.md#setting.database_manager) を選択する
 
     [Database Manager Panel](panel-database-manager.md) が表示されます。
 
-    ※ 初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが、**Databases** で選択されています。ほかのデータベースを変更するときは、**Databases** でそのデータベースを選択します。
+    ※ データベースが複数あるときは、**Databases** で、変更するデータベースを選択します。初めは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースが選択されています。
 
 2. **Source Folders** か **Ignored Folders** の下の ＋ をクリックする
 
     フォルダを選択する画面が表示されます。
 
-    ※ － は、**Source Folders** では選択したフォルダを外し、**Ignored Folders** では除外を解除します。行をダブルクリックすると、フォルダを選び直せます。
+    ※ － は、**Source Folders** では選択したフォルダを外し、**Ignored Folders** では除外を解除します。行をダブルクリックすると、フォルダを選択する画面が表示され、その行のフォルダを別のフォルダに替えられます。
 
 3. 追加するか除外するフォルダを選択する
 4. **フォルダーの選択** をクリックする
 5. **Save** をクリックする
 
-ソースフォルダ（**Source Folders**）と除外したフォルダ（**Ignored Folders**）の変更が、Folder Tree Panel に反映されます。
+変更が、Folder Tree Panel に反映されます。
 
 ※ 除外を解除したフォルダは、もう一度収集されます。外したソースフォルダは、収集した情報が消えます。
 
-※ **Ignore Patterns** の ＋ をクリックして \*.tmp や \*cache\* のようなパターンを入力すると、パスがパターンに合うファイルを除外できます。
+※ **Ignore Patterns** の ＋ をクリックし、表示された画面に \*.tmp や \*cache\* のようなパターンを入力して **Save** をクリックすると、パスがパターンに合うファイルを除外できます。
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 

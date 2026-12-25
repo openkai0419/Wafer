@@ -208,7 +208,7 @@ def test_contrast_reads_a_background_mixed_with_color_mix(tmp_path, text, readab
 
 
 MENU_APP = AppLists(
-    commands=[{"id": "grid.reset", "display": "Reset Scale"}, {"id": "webui.restart", "display": "Restart WebUI"}],
+    commands=[{"id": "grid.reset", "display": "Reset Scale"}, {"id": "webui.restart", "display": "Restart WebUI"}, {"id": "tray.quit", "display": "Quit Tray"}],
     panels=[],
     plugins=[],
     extensions=[],
@@ -220,6 +220,10 @@ MENU_APP = AppLists(
     webui_menus=[
         {"menu": "", "kind": "submenu", "name": "Process"},
         {"menu": "Process", "kind": "command", "id": "webui.restart"},
+    ],
+    tray_menus=[
+        {"menu": "", "kind": "submenu", "name": "Process"},
+        {"menu": "Process", "kind": "command", "id": "tray.quit"},
     ],
 )
 
@@ -239,6 +243,7 @@ def path_page(*names: str) -> Site:
         (("圧縮先...", "ZIP ファイル"), False),
         (("Process", "Restart WebUI"), False),
         (("Process", "Restart Web"), True),
+        (("Process", "Quit Tray"), False),
     ],
 )
 def test_a_menu_path_starting_at_an_app_menu_names_its_items_as_the_app_shows_them(names, flagged):

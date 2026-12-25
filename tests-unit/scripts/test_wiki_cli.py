@@ -36,8 +36,8 @@ def test_lists_does_not_wait_for_the_photos_database(monkeypatch, tmp_path):
         def idle(self, *args, **kwargs):
             waits.append(kwargs)
 
-        def webui_target(self):
-            return "webui:1"
+        def target(self, role):
+            return f"{role}:1"
 
         def op(self, name, **args):
             return []

@@ -1048,3 +1048,35 @@ def test_answer_folder_dialog_answers_the_next_folder_dialog_only(qtbot, monkeyp
     assert opened == [(widget, "Again")]
     assert qt_inspect.folder_dialog_asked() == ["Select folder"]
     assert qt_inspect.folder_dialog_asked() == []
+
+
+@pytest.fixture
+def fresh_menus():
+    from wafer.qt.commands.command.menu import MenuHub
+    from wafer.qt.commands.command.menu_builder import CommandMenuBuilder
+
+    registry = CommandRegistry.instance()
+    commands, hub = dict(registry._commands), MenuHub._instance
+    MenuHub._instance = None
+    CommandMenuBuilder.clear_menu_cache()
+    yield
+    CommandMenuBuilder.clear_menu_cache()
+    MenuHub._instance = hub
+    registry._commands = commands
+
+
+def test_list_menus_in_the_tray_leaves_out_the_menus_its_icon_hides(qtbot, fresh_menus):
+    from wafer.qt.commands.command.menu import MenuGroup
+
+    for name in ("T9Keep", "T9Hide"):
+        command = CommandMeta(path=f"t9.{name.lower()}", display=name, func=lambda ctx: None)
+        type(f"_T9_{name}", (MenuGroup,), {"NAME": name, "commands": classmethod(lambda cls, c=command: [c])}).register()
+
+    def menus() -> set[str]:
+        return {row["menu"] for row in qt_inspect.list_menus() if row["kind"] == "command"}
+
+    assert {"T9Keep", "T9Hide"} <= menus()
+    icon = type("Tray", (QtWidgets.QSystemTrayIcon,), {"HIDDEN_MENUS": ("T9Hide",)})()
+    InstanceRegistry.instance().register(qt_inspect.TRAY_INSTANCE, icon)
+    assert "T9Keep" in menus() and "T9Hide" not in menus()
+    del icon

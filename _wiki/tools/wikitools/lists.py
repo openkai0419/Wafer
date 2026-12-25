@@ -31,6 +31,9 @@ KINDS_PAGE = ("kinds", "種類の一覧", "All plugin types")  # leads the plugi
 EXTENSION_PAGE = "extension-{}"
 PANEL_PAGE = "panel-{}"
 COMMAND_PAGE = "commands-{}"
+# The menus of the other programs that may hold commands the Viewer's menus lack: the Wafer WebUI window's Menu and the
+# Tray icon's menu. Each is the role of the program, as debug targets name it, and its rows are AppLists.<role>_menus.
+OTHER_MENUS = ("webui", "tray")
 
 KEY_NAMES = {"Control": "Ctrl", "CTRL": "Ctrl", "SHIFT": "Shift", "ALT": "Alt"}
 ARROWS = {"Up": "↑", "Down": "↓", "Left": "←", "Right": "→"}
@@ -88,13 +91,14 @@ class Binding:
 @dataclass(frozen=True)
 class CommandPage:
     """One command page: the menu `menu` of the app ("/"-path; "" for the commands no menu shows) and the public commands
-    it holds, its submenus' included; `webui`, those of them only the Wafer WebUI window's Menu has, under the same menu."""
+    it holds, its submenus' included; `others`, by OTHER_MENUS role, those of them only that program's menu has under the
+    same menu."""
 
     menu: str
     ja: str
     en: str
     ids: tuple[str, ...]
-    webui: tuple[str, ...] = ()
+    others: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -117,6 +121,11 @@ class AppLists:
     extensions: list[str]
     menus: list[dict] = field(default_factory=list)  # every row of the menus in order, as a new user finds them (debug op list_menus)
     webui_menus: list[dict] = field(default_factory=list)  # every row of the Menu of the Wafer WebUI window, in the same form
+    tray_menus: list[dict] = field(default_factory=list)  # every row of the menu of the Tray icon, in the same form
+
+    def other_menus(self) -> dict[str, list[dict]]:
+        """The rows of each OTHER_MENUS program's menu, by its role."""
+        return {role: getattr(self, f"{role}_menus") for role in OTHER_MENUS}
 
 
 def extension_folders(repo: Path) -> list[str]:
@@ -135,17 +144,20 @@ def _as_released(entry: dict) -> dict:
 
 
 def dump(app, repo: Path = REPO) -> AppLists:
-    """Reads the lists from the running debug app (`App`), the Viewer's and the Wafer WebUI window's: the commands of the
-    WebUI that its Menu shows and the Viewer lacks are added to the Viewer's. The extensions are read from the extensions folder."""
+    """Reads the lists from the running debug app (`App`): the Viewer's, and the menus of the OTHER_MENUS programs, whose
+    commands that the Viewer lacks are added to the Viewer's. The extensions are read from the extensions folder."""
     commands = [_as_released(entry) for entry in app.op("list_commands")]
     menus = app.op("list_menus", shown=list(HIDDEN_IN_DEBUG))
-    webui = app.webui_target()
-    webui_menus = app.op("list_menus", process=webui, shown=list(HIDDEN_IN_DEBUG))
-    known = {entry["id"] for entry in commands}
-    in_menu = {row["id"] for row in webui_menus if row["kind"] == "command"}
-    commands += [_as_released(entry) for entry in app.op("list_commands", process=webui) if entry["id"] in in_menu - known]
+    others: dict[str, list[dict]] = {}
+    for role in OTHER_MENUS:
+        target = app.target(role)
+        others[role] = app.op("list_menus", process=target, shown=list(HIDDEN_IN_DEBUG))
+        known = {entry["id"] for entry in commands}
+        in_menu = {row["id"] for row in others[role] if row["kind"] == "command"}
+        commands += [_as_released(entry) for entry in app.op("list_commands", process=target) if entry["id"] in in_menu - known]
     commands.sort(key=lambda entry: entry["id"])
-    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo), menus, webui_menus)
+    rows = {f"{role}_menus": found for role, found in others.items()}
+    return AppLists(commands, app.op("list_panels"), app.op("list_plugins"), extension_folders(repo), menus, **rows)
 
 
 def _json_items(items: list) -> str:
@@ -335,19 +347,21 @@ def _by_menu(rows: list[dict]) -> dict[str, list[dict]]:
     return by_menu
 
 
-def webui_only(lists: AppLists) -> set[str]:
-    """The commands the Wafer WebUI window's Menu shows and no menu of the Viewer does."""
+def only_in(lists: AppLists, role: str) -> set[str]:
+    """The commands the menu of the OTHER_MENUS program `role` shows and no menu of the Viewer does."""
     viewer = {row["id"] for row in lists.menus if row["kind"] == "command"}
-    return {row["id"] for row in lists.webui_menus if row["kind"] == "command"} - viewer
+    return {row["id"] for row in lists.other_menus()[role] if row["kind"] == "command"} - viewer
 
 
 def command_pages(lists: AppLists) -> dict[str, CommandPage]:
     """Command page id -> its page, in the order of the contents: each top menu of the app (a SPLIT_MENUS one with its
-    own items, then each of its submenus), then the commands no menu shows. The commands only the Wafer WebUI window's Menu
-    has are on the page of their menu there (webui_only). Menus without public commands are left out."""
-    by_menu, by_webui_menu = _by_menu(lists.menus), _by_menu(lists.webui_menus)
+    own items, then each of its submenus), then the commands no menu shows. The commands only the menu of an OTHER_MENUS
+    program has are on the page of their menu there (only_in). Menus without public commands are left out."""
+    by_menu = _by_menu(lists.menus)
+    by_other = {role: _by_menu(rows) for role, rows in lists.other_menus().items()}
+    all_menus = (by_menu, *by_other.values())
     public = [entry["id"] for entry in public_commands(lists)]
-    webui = webui_only(lists)
+    only = {role: only_in(lists, role) for role in OTHER_MENUS}
 
     def ids(menus: dict[str, list[dict]], path: str, deep: bool) -> list[str]:
         found = []
@@ -362,16 +376,17 @@ def command_pages(lists: AppLists) -> dict[str, CommandPage]:
 
     def add(path: str, deep: bool = True) -> None:
         own = tuple(dict.fromkeys(ids(by_menu, path, deep)))
-        only = tuple(dict.fromkeys(i for i in ids(by_webui_menu, path, deep) if i in webui))
+        others = {role: tuple(dict.fromkeys(i for i in ids(by_other[role], path, deep) if i in only[role])) for role in OTHER_MENUS}
+        others = {role: found for role, found in others.items() if found}
         name = path.rsplit("/", 1)[-1]
-        if own or only:
-            pages[COMMAND_PAGE.format(slug(path))] = CommandPage(path, name, name, own + only, only)
+        if own or others:
+            pages[COMMAND_PAGE.format(slug(path))] = CommandPage(path, name, name, tuple(dict.fromkeys(own + sum(others.values(), ()))), others)
 
-    tops = [row["name"] for menus in (by_menu, by_webui_menu) for row in menus.get("", []) if row["kind"] == "submenu"]
+    tops = [row["name"] for menus in all_menus for row in menus.get("", []) if row["kind"] == "submenu"]
     for top in dict.fromkeys(tops):
         add(top, deep=top not in SPLIT_MENUS)
         if top in SPLIT_MENUS:
-            subs = [row["name"] for menus in (by_menu, by_webui_menu) for row in menus.get(top, []) if row["kind"] == "submenu"]
+            subs = [row["name"] for menus in all_menus for row in menus.get(top, []) if row["kind"] == "submenu"]
             for name in dict.fromkeys(subs):
                 add(f"{top}/{name}")
     shown = {command_id for page in pages.values() for command_id in page.ids}

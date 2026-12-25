@@ -1,2 +1,12 @@
 # Workspace のページ（commands-workspace）の説明。キーはコマンドの id、サブメニューは「名前/」。
 lead = { ja = "画面レイアウト・フォルダの選択・検索条件をプリセットとして保存・適用するコマンドです。データベースもここで切り替えます。" }
+
+["tray.rescan_all"]
+ja = """
+すべての[データベース](folders.md#database)のソースフォルダを調べ直し、追加・変更・削除されたファイルの情報をデータベースに反映します。Viewer のメニューの [**Selection › Recollect › All Databases › Rescan**](commands-selection.md#file.recollect.all_db.rescan) と同じ働きです。
+"""
+
+["tray.cleanup_optimize"]
+ja = """
+すべてのデータベースから、削除したファイルについて収集した情報のうち、残っているものを消し、データベースの空いた容量を詰めます。収集をしていない状態がしばらく続くと、自動でも行います。
+"""

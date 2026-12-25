@@ -148,7 +148,7 @@ PC_NAME = "MY-PC"  # the name of the PC the wiki shows in place of this machine'
 
 def webui_window(app: App, size: tuple[int, int]) -> str:
     """The Wafer WebUI window `size` screen px large (frame included), its log cleared; returns the debug target."""
-    target = app.webui_target()
+    target = app.target("webui")
     pid = int(target.split(":")[1])
     deadline = time.monotonic() + WINDOW_TIMEOUT
     while not (hwnd := next((h for h, title in top_windows(pid) if title.endswith("Wafer WebUI")), None)):

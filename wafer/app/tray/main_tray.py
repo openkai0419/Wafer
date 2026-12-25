@@ -28,6 +28,7 @@ def _disarm_child_reaper():
 
 
 class TrayApp(QtWidgets.QSystemTrayIcon):
+    HIDDEN_MENUS = (MenuPath.FILE, MenuPath.SELECTION, MenuPath.FOLDER_TREE)  # the Tray has no selection for them to act on
     _close_all_ready = QtCore.Signal()
 
     @profiler.profile
@@ -62,7 +63,7 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
         spec = session.all_roots()
         if spec is None:
             return QtWidgets.QMenu()
-        return spec.hide([MenuPath.FILE, MenuPath.SELECTION, MenuPath.FOLDER_TREE]).build()
+        return spec.hide(self.HIDDEN_MENUS).build()
 
     def _ctx(self):
         return Context.create_context(None, "Tray", source="tray", extras={"tray": self})

@@ -458,7 +458,8 @@ class App:
             time.sleep(1)
         return url
 
-    def webui_target(self) -> str:
-        """The debug target of the WebUI's process, started if it is not running."""
-        self.webui()
-        return f"webui:{self.processes('webui')[0]['pid']}"
+    def target(self, role: str) -> str:
+        """The debug target of the program `role` ("viewer", "tray", "webui"), the WebUI started if it is not running."""
+        if role == "webui":
+            self.webui()
+        return f"{role}:{self.processes(role)[0]['pid']}"

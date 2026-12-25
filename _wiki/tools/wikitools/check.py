@@ -253,11 +253,11 @@ def check_media(site: Site, root: Path) -> list[Finding]:
 
 
 def menu_paths(app: lists.AppLists) -> set[tuple[str, ...]]:
-    """Every submenu and command of the app's menus, the Wafer WebUI window's Menu included, as the path of names the app
-    shows: ("Widgets", "GridViewer", "Layout")."""
+    """Every submenu and command of the app's menus, the other programs' (lists.OTHER_MENUS) included, as the path of names
+    the app shows: ("Widgets", "GridViewer", "Layout")."""
     names = {command["id"]: command["display"] for command in app.commands}
     paths: set[tuple[str, ...]] = set()
-    for row in app.menus + app.webui_menus:
+    for row in app.menus + sum(app.other_menus().values(), []):
         folder = tuple(row["menu"].split(lists.SUBMENU)) if row["menu"] else ()
         if row["kind"] == "submenu":
             paths.add((*folder, row["name"]))

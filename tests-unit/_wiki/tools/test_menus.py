@@ -196,6 +196,33 @@ def test_the_rows_only_the_webui_menu_has_follow_the_menu_in_a_box_under_a_headi
     assert '<a href="#webui">' in html
 
 
+TRAY_ROWS = [
+    row("submenu", menu="", name="Widgets"),
+    row("submenu", menu="Widgets", name="Pad"),
+    row("command", id="tray.show_window"),
+    row("separator"),
+    row("label", text="Pick"),
+    row("command", id="pad.pick"),
+    row("separator"),
+    row("command", id="tray.quit"),
+]
+TRAY_COMMANDS = [command("tray.show_window", "Show/Hide Viewer"), command("tray.quit", "Quit Tray")]
+
+
+def test_the_rows_only_the_tray_menu_has_follow_the_webui_ones_in_a_box_under_a_heading_of_their_own(wiki, tmp_path):
+    save(wiki, app_lists(commands=COMMANDS + WEBUI_COMMANDS + TRAY_COMMANDS, webui_menus=WEBUI_ROWS, tray_menus=TRAY_ROWS))
+    write_notes(wiki, LEAD)
+    html = built(wiki, tmp_path)
+    rest, tray = html.split('<section id="tray">', 1)
+    assert '<section id="webui">' in rest and "Quit Tray" not in rest
+    assert tray.startswith("<h2>Tray</h2>")
+    assert "タスクバーの Wafer のアイコン（" in tray and "）を右クリックすると表示されるメニューにだけあるコマンドです。このメニューのほかのコマンドは、Viewer のメニューにもあります。" in tray
+    assert '<b class="path"><span>Widgets<i></i></span><span>Pad</span></b>' in tray
+    order = re.findall(r'<div class="ml">(\w+)</div>|<b class="nm">([^<]+)</b>|(<hr class="ms">)', menu_of(tray))
+    assert ["".join(found) for found in order] == ["Show/Hide Viewer", '<hr class="ms">', "Quit Tray"]
+    assert html.index('<a href="#webui">') < html.index('<a href="#tray">')
+
+
 def test_a_menu_the_app_does_not_have_stops_the_build():
     with pytest.raises(WikiError, match="Widgets/Nothing"):
         menus.menu_rows(MENU_ROWS, "Widgets/Nothing")
@@ -408,6 +435,13 @@ def test_a_menu_with_options_leads_to_how_the_options_button_works_when_that_pag
     assert 'href="menu.html#options"' in built(wiki, tmp_path)
     assert 'href="menu.html#options"' not in built(wiki, tmp_path, "commands-panel")
     assert 'href="menu.html#options"' not in built(wiki, tmp_path, NO_MENU_PAGE)
+
+
+def test_the_options_note_stays_under_the_box_with_options_above_another_programs_section(wiki, tmp_path):
+    (wiki / "nav.toml").write_text(NAV.replace('items = [{ page = "intro"', 'items = [{ page = "menu", ja = "メニューの使い方", en = "Menus" }, { page = "intro"'), "utf-8")
+    save(wiki, app_lists(commands=COMMANDS + TRAY_COMMANDS, tray_menus=TRAY_ROWS))
+    viewer, tray = built(wiki, tmp_path).split('<section id="tray">', 1)
+    assert 'href="menu.html#options"' in viewer.split('<div class="menu">', 1)[1] and 'href="menu.html#options"' not in tray
 
 
 def test_a_page_has_its_own_sentence_under_its_title_and_one_without_it_is_reported(wiki, tmp_path):

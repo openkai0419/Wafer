@@ -10,3 +10,13 @@ ja = """
 ja = """
 WebUI だけを再起動します。Viewer などのほかのプログラムは動いたままです。**WebUI Settings** で **Save** した変更が反映されます。
 """
+
+["tray.show_window"]
+ja = """
+選択するたびに、開いているすべての Viewer の表示と最小化を切り替えます。タスクバーの Wafer のアイコンをクリックしたときと同じです。Viewer が開いていないときは、前回開いていたすべての Viewer を開き直します。
+"""
+
+["tray.quit"]
+ja = """
+Tray を終了します。Indexer も終了し、ファイルの情報を収集しなくなります。Tray をもう一度起動するときは、Viewer のメニューの **Process › Restart Tray** を選択します。
+"""

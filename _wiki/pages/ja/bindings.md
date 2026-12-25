@@ -1,16 +1,6 @@
 title: 操作の割り当て
 lead: キーやマウスの操作に、メニューの項目（コマンド）を割り当てられます。
 
-## 今の割り当てを確かめる {#check data-alias="確認 調べる 一覧 キー ショートカット 割り当て 空いている Search Command"}
-
-[GridViewer Panel](panel-grid.md) などを右クリックして表示したメニューでは、項目の右に、そのパネルで効くキーが表示されます。初期設定の割り当ては、コマンドのページの「初期設定の割り当て」の列にもあります（例：「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md)」）。
-
-※ [Toolbar Panel](panel-toolbar.md) のボタンから表示したメニューには、キーが表示されません。マウスの割り当ては、どのメニューにも表示されません。**Mouse Bindings**・**Key Bindings** の画面で確かめます（このページの「マウスの操作に割り当てる」「キーに割り当てる」）。
-
-※ **Key Bindings** の画面（[メニュー](menu.md)の [**Setting › Key Binding Window**](commands-setting.md#setting.keybind)）の **Search Command** をクリックし、表示されたメニューでコマンドをクリックすると、**Main Key** の一覧が、そのコマンドを割り当てたキーだけになります。
-
-![GridViewer Panel を右クリックして表示したメニュー。項目の右に、割り当てたキーが表示される](bind_menu)
-
 ## マウスの操作に割り当てる {#mouse data-alias="マウス クリック ホイール ドラッグ ドロップ ボタン 割り当て Mouse Bindings Mouse Actions No Modifier DROP Drop Files on_conflict"}
 
 1. [メニュー](menu.md)の [**Setting › Mouse Binding Window**](commands-setting.md#setting.mousebind) を選択する
@@ -26,13 +16,13 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 
 4. 表示されたメニューで、割り当てるコマンド（動画では [**Widgets › FileViewer › Next File**](commands-widgets-fileviewer.md#fv.next_file)）をクリックする
 
-    ※ 項目の右の四角形のボタンでオプションを指定し、**Apply** をクリックすると、そのオプションで割り当てられます。たとえば **DROP**（ほかのアプリからのドロップ）の **Drop Files (Copy)** の **on_conflict** を **overwrite** にすると、同じ名前のファイルがあっても、確かめずに上書きします。オプションの画面について、くわしくは「[メニューの使い方](menu.md#options)」をご覧ください。
+    ※ 項目の右の四角形のボタンで、オプションを付けて割り当てられます（このページの「オプションを付けて割り当てる」）。
 
 5. **OK** をクリックする
 
 その操作で、割り当てたコマンドが、カーソルを合わせているパネルで実行されます。
 
-※ **Mouse Actions:** の **LEFT DRAG** などはドラッグ、**DROP** はほかのアプリからのドロップです。これらを選んだときは、手順 4 のメニューに、ドラッグ用・ドロップ用のコマンドだけが並びます。
+※ **Mouse Actions:** の **LEFT DRAG** などはドラッグ、**DROP** はほかのアプリからのドロップです。これらの操作に割り当てるコマンドは手順 4 のメニューには並ばず、**Override** で加えたパネルの行にだけ並びます（ドラッグは **GridView**（GridViewer Panel）・**ImageView**（画像を表示している FileViewer Panel）の行、ドロップは **GridView** の行。このページの「パネルごとに割り当てを変える」）。
 
 ![Mouse Bindings の画面で WHEEL DOWN の Shift + に Next File を割り当てるところ](bind_mouse)
 
@@ -58,7 +48,7 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 
 5. 割り当てるコマンド（動画では [**Query › Cycle Sort By**](commands-query.md#qry.cycle_sort)）をクリックする
 
-    ※ 項目の右の四角形のボタンでオプションを指定し、**Apply** をクリックすると、そのオプションで割り当てられます。
+    ※ 項目の右の四角形のボタンで、オプションを付けて割り当てられます（このページの「オプションを付けて割り当てる」）。
 
 6. **Key Bindings** の画面の **OK** をクリックする
 
@@ -68,9 +58,45 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 
 ※ すでに割り当てのあるキーのコマンドを変えるときは、**Main Key** の一覧でそのキーをクリックし、右に表示された枠の **Command** をクリックします。
 
+※ コマンドを割り当てたキーを探すには、**Search Command** をクリックし、表示されたメニューでそのコマンドをクリックします。右に、そのコマンドを割り当てたキーの枠だけが並びます。同じメニューのいちばん上の **None (Unset)** をクリックすると、すべてのキーの表示に戻ります（割り当ては消えません）。
+
+※ 初期設定の割り当ては、コマンドのページの「初期設定の割り当て」の列にあります（例：「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md)」）。
+
 ※ メニューを表示する操作を割り当てるときは、「[Widgets › Menus Commands](commands-widgets-menus.md)」のコマンドを選択します。
 
 ![Key Bindings の画面の Add New で R キーに Cycle Sort By を割り当て、R キーでファイルがソートされるところ](bind_key)
+
+## オプションを付けて割り当てる {#options data-alias="オプション 四角形 ボタン Apply 使い分け on_conflict overwrite Drop Files ドロップ 上書き"}
+
+オプションを付けずに割り当てたコマンドは、メニューで保存したオプション（「[メニューの使い方](menu.md#options)」の **Save**）で実行されます。オプションを付けて割り当てると、その操作でだけ別のオプションで実行でき、メニューで保存し直しても、付けたオプションは変わりません。
+
+オプションは、コマンドを選択するメニューで、項目の右の四角形のボタンから付けます。下の手順は、**Override** の行に並ぶドロップのコマンドに付ける例です。動画では、Ctrl を押しながらのドロップに、上書きしてよいか聞かずに上書きするオプションを付けます。
+
+1. **Mouse Bindings** の画面（[メニュー](menu.md)の [**Setting › Mouse Binding Window**](commands-setting.md#setting.mousebind)）の **Mouse Actions:** で、操作（動画では **DROP**）をクリックする
+2. 右に並ぶボタンのうち、一緒に押すキーかマウスのボタン（動画では **Ctrl +**）の右の **Override** をクリックする
+
+    ※ ドロップのコマンドは GridViewer Panel で使うものなので、**Override** で加えた **GridView** の行にだけ並びます（このページの「パネルごとに割り当てを変える」）。
+
+3. 表示されたメニューで、パネルの種類（動画では **GridView**）をクリックする
+
+4. 加わった行の **GridView** のボタンをクリックする
+5. 表示されたメニューで、コマンド（動画では [**Drop Files (Copy)**](commands-no-menu.md#grid.drop_files_copy)）の右の四角形のボタンをクリックする
+
+    オプションの画面が表示されます。
+
+6. オプションを選択し、**Apply** をクリックする（動画では、**on_conflict**（同じ名前のファイルがあるとき）を **overwrite**（上書き）にする）
+
+    ※ 割り当てるときのオプションの画面には、**Execute**・**Save** の代わりに **Apply** があります。
+
+7. **Mouse Bindings** の画面の **OK** をクリックする
+
+その操作では、付けたオプションでコマンドが実行されます。動画の例では、Ctrl を押しながらほかのアプリから GridViewer Panel にファイルをドロップすると、同じ名前のファイルがあっても、上書きしてよいか聞かずに上書きします。何も押さずにドロップすると、これまでどおり聞かれます。
+
+※ ドラッグ・ドロップ用のコマンドは Wafer のメニュー（「[メニューの使い方](menu.md)」）に無く、オプションを **Save** できないので、割り当てるときに付けます。
+
+※ **Key Bindings** の画面でも、コマンドを選択するメニューの四角形のボタンで同じように付けられます。
+
+![Mouse Bindings の画面で DROP の Ctrl + の Override に GridView を加え、on_conflict を overwrite にした Drop Files (Copy) を割り当てるところ](bind_option)
 
 ## パネルごとに割り当てを変える {#override data-alias="パネルごと 別のコマンド 上書き Override GridView ImageView VideoView AnimatedView MappingView"}
 

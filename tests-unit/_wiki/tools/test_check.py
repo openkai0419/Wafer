@@ -7,7 +7,7 @@ from wikitools import check, lists
 from wikitools.check import Finding, check_links, check_lists, check_media, check_private, check_text
 from wikitools.lists import AppLists, save
 from wikitools.parts import Body, Media, render_body
-from wikitools.site import MEDIA_FILE, Site, build
+from wikitools.site import MEDIA_FILE, Site, render
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -68,8 +68,8 @@ def test_media_must_be_placed_at_its_own_size(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def real_site(tmp_path_factory) -> Site:
-    return build(REPO / "_wiki", tmp_path_factory.mktemp("real") / "site", version="test")
+def real_site() -> Site:
+    return render(REPO / "_wiki", version="test")
 
 
 def mirror_media(root: Path) -> Path:

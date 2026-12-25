@@ -4,7 +4,7 @@ import re
 import shutil
 import time
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -52,6 +52,8 @@ class Group:
 class Site:
     pages: dict[str, Body]
     index: list[dict]
+    files: dict[str, str] = field(default_factory=dict)
+    """The text files build writes, by name; the theme's other files and the media are copied as they are."""
 
 
 def scan_media(folder: Path) -> dict[str, Media]:
@@ -324,6 +326,20 @@ def swap(new: Path, out: Path) -> None:
 
 
 def build(root: Path, out: Path, version: str | None = None) -> Site:
+    site = render(root, version)
+    root, out = root.resolve(), out.resolve()
+    new = stage(root, out)
+    try:
+        write_site(root, new, site.files)
+    except BaseException:
+        tidy(new)
+        raise
+    swap(new, out)
+    return site
+
+
+def render(root: Path, version: str | None = None) -> Site:
+    """The site build makes from the wiki at `root`, without writing it."""
     groups = load_nav(root)
     entries: list[tuple[Leaf, list]] = []
     for group in groups:
@@ -367,19 +383,13 @@ def build(root: Path, out: Path, version: str | None = None) -> Site:
 
     names = {leaf.page: lists.link_title(command_pages[leaf.page]) if leaf.page in command_pages else (leaf.ja, leaf.en) for leaf, _ in entries}
     feet = pagers(ids, stubs, names)
-    root, out = root.resolve(), out.resolve()
-    new = stage(root, out)
-    try:
-        index = write_site(root, new, groups, entries, bodies, stubs, generated, cards, feet, version or app_version())
-    except BaseException:
-        tidy(new)
-        raise
-    swap(new, out)
-    return Site(bodies, index)
+    files, index = site_files(root, groups, entries, bodies, stubs, generated, cards, feet, version or app_version())
+    return Site(bodies, index, files)
 
 
-def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated, cards: dict[str, str], feet: dict[str, str], version: str) -> list[dict]:
+def site_files(root: Path, groups, entries, bodies, stubs, generated, cards: dict[str, str], feet: dict[str, str], version: str) -> tuple[dict[str, str], list[dict]]:
     template = (root / "theme" / "template.html").read_text("utf-8")
+    files: dict[str, str] = {}
     aliases = lists.page_aliases(lists.load_panels(root))
     index: list[dict] = []
     for leaf, trail in entries:
@@ -398,9 +408,9 @@ def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated,
                 "version": escape(version),
             },
         )
-        (out / f"{leaf.page}.html").write_text(html, encoding="utf-8")
+        files[f"{leaf.page}.html"] = html
         if leaf.page == "intro":
-            (out / "index.html").write_text(html, encoding="utf-8")
+            files["index.html"] = html
         if not stub:
             place = (f"{trail[-1][0]} / {leaf.ja}", f"{trail[-1][1]} / {leaf.en}") if leaf.page in generated else None
             alias = " ".join(filter(None, [body.alias, aliases.get(leaf.page, "")]))
@@ -408,11 +418,15 @@ def write_site(root: Path, out: Path, groups, entries, bodies, stubs, generated,
             indexer.feed(main)
             index += indexer.entries(leaf.page)
 
-    script = "window.WIKI_INDEX=" + json.dumps(index, ensure_ascii=False, separators=(",", ":"))
-    (out / "search-index.js").write_text(script, encoding="utf-8")
+    files["search-index.js"] = "window.WIKI_INDEX=" + json.dumps(index, ensure_ascii=False, separators=(",", ":"))
+    return files, index
+
+
+def write_site(root: Path, out: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (out / name).write_text(text, encoding="utf-8")
     for path in (root / "theme").iterdir():
         if path.name != "template.html":
             shutil.copy2(path, out / path.name)
     if (root / "media").is_dir():
         shutil.copytree(root / "media", out / "media")
-    return index

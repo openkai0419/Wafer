@@ -1,13 +1,39 @@
+import asyncio
 import contextlib
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 import pytest
 from wikitools import lists
 from wikitools.check import OPEN_MENUS
-from wikitools.site import build
+from wikitools.site import render
 
 WIKI = Path(__file__).resolve().parents[3] / "_wiki"
 WIDTHS = range(1920, 319, -20)
+ORIGIN = "http://wiki.test/"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+
+
+@pytest.fixture(scope="module")
+def site():
+    """The real wiki as build makes it, kept in memory: writing its files took most of the test when other work kept the
+    disk busy."""
+    return render(WIKI, version="1.0")
+
+
+def serve(site):
+    """The handler that answers requests to ORIGIN as the built site would: the files build writes, from memory, and the
+    ones it copies, from the wiki."""
+
+    def fulfill(route):
+        name = unquote(urlsplit(route.request.url).path).lstrip("/")
+        if name in site.files:
+            return route.fulfill(body=site.files[name], content_type=TYPES[Path(name).suffix])
+        path = WIKI / name if name.startswith("media/") else WIKI / "theme" / name
+        return route.fulfill(path=path) if path.is_file() and name != "template.html" else route.fulfill(status=404)
+
+    return fulfill
+
 
 FAULTS = """() => {
   const faults = [];
@@ -44,27 +70,39 @@ FAULTS = """() => {
 }"""
 
 
-def test_every_command_page_fits_from_1920_to_320_pixels_with_every_submenu_and_options_box_open(tmp_path):
-    """Nothing runs past the page or the menu box, and no two parts of a row overlap, at every 20 px width."""
-    playwright = pytest.importorskip("playwright.sync_api")
-    build(WIKI, tmp_path / "site", version="1.0")
-    pages = list(lists.command_pages(lists.load(WIKI)))
-    faults = {}
-    with playwright.sync_playwright() as p:
+async def menu_faults(context, url: str) -> dict[int, list[str]]:
+    page = await context.new_page()
+    await page.goto(url)
+    await page.evaluate(OPEN_MENUS)
+    found = {}
+    for width in WIDTHS:
+        await page.set_viewport_size({"width": width, "height": 900})
+        if faults := await page.evaluate(FAULTS):
+            found[width] = sorted(set(faults))[:5]
+    await page.close()
+    return found
+
+
+async def every_menu_fault(playwright, site, urls: list[str]) -> list[dict[int, list[str]]]:
+    """Each page in its own tab, all at once: one after another, they took two thirds of the time limit."""
+    async with playwright.async_playwright() as p:
         try:
-            browser = p.chromium.launch()
+            browser = await p.chromium.launch()
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium: {exc}")
-        page = browser.new_page(viewport={"width": WIDTHS[0], "height": 900})
-        for ident in pages:
-            page.goto((tmp_path / "site" / f"{ident}.html").as_uri())
-            page.evaluate(OPEN_MENUS)
-            for width in WIDTHS:
-                page.set_viewport_size({"width": width, "height": 900})
-                found = page.evaluate(FAULTS)
-                if found:
-                    faults[(ident, width)] = sorted(set(found))[:5]
-        browser.close()
+        context = await browser.new_context(viewport={"width": WIDTHS[0], "height": 900})
+        await context.route(f"{ORIGIN}**", serve(site))
+        found = await asyncio.gather(*(menu_faults(context, url) for url in urls))
+        await browser.close()
+    return found
+
+
+def test_every_command_page_fits_from_1920_to_320_pixels_with_every_submenu_and_options_box_open(site):
+    """Nothing runs past the page or the menu box, and no two parts of a row overlap, at every 20 px width."""
+    playwright = pytest.importorskip("playwright.async_api")
+    pages = list(lists.command_pages(lists.load(WIKI)))
+    found = asyncio.run(every_menu_fault(playwright, site, [f"{ORIGIN}{ident}.html" for ident in pages]))
+    faults = {(ident, width): faults for ident, by_width in zip(pages, found, strict=True) for width, faults in by_width.items()}
     assert pages
     assert faults == {}
 
@@ -76,13 +114,6 @@ CONTENTS = """() => {
   return { seen: last.top >= top && last.bottom <= innerHeight, page: scrollY, height: nav.scrollHeight };
 }"""
 AT_END = "() => { const nav = document.getElementById('nav'); return nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 1; }"
-
-
-@pytest.fixture(scope="module")
-def site(tmp_path_factory):
-    out = tmp_path_factory.mktemp("contents") / "site"
-    build(WIKI, out, version="1.0")
-    return out
 
 
 def swipe_up(cdp, x, height):
@@ -102,8 +133,9 @@ def test_contents_scroll_to_their_last_page_with_every_folder_open_and_leave_the
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium: {exc}")
         context = browser.new_context(viewport={"width": width, "height": height}, is_mobile=touch and width < 768, has_touch=touch)
+        context.route(f"{ORIGIN}**", serve(site))
         page = context.new_page()
-        page.goto((site / "intro.html").as_uri())
+        page.goto(f"{ORIGIN}intro.html")
         page.evaluate("scrollTo(0, 500)")
         if page.is_visible("#menu"):
             page.evaluate("document.getElementById('menu').click()")
@@ -142,7 +174,8 @@ def test_contents_opened_on_a_phone_show_the_row_of_the_page_open_every_time(sit
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium: {exc}")
         page = browser.new_page(viewport={"width": 375, "height": 700})
-        page.goto((site / "feedback.html").as_uri())
+        page.route(f"{ORIGIN}**", serve(site))
+        page.goto(f"{ORIGIN}feedback.html")
         page.evaluate("document.getElementById('menu').click()")
         first = page.evaluate(HERE)
         page.evaluate("document.getElementById('nav').scrollTop = 0")

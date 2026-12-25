@@ -36,6 +36,9 @@ def test_lists_does_not_wait_for_the_photos_database(monkeypatch, tmp_path):
         def idle(self, *args, **kwargs):
             waits.append(kwargs)
 
+        def webui_target(self):
+            return "webui:1"
+
         def op(self, name, **args):
             return []
 
@@ -74,7 +77,7 @@ def test_check_opens_the_changed_pages_unless_asked_for_all_or_another_wiki(monk
     from wikitools import changed, check, lists
 
     asked = []
-    for name in ("check_text", "check_menu_names", "check_plugins", "check_media", "check_lists", "check_notes", "check_private", "check_related"):
+    for name in [name for name in vars(check) if name.startswith("check_")]:
         monkeypatch.setattr(check, name, lambda *args: [])
     monkeypatch.setattr(check, "check_browser", lambda out, only: asked.append(only) or [])
     monkeypatch.setattr(changed, "changed_pages", lambda *args: {"changed"})

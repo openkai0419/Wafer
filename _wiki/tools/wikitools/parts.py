@@ -22,6 +22,7 @@ PAGE_LINK = re.compile(r"([\w-]+)\.md(#[^\s#?/]+)?")
 PLUGIN_ITEMS = ("概要", "対応拡張子", "追加されるもの", "できること")
 PLUGIN = "plugin"
 ITEM = "item"
+WARNING = "! "  # a paragraph starting with it is a warning (group_notes)
 SUB = "sub"  # marks a contents entry one step in (a plugin under its kind)
 
 
@@ -432,11 +433,19 @@ def notes_after_aside(children: list) -> list:
     return rest[:at] + [c for c in children if is_note(c)] + rest[at:]
 
 
+def is_warning(node) -> bool:
+    return isinstance(node, Node) and node.tag == "p" and bool(node.children) and isinstance(node.children[0], str) and node.children[0].startswith(WARNING)
+
+
 def group_notes(children: list) -> list:
-    """Notes (paragraphs starting with ※) that follow each other become one block."""
+    """Notes (paragraphs starting with ※) that follow each other become one block; a paragraph starting with "! " becomes
+    a warning, the red frame kept for what goes wrong unless the reader knows it."""
     out, group = [], None
     for child in children:
-        if is_note(child):
+        if is_warning(child):
+            group = None
+            out.append(element("div", [element("p", strip([child.children[0][len(WARNING):], *child.children[1:]]))], class_="warning"))
+        elif is_note(child):
             if group is None:
                 group = element("div", [], class_="notes")
                 out.append(group)

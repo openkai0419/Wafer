@@ -331,26 +331,26 @@ class App:
         """widgets() of the main window."""
         return widgets(next(n for n in self.tree() if n["class"] == "MainWindow"))
 
-    def shot(self, name: str, target: str = "MainWindow", settle: bool = True, depth: int = TREE_DEPTH, **extra: Any) -> Image.Image:
-        """shots/<name>.png from the debug screenshot of the window `target` (class or objectName), and shots/<name>.json:
-        the widgets of that window (widgets(), `depth` levels deep), the Viewer's title and the px per CSS px, plus `extra`.
-        settle=False takes the picture at once, for a window that never stops changing (an animation); compose then uses its
-        positions only."""
-        png = self.settled(name, target) if settle else self.op("screenshot", target=target, max_side=None)
+    def shot(self, name: str, target: str = "MainWindow", settle: bool = True, depth: int = TREE_DEPTH, process: str | None = None, **extra: Any) -> Image.Image:
+        """shots/<name>.png from the debug screenshot of the window `target` (class or objectName) of the Viewer, or of
+        `process` (its debug target), and shots/<name>.json: the widgets of that window (widgets(), `depth` levels deep), the
+        Viewer's title and the px per CSS px, plus `extra`. settle=False takes the picture at once, for a window that never
+        stops changing (an animation); compose then uses its positions only."""
+        png = self.settled(name, target, process) if settle else self.op("screenshot", process=process, target=target, max_side=None)
         (SHOTS / f"{name}.png").write_bytes(png)
         image = Image.open(SHOTS / f"{name}.png")
-        window, scale = window_of(self.tree(depth=depth), image.size, target)
+        window, scale = window_of(self.tree(process, depth=depth), image.size, target)
         self.record(name, {**widgets(window), "title": self.title(), "scale": scale, **extra})
         self.taken.add(name)
         return image
 
-    def settled(self, name: str, target: str | None) -> bytes:
-        """The screenshot of `target` once the next one, SETTLE_EVERY s later, shows the same picture."""
-        png = self.op("screenshot", target=target, max_side=None)
+    def settled(self, name: str, target: str | None, process: str | None = None) -> bytes:
+        """The screenshot of `target` (of `process`) once the next one, SETTLE_EVERY s later, shows the same picture."""
+        png = self.op("screenshot", process=process, target=target, max_side=None)
         deadline = time.monotonic() + SETTLE_TIMEOUT
         while time.monotonic() < deadline:
             time.sleep(SETTLE_EVERY)
-            later = self.op("screenshot", target=target, max_side=None)
+            later = self.op("screenshot", process=process, target=target, max_side=None)
             a, b = pixels(png), pixels(later)
             if a.shape == b.shape and changed_pixels(a, b) <= CHANGED_PIXELS:
                 return later

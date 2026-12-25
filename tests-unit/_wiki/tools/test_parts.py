@@ -86,6 +86,11 @@ def test_notes_follow_the_picture_in_a_plugin_item():
     assert re.search(r'<div class="body"><p>text</p><figure>.*</figure><div class="notes"><p>※ a です。</p></div></div>', html)
 
 
+def test_warning_paragraph_becomes_its_frame_and_splits_the_notes():
+    html = squash(render("## S {#s}\n\n※ a です。\n\n! **ほかの人**にも見られます。\n\n※ b です。\n").html)
+    assert '<div class="notes"><p>※ a です。</p></div><div class="warning"><p><b>ほかの人</b>にも見られます。</p></div><div class="notes"><p>※ b です。</p></div>' in html
+
+
 def test_text_between_notes_splits_the_block():
     html = squash(render("## S {#s}\n\n※ a です。\n\ntext\n\n※ b です。\n").html)
     assert '<div class="notes"><p>※ a です。</p></div><p>text</p><div class="notes"><p>※ b です。</p></div>' in html

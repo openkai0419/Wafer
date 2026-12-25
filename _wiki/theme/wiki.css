@@ -19,12 +19,12 @@
      note     13 regular    a step dimmer than text, in a block with a line on its left */
 :root {
   --page: #121315; --mat: #1b1c1f; --press: #3a3e45; --edge: #6b707a; --line: #2b2d31;
-  --muted: #b0b3bb; --dim: #8e929b; --fg: #c9ccd2; --strong: #ffffff; --blue: #86b6ff; --green: #74d6a0; --shadow: #000a;
+  --muted: #b0b3bb; --dim: #8e929b; --fg: #c9ccd2; --strong: #ffffff; --blue: #86b6ff; --green: #74d6a0; --red: #ff8f87; --shadow: #000a;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
   --page: #fbfbfc; --mat: #f1f2f4; --press: #d8dce3; --edge: #a5a9b1; --line: #dfe1e5;
-  --muted: #50545c; --dim: #666a73; --fg: #3c3f45; --strong: #0f1012; --blue: #1257b8; --green: #14713f; --shadow: #0003;
+  --muted: #50545c; --dim: #666a73; --fg: #3c3f45; --strong: #0f1012; --blue: #1257b8; --green: #14713f; --red: #c42b1c; --shadow: #0003;
   color-scheme: light;
 }
 *, ::before, ::after { box-sizing: border-box; }
@@ -132,7 +132,7 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
-section > h2 { grid-column: 1 / -1; } section > :is(p, ol, ul, .notes) + :is(p, ol, ul, .notes) { margin-top: var(--near); }
+section > h2 { grid-column: 1 / -1; } section > :is(p, ol, ul, .notes, .warning) + :is(p, ol, ul, .notes, .warning) { margin-top: var(--near); }
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
 section > :is(figure, .table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, .table) ~ :is(figure, .table) { grid-row: auto; margin-top: var(--below); }
@@ -140,6 +140,9 @@ section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), s
 :is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.warning { display: flex; gap: var(--near); margin-top: var(--near); padding: var(--near) var(--below); border: 1.5px solid var(--red); border-radius: 10px; }
+.warning::before { content: ""; flex: none; width: 18px; height: 18px; margin-top: 3px; background: var(--red); -webkit-mask: var(--warn) center / contain no-repeat; mask: var(--warn) center / contain no-repeat; }
+:root { --warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 1.5 17 16H1z' fill='none' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M9 6.5v4.5' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='9' cy='13.4' r='1.1'/%3E%3C/svg%3E"); }
 .notes { margin-top: var(--near); padding-left: var(--near); border-left: 2px solid var(--edge); color: var(--dim); font-size: var(--note); line-height: 1.6; } .notes > p + p { margin-top: var(--tight); }
 ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li { display: flex; gap: 10px; padding: 6px 0; } ol.steps .n { flex: none; width: 14px; } ol.steps small { display: block; } ol.steps .notes { margin-top: var(--tight); } .cards > p { margin-bottom: var(--near); }
 .play { margin: 0 0 var(--near) auto; } .play::before { content: ""; width: 10px; height: 10px; margin-right: 9px; border: 1.5px solid var(--green); border-radius: 50%; background: var(--green); } .play.paused::before { background: none; }

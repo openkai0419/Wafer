@@ -180,6 +180,30 @@ def web_record(page, width: int) -> dict:
     return {"viewport": width, "scale": WEB_SCALE, "texts": [neutral(text) for *_, text in rows], "paths": paths}
 
 
+def web_page(browser, url: str, width: int, height: int, mobile: bool, folder: str | None, close_after: bool):
+    """A page of the WebUI in a fresh context of `browser`, its photos in ORDER and `folder` (in Photos) opened. A phone shows
+    the folder list above the files: it is closed before the folder unless close_after, which closes it after."""
+    context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=WEB_SCALE, has_touch=mobile, is_mobile=mobile)
+    page = context.new_page()
+    page.goto(url)
+    page.wait_for_timeout(2500)
+    page.locator("#sort-select").select_option(label=ORDER)
+    page.wait_for_timeout(1500)
+    sidebar = page.locator("#sidebar-toggle")
+    if mobile and not close_after:
+        sidebar.click()
+        page.wait_for_timeout(1500)
+    if folder:
+        page.locator("#folder-tree").get_by_text("Photos", exact=True).locator("xpath=preceding-sibling::*[1]").first.click()
+        page.wait_for_timeout(1200)
+        page.locator("#folder-tree").get_by_text(folder, exact=True).first.click()
+        page.wait_for_timeout(2500)
+    if close_after:
+        sidebar.click()
+        page.wait_for_timeout(1500)
+    return page
+
+
 def web(app: App, *names: str) -> None:
     """The WebUI in a desktop browser or a phone (Chromium at 2x), with a folder opened and the photos in ORDER."""
     todo = [n for n in names if n not in app.taken]
@@ -191,27 +215,10 @@ def web(app: App, *names: str) -> None:
         try:
             for name in todo:
                 width, height, mobile, folder, close_after = WEB[name]
-                context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=WEB_SCALE, has_touch=mobile, is_mobile=mobile)
-                page = context.new_page()
-                page.goto(url)
-                page.wait_for_timeout(2500)
-                page.locator("select").filter(has=page.locator("option", has_text=ORDER)).first.select_option(label=ORDER)
-                page.wait_for_timeout(1500)
-                sidebar = page.locator(".sidebar-toggle:visible, #sidebar-toggle:visible").first
-                if mobile and not close_after:
-                    sidebar.click()
-                    page.wait_for_timeout(1500)
-                if folder:
-                    page.locator("#folder-tree").get_by_text("Photos", exact=True).locator("xpath=preceding-sibling::*[1]").first.click()
-                    page.wait_for_timeout(1200)
-                    page.locator("#folder-tree").get_by_text(folder, exact=True).first.click()
-                    page.wait_for_timeout(2500)
-                if close_after:
-                    sidebar.click()
-                    page.wait_for_timeout(1500)
+                page = web_page(browser, url, width, height, mobile, folder, close_after)
                 page.screenshot(path=str(SHOTS / f"{name}.png"))
                 (SHOTS / f"{name}.json").write_text(json.dumps(web_record(page, width), ensure_ascii=False), "utf-8")
-                context.close()
+                page.context.close()
                 app.taken.add(name)
         finally:
             browser.close()

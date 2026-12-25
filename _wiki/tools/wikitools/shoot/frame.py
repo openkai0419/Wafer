@@ -84,7 +84,7 @@ def bar_html(kind: str, title: str) -> str:
     if kind == "browser":
         close = f'<svg viewBox="0 0 10 10"><path {LINE} d="m1 1 8 8m0-8-8 8"/></svg>'
         return f'<div class="tabs"><div class="tab"><img src="{icon()}">Wafer WebUI{close}</div>{CAPTION}</div><div class="tools">{ARROWS}<div class="url">127.0.0.1:8787</div></div>'
-    return f'<div class="phone" style="display:block"><div class="status">12:00{BATTERY}</div><div class="tools"><div class="url" style="justify-content:center">192.168.0.10:8787</div></div></div>'
+    return f'<div class="phone" style="display:block"><div class="status">12:00{BATTERY}</div><div class="tools"><div class="url" style="justify-content:center">111.222.333.444:8787</div></div></div>'
 
 
 def render(html: str, width: int, height: int, measure: str | None = None) -> tuple[Image.Image, float | None]:

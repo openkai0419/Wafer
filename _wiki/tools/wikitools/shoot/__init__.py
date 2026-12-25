@@ -14,7 +14,7 @@ from wikitools.shoot import compose, photos
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
-PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "search", "metadata", "layout", "bindings", "panel-grid", "extension-video", "kind-viewer", "readme", "feedback")
+PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "search", "metadata", "layout", "bindings", "panel-grid", "extension-video", "kind-viewer", "webui-start", "webui-mobile", "webui-browse", "webui-settings", "readme", "feedback")
 INDEX_TIMEOUT = 1800.0
 
 

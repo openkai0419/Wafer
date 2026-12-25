@@ -55,6 +55,8 @@ RULE_KIND_ORDER = "種類の見出しが目次の種類の順（Plugin Manager P
 RULE_LOCAL_LINK = "ページ内のリンク先が無い"
 RULE_EXTENSION_ORDER = "拡張機能の表が目次の順でない"
 RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
+RULE_THEME_ID = "ひな形（theme/template.html）の部品と同じ id"
+THEME_ID = re.compile(r'(?<![\w-])id="([^"{}]+)"')
 # told to the writer without failing: a motion word does not always need a clip, so the writer decides
 NOTICES = frozenset({RULE_STILL_MOTION})
 RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*>.*?<ul>(.*?)</ul></div>', re.S)
@@ -155,6 +157,17 @@ def check_links(site: Site) -> list[Finding]:
             if href.startswith("#") and href[1:] not in ids[page]:
                 found.append(Finding(page, RULE_LOCAL_LINK, href))
     return found
+
+
+def theme_ids(root: Path) -> set[str]:
+    """The ids theme/template.html gives the parts around every page (the search box, the contents)."""
+    return set(THEME_ID.findall((root / "theme" / "template.html").read_text("utf-8")))
+
+
+def check_theme_ids(site: Site, root: Path) -> list[Finding]:
+    """No id of a page (a heading's, a row's) is one of the template's: a link to it would go to that part instead."""
+    taken = theme_ids(root)
+    return [Finding(page, RULE_THEME_ID, f"#{ident}") for page, body in site.pages.items() for ident in sorted(_ids(body) & taken)]
 
 
 def check_aside(page: str, body: Body) -> list[Finding]:

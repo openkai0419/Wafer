@@ -100,6 +100,7 @@ def run_check(args: argparse.Namespace) -> int:
         sys.stderr.write("".join(f"{line}\n" for line in [f"browser: {which}", *(f"  {name}" for name in sorted(only or ()))]))
         findings = [
             *check.check_text(site, load_panels(root)),
+            *check.check_theme_ids(site, root),
             *check.check_menu_names(site, load(root)),
             *check.check_plugins(site, load(root)),
             *check.check_media(site, root),

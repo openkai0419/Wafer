@@ -147,6 +147,29 @@ def test_link_to_a_dotted_row_id_is_checked():
     assert [(f.page, f.text) for f in check_links(Site(pages, []))] == [("a", "b.html#grid.gone")]
 
 
+def test_the_theme_ids_are_read_from_the_template(tmp_path):
+    (tmp_path / "theme").mkdir()
+    (tmp_path / "theme" / "template.html").write_text('<div id="search" data-id="no"><input id="q"></div><main id="top">{{main}}</main>', "utf-8")
+    assert check.theme_ids(tmp_path) == {"search", "q", "top"}
+
+
+def test_the_real_template_gives_the_search_box_its_id():
+    assert "search" in check.theme_ids(REPO / "_wiki")
+
+
+def test_an_id_of_a_page_the_same_as_a_theme_id_is_found(tmp_path):
+    (tmp_path / "theme").mkdir()
+    (tmp_path / "theme" / "template.html").write_text('<div id="search"></div><nav id="nav"></nav>{{main}}', "utf-8")
+    written = render_body("a", "title: A\n\n## 文字で検索する {#search}\n\n本文です。\n\n## 文字 {#text}\n\n本文です。\n", {}, {"a"})
+    rows = Body("B", "", "", '<table><tr id="nav"><th>x</th></tr></table>', [])
+    found = check.check_theme_ids(Site({"a": written, "b": rows}, []), tmp_path)
+    assert [(f.page, f.rule, f.text) for f in found] == [("a", check.RULE_THEME_ID, "#search"), ("b", check.RULE_THEME_ID, "#nav")]
+
+
+def test_no_page_takes_a_theme_id(real_site):
+    assert check.check_theme_ids(real_site, REPO / "_wiki") == []
+
+
 def test_one_picture_or_clip_beside_the_text_of_a_heading():
     def found(md: str, heading: str = "{#s}", text: str = "開きます。") -> bool:
         media = {n: Media(n, 400, 300, False, False, False) for n in "ab"}

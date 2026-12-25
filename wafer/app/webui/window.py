@@ -9,6 +9,7 @@ from ...qt.commands.bridge import Command, Context, Menu, UI
 from ...core.lang.manager import t
 from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.dpi import dpix
+from ...qt.common.icon_engine import themed_icon
 from ...qt.common.thread import utility_pool
 from ...qt.common.window_state import WinIdWatcher
 from ...core.common.profile import current_profile, profile_label
@@ -58,6 +59,8 @@ class WebUIWindow(QtWidgets.QWidget):
 
         self._network = QtWidgets.QGridLayout()
         self._network.setColumnStretch(1, 1)
+        self.other_addresses: list[QtWidgets.QWidget] = []
+        self.expand_button: QtWidgets.QToolButton | None = None
 
         self._log_panel = LogPanelPlugin().create_widget()
         layout = QtWidgets.QVBoxLayout(self)
@@ -84,8 +87,25 @@ class WebUIWindow(QtWidgets.QWidget):
         for row, (name, url) in enumerate(urls):
             edit = QtWidgets.QLineEdit(url)
             edit.setReadOnly(True)
-            self._network.addWidget(QtWidgets.QLabel(name), row, 0)
+            label = QtWidgets.QLabel(name)
+            self._network.addWidget(label, row, 0)
             self._network.addWidget(edit, row, 1)
+            if row:
+                label.hide()
+                edit.hide()
+                self.other_addresses += [label, edit]
+        if self.other_addresses:
+            self.expand_button = QtWidgets.QToolButton()
+            self.expand_button.setAutoRaise(True)
+            self.expand_button.setToolTip(t("Other addresses"))
+            self.expand_button.setIcon(themed_icon("chevron_right"))
+            self.expand_button.clicked.connect(lambda: self.show_other_addresses(self.other_addresses[0].isHidden()))
+            self._network.addWidget(self.expand_button, 0, 2)
+
+    def show_other_addresses(self, shown: bool):
+        for widget in self.other_addresses:
+            widget.setVisible(shown)
+        self.expand_button.setIcon(themed_icon("chevron_down" if shown else "chevron_right"))
 
     def bind_remote_logs(self):
         self.server.on_dev_log = self.remote_log_received.emit

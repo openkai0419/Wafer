@@ -38,6 +38,36 @@ def test_all_interfaces_also_shows_the_network_addresses(qtbot, monkeypatch):
     assert "http://127.0.0.1:8787" in _line_texts(window)
 
 
+def _shown_texts(window):
+    return [edit.text() for edit in window.findChildren(QtWidgets.QLineEdit) if edit.isVisibleTo(window)]
+
+
+def test_the_other_network_addresses_show_only_when_expanded(qtbot, monkeypatch):
+    monkeypatch.setattr(window_module, "LogPanelPlugin", lambda: MagicMock(create_widget=QtWidgets.QWidget))
+    monkeypatch.setattr(window_module, "network_urls", lambda port: [("Ethernet", "http://192.168.0.10:1"), ("Tailscale", "http://100.1.2.3:1")])
+    server = MagicMock(browse_url="http://127.0.0.1:1", host="0.0.0.0", port=1)
+    window = WebUIWindow(server, MagicMock())
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: "http://192.168.0.10:1" in _line_texts(window))
+
+    assert _shown_texts(window) == ["http://127.0.0.1:1", "http://192.168.0.10:1"]
+    qtbot.mouseClick(window.expand_button, QtCore.Qt.LeftButton)
+    assert _shown_texts(window) == ["http://127.0.0.1:1", "http://192.168.0.10:1", "http://100.1.2.3:1"]
+    qtbot.mouseClick(window.expand_button, QtCore.Qt.LeftButton)
+    assert _shown_texts(window) == ["http://127.0.0.1:1", "http://192.168.0.10:1"]
+
+
+def test_a_single_network_address_has_nothing_to_expand(qtbot, monkeypatch):
+    monkeypatch.setattr(window_module, "LogPanelPlugin", lambda: MagicMock(create_widget=QtWidgets.QWidget))
+    monkeypatch.setattr(window_module, "network_urls", lambda port: [("Ethernet", "http://192.168.0.10:1")])
+    server = MagicMock(browse_url="http://127.0.0.1:1", host="0.0.0.0", port=1)
+    window = WebUIWindow(server, MagicMock())
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: "http://192.168.0.10:1" in _line_texts(window))
+
+    assert window.expand_button is None
+
+
 def test_local_only_shows_no_network_address(qtbot, monkeypatch):
     monkeypatch.setattr(window_module, "LogPanelPlugin", lambda: MagicMock(create_widget=QtWidgets.QWidget))
     monkeypatch.setattr(window_module, "network_urls", lambda port: (_ for _ in ()).throw(AssertionError("should not look up addresses")))

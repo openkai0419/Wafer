@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 from unittest.mock import patch, MagicMock
 
 import pytest
@@ -160,6 +161,26 @@ class TestAppLogger:
         AppLogger.on_uncaught_exception.connect(fail)
         with patch("wafer.core.logs._logger"), pytest.raises(SystemExit):
             _create_exception_hook()(ValueError, ValueError("boom"), None)
+
+    def test_uncaught_exception_in_a_worker_is_logged_without_the_dialog_or_the_exit(self):
+        """Qt's pool threads report through sys.excepthook too, and a dialog there crashes Qt."""
+        from wafer.core.logs import _create_exception_hook
+
+        notified, critical, returned = [], [], []
+        AppLogger.on_uncaught_exception.connect(lambda: notified.append(True))
+        AppLogger.on_critical.connect(critical.append)
+
+        def fail():
+            _create_exception_hook()(MemoryError, MemoryError(), None)
+            returned.append(True)
+
+        with patch("wafer.core.logs._logger"):
+            worker = threading.Thread(target=fail, name="pool-1")
+            worker.start()
+            worker.join()
+        assert returned == [True]
+        assert notified == []
+        assert critical == ["Uncaught exception in thread pool-1"]
 
 
 class TestDbTag:

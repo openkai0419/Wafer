@@ -970,7 +970,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
             self._select_rows(rows)
         elif not same_rows:
             rows = [i for i, key in enumerate(keys) if key in selected]
-            self._select_rows(rows, keys.index(anchor) if anchor in selected else -1)
+            self._select_rows(rows, keys.index(anchor) if anchor in selected and anchor in keys else -1)
 
     def _auto_size_segments(self):
         fm = QtGui.QFontMetrics(self._mono)

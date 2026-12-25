@@ -621,6 +621,23 @@ class TestStatusClickNavigation:
         dlg.close()
 
     @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_refresh_keeps_the_rows_still_listed_when_the_current_file_was_renamed(self, mock_init, qtbot, tmp_files):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+
+        def refresh(paths):
+            results = [RenameResult(original=Path(p).name, segments=[Path(p).stem, ".jpg"], new_name=Path(p).name) for p in paths]
+            dlg._on_refresh_done(results, paths, [])
+
+        refresh(list(tmp_files))
+        dlg._select_rows([0, 1], 0)
+        refresh([str(Path(tmp_files[0]).with_name("renamed.jpg")), *tmp_files[1:]])
+        assert dlg._selected_rows(dlg._orig_view) == [1]
+        assert dlg._selected_row == 1
+        dlg.close()
+
+    @patch.object(BatchRenameWidget, "_load_metadata")
     def test_scroll_wraps_around(self, mock_init, qtbot, tmp_files):
         dlg = BatchRenameWidget()
         qtbot.addWidget(dlg)

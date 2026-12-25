@@ -1,9 +1,11 @@
 import os
 
 import numpy as np
-from PySide6 import QtGui
+from PySide6 import QtCore, QtGui
 
 from PIL import Image
+
+from ...core.logs import AppLogger
 
 
 def load_image_plugins() -> None:
@@ -16,6 +18,21 @@ def load_image_plugins() -> None:
     QtGui.QImageReader.supportedImageFormats()
 
 
+CACHE_CHUNK = 1 << 20
+
+
+class _OpenFile:
+    """A file Python opened, as a Qt device; closed when the reader that holds it goes away."""
+
+    def __init__(self, file):
+        self.file = file
+        self.device = QtCore.QFile()
+        self.device.open(file.fileno(), QtCore.QIODevice.ReadOnly, QtCore.QFileDevice.DontCloseHandle)
+
+    def __del__(self):
+        self.file.close()  # the device leaves the handle to the file
+
+
 def suffix_reader(path: str) -> QtGui.QImageReader:
     """A reader that reads the file only with the Qt plugin of its suffix.
 
@@ -25,8 +42,25 @@ def suffix_reader(path: str) -> QtGui.QImageReader:
     takes Qt's signal-slot locks: with the GIL held, that deadlocks against the main thread, which
     holds such a lock while it destroys a QObject and waits for the GIL. Here a broken or
     mislabeled file has no size, and a suffix with no Qt plugin gives UnsupportedFormatError.
+
+    Python opens the file and reads it through before Qt gets it, so the queries neither open it
+    nor read the disk: they do both with the GIL held, and while another thread's query holds Qt's
+    image-handler mutex, they wait for it with the GIL held too, so a slow disk would stop every
+    Python thread, the main one included. Python's own open and reads release the GIL. Every caller
+    reads the whole file next anyway.
     """
-    reader = QtGui.QImageReader(path, os.path.splitext(path)[1][1:].lower().encode())
+    suffix = os.path.splitext(path)[1][1:].lower().encode()
+    try:
+        source = _OpenFile(open(path, "rb", buffering=0))
+        while source.file.read(CACHE_CHUNK):
+            pass
+        source.file.seek(0)
+    except OSError as e:
+        AppLogger.debug(f"[image] could not read ahead {path}: {e}")
+        reader = QtGui.QImageReader(path, suffix)
+    else:
+        reader = QtGui.QImageReader(source.device, suffix)
+        reader._source = source
     reader.setAutoDetectImageFormat(False)
     return reader
 

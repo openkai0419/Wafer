@@ -149,6 +149,27 @@ def test_each_top_menu_is_a_page_and_each_submenu_of_widgets_too_then_the_comman
     }
 
 
+def test_the_commands_only_the_webui_menu_has_are_on_the_page_of_their_menu_there(wiki):
+    webui_menus = [
+        {"menu": "", "kind": "submenu", "name": "File"},
+        {"menu": "File", "kind": "command", "id": "file.open", "checked": None, "radio": False},
+        {"menu": "File", "kind": "command", "id": "webui.settings", "checked": None, "radio": False},
+        {"menu": "", "kind": "submenu", "name": "Server"},
+        {"menu": "Server", "kind": "command", "id": "webui.restart", "checked": None, "radio": False},
+    ]
+    commands = [*app_lists().commands, command("webui.settings", "Settings..."), command("webui.restart", "Restart WebUI")]
+    lists_ = app_lists(commands=commands, webui_menus=webui_menus)
+    pages = command_pages(lists_)
+    assert {page: (entry.ids, entry.webui) for page, entry in pages.items()} == {
+        "commands-file": (("file.open", "webui.settings"), ("webui.settings",)),
+        "commands-panel": (("panel.pad",), ()),
+        "commands-server": (("webui.restart",), ("webui.restart",)),
+        "commands-no-menu": (("file.hidden",), ()),
+    }
+    save(wiki, lists_)
+    assert not [name for name in missing(lists_, load_nav(wiki), load_panels(wiki)) if name.startswith("command webui.")]
+
+
 def test_the_contents_hold_the_widgets_pages_in_a_folder_of_their_own():
     items = lists.nav_items(app_lists(commands=PAGED_COMMANDS, menus=PAGED_MENUS), [], "commands")
     assert items == [
@@ -223,8 +244,16 @@ def test_no_lists_file_means_empty_lists(tmp_path):
 def test_dump_reads_the_app_with_the_menus_a_released_app_shows_and_the_extension_folders(tmp_path):
     options = [{"name": "size", "required": False, "description": "Badge size", "shown": "Badge size", "default": 8}]
 
+    webui_menus = [{"menu": "Process", "kind": "command", "id": command_id, "checked": None, "radio": False} for command_id in ("a.b", "webui.restart")]
+
     class FakeApp:
-        def op(self, name, **args):
+        def webui_target(self):
+            return "webui:9"
+
+        def op(self, name, process=None, **args):
+            if process == "webui:9":
+                commands = [{**command(command_id), "params": []} for command_id in ("a.b", "webui.restart", "webui.unlisted")]
+                return {"list_commands": commands, "list_menus": webui_menus}[name]
             return {
                 "list_commands": [{**command("a.b"), "params": options}, {**command(lists.HIDDEN_IN_DEBUG[0], "Check", "hidden"), "params": []}],
                 "list_panels": [{"id": "Pad", "title": "Pad"}],
@@ -240,7 +269,8 @@ def test_dump_reads_the_app_with_the_menus_a_released_app_shows_and_the_extensio
     released = command(lists.HIDDEN_IN_DEBUG[0], "Check", "normal")
     menus = [{"menu": "Pad", "kind": "command", "id": command_id, "checked": None, "radio": False} for command_id in ("a.b", lists.HIDDEN_IN_DEBUG[0])]
     with_options = {**command("a.b"), "params": [{"name": "Badge size", "default": 8}]}
-    assert dumped == AppLists([with_options, released], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus)
+    webui_only = command("webui.restart")
+    assert dumped == AppLists([with_options, released, webui_only], [{"id": "Pad", "title": "Pad"}], [{"kind": "panel", "name": "pad", "extension": "padext", "enabled": False}], ["padext"], menus, webui_menus)
 
 
 def test_build_fills_the_list_folders_and_makes_command_pages(wiki, tmp_path):

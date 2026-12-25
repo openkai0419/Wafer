@@ -146,15 +146,9 @@ WINDOW_TIMEOUT = 30.0  # s for the WebUI window to show after its server answers
 PC_NAME = "MY-PC"  # the name of the PC the wiki shows in place of this machine's
 
 
-def webui_target(app: App) -> str:
-    """The debug target of the WebUI's process, started if it is not running."""
-    app.webui()
-    return f"webui:{app.processes('webui')[0]['pid']}"
-
-
 def webui_window(app: App, size: tuple[int, int]) -> str:
     """The Wafer WebUI window `size` screen px large (frame included), its log cleared; returns the debug target."""
-    target = webui_target(app)
+    target = app.webui_target()
     pid = int(target.split(":")[1])
     deadline = time.monotonic() + WINDOW_TIMEOUT
     while not (hwnd := next((h for h, title in top_windows(pid) if title.endswith("Wafer WebUI")), None)):

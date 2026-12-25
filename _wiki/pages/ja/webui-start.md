@@ -30,7 +30,7 @@ WebUI を起動すると表示されるウィンドウです。WebUI を使っ�
 - **Open WebUI Browser**（2）：ブラウザに WebUI の画面を表示します。ブラウザを閉じたときは、ここで開き直します。
 - **Settings**（3）：**WebUI Settings** の画面を表示します。くわしくは「[ほかの機器からの表示](webui-mobile.md#settings)」をご覧ください。
 - **Restart All**（4）：Wafer 全体を再起動します（メニューの [**Process › Restart All**](commands-process.md#win.restart_all) と同じ）。
-- **Menu**（5）：Viewer のメニューの一部（**Process** など）を表示します。**Process** の中には、WebUI だけを再起動する **Restart WebUI** もあります。
+- **Menu**（5）：Viewer のメニューの一部（**Process** など）と、このウィンドウだけのコマンド（WebUI だけを再起動する [**Process › Restart WebUI**](commands-process.md#webui.restart) など）を表示します。
 - ログ（6）：WebUI の動きの記録です。
 
 ## WebUI を終了する {#quit data-alias="終了 閉じる 止める 停止 Quit All"}

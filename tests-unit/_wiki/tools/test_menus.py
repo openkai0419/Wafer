@@ -168,6 +168,34 @@ def test_menu_rows_follow_the_app_without_a_label_repeating_the_menu_or_idle_sep
     assert [r.key for r in rows[-1].rows] == ["pad.by_name", "pad.by_size"]
 
 
+WEBUI_ROWS = [
+    row("submenu", menu="", name="Widgets"),
+    row("submenu", menu="Widgets", name="Pad"),
+    row("label", text="Pick"),
+    row("command", id="pad.pick"),
+    row("separator"),
+    row("label", text="Server"),
+    row("command", id="webui.settings"),
+    row("separator"),
+    row("command", id="webui.restart"),
+]
+WEBUI_COMMANDS = [command("webui.settings", "Settings..."), command("webui.restart", "Restart WebUI")]
+
+
+def test_the_rows_only_the_webui_menu_has_follow_the_menu_in_a_box_under_a_heading_of_their_own(wiki, tmp_path):
+    save(wiki, app_lists(commands=COMMANDS + WEBUI_COMMANDS, webui_menus=WEBUI_ROWS))
+    write_notes(wiki, LEAD)
+    html = built(wiki, tmp_path)
+    viewer, webui = html.split('<section id="webui">', 1)
+    assert "Restart WebUI" not in viewer and 'id="pad.pick"' in viewer
+    assert webui.startswith('<h2><span lang="ja">Wafer WebUI のウィンドウ</span><span lang="en">Wafer WebUI window</span></h2>')
+    assert "の Menu にだけあるコマンドです。Menu のほかのコマンドは、Viewer のメニューにもあります。" in webui
+    assert '<b class="path"><span>Menu<i></i></span><span>Widgets<i></i></span><span>Pad</span></b>' in webui
+    order = re.findall(r'<div class="ml">(\w+)</div>|<b class="nm">([^<]+)</b>|(<hr class="ms">)', menu_of(webui))
+    assert ["".join(found) for found in order] == ["Server", "Settings...", '<hr class="ms">', "Restart WebUI"]
+    assert '<a href="#webui">' in html
+
+
 def test_a_menu_the_app_does_not_have_stops_the_build():
     with pytest.raises(WikiError, match="Widgets/Nothing"):
         menus.menu_rows(MENU_ROWS, "Widgets/Nothing")

@@ -211,9 +211,10 @@ def window_of(nodes: list[dict], size: tuple[int, int], wanted: str) -> tuple[di
 
 
 class App:
-    def __init__(self, session: DebugSession, checkout: Path):
+    def __init__(self, session: DebugSession, checkout: Path, profile: str = PROFILE):
         self.session = session
         self.checkout = checkout
+        self.profile = profile
         self.scale: float | None = None
         self.taken: set[str] = set()
 
@@ -236,7 +237,7 @@ class App:
     @contextmanager
     def fresh(cls, checkout: Path = REPO, profile: str = LISTS_PROFILE) -> Iterator["App"]:
         """Starts `profile` made anew from the sample template, as a new user would find the app, and deletes it on the way out."""
-        app = cls(DebugSession(), checkout)
+        app = cls(DebugSession(), checkout, profile)
         try:
             profile_setup.ensure_profile(checkout, fresh=True, on_progress=AppLogger.info, profile=profile)
             app.session.start(checkout, profile)
@@ -448,11 +449,16 @@ class App:
     def webui(self) -> str:
         """Starts the WebUI of the profile (if it is not running) and returns its URL."""
         if not self.processes("webui"):
-            (profile_data_root(PROFILE) / ".temp" / "webui.json").unlink(missing_ok=True)
-            AppProcess.spawn([AppProcess.base_command()[0], str(self.checkout / "main.py"), PROFILE_ARG, PROFILE, "--webui"], cwd=str(self.checkout))
+            (profile_data_root(self.profile) / ".temp" / "webui.json").unlink(missing_ok=True)
+            AppProcess.spawn([AppProcess.base_command()[0], str(self.checkout / "main.py"), PROFILE_ARG, self.profile, "--webui"], cwd=str(self.checkout))
         deadline = time.monotonic() + WEBUI_TIMEOUT
         while not (url := self.session.status()["webui_url"]):
             if time.monotonic() > deadline:
-                raise TimeoutError(f"the WebUI of {PROFILE} did not start within {WEBUI_TIMEOUT:g}s")
+                raise TimeoutError(f"the WebUI of {self.profile} did not start within {WEBUI_TIMEOUT:g}s")
             time.sleep(1)
         return url
+
+    def webui_target(self) -> str:
+        """The debug target of the WebUI's process, started if it is not running."""
+        self.webui()
+        return f"webui:{self.processes('webui')[0]['pid']}"

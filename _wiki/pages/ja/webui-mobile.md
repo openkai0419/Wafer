@@ -62,6 +62,6 @@ Wafer WebUI のウィンドウの **Settings** をクリックすると、**WebU
 
 ※ **Save** は保存だけで、変更は WebUI を再起動すると反映されます。**Save & Restart** は、保存して WebUI を再起動します。
 
-※ WebUI だけを再起動するときは、Wafer WebUI のウィンドウの **Menu** で、**Process** の中の **Restart WebUI** を選択します。
+※ WebUI だけを再起動するときは、Wafer WebUI のウィンドウの **Menu** から [**Process › Restart WebUI**](commands-process.md#webui.restart) を選択します。
 
 ※ **Host** が **All interfaces (0.0.0.0)** のときは、灰色の行が IP アドレスや Tailscale の名前（`*.ts.net`）などに変わり、**Allowed hosts** に加えなくても開けます。

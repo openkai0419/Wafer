@@ -1,2 +1,12 @@
 # Process のページ（commands-process）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "Viewer を開き、WebUI を起動・表示し、Wafer を再起動・終了するコマンドです。" }
+lead = { ja = "Viewer を開き、WebUI を起動・表示・設定し、Wafer を再起動・終了するコマンドです。" }
+
+["webui.settings"]
+ja = """
+**WebUI Settings** の画面を開きます。Wafer WebUI のウィンドウの **Settings** をクリックしたときと同じです。くわしくは「[ほかの機器からの表示](webui-mobile.md#settings)」をご覧ください。
+"""
+
+["webui.restart"]
+ja = """
+WebUI だけを再起動します。Viewer などのほかのプログラムは動いたままです。**WebUI Settings** で **Save** した変更が反映されます。
+"""

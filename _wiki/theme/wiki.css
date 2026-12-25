@@ -168,7 +168,7 @@ section > ul, section.plugin .body > ul { margin-block: 0; padding-left: var(--b
    page color, and one inside it a little to the right in the menu color again; the two colors alternate down the levels. A submenu with a page of its own is its blue name, a link to that page.
    The options button opens a floating box of the options under the description and options columns.
    Below 720px of menu everything of a row stacks under its name. */
-.where { display: flex; align-items: baseline; gap: 14px; color: var(--muted); font-size: var(--note); font-weight: 700; } .where .path { color: var(--strong); font-size: var(--button); font-weight: 700; }
+section > p + .where { margin-top: var(--below); } .where { display: flex; align-items: baseline; gap: 14px; color: var(--muted); font-size: var(--note); font-weight: 700; } .where .path { color: var(--strong); font-size: var(--button); font-weight: 700; }
 .menu { --mark: 22px; container: menu / inline-size; margin-top: var(--near); padding: 6px 0; background: var(--mat); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 14px 36px var(--shadow); line-height: 1.7; }
 .nested { margin: 4px 16px 10px 52px; padding: 6px 0; background: var(--page); border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 20px var(--shadow); } .nested .nested { margin-left: 16px; } .nested.even { background: var(--mat); }
 .mi { display: grid; grid-template-columns: var(--mark) minmax(120px, 1fr) minmax(0, 3fr) 150px minmax(110px, .95fr); padding: 0 16px; scroll-margin-top: 80px; }

@@ -2,9 +2,9 @@
 # The pages are Japanese, so full-width parentheses are the point.
 
 """A command page: one menu of the app (lists/app.json "menus") drawn as the app shows it, row by row, each row with its
-description, its options (lists/commands/<page>.toml) and its default keys and mouse buttons. The commands no menu shows
-have a page of their own, in the same boxes: one under a heading for each panel they work in, then one for those that work in
-any."""
+description, its options (lists/commands/<page>.toml) and its default keys and mouse buttons. Under it, the rows of the same
+menu that only the Wafer WebUI window's Menu has, in a box of their own under a heading. The commands no menu shows have a
+page of their own, in the same boxes: one under a heading for each panel they work in, then one for those that work in any."""
 
 import re
 from collections.abc import Iterator, Mapping
@@ -22,6 +22,11 @@ OPTIONS_NOTE = f'※ オプションの指定のしかたは「<a href="{OPTIONS
 PLACE_LEAD = ("{} で動くコマンドです。", "Commands that work in the {}.")
 ANY_PLACE_LEAD = ("どのパネルでも動くコマンドです。", "Commands that work in every panel.")
 ANY_PLACE_ID = "any-panel"
+WEBUI_ID = "webui"
+WEBUI_TITLE = ("Wafer WebUI のウィンドウ", "Wafer WebUI window")
+WEBUI_PAGE = ("webui-start", "window")  # the page and heading about the Wafer WebUI window
+WEBUI_LEAD = ("{} の Menu にだけあるコマンドです。Menu のほかのコマンドは、Viewer のメニューにもあります。", "Commands only in the Menu of the {}. Its other commands are in the Viewer's menus too.")
+WEBUI_MENU = "Menu"  # the button of the Wafer WebUI window that opens its menu
 HEAD = (("名前", "Name"), ("説明", "Description"), ("オプション", "Options"), ("初期設定の割り当て", "Default"))
 DEFAULT = ("初期値", "Default")
 ON_OFF = {True: ("オン", "On"), False: ("オフ", "Off")}
@@ -79,13 +84,37 @@ def menu_rows(menus: list[dict], folder: str) -> list[Row]:
     return build(folder, "")
 
 
+def _only(rows: list[Row], keep: set[str]) -> list[Row]:
+    """The rows that are commands in `keep` or submenus holding one, with the labels and separators among them; a label
+    with none of them right under it is left out."""
+    out: list[Row] = []
+    for row in rows:
+        if row.kind == "submenu":
+            if inner := _only(row.rows, keep):
+                out.append(replace(row, rows=inner))
+        elif row.kind != "command" or row.key in keep:
+            out.append(row)
+    shown = [row for i, row in enumerate(out) if row.kind != "label" or (i + 1 < len(out) and out[i + 1].kind in ("command", "submenu"))]
+    return _tidy(shown, "")
+
+
+def webui_rows(app: lists.AppLists, page: str) -> list[Row]:
+    """The rows of a command page's menu that only the Wafer WebUI window's Menu has (lists.webui_only)."""
+    entry = lists.command_pages(app)[page]
+    if not entry.webui:
+        return []
+    return _only(menu_rows(app.webui_menus, entry.menu), set(entry.webui))
+
+
 def page_rows(app: lists.AppLists, page: str) -> list[Row]:
     """The rows a command page shows: its menu, where a submenu with a page of its own is a row that leads to that page; or
-    its commands."""
+    its commands. A menu only the Wafer WebUI window has shows none here (webui_rows)."""
     pages = lists.command_pages(app)
     entry = pages[page]
     if not entry.menu:
         return [Row("command", command_id) for command_id in entry.ids]
+    if not any(row["menu"] == entry.menu for row in app.menus):
+        return []
     rows = menu_rows(app.menus, entry.menu)
     if entry.menu in lists.SPLIT_MENUS:
         leads = {row.key: lists.COMMAND_PAGE.format(lists.slug(f"{entry.menu}/{row.key}")) for row in rows if row.kind == "submenu"}
@@ -107,8 +136,9 @@ def has_options(app: lists.AppLists, rows: list[Row]) -> bool:
 
 
 def wanted_keys(app: lists.AppLists, page: str) -> list[str]:
-    """Every key the notes of a page may describe: its commands and submenus."""
-    return list(dict.fromkeys(row.key for row in _walk(page_rows(app, page)) if row.kind in ("command", "submenu")))
+    """Every key the notes of a page may describe: its commands and submenus, the Wafer WebUI window's included."""
+    rows = page_rows(app, page) + webui_rows(app, page)
+    return list(dict.fromkeys(row.key for row in _walk(rows) if row.kind in ("command", "submenu")))
 
 
 def own_panel(app: lists.AppLists, page: str, panels: list[dict]) -> str:
@@ -235,6 +265,22 @@ class MenuPage:
         box = replace(self, own=place).box([Row("command", command_id) for command_id in ids])
         return f'<section id="{ident}"><h2>{title}</h2>\n<p>{lead}</p>\n{box}\n</section>', (ident, title)
 
+    def where(self, names: list[str]) -> str:
+        """The line above a box that tells the way to its menu: the names to choose, in order."""
+        path = "<i></i></span><span>".join(map(escape, names))
+        return f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path"><span>{path}</span></b></div>'
+
+    def webui(self, menu: str, rows: list[Row]) -> tuple[str, tuple[str, str]]:
+        """The section of the rows of `menu` only the Wafer WebUI window's Menu has, and its line of contents."""
+        page, heading = WEBUI_PAGE
+        name = WEBUI_TITLE
+        if page in self.render.pages:
+            name = tuple(f'<a href="{page}.html#{heading}">{escape(words)}</a>' for words in WEBUI_TITLE)
+        lead = bilingual(WEBUI_LEAD[0].format(name[0]), WEBUI_LEAD[1].format(name[1]))
+        title = bilingual(*map(escape, WEBUI_TITLE))
+        where = self.where([WEBUI_MENU, *menu.split("/")])
+        return f'<section id="{WEBUI_ID}"><h2>{title}</h2>\n<p>{lead}</p>\n{where}\n{self.box(rows)}\n</section>', (WEBUI_ID, title)
+
     def html(self, card: str) -> tuple[str, list[tuple[str, str]]]:
         """The main of the page and its contents. Under a menu with options, the way to the page about the options button."""
         entry = lists.command_pages(self.app)[self.page]
@@ -242,12 +288,16 @@ class MenuPage:
         body = [f"<h1>{bilingual(entry.ja, entry.en)}</h1>{lead}\n{card}"]
         toc = []
         if entry.menu:
-            where = "<i></i></span><span>".join(map(escape, entry.menu.split("/")))
-            where = f"<span>{where}</span>"
             rows = page_rows(self.app, self.page)
-            body.append(f'<div class="where">{bilingual("メニュー", "Menu")}<b class="path">{where}</b></div>')
-            body.append(self.box(rows))
-            if OPTIONS_PAGE in self.render.pages and has_options(self.app, rows):
+            webui = webui_rows(self.app, self.page)
+            if rows:
+                body.append(self.where(entry.menu.split("/")))
+                body.append(self.box(rows))
+            if webui:
+                section, line = self.webui(entry.menu, webui)
+                body.append(section)
+                toc.append(line)
+            if OPTIONS_PAGE in self.render.pages and has_options(self.app, rows + webui):
                 body.append(f'<div class="notes"><p>{OPTIONS_NOTE}</p></div>')
         else:
             for place, ids in lists.places(self.app, entry.ids, self.panels):

@@ -57,6 +57,25 @@ def test_the_other_network_addresses_show_only_when_expanded(qtbot, monkeypatch)
     assert _shown_texts(window) == ["http://127.0.0.1:1", "http://192.168.0.10:1"]
 
 
+def test_expanding_leaves_the_first_network_address_in_place(qtbot, monkeypatch):
+    monkeypatch.setattr(window_module, "LogPanelPlugin", lambda: MagicMock(create_widget=QtWidgets.QWidget))
+    monkeypatch.setattr(window_module, "network_urls", lambda port: [("LAN", "http://192.168.0.10:1"), ("A much longer adapter name", "http://100.1.2.3:1")])
+    server = MagicMock(browse_url="http://127.0.0.1:1", host="0.0.0.0", port=1)
+    window = WebUIWindow(server, MagicMock())
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(lambda: "http://192.168.0.10:1" in _shown_texts(window))
+    first = next(edit for edit in window.findChildren(QtWidgets.QLineEdit) if edit.text() == "http://192.168.0.10:1")
+    qtbot.waitUntil(lambda: first.isVisible())
+    folded = first.geometry()
+
+    window.show_other_addresses(True)
+    window.layout().activate()
+
+    assert first.geometry() == folded
+    window.close()
+
+
 def test_a_single_network_address_has_nothing_to_expand(qtbot, monkeypatch):
     monkeypatch.setattr(window_module, "LogPanelPlugin", lambda: MagicMock(create_widget=QtWidgets.QWidget))
     monkeypatch.setattr(window_module, "network_urls", lambda port: [("Ethernet", "http://192.168.0.10:1")])

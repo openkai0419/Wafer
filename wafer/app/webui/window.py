@@ -84,10 +84,12 @@ class WebUIWindow(QtWidgets.QWidget):
         if not urls:
             self._network.addWidget(QtWidgets.QLabel(t("No network address found")), 0, 0, 1, 2)
             return
+        name_width = 0
         for row, (name, url) in enumerate(urls):
             edit = QtWidgets.QLineEdit(url)
             edit.setReadOnly(True)
             label = QtWidgets.QLabel(name)
+            name_width = max(name_width, label.sizeHint().width())
             self._network.addWidget(label, row, 0)
             self._network.addWidget(edit, row, 1)
             if row:
@@ -95,6 +97,7 @@ class WebUIWindow(QtWidgets.QWidget):
                 edit.hide()
                 self.other_addresses += [label, edit]
         if self.other_addresses:
+            self._network.setColumnMinimumWidth(0, name_width)
             self.expand_button = QtWidgets.QToolButton()
             self.expand_button.setAutoRaise(True)
             self.expand_button.setToolTip(t("Other addresses"))

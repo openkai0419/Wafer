@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import socket
 import threading
 from configparser import ConfigParser
+
+import psutil
 
 from ...core.logs import AppLogger
 from ...core.common.ini_io import write_ini
@@ -32,6 +35,22 @@ _lock = threading.Lock()
 def browse_url(host: str, port: int) -> str:
     reachable = HOST_LOCAL if host == HOST_ALL else host
     return f"http://{reachable}:{port}"
+
+
+def network_urls(port: int) -> list[tuple[str, str]]:
+    """(adapter name, URL) for each IPv4 address other devices may reach this PC at: adapters that are up, less loopback and link-local."""
+    stats = psutil.net_if_stats()
+    urls = []
+    for name, addresses in psutil.net_if_addrs().items():
+        if not (name in stats and stats[name].isup):
+            continue
+        for address in addresses:
+            if address.family != socket.AF_INET:
+                continue
+            ip = ipaddress.ip_address(address.address)
+            if not (ip.is_loopback or ip.is_link_local):
+                urls.append((name, f"http://{ip}:{port}"))
+    return urls
 
 
 def classify_allowed_hosts(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:

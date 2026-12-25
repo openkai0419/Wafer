@@ -7,10 +7,13 @@ from PySide6 import QtCore, QtWidgets
 from ...builtins.log_panel import LogPanelPlugin
 from ...qt.commands.bridge import Command, Context, Menu, UI
 from ...core.lang.manager import t
+from ...qt.common.dispatcher import Dispatcher
 from ...qt.common.dpi import dpix
+from ...qt.common.thread import utility_pool
 from ...qt.common.window_state import WinIdWatcher
 from ...core.common.profile import current_profile, profile_label
 from ...core.logs import AppLogger
+from .settings import HOST_ALL, network_urls
 
 
 class WebUIWindow(QtWidgets.QWidget):
@@ -53,11 +56,36 @@ class WebUIWindow(QtWidgets.QWidget):
         top.addWidget(restart_btn)
         top.addWidget(menu_btn)
 
+        self._network = QtWidgets.QGridLayout()
+        self._network.setColumnStretch(1, 1)
+
         self._log_panel = LogPanelPlugin().create_widget()
         layout = QtWidgets.QVBoxLayout(self)
         layout.addLayout(top)
+        layout.addLayout(self._network)
         layout.addWidget(self._log_panel, 1)
         WinIdWatcher(self, self._lock.set_window)
+        if server.host == HOST_ALL:
+            self._find_network_urls(server.port)
+
+    def _find_network_urls(self, port: int):
+        dispatcher = Dispatcher(utility_pool, parent=self)
+
+        def find():
+            urls = network_urls(port)
+            dispatcher.invoke(lambda: self._show_network_urls(urls))
+
+        dispatcher.post(find)
+
+    def _show_network_urls(self, urls: list[tuple[str, str]]):
+        if not urls:
+            self._network.addWidget(QtWidgets.QLabel(t("No network address found")), 0, 0, 1, 2)
+            return
+        for row, (name, url) in enumerate(urls):
+            edit = QtWidgets.QLineEdit(url)
+            edit.setReadOnly(True)
+            self._network.addWidget(QtWidgets.QLabel(name), row, 0)
+            self._network.addWidget(edit, row, 1)
 
     def bind_remote_logs(self):
         self.server.on_dev_log = self.remote_log_received.emit

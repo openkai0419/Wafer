@@ -1108,6 +1108,21 @@ class TestSegmentEditingNavigation:
 
 
 class TestScrollSync:
+    @pytest.mark.parametrize("scrolled", ["_orig_view", "_result_view", "_seg_table"])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_thumbnails_stay_over_their_rows_when_scrolled(self, mock_init, qtbot, tmp_path, scrolled):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.resize(900, 700)
+        dlg.show()
+        dlg.set_files([tmp_path / f"{i:03}.png" for i in range(200)])
+        qtbot.waitUntil(lambda: dlg._orig_view.verticalScrollBar().maximum() > 0 and dlg._seg_table.verticalScrollBar().maximum() > 0, timeout=5000)
+        getattr(dlg, scrolled).verticalScrollBar().setValue(30)
+        assert dlg._orig_view.verticalScrollBar().value() > 0
+        for view, overlay in ((dlg._orig_view, dlg._overlays["row"]), (dlg._result_view, dlg._overlays["sel"])):
+            assert overlay.geometry() == view.viewport().rect()
+        dlg.close()
+
     @patch.object(BatchRenameWidget, "_load_metadata")
     def test_preview_wheel_offsets_without_moving_seg(self, mock_init, qtbot, tmp_files):
         dlg = BatchRenameWidget()

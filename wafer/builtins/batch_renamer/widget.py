@@ -662,7 +662,8 @@ class BatchRenameWidget(QtWidgets.QWidget):
         self._thumb_visible = set()
 
     def _refresh_overlays(self):
-        for overlay in self._overlays.values():
+        for viewport, overlay in self._overlay_for_viewport.items():
+            overlay.setGeometry(viewport.rect())
             overlay.update()
 
     def _title_text(self):
@@ -760,9 +761,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         selection_model.setCurrentIndex(index, QtCore.QItemSelectionModel.NoUpdate)
 
     def eventFilter(self, obj, event):
-        overlay = self._overlay_for_viewport.get(obj)
-        if overlay is not None and event.type() == QtCore.QEvent.Resize:
-            overlay.setGeometry(obj.rect())
+        if obj in self._overlay_for_viewport and event.type() == QtCore.QEvent.Resize:
             self._apply_preview_row_height()
         elif obj is self._status and event.type() == QtCore.QEvent.MouseButtonPress:
             self._scroll_to_next_issue()

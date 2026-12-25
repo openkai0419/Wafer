@@ -38,7 +38,7 @@ class WebUIWindow(QtWidgets.QWidget):
 
         url_edit = QtWidgets.QLineEdit(server.browse_url)
         url_edit.setReadOnly(True)
-        open_btn = QtWidgets.QPushButton(t("Open Browser"))
+        open_btn = QtWidgets.QPushButton(t("Open WebUI Browser"))
         open_btn.clicked.connect(lambda: Command.run("webui.open_browser"))
         settings_btn = QtWidgets.QPushButton(t("Settings"))
         settings_btn.clicked.connect(lambda: Command.run("webui.settings"))

@@ -8,7 +8,7 @@ license = { text = "LGPL-2.1-or-later" }
 [tool.pytest.ini_options]
 testpaths = ["tests", "tests-unit"]
 pythonpath = ["."]
-addopts = "--import-mode=importlib -p pytestqt -m 'not benchmark and not slow and not setup' --tb=short --basetemp=.temp/pytest"
+addopts = "--import-mode=importlib -p pytestqt --no-qt-log -m 'not benchmark and not slow and not setup' --tb=short --basetemp=.temp/pytest"
 timeout = 30
 timeout_method = "thread"
 qt_default_raising = true

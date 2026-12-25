@@ -12,6 +12,7 @@ from scripts.worktree import delete_tree, remove_links
 from test_support.app_data import isolate_app_data
 
 isolate_app_data()
+os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")
 
 from wafer.core.logs import AppLogger
 from wafer.core.logs import debug_non_recursive

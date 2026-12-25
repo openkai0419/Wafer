@@ -15,7 +15,7 @@ from wafer.core.common.paths import profile_data_root
 from wafer.core.db.setting_db import SettingDB
 from wafer.core.logs import AppLogger
 
-from wikitools.shoot.app import DATABASE, ORDER, PROFILE, TREE_DEPTH, App, split, widgets, windows_named
+from wikitools.shoot.app import DATABASE, ORDER, PROFILE, TREE_DEPTH, App, client_of, split, widgets, window_rect, windows_named
 from wikitools.shoot.compose import SHOTS, neutral, record, window_cut
 from wikitools.shoot.photos import photo
 
@@ -50,6 +50,34 @@ def fit(app: App, part: Callable[[dict], tuple], size: tuple[int, int]) -> None:
         now = moved
     if tuple(now) != size:
         raise RuntimeError(f"the part is {now[0]:g}x{now[1]:g} CSS px, not {size[0]}x{size[1]}: the window could not be fitted")
+
+
+WHOLE = (0, 0, 10**5, 10**5)  # a part that is the whole window
+
+
+def film_window(app: App, tree: dict, n: int, size: tuple[int, int]) -> None:
+    """The window arranged as `tree`, the folder of photo n in the GridViewer and the photo in the FileViewer, the whole
+    window `size` CSS px: a film of the window as it is."""
+    app.at_scale(2.0)
+    app.size(*OUTER)
+    app.layout(tree, "justified", 80)
+    app.clear_query()
+    app.open(photo(n), wait=2.5)
+    app.idle()
+    fit(app, lambda _: WHOLE, size)
+
+
+def place(app: App, title: str, x: float, y: float) -> None:
+    """The window `title` (a dialog of the Viewer) moved so that its inside starts x, y CSS px from the inside of the Viewer
+    window: a film lays it where it stood (compose.Layers)."""
+    hwnd = app.titled(title)
+    if hwnd is None:
+        raise RuntimeError(f"no window {title!r} is open")
+    left, top, right, bottom = window_rect(hwnd)
+    inside = client_of(hwnd)
+    cx, cy = app.client_origin()
+    at = (round(cx + x * app.scale) - (inside[0] - left), round(cy + y * app.scale) - (inside[1] - top))
+    app.size(right - left, bottom - top, hwnd, at=at)
 
 
 def trees(height, side_w, grid_w, meta_w, view_h, review, split_w):
@@ -415,6 +443,26 @@ def open_popup(app: App, name: str, window: str, click: tuple[int, int], button:
     if len(opened) != 1:
         app.close_menus()
         raise RuntimeError(f"{name}: {len(opened)} {window} opened instead of 1")
+    return opened
+
+
+def submenu(app: App, name: str, text: str) -> list[list]:
+    """The item `text` of the menu on top opened: its submenu as a layer (popups())."""
+    before = app.open_windows()
+    app.op("modal_click", text=text)
+    time.sleep(1.2)
+    top = (app.op("modal_state") or {}).get("title")
+    opened = []
+    for _ in range(2) if top == text else ():
+        try:
+            opened = popups(app, name, MENU, before)
+            break
+        except OSError as e:  # a window that shuts while the windows are printed (seen once; cause unknown)
+            AppLogger.warning(f"[wiki] {name}: {e}; printing the menus again")
+            time.sleep(0.5)
+    if len(opened) != 1:
+        app.close_menus()
+        raise RuntimeError(f"{name}: {text} opened {len(opened)} menus; the menu on top is {top!r}")
     return opened
 
 

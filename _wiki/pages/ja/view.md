@@ -49,7 +49,7 @@ FileViewer Panel では次の操作ができます。
 
 | 操作 | 動作 |
 |---|---|
-| Space キー | FileViewer Panel だけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る |
+| Space キー | FileViewer Panel だけをウィンドウいっぱいに表示<br>もう一度押すと元に戻る（[画面レイアウトの変更](layout.md#solo)） |
 | [メニュー](menu.md)の [**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を選択 | スライドショーを開始<br>もう一度選択すると止まる |
 
 ※ キーは、FileViewer Panel にカーソルを合わせて押します。

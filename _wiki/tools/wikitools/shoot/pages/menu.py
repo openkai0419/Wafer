@@ -51,26 +51,6 @@ def standard(app: App) -> None:
     app.idle()
 
 
-def submenu(app: App, name: str, text: str) -> list[list]:
-    """The item `text` of the menu on top opened: its submenu as a layer (scenes.popups)."""
-    before = app.open_windows()
-    app.op("modal_click", text=text)
-    time.sleep(1.2)
-    top = (app.op("modal_state") or {}).get("title")
-    opened = []
-    for _ in range(2) if top == text else ():
-        try:
-            opened = scenes.popups(app, name, scenes.MENU, before)
-            break
-        except OSError as e:  # a window that shuts while the windows are printed (seen once; cause unknown)
-            AppLogger.warning(f"[wiki] {name}: {e}; printing the menus again")
-            time.sleep(0.5)
-    if len(opened) != 1:
-        app.close_menus()
-        raise RuntimeError(f"{name}: {text} opened {len(opened)} menus; the menu on top is {top!r}")
-    return opened
-
-
 def choosing(app: App) -> None:
     """The window (shots/mc_0.png), the menu its button opens (mc_1), Widgets opened in it (mc_2), and the Plugin Manager its
     item opens (mc_pm), shut again."""
@@ -81,7 +61,7 @@ def choosing(app: App) -> None:
     scenes.state(app, "mc_0")
     root = scenes.open_popup(app, "mc_root", scenes.MENU, scenes.MENU_BUTTON)
     scenes.state(app, "mc_1", root)
-    widgets = submenu(app, "mc_w", "Widgets")
+    widgets = scenes.submenu(app, "mc_w", "Widgets")
     scenes.state(app, "mc_2", root, widgets)
     row = scenes.middle(scenes.menu_item(widgets[0][0], "Plugin Manager"))  # a row of the menu, not an action
     try:
@@ -115,7 +95,7 @@ def options_steps(app: App) -> None:
     menus = scenes.open_popup(app, "mo_root", scenes.MENU, scenes.MENU_BUTTON)
     scenes.state(app, "mo_1", menus)
     for k, text in enumerate(OPTIONS_PATH):
-        menus = [*menus, *submenu(app, f"mo_m{k}", text)]
+        menus = [*menus, *scenes.submenu(app, f"mo_m{k}", text)]
         scenes.state(app, f"mo_{k + 2}", menus)
     before = app.open_windows()
     _, button = item_row(menus[-1][0], OPTIONS_ITEM)

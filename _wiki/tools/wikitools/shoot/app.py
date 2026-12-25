@@ -93,6 +93,13 @@ def window_rect(hwnd: int) -> tuple[int, int, int, int]:
     return r.left, r.top, r.right, r.bottom
 
 
+def client_of(hwnd: int) -> tuple[int, int]:
+    """Where the inside of a window (its frame left out) starts on the screen."""
+    point = wt.POINT(0, 0)
+    user32().ClientToScreen(hwnd, ctypes.byref(point))
+    return point.x, point.y
+
+
 def print_window(hwnd: int) -> Image.Image:
     """The window as it draws itself (PrintWindow), whatever covers it on the screen."""
     gdi32 = ctypes.WinDLL("gdi32")
@@ -314,9 +321,7 @@ class App:
 
     def client_origin(self) -> tuple[int, int]:
         """Where the inside of the Viewer window starts on the screen."""
-        point = wt.POINT(0, 0)
-        user32().ClientToScreen(self.window(), ctypes.byref(point))
-        return point.x, point.y
+        return client_of(self.window())
 
     def tree(self, process: str | None = None, depth: int = TREE_DEPTH) -> list[dict]:
         """The visible windows of the Viewer (or of `process`) as widget trees, `depth` levels deep."""

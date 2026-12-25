@@ -400,10 +400,13 @@ class Cut:
 
 class Layers(Cut):
     """The pictures of a film of the main window: shots of it (scenes.state) cut to `box` (CSS px of the window), each with the
-    popups it recorded laid where they stood, or without them. Places are 2x px on the matted frame."""
+    popups it recorded laid where they stood, or without them. A popup that runs past the window's bottom (the Panel Menu, a
+    long submenu) is laid over the mat; with `grow`, the mat grows below the cut to hold it whole in every frame. Places are 2x
+    px on the matted frame."""
 
-    def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int]):
+    def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int], grow: bool = False):
         super().__init__(first, box, size)
+        self.grow = grow
         self.width = self.cut.width + 4 * G  # of a frame, 2x px
         self.pictures: list[tuple[str, bool, str | None]] = []  # (shot, with its popups, a window laid over it)
         self.index: dict[str, int] = {}
@@ -423,12 +426,19 @@ class Layers(Cut):
         (cx, cy), (x, y, _, _) = record(shot)["client"], record(shot)["layers"][k][1]
         return round(G * 2 + x - cx - self.ox * 2), round(G * 2 + y - cy - self.oy * 2)
 
+    def lowest(self) -> int:
+        """Where the lowest popup of the pictures ends on the mat, 2x px."""
+        ends = [self.popup_at(shot, k)[1] + rect[3] - rect[1] for shot, popups, _ in self.pictures if popups for k, (_, rect, _) in enumerate(record(shot)["layers"])]
+        return max(ends, default=0)
+
     def frames(self, theme: str) -> list[Image.Image]:
         out, cut = [], {}
+        height = max(self.cut.height + G * 4, (self.lowest() + G * 2 + 1) // 2 * 2 if self.grow else 0)  # even, for H.264
         for shot, popups, window in self.pictures:
             if shot not in cut:
                 cut[shot] = around(drawn(shot, theme), self.box, self.size)[0]
-            frame = mat(cut[shot], theme)
+            frame = Image.new("RGB", (self.cut.width + G * 4, height), THEMES[theme][0])
+            frame.paste(mat(cut[shot], theme), (0, 0))
             for k, (name, _, rim) in enumerate(record(shot)["layers"] if popups else []):
                 x, y = self.popup_at(shot, k)
                 inset = 4 if rim else 0

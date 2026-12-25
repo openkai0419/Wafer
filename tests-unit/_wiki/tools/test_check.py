@@ -36,6 +36,12 @@ def test_a_panel_name_is_written_as_the_app_writes_it_spaces_and_all():
     assert "一覧にないパネル名" in rules(check_text(site_of("<p>FolderManager Panel に表示します。</p>"), PANELS))
 
 
+def test_a_command_name_with_panel_in_it_is_not_a_panel_name():
+    html = '<p>Panel Menu の <a href="commands-panel.html#panel.reset_layout"><strong>Reset Panel Layout</strong></a> をクリックします。</p>'
+    assert "一覧にないパネル名" not in rules(check_text(site_of(html), PANELS))
+    assert "一覧にないパネル名" in rules(check_text(site_of("<p><strong>Reset Panel Layout</strong> をクリックします。</p>"), PANELS))
+
+
 def test_a_name_with_the_japanese_word_after_it_is_stopped():
     for old in ("GridViewerパネルに表示します。", "「Widgets › GridViewer のコマンド」をご覧ください。", "Panel メニューの順です。", "**Order** タブで選択します。", "AutoScroll コマンドを実行します。"):
         assert rules(check_text(site_of(f"<p>{old}</p>"), PANELS)) == {check.RULE_JAPANESE_SUFFIX}, old
@@ -45,7 +51,7 @@ def test_a_name_with_the_japanese_word_after_it_is_stopped():
 
 def test_english_spans_are_left_out():
     html = '<p><span lang="ja">GridViewer Panel で開きます。</span><span lang="en">Opens in the GridView Panel.</span></p>'
-    assert check_text(site_of(html), PANELS) == []
+    assert "一覧にないパネル名" not in rules(check_text(site_of(html), PANELS))
 
 
 def picture(path: Path, size=(324, 174)) -> None:

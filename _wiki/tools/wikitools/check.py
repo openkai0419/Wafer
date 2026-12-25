@@ -6,7 +6,7 @@
 
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
@@ -87,14 +87,19 @@ def _walk(nodes: Iterable, above: tuple[Node, ...] = ()) -> Iterable[tuple[Node,
         yield from _walk(node.children, (*above, node))
 
 
-def _text(node: Node | str) -> str:
+def _text(node: Node | str, skip: Callable[[Node], bool] | None = None) -> str:
     if isinstance(node, str):
         return unescape(node)
-    if node.get("lang") == "en":
+    if node.get("lang") == "en" or (skip and skip(node)):
         return ""
     if "path" in (node.get("class") or "").split():
-        return MENU_PATH_DISPLAY_SEPARATOR.join(_text(c).strip() for c in node.children)
-    return "".join(_text(c) for c in node.children)
+        return MENU_PATH_DISPLAY_SEPARATOR.join(_text(c, skip).strip() for c in node.children)
+    return "".join(_text(c, skip) for c in node.children)
+
+
+def _command_link(node: Node) -> bool:
+    """A link to a row of a command page: its text is a command's name as the app writes it (Reset Panel Layout)."""
+    return node.tag == "a" and (node.get("href") or "").startswith("commands-")
 
 
 def _squash(text: str) -> str:
@@ -105,9 +110,10 @@ def _has_class(node: Node, name: str) -> bool:
     return name in (node.get("class") or "").split()
 
 
-def page_texts(body: Body) -> list[str]:
-    """The texts of a written page: its title, lead, and each heading, paragraph, item and cell. English spans are left out."""
-    texts = [body.title, body.lead, *(_text(node) for node, _ in _walk(parse(body.html)) if node.tag in TEXT_TAGS)]
+def page_texts(body: Body, skip: Callable[[Node], bool] | None = None) -> list[str]:
+    """The texts of a written page: its title, lead, and each heading, paragraph, item and cell. English spans, and the nodes
+    `skip` picks, are left out."""
+    texts = [body.title, body.lead, *(_text(node, skip) for node, _ in _walk(parse(body.html)) if node.tag in TEXT_TAGS)]
     return list(dict.fromkeys(_squash(text) for text in texts if text.strip()))
 
 
@@ -116,16 +122,18 @@ def panel_names(panels: list[dict]) -> set[str]:
 
 
 def check_panel_names(page: str, body: Body, panels: list[dict]) -> list[Finding]:
-    """Each "〇〇 Panel" names a panel of the Panel Menu as the app writes it, spaces and all (`panels`: lists.load_panels);
-    and no name takes the Japanese word after it (〇〇パネル, 〇〇 のコマンド, 〇〇 メニュー, 〇〇 タブ, 〇〇 コマンド)."""
+    """Each "〇〇 Panel" names a panel of the Panel Menu as the app writes it, spaces and all (`panels`: lists.load_panels),
+    a link to a command aside; and no name takes the Japanese word after it (〇〇パネル, 〇〇 のコマンド, 〇〇 メニュー, 〇〇 タブ,
+    〇〇 コマンド)."""
     names = sorted(panel_names(panels), key=len, reverse=True)
     found = []
-    for text in page_texts(body):
+    for text in page_texts(body, _command_link):
         rest = text
         for name in names:
             rest = rest.replace(f"{name} {lists.PANEL_WORD}", "")
         if re.search(rf"[A-Za-z0-9-] {lists.PANEL_WORD}\b", rest):
             found.append(Finding(page, RULE_UNKNOWN_PANEL, text[:60]))
+    for text in page_texts(body):
         found += [Finding(page, RULE_JAPANESE_SUFFIX, text[max(0, m.start() - 20) : m.end()]) for m in JAPANESE_SUFFIX.finditer(text)]
     return found
 

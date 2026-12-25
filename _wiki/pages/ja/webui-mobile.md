@@ -30,20 +30,22 @@ Wafer WebUI のウィンドウに表示される、ほかの機器から開く�
 
 ![スマートフォンのブラウザで WebUI の画面を表示したところ](webui_phone)
 
-## 外出先から表示する {#away data-alias="外出先 外部 外 インターネット リモート VPN Tailscale アクセス"}
+## 外出先から表示する {#away data-alias="外出先 外部 外 インターネット リモート VPN Tailscale ZeroTier ルーター アクセス"}
 
-1. パソコンとスマートフォンに、VPN の **Tailscale** をインストールし、同じアカウントでログインする
+1. パソコンとスマートフォンを、同じ VPN につなぐ
 
-    ※ インストールのしかたは、[Tailscale のサイト](https://tailscale.com/)をご覧ください。
+    ※ 手軽なのは、パソコンとスマートフォンにアプリを入れて同じアカウントでログインする [Tailscale](https://tailscale.com/) です。ほかに ZeroTier や、VPN サーバーの機能があるルーターも使えます。
 
 2. 上の「ほかの機器から表示できるようにする」の手順で、**Host** を **All interfaces (0.0.0.0)** にする
-3. スマートフォンのブラウザに、Wafer WebUI のウィンドウの Tailscale の行のアドレスを入力する
+3. スマートフォンのブラウザに、Wafer WebUI のウィンドウの、その VPN の行のアドレスを入力する
+
+    ※ ルーターの VPN につないだときは、家のネットワーク（Wi-Fi など）の行のアドレスを使います。
 
 家の外でも、スマートフォンで WebUI を表示できます。
 
-※ Tailscale がパソコンに付けた名前のアドレス（例：`http://my-pc.tail-example.ts.net:8787`）でも開けます。名前は Tailscale の管理画面で確かめられます。
+※ Tailscale では、パソコンに付いた名前のアドレス（例：`http://my-pc.tail-example.ts.net:8787`）でも開けます。名前は Tailscale の管理画面で確かめられます。ほかの VPN の名前で開くときは、その名前を **Allowed hosts** に加えます。
 
-! ルーターのポート開放などで、WebUI をインターネットへ直接公開しないでください。だれでもソースフォルダのファイルを見られます。
+! ルーターのポート開放や、インターネットへ公開するサービス（Tailscale Funnel・Cloudflare Tunnel・ngrok など）で、WebUI を公開しないでください。だれでもソースフォルダのファイルを見られます。
 
 ## WebUI Settings で変更する {#settings .stack data-alias="設定 Host Port ポート Allowed hosts 許可 ホスト Thumbnail cache サムネイル キャッシュ Save Restart WebUI"}
 

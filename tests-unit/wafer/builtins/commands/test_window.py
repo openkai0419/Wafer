@@ -202,25 +202,66 @@ class TestWebUI:
         assert calls == ["force", ("new_main", ())]
         webui.close.assert_called_once_with()
 
-    def test_open_webui_opens_browser_when_running(self, monkeypatch):
+    def _notices(self, monkeypatch):
+        notices = []
+        monkeypatch.setattr(window_commands.Notifier, "info", staticmethod(lambda text, **_kw: notices.append(text)))
+        return notices
+
+    def test_start_webui_spawns_without_a_browser_when_not_running(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: False))
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        spawned = []
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: spawned.append(a)))
+        self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert spawned == [("--webui",)]
+
+    def test_start_webui_raises_the_running_window_instead_of_spawning(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
+        monkeypatch.setattr(window_commands.WebUILock, "runs_headless", staticmethod(lambda: False))
+        activated = []
+        monkeypatch.setattr(window_commands, "activate_webui_window", lambda: activated.append(True) or True)
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        notices = self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert activated == [True]
+        assert notices == []
+
+    def test_start_webui_tells_a_headless_webui_is_already_running(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
+        monkeypatch.setattr(window_commands.WebUILock, "runs_headless", staticmethod(lambda: True))
+        monkeypatch.setattr(window_commands, "activate_webui_window", lambda: True)
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        notices = self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert len(notices) == 1
+
+    def test_open_webui_browser_opens_the_running_url(self, monkeypatch):
         monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
         monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "http://127.0.0.1:8787")
         opened = []
         monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: opened.append(url))
-        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
 
-        window_commands.open_webui()
+        window_commands.open_webui_browser()
 
         assert opened == ["http://127.0.0.1:8787"]
 
-    def test_open_webui_spawns_when_not_running(self, monkeypatch):
+    def test_open_webui_browser_only_tells_when_not_running(self, monkeypatch):
         monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: False))
-        spawned = []
-        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: spawned.append(a)))
+        monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "http://127.0.0.1:8787")
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        notices = self._notices(monkeypatch)
 
-        window_commands.open_webui()
+        window_commands.open_webui_browser()
 
-        assert spawned == [("--webui",)]
+        assert len(notices) == 1
 
 
 class TestWindowRestartCommands:

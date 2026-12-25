@@ -400,8 +400,8 @@ class TestEntryWebUI:
 
     def test_the_claimed_lock_reaches_the_window_and_is_released_at_the_end(self):
         lock = MagicMock()
-        app, order = self.run_webui("--no-browser", lock=lock)
-        order.run_ui.assert_called_once_with(app, lock, "127.0.0.1", 1, open_browser=False)
+        app, order = self.run_webui(lock=lock)
+        order.run_ui.assert_called_once_with(app, lock, "127.0.0.1", 1)
         lock.release.assert_called_once_with()
 
 

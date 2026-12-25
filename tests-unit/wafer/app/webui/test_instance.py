@@ -107,7 +107,7 @@ def test_activate_webui_window_needs_an_owner(activated):
 def test_restore_webui_spawns_without_clearing_the_record(store, spawned):
     store.record_windows(webui=True)
     restore_webui()
-    assert spawned == [(("--webui", "--no-browser"), {})]
+    assert spawned == [(("--webui",), {})]
     assert store.get_restore_webui() is True
 
 
@@ -128,4 +128,4 @@ def test_restore_webui_does_not_spawn_a_second_one(store, spawned):
 
 def test_replace_webui_asks_the_new_process_to_take_over(spawned):
     replace_webui()
-    assert spawned == [(("--webui", "--no-browser"), {"extra_env": {"WAFER_REPLACE_WEBUI": "1"}})]
+    assert spawned == [(("--webui",), {"extra_env": {"WAFER_REPLACE_WEBUI": "1"}})]

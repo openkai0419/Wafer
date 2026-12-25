@@ -274,14 +274,14 @@ def _entry_webui(args):
 
             wait_for_install_headless()
             _load_plugins()
-            run_headless(host, port, open_browser=not args.no_browser)
+            run_headless(host, port)
         else:
             app = _create_app()
             _attach_debug_agent('webui')
             _wait_install_then_load_plugins(app)
             from wafer.plugin.loader import get_command_registry
             get_command_registry().activate('webui')
-            run_ui(app, lock, host, port, open_browser=not args.no_browser)
+            run_ui(app, lock, host, port)
     finally:
         lock.release()
 
@@ -302,7 +302,6 @@ def build_parser():
     parser.add_argument('--seed-slot', type=str, default=None, help='viewer --pick: slot ID that new workspaces copy their layout from')
     parser.add_argument('--host', default=None, help='webui bind host (overrides webui_settings.ini)')
     parser.add_argument('--port', type=int, default=None, help='webui bind port (overrides webui_settings.ini)')
-    parser.add_argument('--no-browser', action='store_true', help='webui: do not open the browser on start')
     parser.add_argument('--no-ui', action='store_true', help='webui: run headless without management window')
     parser.add_argument('--no-tray', action='store_true', help='webui: do not spawn the tray process')
     parser.add_argument('--open-path', default=None, help='viewer --slot: file to open once the workspace is restored')

@@ -28,9 +28,9 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 ![Viewer を 2 つ表示したところ](windows)
 
-## WebUI {#webui data-alias="ウェブ ブラウザ スマホ スマートフォン 携帯 タブレット Open WebUI"}
+## WebUI {#webui data-alias="ウェブ ブラウザ スマホ スマートフォン 携帯 タブレット Start WebUI"}
 
-ブラウザでファイルを表示・検索できます。メニューの [**Process › Open WebUI**](commands-process.md#webui.open) を選択すると、ブラウザに表示されます。
+ブラウザでファイルを表示・検索できます。メニューの [**Process › Start WebUI**](commands-process.md#webui.start) で起動し、[**Process › Open WebUI Browser**](commands-process.md#webui.open_browser) を選択すると、ブラウザに表示されます。
 
 ※ 初期設定では Wafer を起動しているパソコンだけで表示できます。スマートフォンなどで表示するには設定の変更が必要です。くわしくは「[スマートフォンでの表示](webui-mobile.md)」をご覧ください。
 

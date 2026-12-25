@@ -140,7 +140,7 @@ def test_webui_that_shut_down_passes_on_the_info_line_a_release_build_records(tm
 
 def test_webui_running_looks_only_at_the_webui_flag(tmp_path, monkeypatch):
     viewer = SimpleNamespace(cmdline=lambda: ["wafer-pythonw.exe", "main.py", "--viewer"])
-    webui = SimpleNamespace(cmdline=lambda: ["wafer-pythonw.exe", "main.py", "--webui", "--no-browser"])
+    webui = SimpleNamespace(cmdline=lambda: ["wafer-pythonw.exe", "main.py", "--webui"])
     monkeypatch.setattr(update_e2e, "processes_under", lambda folder: [viewer])
     assert not update_e2e.webui_running(tmp_path)
     monkeypatch.setattr(update_e2e, "processes_under", lambda folder: [viewer, webui])

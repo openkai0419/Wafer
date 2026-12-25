@@ -276,7 +276,7 @@ def test_restore_session_spawns_other_slots_and_webui(tmp_path, monkeypatch):
     monkeypatch.setattr(workspace_launch.AppProcess, "new_main", lambda *args: spawned.append(args))
     monkeypatch.setattr(webui_instance.WebUILock, "is_open", classmethod(lambda cls: False))
     workspace_launch.restore_session("a")
-    assert spawned == [("--viewer", "--slot", "b"), ("--webui", "--no-browser")]
+    assert spawned == [("--viewer", "--slot", "b"), ("--webui",)]
     assert store.get_restore_webui() is True
 
 

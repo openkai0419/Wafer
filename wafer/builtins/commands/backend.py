@@ -1,5 +1,4 @@
 import socket
-import webbrowser
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -118,12 +117,6 @@ def _window(ctx):
     return ctx.get_instance("WebUIWindow")
 
 
-def open_browser(ctx=None):
-    win = _window(ctx)
-    if win:
-        webbrowser.open(win.server.browse_url)
-
-
 def restart_webui(ctx=None):
     Notifier.info("Restarting WebUI...")
     replace_webui()
@@ -194,7 +187,6 @@ class WebUIBackendCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":WebUI",
-            ActionKit.Command(path="webui.open_browser", display="Open Browser", func=open_browser),
             ActionKit.Command(path="webui.settings", display="Settings...", func=open_settings),
             "-",
             ActionKit.Command(path="webui.restart", display="Restart WebUI", func=restart_webui),

@@ -52,8 +52,8 @@ def claim_webui() -> WebUILock | None:
 
 def restore_webui() -> None:
     if WorkspaceStore.instance().get_restore_webui() and not WebUILock.is_open():
-        AppProcess.new_main("--webui", "--no-browser")
+        AppProcess.new_main("--webui")
 
 
 def replace_webui() -> None:
-    AppProcess.new_main("--webui", "--no-browser", extra_env={"WAFER_REPLACE_WEBUI": "1"})
+    AppProcess.new_main("--webui", extra_env={"WAFER_REPLACE_WEBUI": "1"})

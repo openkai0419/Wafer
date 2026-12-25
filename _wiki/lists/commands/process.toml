@@ -1,2 +1,2 @@
 # Process のページ（commands-process）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "Viewer・WebUI を開き、Wafer を再起動・終了するコマンドです。" }
+lead = { ja = "Viewer を開き、WebUI を起動・表示し、Wafer を再起動・終了するコマンドです。" }

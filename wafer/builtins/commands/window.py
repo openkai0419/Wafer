@@ -4,7 +4,7 @@ import psutil
 
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
-from ...app.webui.instance import WebUILock, replace_webui
+from ...app.webui.instance import WebUILock, activate_webui_window, replace_webui
 from ...core.platform.process import AppProcess
 from ...core.store.workspace import WorkspaceStore
 from ...plugin import installer_queue
@@ -136,16 +136,24 @@ def _shutdown_all(ctx, *, then_restart):
     w.close()
 
 
-def open_webui(ctx=None):
-    from ...app.webui.state import read_url
-
+def start_webui(ctx=None):
     if WebUILock.is_open():
-        url = read_url()
-        if url:
-            AppLogger.info(f"WebUI already running, opening {url}")
-            webbrowser.open(url)
+        if WebUILock.runs_headless():
+            Notifier.info(t("WebUI is already running"))
+        activate_webui_window()
         return
     AppProcess.new_main("--webui")
+    Notifier.info(t("Starting WebUI"))
+
+
+def open_webui_browser(ctx=None):
+    from ...app.webui.state import read_url
+
+    url = read_url() if WebUILock.is_open() else ""
+    if not url:
+        Notifier.info(t("WebUI is not running"))
+        return
+    webbrowser.open(url)
 
 
 def _debug_tooling_available():
@@ -180,7 +188,8 @@ class WindowRestartCommands(ActionKit.MenuBase):
         return [
             ":Process",
             ActionKit.Command(path="ws.open_viewer", display="Open Viewer", func=open_viewer),
-            ActionKit.Command(path="webui.open", display="Open WebUI", func=open_webui),
+            ActionKit.Command(path="webui.start", display="Start WebUI", func=start_webui),
+            ActionKit.Command(path="webui.open_browser", display="Open WebUI Browser", func=open_webui_browser),
             ActionKit.Command(path="debug.open", display="Open Debug Wafer", func=open_debug, visibility=ActionKit.Visibility.NORMAL if _debug_tooling_available() else ActionKit.Visibility.PRIVATE),
             "-",
             ":Restart",

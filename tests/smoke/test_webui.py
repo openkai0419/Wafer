@@ -33,7 +33,7 @@ def webui_server():
         pytest.skip("another WebUI instance is running")
     port = free_port()
     proc = subprocess.Popen(
-        [sys.executable, str(ROOT / "main.py"), "--webui", "--no-ui", "--no-tray", "--no-browser", "--port", str(port)],
+        [sys.executable, str(ROOT / "main.py"), "--webui", "--no-ui", "--no-tray", "--port", str(port)],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

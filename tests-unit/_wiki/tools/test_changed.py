@@ -6,6 +6,8 @@ from PIL import Image
 from wikitools.changed import changed_pages
 from wikitools.site import build
 
+pytestmark = pytest.mark.timeout(120)  # each test runs git about 12 times in a temporary repo: 37-74 s on a busy F: drive
+
 REPO = Path(__file__).resolve().parents[3]
 NAV = """
 [[group]]

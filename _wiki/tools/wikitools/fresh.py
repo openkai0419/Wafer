@@ -1,3 +1,6 @@
+# ruff: noqa: RUF001
+# The refusals are Japanese, so full-width parentheses are the point.
+
 """What each page and each file of the app was checked against, and what has changed since.
 
 A page's record keeps the blob ids of the code it is tied to when it was last checked; a file's record keeps the blob id it

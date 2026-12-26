@@ -58,7 +58,9 @@ RULE_RELATED_ONE_WAY = "関連ページのカードが片側にしかない"
 RULE_THEME_ID = "ひな形（theme/template.html）の部品と同じ id"
 THEME_ID = re.compile(r'(?<![\w-])id="([^"{}]+)"')
 # told to the writer without failing: a motion word does not always need a clip, so the writer decides
-NOTICES = frozenset({RULE_STILL_MOTION})
+RULE_UNWRITTEN_COUNT = "準備中のページの数"  # the release counts them until every page is written (release.STOP_UNWRITTEN)
+RULE_UNDESCRIBED_COUNT = "説明の無いコマンドとオプションの数"
+NOTICES = frozenset({RULE_STILL_MOTION, RULE_UNWRITTEN_COUNT, RULE_UNDESCRIBED_COUNT})
 RELATED_CARDS = re.compile(r'<div class="cards ' + RELATED + r'"[^>]*>.*?<ul>(.*?)</ul></div>', re.S)
 DEFAULTS = {True: "オン", False: "オフ"}
 NOTE_RULES = {"missing": RULE_NOTE_MISSING, "extra": RULE_NOTE_EXTRA, "option missing": RULE_OPTION_MISSING, "option extra": RULE_OPTION_EXTRA, "lead missing": RULE_LEAD_MISSING}

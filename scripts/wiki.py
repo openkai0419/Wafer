@@ -1,3 +1,6 @@
+# ruff: noqa: RUF001
+# What check, stale and confirm tell is Japanese, so full-width parentheses are the point.
+
 import argparse
 import sys
 from pathlib import Path
@@ -7,6 +10,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "_wiki" / "tools"))
 
 from wafer.core.common.profile import PROFILE_ARG, TOOLS_PROFILE  # noqa: E402
+from wikitools.lists import AppLists  # noqa: E402
 from wikitools.parts import WikiError  # noqa: E402
 from wikitools.site import build  # noqa: E402
 
@@ -30,19 +34,26 @@ def use_tools_profile() -> None:
     sys.argv += [PROFILE_ARG, TOOLS_PROFILE]
 
 
-def run_lists(args: argparse.Namespace) -> int:
+def read_app() -> AppLists:
+    """The lists of the running app: a fresh debug app is started, read and stopped."""
     use_tools_profile()
-    from debug.mcp_server import DebugError
     from wafer.core.logs import AppLogger
-    from wikitools.lists import LISTS_FILE, dump, save
+    from wikitools.lists import dump
     from wikitools.shoot.app import App
 
     AppLogger.set_role("wiki")
+    with App.fresh(ROOT) as app:
+        app.idle(database=None)
+        return dump(app, ROOT)
+
+
+def run_lists(args: argparse.Namespace) -> int:
+    from debug.mcp_server import DebugError
+    from wikitools.lists import LISTS_FILE, save
+
     root = args.root.resolve()
     try:
-        with App.fresh(ROOT) as app:
-            app.idle(database=None)
-            lists = dump(app, ROOT)
+        lists = read_app()
     except DebugError as exc:
         sys.stderr.write(f"{exc}\n")
         return 1
@@ -90,12 +101,22 @@ def run_check(args: argparse.Namespace) -> int:
     from wikitools import check
     from wikitools.changed import BASE, changed_pages
     from wikitools.lists import load, load_panels
+    from wikitools.release import check_release
 
     root = args.root.resolve()
     out = ROOT / ".temp" / "wiki-check"
+    live = None
+    if args.release:
+        from debug.mcp_server import DebugError
+
+        try:
+            live = read_app()
+        except DebugError as exc:
+            sys.stderr.write(f"{exc}\n")
+            return 1
     try:
         site = build(root, out)
-        only = None if args.all or root != ROOT / "_wiki" else changed_pages(ROOT, out, ROOT / ".temp" / "wiki-check-base")
+        only = None if args.all or args.release or root != ROOT / "_wiki" else changed_pages(ROOT, out, ROOT / ".temp" / "wiki-check-base")
         which = "every page" if only is None else f"{len(only)} pages changed since {BASE} and the pages linking to them (--all: every page)"
         sys.stderr.write("".join(f"{line}\n" for line in [f"browser: {which}", *(f"  {name}" for name in sorted(only or ()))]))
         findings = [
@@ -109,6 +130,7 @@ def run_check(args: argparse.Namespace) -> int:
             *check.check_private(root),
             *check.check_related(out),
             *check.check_browser(out, only),
+            *(check_release(ROOT, root, site, live) if live is not None else ()),
         ]
     except WikiError as exc:
         sys.stderr.write(f"{exc}\n")
@@ -194,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     check_parser = commands.add_parser("check", help="check the pages against the agreed rules")
     check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     check_parser.add_argument("--all", action="store_true", help="open every page in the browser, not only the changed ones")
+    check_parser.add_argument(
+        "--release", action="store_true", help="--all, and stop on what the wiki has not caught up with: the running app's features, stubs and pages or files changed since checked"
+    )
     check_parser.set_defaults(run=run_check)
     stale_parser = commands.add_parser("stale", help="list the pages to look at again and the files to look at, changed since they were checked")
     stale_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")

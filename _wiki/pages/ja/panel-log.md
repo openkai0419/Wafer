@@ -7,7 +7,7 @@ alias: ログ 記録 エラー 警告
 [メニュー](menu.md)の [**Panel › Log**](commands-panel.md#panel.toggle_log) を選択すると表示されます。
 
 - **Level**・**DB**（1）：表示するログを、種類（**Level**）や[データベース](folders.md#database)（**DB**）で絞り込みます。
-- **Auto Scroll**（2）：チェックを付けている間は、いつも最新のログが見えるようにスクロールします。
+- **Auto Scroll**（2）：チェックを付けている間は、いつも最新のログが表示されます。
 - **Clear**（3）：すべての Tab のログを消します。
 - Tab（4）：**All** Tab には、届いたログがすべて表示されます。ほかの Tab には、Viewer や Indexer など、Wafer の[プログラム](structure.md)ごとのログが表示されます。
 

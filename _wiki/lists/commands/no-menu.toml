@@ -11,13 +11,15 @@ ja = """
 ["ws.new_workspace"]
 ja = """
 新しい Viewer のウィンドウを、今の Viewer と同じ画面レイアウトと[データベース](folders.md#database)で開きます。フォルダと検索条件は、何も指定していない状態です。
+
+初期設定では割り当てられていません。[キーやマウスの操作に割り当てて](bindings.md)使います。
 """
 
 ["fv.start_slideshow"]
 ja = """
-FileViewer Panel で、スライドショーを開始します。
+FileViewer Panel で、スライドショーを開始します。GridViewer Panel・Mapping Panel にカーソルを合わせていても使えます。
 
-止めるときは **Stop Slideshow** を使います。1 つの割り当てで開始と停止を切り替えるときは、[**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を割り当てます。
+初期設定では割り当てられていません。[キーやマウスの操作に割り当てて](bindings.md)使います。止めるときは **Stop Slideshow** を使います。1 つの割り当てで開始と停止を切り替えるときは、[**Widgets › FileViewer › Slideshow**](commands-widgets-fileviewer.md#fv.toggle_slideshow) を割り当てます。
 """
 
 ["fv.start_slideshow".options]
@@ -26,7 +28,9 @@ loop = { ja = "オンにすると、最後まで進んだら先頭へ戻って�
 
 ["fv.stop_slideshow"]
 ja = """
-FileViewer Panel のスライドショーを止めます。
+FileViewer Panel のスライドショーを止めます。GridViewer Panel・Mapping Panel にカーソルを合わせていても使えます。
+
+初期設定では割り当てられていません。[キーやマウスの操作に割り当てて](bindings.md)使います。
 """
 
 ["grid.rect_select_replace"]
@@ -69,7 +73,7 @@ GridViewer Panel にファイルが無いときは、Folder Tree Panel で選択
 
 同じ名前のファイルがあるときは **Confirm** の画面が表示され、**Overwrite**（上書き）・**Rename**（名前を変えて保存）・**Skip**（このファイルはコピーしない）・**Cancel**（残りもコピーしない）から選択できます。同じ名前のフォルダでは、**Overwrite** の代わりに **Merge**（中身をまとめる）を選択できます。元と同じフォルダにドロップしたときは、**Rename**・**Skip**・**Cancel** から選択します。
 
-on_conflict は、操作の割り当ての画面で変更できます。overwrite では、同じ名前のフォルダは中身をまとめます。くわしくは「[操作の割り当て](bindings.md#options)」をご覧ください。
+on_conflict は、操作の割り当ての画面で変更できます。overwrite では、同じ名前のフォルダは中身をまとめます。ドロップしたファイルどうしが同じ名前のときは、overwrite でも **Confirm** の画面が表示されます。くわしくは「[操作の割り当て](bindings.md#options)」をご覧ください。
 """
 
 ["grid.drop_files_copy".options]
@@ -90,6 +94,8 @@ ja = """
 ほかのアプリからファイルをドロップしたときに、コピーするか移動するかを選択する画面を表示します。
 
 画面では、前回選択した方（コピーか移動）が、はじめから選択されています。コピー先・移動先の決まり方と、同じ名前のファイルがあるときの扱いは **Drop Files (Copy)** と同じです。
+
+初期設定では割り当てられていません。割り当て方は「[パネルごとに割り当てを変える](bindings.md#override)」の最後の ※ をご覧ください。
 """
 
 ["grid.drop_files_ask".options]

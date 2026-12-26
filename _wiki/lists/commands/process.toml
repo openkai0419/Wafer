@@ -7,9 +7,9 @@ lead = { ja = "Viewer を開き、WebUI を起動・表示・設定し、Wafer �
 ja = """
 新しい Viewer を開きます。
 
-前に使ったワークスペースで、今開いていないものがあるときは、**Open Workspace** の画面が表示されます。開くワークスペースか **New workspace** を選択して、**Open** をクリックします。ワークスペースは、Viewer のウィンドウごとに記憶される、画面レイアウト・フォルダ・検索条件です。
+前に使った [Workspace](panel-toolbar.md#recent)（Viewer のウィンドウごとに記憶される、画面レイアウト・フォルダ・検索条件）で、今開いていないものがあるときは、**Open Workspace** の画面が表示されます。開く Workspace か **New workspace** を選択して、**Open** をクリックします。
 
-**New workspace** を選択したときと、開いていないワークスペースが無いときは、メニューを開いた Viewer と同じ画面レイアウトと[データベース](folders.md#database)で開きます。フォルダと検索条件は、何も指定していない状態です。
+**New workspace** を選択したときと、開いていない Workspace が無いときは、メニューを開いた Viewer と同じ画面レイアウトと[データベース](folders.md#database)で開きます。フォルダと検索条件は、何も指定していない状態です。Wafer WebUI のウィンドウのメニューか、タスクバーの Wafer のアイコンのメニューから選択したときは、メニューを開いた Viewer の代わりに、最後に使った Workspace と同じになります。
 """
 
 ["webui.start"]
@@ -56,7 +56,7 @@ Viewer・WebUI・Tray・Indexer を、すべて終了します。
 
 ["tray.show_window"]
 ja = """
-選択するたびに、開いているすべての Viewer の表示と最小化を切り替えます。タスクバーの Wafer のアイコンをクリックしたときと同じです。Viewer が開いていないときは、最後まで開いていた Viewer を開き直します。
+選択するたびに、開いているすべての Viewer の表示と最小化を切り替えます。タスクバーの Wafer のアイコンをクリックしたときと同じです。Viewer が開いていないときは、最後まで開いていた Viewer を開き直します。Wafer WebUI のウィンドウも最後まで開いていたときは、一緒に開き直します。
 """
 
 ["tray.quit"]

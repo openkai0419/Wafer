@@ -12,6 +12,7 @@ FILES = {
     "wafer/a.py": "a = 1\nb = 2\n",
     "wafer/tests/test_a.py": "",
     "wafer/README.md": "",
+    "wafer/readme_summary.py": "",
     "wafer/b/test_b.py": "",
     "_resources/translations.json": "{}",
     "_resources/key.json": "{}",
@@ -44,7 +45,14 @@ def committed(repo: Path, path: str) -> str:
 
 
 def test_watched_files_leave_out_tests_readmes_and_translations(repo):
-    assert set(watched_files(repo)) == {"wafer/a.py", "_resources/key.json", "main.py", "run.bat", "extensions/color/__init__.py"}
+    assert set(watched_files(repo)) == {"wafer/a.py", "wafer/readme_summary.py", "_resources/key.json", "main.py", "run.bat", "extensions/color/__init__.py"}
+
+
+def test_a_git_failure_names_only_what_git_said(tmp_path):
+    (tmp_path / ".git").write_text("gitdir: missing", encoding="utf-8")
+    with pytest.raises(WikiError) as caught:
+        watched_files(tmp_path)
+    assert "--all" not in str(caught.value)
 
 
 def test_watched_files_include_a_new_file_git_does_not_track_yet(repo):

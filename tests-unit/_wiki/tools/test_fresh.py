@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from wikitools import fresh
-from wikitools.fresh import confirm, stale_files, stale_pages, untied_pages
+from wikitools.fresh import confirm, stale_files, stale_pages
 from wikitools.lists import AppLists
 from wikitools.parts import WikiError
 
@@ -94,7 +94,25 @@ def test_hand_written_code_is_added_to_the_automatic_code_and_survives_confirm(r
 def test_a_page_with_code_none_is_never_stale_nor_untied(repo):
     hand(repo, "view", [])
     assert "contact" not in stale_names(repo)
-    assert untied_pages(repo, WRITTEN, APP, []) == ["view"]
+
+
+def test_a_page_tied_to_no_code_is_listed_with_where_to_tie_it(repo):
+    hand(repo, "view", [])
+    assert {s.name: s.why for s in stale_pages(repo, WRITTEN, APP, [])}["view"] == 'どのコードとも結び付いていない（_wiki/checked/pages/view.json の code に書くか "none" にする）'
+
+
+def test_code_written_as_another_word_than_none_is_named_as_the_fault(repo):
+    hand(repo, "view", "無し")
+    assert {s.name: s.why for s in stale_pages(repo, WRITTEN, APP, [])}["view"] == 'code はファイルの一覧か "none": 無し'
+    with pytest.raises(WikiError, match="code はファイルの一覧か"):
+        confirm(repo, "view", "読んだ", WRITTEN, APP, [])
+
+
+@pytest.mark.parametrize("name", ["wafer\\x\\a.py", ".\\wafer\\x\\a.py", "./wafer/x/a.py"])
+def test_confirm_takes_a_file_written_with_backslashes_or_a_leading_dot(repo, name):
+    put(repo, "wafer/x/a.py", "a = 2\n")
+    confirm(repo, name, "読んだ", WRITTEN, APP, [])
+    assert "wafer/x/a.py" not in [s.name for s in stale_files(repo)]
 
 
 def test_a_file_is_stale_when_it_differs_from_the_start_and_not_after_confirm(repo):

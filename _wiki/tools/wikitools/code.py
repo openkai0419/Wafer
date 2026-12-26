@@ -30,7 +30,7 @@ def is_watched(path: str) -> bool:
     """A file of the app (not its tests, readmes or the translations it writes itself), as git names it."""
     parts = PurePosixPath(path).parts
     name = parts[-1]
-    if path in LEFT_OUT or name.upper().startswith("README") or name.startswith("test_") or name == "conftest.py":
+    if path in LEFT_OUT or PurePosixPath(name).stem.upper() == "README" or name.startswith("test_") or name == "conftest.py":
         return False
     if any(part in TEST_FOLDERS for part in parts[:-1]):
         return False

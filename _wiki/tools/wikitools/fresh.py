@@ -18,6 +18,7 @@ from wikitools.parts import WikiError
 
 CHECKED = Path("_wiki") / "checked"
 NO_CODE = "none"  # a page tied to no code, like the contacts
+UNTIED = "どのコードとも結び付いていない"
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,14 @@ def start_files(repo: Path) -> dict[str, str]:
 
 
 def hand_code(record: dict | None) -> list[str] | str:
-    return (record or {}).get("code", [])
+    code = (record or {}).get("code", [])
+    if isinstance(code, str) and code != NO_CODE:
+        raise WikiError(f'code はファイルの一覧か "{NO_CODE}": {code}')
+    return code
+
+
+def untied_why(repo: Path, page: str) -> str:
+    return f'{UNTIED}（{page_record_path(repo, page).relative_to(repo).as_posix()} の code に書くか "{NO_CODE}" にする）'
 
 
 def code_of(page: str, record: dict | None, auto: dict[str, tuple[str, ...]]) -> tuple[str, ...] | None:
@@ -79,16 +87,19 @@ def changes(before: dict[str, str], now: dict[str, str]) -> tuple[tuple[str, str
 
 
 def stale_pages(repo: Path, written: Iterable[str], app: lists.AppLists, panels: list[dict], files: dict[str, str] | None = None) -> list[Stale]:
-    """The written pages never checked, or whose code changed since: a file tied to it changed, came or went."""
+    """The written pages never checked, tied to no code, or whose code changed since: a file tied to it changed, came
+    or went."""
     files = watched_files(repo) if files is None else files
     auto = auto_code(app, panels)
     found = []
     for page in written:
         record = read(page_record_path(repo, page))
-        code = code_of(page, record, auto)
-        if not code:
-            continue
         try:
+            code = code_of(page, record, auto)
+            if code == ():
+                found.append(Stale(page, untied_why(repo, page)))
+            if not code:
+                continue
             now = tied(code, files)
         except WikiError as exc:
             found.append(Stale(page, str(exc)))
@@ -119,12 +130,6 @@ def recorded_files(repo: Path) -> list[str]:
     return sorted(path.relative_to(folder).as_posix().removesuffix(".json") for path in folder.rglob("*.json")) if folder.is_dir() else []
 
 
-def untied_pages(repo: Path, written: Iterable[str], app: lists.AppLists, panels: list[dict]) -> list[str]:
-    """The written pages tied to no code: none from the app, none written by hand and not marked "none"."""
-    auto = auto_code(app, panels)
-    return [page for page in written if code_of(page, read(page_record_path(repo, page)), auto) == ()]
-
-
 def pages_of(path: str, codes: dict[str, tuple[str, ...] | None]) -> list[str]:
     """The pages a file is tied to now, of the page codes `codes` (page_codes)."""
     return [page for page, code in codes.items() if any(path.startswith(entry) if entry.endswith("/") else path == entry for entry in code or ())]
@@ -149,6 +154,7 @@ def confirm(repo: Path, name: str, reason: str, written: Iterable[str], app: lis
     if "\n" in reason:
         raise WikiError("理由は 1 行")
     files = watched_files(repo)
+    name = name.replace("\\", "/").removeprefix("./")
     if is_file_name(name):
         if name not in files and name not in start_files(repo) and not file_record_path(repo, name).is_file():
             raise WikiError(f"見るファイルではない: {name}")
@@ -159,7 +165,7 @@ def confirm(repo: Path, name: str, reason: str, written: Iterable[str], app: lis
     record = read(path)
     code = code_of(name, record, auto_code(app, panels))
     if code == ():
-        raise WikiError(f'{name} はどのコードとも結び付いていない（{path.relative_to(repo).as_posix()} の code に書くか、"{NO_CODE}" にする）')
+        raise WikiError(f"{name}: {untied_why(repo, name)}")
     hand = hand_code(record)
     entry = {"code": hand} if hand else {}
     return write(path, {**entry, "reason": reason, "files": tied(code, files) if code else {}})

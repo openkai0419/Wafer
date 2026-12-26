@@ -24,17 +24,24 @@ PAGER = re.compile(r"<nav class=\"pager\b.*?</nav>", re.S)  # names its neighbou
 def git(repo: Path, *args: str, input: str | None = None) -> bytes:
     done = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False, input=None if input is None else input.encode())
     if done.returncode:
-        raise WikiError(f"git {' '.join(args[:2])}: {done.stderr.decode(errors='replace').strip()} (--all checks every page without git)")
+        raise WikiError(f"git {' '.join(args[:2])}: {done.stderr.decode(errors='replace').strip()}")
     return done.stdout
+
+
+def _git_for_check(repo: Path, *args: str) -> bytes:
+    try:
+        return git(repo, *args)
+    except WikiError as exc:
+        raise WikiError(f"{exc} (--all checks every page without git)") from exc
 
 
 def changed_files(repo: Path, base: str = BASE) -> tuple[str, list[str]]:
     """The commit this branch forked from `base`, and the files of the wiki changed since: committed, staged, in the
     working tree or new."""
-    fork = git(repo, "merge-base", base, "HEAD").decode().strip()
+    fork = _git_for_check(repo, "merge-base", base, "HEAD").decode().strip()
     paths = (*BUILD_INPUTS, *EVERY_PAGE, *(f":(exclude){path}" for path in NOT_BUILT))
-    names = git(repo, "diff", "-z", "--name-only", "--no-renames", fork, "--", *paths)
-    names += git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
+    names = _git_for_check(repo, "diff", "-z", "--name-only", "--no-renames", fork, "--", *paths)
+    names += _git_for_check(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
     return fork, sorted({name for name in names.decode().split("\0") if name})
 
 
@@ -44,7 +51,7 @@ def build_at(repo: Path, commit: str, work: Path) -> Path:
     if source.exists():
         shutil.rmtree(source)
     source.mkdir(parents=True)
-    with tarfile.open(fileobj=BytesIO(git(repo, "archive", commit, "--", *BUILD_INPUTS))) as archive:
+    with tarfile.open(fileobj=BytesIO(_git_for_check(repo, "archive", commit, "--", *BUILD_INPUTS))) as archive:
         archive.extractall(source, filter="data")
     build(source / "_wiki", work / "site")
     return work / "site"

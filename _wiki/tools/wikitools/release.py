@@ -13,7 +13,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from wikitools import fresh, lists, menus
-from wikitools.check import RULE_UNDESCRIBED_COUNT, RULE_UNWRITTEN_COUNT, Finding, _text, _walk, is_written
+from wikitools.check import DEFAULTS, RULE_UNDESCRIBED_COUNT, RULE_UNWRITTEN_COUNT, Finding, _text, _walk, is_written
 from wikitools.code import watched_files
 from wikitools.parts import Node, parse
 from wikitools.site import Site
@@ -21,7 +21,6 @@ from wikitools.site import Site
 STOP_UNWRITTEN = False  # True once every page is written: stubs and missing descriptions then fail the release
 PLUGINS_SECTION = "plugins"
 BUILTIN = "組み込み"
-DEFAULTS = {True: "オン", False: "オフ"}
 ALWAYS_ON = "いつもオン"
 RULE_LISTS_OLD = "一覧が今のアプリと違う（scripts/wiki.py lists で読み直す）"
 RULE_TABLE_MISSING = "種類のページの表に無いプラグイン"
@@ -102,9 +101,8 @@ def check_unwritten(root: Path, site: Site, app: lists.AppLists) -> list[Finding
 def check_fresh(repo: Path, site: Site, app: lists.AppLists, panels: list[dict]) -> list[Finding]:
     written = [page for page, body in site.pages.items() if is_written(body)]
     files = watched_files(repo)
-    found = [Finding(item.name, RULE_STALE_PAGE, item.why) for item in fresh.stale_pages(repo, written, app, panels, files)]
+    found = [Finding(item.name, RULE_UNTIED if item.why.startswith(fresh.UNTIED) else RULE_STALE_PAGE, item.why) for item in fresh.stale_pages(repo, written, app, panels, files)]
     found += [Finding(item.name, RULE_STALE_FILE, item.why) for item in fresh.stale_files(repo, files)]
-    found += [Finding(page, RULE_UNTIED, fresh.page_record_path(repo, page).relative_to(repo).as_posix()) for page in fresh.untied_pages(repo, written, app, panels)]
     return found
 
 

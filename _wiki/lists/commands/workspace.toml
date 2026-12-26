@@ -41,7 +41,7 @@ Toolbar Panel の左上の時計のボタンをクリックしたときと同じ
 ja = """
 今の画面レイアウトを、UI Preset として保存します。
 
-GridViewer Panel のサムネイルサイズとレイアウト、FileViewer Panel の表示と再生の設定（見開き・音量など）、ウィンドウの位置とサイズ、**Always on Top** のオン／オフも、一緒に保存されます。
+GridViewer Panel のサムネイルサイズとレイアウト、FileViewer Panel の表示と再生の設定（見開き・音量など）、そのほかのパネルの表示の設定、ウィンドウの位置とサイズ、**Always on Top** のオン／オフも、一緒に保存されます。
 
 同じ名前の UI Preset があるときは、上書きするかを確認する画面が表示されます。
 """
@@ -156,7 +156,7 @@ Search Panel の条件とソート、[**Query › Contained Order**](commands-qu
 
 ["query_preset.apply"]
 ja = """
-保存した検索条件とソートに切り替えて検索します。[**Query › Re-query on Parameter Change**](commands-query.md#qry.toggle_auto_execute) がオフのときは、条件とソートだけが切り替わります。
+保存した検索条件・ソート・[**Query › Contained Order**](commands-query.md#contained-order) の設定に切り替えて検索します。[**Query › Re-query on Parameter Change**](commands-query.md#qry.toggle_auto_execute) がオフのときは、検索はせず、これらの設定だけが切り替わります。
 
 選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
 """

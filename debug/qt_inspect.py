@@ -1,8 +1,10 @@
 import enum
+import inspect
 import itertools
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from pathlib import Path
 from typing import Any
 
 import shiboken6
@@ -17,9 +19,10 @@ from wafer.plugin.registry import plugin_title
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.binding.manager import BindingManager
 from wafer.qt.commands.bridge import Command
-from wafer.qt.commands.command.core import CommandRegistry
+from wafer.qt.commands.command.core import CommandMeta, CommandRegistry
 
 MAIN_WINDOW_MODULE = "wafer.app.viewer.mainwindow"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
 DEFAULT_TREE_DEPTH = 3
 DEFAULT_SCREENSHOT_SIDE = 1600
@@ -100,10 +103,37 @@ def get_property(name: str, prop: str) -> Any:
     return _plain(value() if callable(value) else value)
 
 
+def source_file(obj) -> str:
+    """The file that defines `obj` (a class or a function, through its decorators), from the repository's root with "/";
+    "" when it is not in the repository."""
+    try:
+        path = Path(inspect.getsourcefile(inspect.unwrap(obj)) or "").resolve()
+    except TypeError:
+        return ""
+    return path.relative_to(REPO_ROOT).as_posix() if path.is_relative_to(REPO_ROOT) else ""
+
+
+def command_files(groups: Iterable[type], commands: dict[str, Any]) -> dict[str, str]:
+    """Command id -> the file of the command group class whose commands() adds it; a command no group adds (a panel's
+    toggle the layout makes) has its function's file. Classes, not functions, are followed: @require and the drag and drop
+    callbacks wrap or replace the functions."""
+    from wafer.qt.commands.command.menu import normalize_command_meta, split_menu_path
+
+    files: dict[str, str] = {}
+    for group in groups:
+        base = split_menu_path(group.NAME) if group.NAME else []
+        for entry in group.commands():
+            if isinstance(entry, CommandMeta):
+                files.setdefault(normalize_command_meta(base, entry).id, source_file(group))
+    return {command_id: files.get(command_id) or source_file(command.meta.func) for command_id, command in commands.items()}
+
+
 def list_commands(filter: str = "") -> list[dict]:
     needle = filter.lower()
     entries = []
-    for command_id, command in sorted(CommandRegistry.instance().get_all_commands().items()):
+    registered = CommandRegistry.instance().get_all_commands()
+    files = command_files(get_command_registry().list_all(), registered)
+    for command_id, command in sorted(registered.items()):
         meta = command.meta
         if needle and needle not in command_id.lower() and needle not in meta.display.lower():
             continue
@@ -115,6 +145,7 @@ def list_commands(filter: str = "") -> list[dict]:
                 "params": [{"name": p.name, "required": p.required, "description": p.description, "shown": p.description or p.name, "default": _shown_default(p)} for p in meta.params or []],
                 "widgets": list(meta.target_widgets),
                 "requires": _required_instances(meta),
+                "file": files[command_id],
             }
         )
     return entries
@@ -221,12 +252,17 @@ def list_menus(shown: list[str] | tuple[str, ...] = ()) -> list[dict]:
 
 
 def list_panels() -> list[dict]:
-    """The Viewer's panels in the Panel menu's order, each with the PanelPlugin that adds it ("" for the window's own)."""
+    """The Viewer's panels in the Panel menu's order, each with the PanelPlugin that adds it and its file."""
     window = _main_window()
     if window is None:
         raise LookupError("no Viewer window is open, so there are no panels to list")
-    plugins = {cls.display_name(): plugin_title(cls) for cls in plugin_registries()[PLUGIN_KIND_PANEL].list_all()}
-    return [{"id": name, "title": name, "plugin": plugins.get(name, "")} for name in window.layout_manager.panel_names()]
+    plugins = {cls.display_name(): cls for cls in plugin_registries()[PLUGIN_KIND_PANEL].list_all()}
+    return [panel_entry(name, plugins.get(name)) for name in window.layout_manager.panel_names()]
+
+
+def panel_entry(name: str, plugin: type | None) -> dict:
+    """A panel of the Panel menu: the PanelPlugin that adds it and that plugin's file ("" for both for the window's own)."""
+    return {"id": name, "title": name, "plugin": plugin_title(plugin) if plugin else "", "file": source_file(plugin) if plugin else ""}
 
 
 def list_plugins() -> list[dict]:
@@ -424,9 +460,7 @@ def _single_match(target: str, matches: list[QtWidgets.QWidget], prefer: tuple[t
         matches = [w for w in matches if isinstance(w, prefer)] or matches
     if len(matches) > 1:
         names = ", ".join(f"{type(w).__name__} {w.objectName()!r}" for w in matches)
-        raise AmbiguousTargetError(
-            f"{target!r} matches more than one widget ({names}); use an objectName, or x and y on a panel or window"
-        )
+        raise AmbiguousTargetError(f"{target!r} matches more than one widget ({names}); use an objectName, or x and y on a panel or window")
     return matches[0]
 
 

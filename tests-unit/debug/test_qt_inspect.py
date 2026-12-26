@@ -1080,3 +1080,46 @@ def test_list_menus_in_the_tray_leaves_out_the_menus_its_icon_hides(qtbot, fresh
     InstanceRegistry.instance().register(qt_inspect.TRAY_INSTANCE, icon)
     assert "T9Keep" in menus() and "T9Hide" not in menus()
     del icon
+
+
+class _FileGroup:
+    NAME = "File"
+
+    @classmethod
+    def commands(cls):
+        return [":File", CommandMeta(path="file.open", display="Open", func=qt_inspect.list_panels), CommandMeta(path="Sub/file.sub", display="Sub", func=require(pad="Pad")(qt_inspect.list_panels))]
+
+
+class _DragGroup:
+    NAME = ""
+
+    @classmethod
+    def commands(cls):
+        return [CommandMeta(path="drag.out", display="Drag out", func=None)]
+
+
+def _registered(func):
+    return types.SimpleNamespace(meta=types.SimpleNamespace(func=func))
+
+
+def test_command_files_name_the_file_of_the_class_that_adds_each_command():
+    registered = {"file.open": _registered(qt_inspect.list_panels), "file.sub": _registered(qt_inspect.list_panels), "drag.out": _registered(None)}
+    files = qt_inspect.command_files([_FileGroup, _DragGroup], registered)
+    assert files == dict.fromkeys(registered, "tests-unit/debug/test_qt_inspect.py")
+
+
+def test_a_command_no_class_adds_names_the_file_of_its_function_through_its_decorators():
+    registered = {"panel.toggle": _registered(require(pad="Pad")(qt_inspect.list_panels))}
+    assert qt_inspect.command_files([_FileGroup], registered) == {"panel.toggle": "debug/qt_inspect.py"}
+
+
+def test_a_panel_names_the_file_of_its_plugin_and_nothing_for_the_windows_own():
+    class Pad:
+        TITLE = ""
+
+        @classmethod
+        def display_name(cls):
+            return "Pad"
+
+    assert qt_inspect.panel_entry("Pad", Pad) == {"id": "Pad", "title": "Pad", "plugin": "Pad", "file": "tests-unit/debug/test_qt_inspect.py"}
+    assert qt_inspect.panel_entry("GridViewer", None) == {"id": "GridViewer", "title": "GridViewer", "plugin": "", "file": ""}

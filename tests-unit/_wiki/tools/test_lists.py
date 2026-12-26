@@ -38,7 +38,7 @@ MENUS = [
 
 
 def command(command_id: str, display: str = "Do", visibility: str = "normal") -> dict:
-    return {"id": command_id, "display": display, "visibility": visibility, "params": [], "widgets": [], "requires": []}
+    return {"id": command_id, "display": display, "visibility": visibility, "params": [], "widgets": [], "requires": [], "file": f"wafer/{command_id}.py"}
 
 
 def app_lists(**changes) -> AppLists:

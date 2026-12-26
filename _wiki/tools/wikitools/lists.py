@@ -21,7 +21,7 @@ NOTES_DIR = "lists/commands"
 COMPLETE_KEY = "complete"
 LEAD_KEY = "lead"
 OPTIONS_KEY = "options"
-COMMAND_FIELDS = ("id", "display", "visibility", "widgets", "requires")
+COMMAND_FIELDS = ("id", "display", "visibility", "widgets", "requires", "file")
 PRIVATE = "private"
 NORMAL = "normal"
 # Commands the app hides only in debug profiles (lists are read from one); users find them in the menus as normal.

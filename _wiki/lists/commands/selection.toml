@@ -1,10 +1,336 @@
-# Selection のページ（commands-selection）の説明。キーはコマンドの id、サブメニューは「名前/」。en を書くまでは英語のページにも ja を出す。
-lead = { ja = "選択したファイルについて、ほかのパネルでの表示、マーク、ファイル情報の再収集を行うコマンドです。" }
+# Selection のページ（commands-selection）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "GridViewer Panel で選択しているファイルと、FileViewer Panel に表示しているファイルについて、ほかのパネルでの表示、名前の一括変更、マーク、ファイル情報の再収集を行うコマンドです。先にファイルを選択してから、右クリックしてメニューを表示します。" }
 
-"mark.toggle" = { ja = "選択したファイルのマークを切り替えます。はじめて選択すると、どのマークかを選択する画面が表示されます。割り当ての X1 はマウスの横の戻るボタン、X2 は進むボタンです。" }
-"mark.add" = { ja = "選択したファイルにマークを追加します。" }
-"mark.remove" = { ja = "選択したファイルのマークを解除します。" }
-"mark.clear" = { ja = "選択したファイルのマークをすべて解除します。" }
-"mark.define" = { ja = "名前・形・色を指定して、新しいマークを作成します。" }
-"mark.remove_def" = { ja = "マークを一覧から削除します。ファイルに付けたマークの記録はデータベースに残ります。" }
-"mark.convert_scope" = { ja = "マークの記録のしかたを **Storage scope** で変更し、付けたマークを移します。meta_info はファイルのパスごと、tag はファイルの内容ごとに記録します。" }
+["file.select_path"]
+ja = """
+Folder Tree Panel で、選択しているファイルのあるフォルダを選択します。GridViewer Panel には、そのフォルダのファイルが表示されます。
+
+ファイルを複数選択しているときは、それぞれのファイルのあるフォルダをすべて選択します。
+"""
+
+["file.scroll_to_file"]
+ja = """
+FileViewer Panel に表示しているファイルの位置まで、GridViewer Panel をスクロールします。
+
+GridViewer Panel に並んでいないファイルのときは、スクロールしません。合わせる位置は [**Widgets › GridViewer › Scroll Anchor**](commands-widgets-gridviewer.md#scroll-anchor) で選択できます。GridViewer Panel のメニューからこのコマンドを選択すると、最後に選択したファイルの位置までスクロールします。
+"""
+
+["file.show_file"]
+ja = """
+選択しているファイルを FileViewer Panel に表示します。
+
+複数のファイルを選択しているときは、最後に選択したファイルを表示します。
+"""
+
+["Batch Renamer/"]
+ja = """
+選択しているファイルを、[Batch Renamer Panel](panel-batch-renamer.md) に追加するか、外します。Batch Renamer Panel では、複数のファイルの名前をまとめて変更できます。
+
+ZIP ファイルの中のファイルを選択しているときは、ZIP ファイル自体が対象になります。
+"""
+
+["file.batch_rename_add"]
+ja = """
+選択しているファイルを Batch Renamer Panel に追加します。前に追加したファイルと、Batch Renamer Panel で設定した新しい名前は残ります。
+
+前に追加したファイルが別の[データベース](folders.md#database)のものだったときは、**Set** と同じ動きになります。
+"""
+
+["file.batch_rename"]
+ja = """
+Batch Renamer Panel のファイルを、選択しているファイルに入れ替えます。Batch Renamer Panel で設定した新しい名前は、最初の状態に戻ります。
+"""
+
+["file.batch_rename_remove"]
+ja = """
+選択しているファイルを Batch Renamer Panel から外します。ファイルは削除されません。
+"""
+
+["Recollect/"]
+ja = """
+ファイルの情報を収集し直します。収集し直す範囲を、4 つのサブメニューから選択します。
+
+ファイルの情報について、くわしくは「[ファイル情報の収集](metadata.md)」をご覧ください。
+"""
+
+["Recollect/Selected Files/"]
+ja = """
+選択しているファイルの情報を収集し直します。ZIP ファイルの中のファイルを選択しているときは、ZIP ファイル自体が対象になります。
+"""
+
+["file.recollect.files.reset_prefix"]
+ja = """
+選択しているファイルの情報を、プラグインを 1 つ選択して収集し直します。
+
+はじめて選択すると、プラグインを選択する画面が表示されます。**OK** をクリックすると、選択したプラグインが保存され、次からは確認の画面だけが表示されます。確認の画面で **Recollect** をクリックすると、収集が始まります。別のプラグインを選択するときは、名前の右の[オプションのボタン](menu.md#options)をクリックします。
+"""
+
+["file.recollect.files.reset_prefix".options]
+"Collector prefix" = { ja = "情報を収集するプラグイン（拡張機能に含まれている機能）の名前です。[CollectorPlugin](kind-collector.md) と [ParserPlugin](kind-parser.md) から選択できます。[データベースでオフにしているプラグイン](metadata.md#collectors)を選択しても、収集されません。" }
+"Delete existing data before recollect" = { ja = "オンにすると、そのプラグインが収集した情報を消してから、収集し直します。[**Lock** した値](metadata.md#edit)は消えません。**Collector prefix** で zip（ZIP ファイルの中のファイルを表示するプラグイン）を選択したときは、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.files.reset_all"]
+ja = """
+選択しているファイルの情報を、データベースで使っているすべてのプラグインで収集し直します。
+
+確認の画面で **Recollect** をクリックすると、収集が始まります。
+"""
+
+["file.recollect.files.reset_all".options]
+"Delete existing data before recollect" = { ja = "オンにすると、プラグインが収集した情報を消してから、収集し直します。データベースでオフにしているプラグインの情報も消えます。[**Lock** した値](metadata.md#edit)と、自分で付けたタグ・メタデータ・マークは消えません。ただし、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.files.forget"]
+ja = """
+選択しているファイルの情報を消して、はじめから収集し直します。ファイルは削除されません。
+
+確認の画面で **Forget** をクリックすると、実行されます。自分で付けたメタデータと、ファイルのパスごとに記録したマーク（**Mark (metadata / path scoped)**）も、**Lock** していても消えます。自分で付けたタグと、ファイルの中身ごとに記録したマーク（**Tag (hash scoped)**）は残ります。
+"""
+
+["Recollect/Selected Folder/"]
+ja = """
+選択しているファイルのあるフォルダについて、中のすべての階層のファイルの情報を収集し直します。
+
+Folder Tree Panel でフォルダを右クリックしたときのメニューから選択すると、選択しているフォルダが対象になります。
+"""
+
+["file.recollect.folder.rescan"]
+ja = """
+フォルダを調べ直し、追加・変更・削除されたファイルの情報をデータベースに反映します。変わっていないファイルの情報は、そのまま残ります。
+"""
+
+["file.recollect.folder.reset_prefix"]
+ja = """
+フォルダの中のすべてのファイルの情報を、プラグインを 1 つ選択して収集し直します。
+
+はじめて選択すると、プラグインを選択する画面が表示されます。**OK** をクリックすると、選択したプラグインが保存され、次からは確認の画面だけが表示されます。確認の画面で **Recollect** をクリックすると、収集が始まります。別のプラグインを選択するときは、名前の右の[オプションのボタン](menu.md#options)をクリックします。
+"""
+
+["file.recollect.folder.reset_prefix".options]
+"Collector prefix" = { ja = "情報を収集するプラグイン（拡張機能に含まれている機能）の名前です。[CollectorPlugin](kind-collector.md) と [ParserPlugin](kind-parser.md) から選択できます。[データベースでオフにしているプラグイン](metadata.md#collectors)を選択しても、収集されません。" }
+"Delete existing data before recollect" = { ja = "オンにすると、そのプラグインが収集した情報を消してから、収集し直します。[**Lock** した値](metadata.md#edit)は消えません。**Collector prefix** で zip（ZIP ファイルの中のファイルを表示するプラグイン）を選択したときは、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.folder.reset_all"]
+ja = """
+フォルダの中のすべてのファイルの情報を、データベースで使っているすべてのプラグインで収集し直します。
+
+確認の画面で **Recollect** をクリックすると、収集が始まります。
+"""
+
+["file.recollect.folder.reset_all".options]
+"Delete existing data before recollect" = { ja = "オンにすると、プラグインが収集した情報を消してから、収集し直します。データベースでオフにしているプラグインの情報も消えます。[**Lock** した値](metadata.md#edit)と、自分で付けたタグ・メタデータ・マークは消えません。ただし、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.folder.forget"]
+ja = """
+フォルダの中のすべてのファイルの情報を消して、はじめから収集し直します。ファイルは削除されません。
+
+確認の画面で **Forget** をクリックすると、実行されます。自分で付けたメタデータと、ファイルのパスごとに記録したマーク（**Mark (metadata / path scoped)**）も、**Lock** していても消えます。自分で付けたタグと、ファイルの中身ごとに記録したマーク（**Tag (hash scoped)**）は残ります。
+"""
+
+["Recollect/This Database/"]
+ja = """
+Viewer に表示している[データベース](folders.md#database)の、すべてのファイルの情報を収集し直します。
+"""
+
+["file.recollect.db.rescan"]
+ja = """
+データベースのソースフォルダを調べ直し、追加・変更・削除されたファイルの情報をデータベースに反映します。変わっていないファイルの情報は、そのまま残ります。
+"""
+
+["file.recollect.db.reset_prefix"]
+ja = """
+データベースのすべてのファイルの情報を、プラグインを 1 つ選択して収集し直します。
+
+はじめて選択すると、プラグインを選択する画面が表示されます。**OK** をクリックすると、選択したプラグインが保存され、次からは確認の画面だけが表示されます。確認の画面で **Recollect** をクリックすると、収集が始まります。別のプラグインを選択するときは、名前の右の[オプションのボタン](menu.md#options)をクリックします。
+"""
+
+["file.recollect.db.reset_prefix".options]
+"Collector prefix" = { ja = "情報を収集するプラグイン（拡張機能に含まれている機能）の名前です。[CollectorPlugin](kind-collector.md) と [ParserPlugin](kind-parser.md) から選択できます。[データベースでオフにしているプラグイン](metadata.md#collectors)を選択しても、収集されません。" }
+"Delete existing data before recollect" = { ja = "オンにすると、そのプラグインが収集した情報を消してから、収集し直します。[**Lock** した値](metadata.md#edit)は消えません。**Collector prefix** で zip（ZIP ファイルの中のファイルを表示するプラグイン）を選択したときは、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.db.reset_all"]
+ja = """
+データベースのすべてのファイルの情報を、データベースで使っているすべてのプラグインで収集し直します。
+
+確認の画面で **Recollect** をクリックすると、収集が始まります。
+"""
+
+["file.recollect.db.reset_all".options]
+"Delete existing data before recollect" = { ja = "オンにすると、プラグインが収集した情報を消してから、収集し直します。データベースでオフにしているプラグインの情報も消えます。[**Lock** した値](metadata.md#edit)と、自分で付けたタグ・メタデータ・マークは消えません。ただし、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.db.forget"]
+ja = """
+データベースのすべてのファイルの情報を消して、はじめから収集し直します。ファイルは削除されません。
+
+確認の画面で **Forget** をクリックすると、実行されます。自分で付けたメタデータと、ファイルのパスごとに記録したマーク（**Mark (metadata / path scoped)**）も、**Lock** していても消えます。自分で付けたタグと、ファイルの中身ごとに記録したマーク（**Tag (hash scoped)**）は残ります。
+"""
+
+["Recollect/All Databases/"]
+ja = """
+すべての[データベース](folders.md#database)の、すべてのファイルの情報を収集し直します。
+"""
+
+["file.recollect.all_db.rescan"]
+ja = """
+すべてのデータベースのソースフォルダを調べ直し、追加・変更・削除されたファイルの情報をデータベースに反映します。変わっていないファイルの情報は、そのまま残ります。
+"""
+
+["file.recollect.all_db.reset_prefix"]
+ja = """
+すべてのデータベースのファイルの情報を、プラグインを 1 つ選択して収集し直します。
+
+はじめて選択すると、プラグインを選択する画面が表示されます。**OK** をクリックすると、選択したプラグインが保存され、次からは確認の画面だけが表示されます。確認の画面で **Recollect** をクリックすると、収集が始まります。別のプラグインを選択するときは、名前の右の[オプションのボタン](menu.md#options)をクリックします。
+"""
+
+["file.recollect.all_db.reset_prefix".options]
+"Collector prefix" = { ja = "情報を収集するプラグイン（拡張機能に含まれている機能）の名前です。[CollectorPlugin](kind-collector.md) と [ParserPlugin](kind-parser.md) から選択できます。[データベースでオフにしているプラグイン](metadata.md#collectors)を選択しても、収集されません。" }
+"Delete existing data before recollect" = { ja = "オンにすると、そのプラグインが収集した情報を消してから、収集し直します。[**Lock** した値](metadata.md#edit)は消えません。**Collector prefix** で zip（ZIP ファイルの中のファイルを表示するプラグイン）を選択したときは、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.all_db.reset_all"]
+ja = """
+すべてのデータベースのファイルの情報を、データベースで使っているすべてのプラグインで収集し直します。
+
+確認の画面で **Recollect** をクリックすると、収集が始まります。
+"""
+
+["file.recollect.all_db.reset_all".options]
+"Delete existing data before recollect" = { ja = "オンにすると、プラグインが収集した情報を消してから、収集し直します。データベースでオフにしているプラグインの情報も消えます。[**Lock** した値](metadata.md#edit)と、自分で付けたタグ・メタデータ・マークは消えません。ただし、ZIP ファイルの中のファイルだけは、自分で付けたメタデータと、パスごとに記録したマークが、**Lock** していても消えます。" }
+
+["file.recollect.all_db.forget"]
+ja = """
+すべてのデータベースのファイルの情報を消して、はじめから収集し直します。ファイルは削除されません。
+
+確認の画面で **Forget** をクリックすると、実行されます。自分で付けたメタデータと、ファイルのパスごとに記録したマーク（**Mark (metadata / path scoped)**）も、**Lock** していても消えます。自分で付けたタグと、ファイルの中身ごとに記録したマーク（**Tag (hash scoped)**）は残ります。
+"""
+
+["Mark/"]
+ja = """
+ファイルに、色と形の付いた目印（マーク）を付けます。マークはサムネイルの左上に表示され、[Search Panel](search.md#combine) での絞り込みにも使えます。
+
+初めは「mark」という名前のマークが 1 つあります。**Define New Mark...** で増やせます。
+"""
+
+["mark.toggle"]
+ja = """
+選択しているファイルにマークを付けます。すべてのファイルにそのマークが付いているときは、外します。
+
+はじめて選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、選択したマークが保存され、次からはこの画面は表示されません。
+
+割り当ての X1 はマウスの横の戻るボタン、X2 は進むボタンです。
+"""
+
+["mark.toggle".options]
+"Mark name" = { ja = "付けるマークの名前です。登録しているマークから選択できます。" }
+
+["mark.add"]
+ja = """
+選択しているファイルにマークを付けます。
+
+はじめて選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、選択したマークが保存され、次からはこの画面は表示されません。
+"""
+
+["mark.add".options]
+"Mark name" = { ja = "付けるマークの名前です。登録しているマークから選択できます。" }
+
+["mark.remove"]
+ja = """
+選択しているファイルからマークを外します。
+
+はじめて選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、選択したマークが保存され、次からはこの画面は表示されません。
+"""
+
+["mark.remove".options]
+"Mark name" = { ja = "外すマークの名前です。登録しているマークから選択できます。" }
+
+["mark.clear"]
+ja = """
+選択しているファイルから、登録しているすべてのマークを外します。
+"""
+
+["mark.define"]
+ja = """
+新しいマークを登録します。
+
+選択すると、**Add mark** という画面が表示されます。マークの名前を入力し、**Create as:** で、マークの記録のしかたを選択します。**Mark (metadata / path scoped)** はファイルのパスごと、**Tag (hash scoped)** はファイルの中身ごとに記録します。**Add** をクリックすると、色を選択する画面が表示されます。前に登録を削除したマークの記録が残っているときは、**Restore**（記録を使う）か **Delete**（記録を消す）を選択する画面も表示されます。形は、登録したあとに **Set Mark Shape...** で変更できます。
+"""
+
+["mark.rename"]
+ja = """
+マークの名前を変更する画面を表示します。ファイルに付けたマークは、そのまま残ります。
+
+選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、新しい名前を入力する画面が表示されます。
+
+名前を変更すると、そのマークを保存していたほかのコマンドでは、マークを選択する画面がもう一度表示されます。
+"""
+
+["mark.rename".options]
+"Mark name" = { ja = "名前を変更するマークです。登録しているマークから選択できます。" }
+
+["mark.set_color"]
+ja = """
+マークの色を選択する画面を表示します。
+
+はじめて選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、選択したマークが保存され、次からはこの画面は表示されません。
+"""
+
+["mark.set_color".options]
+"Mark name" = { ja = "色を変更するマークの名前です。登録しているマークから選択できます。" }
+
+["mark.set_shape"]
+ja = """
+マークの形を選択する画面を表示します。
+
+はじめて選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、選択したマークが保存され、次からはこの画面は表示されません。
+"""
+
+["mark.set_shape".options]
+"Mark name" = { ja = "形を変更するマークの名前です。登録しているマークから選択できます。" }
+
+["mark.remove_def"]
+ja = """
+マークの登録を削除します。サムネイルには表示されなくなります。ファイルに付けたマークの記録は、データベースに残ります。
+
+選択すると、マークを選択する画面が表示されます。**OK** をクリックすると、すぐに削除されます。
+
+登録しているマークが 1 つだけのときは、削除しても、次に Wafer を起動したときに、初めからある「mark」が登録されます。
+"""
+
+["mark.remove_def".options]
+"Mark name" = { ja = "登録を削除するマークの名前です。登録しているマークから選択できます。" }
+
+["mark.convert_scope"]
+ja = """
+マークの記録のしかたを変更し、ファイルに付けたマークを新しい記録のしかたに移します。
+
+はじめて選択すると、マークと記録のしかたを選択する画面が表示されます。**OK** をクリックすると、選択した内容が保存され、次からはこの画面は表示されません。
+"""
+
+["mark.convert_scope".options]
+"Mark name" = { ja = "記録のしかたを変更するマークの名前です。登録しているマークから選択できます。" }
+"Storage scope" = { ja = "meta_info は **Define New Mark...** の **Mark (metadata / path scoped)** と同じで、ファイルのパスごとに記録し、そのファイルだけにマークが付きます。tag は **Tag (hash scoped)** と同じで、ファイルの中身ごとに記録し、コピーしたファイルなど、中身が同じファイルすべてにマークが付きます。" }
+"Database scope" = { ja = "付けてあるマークを移すデータベースの名前です。* のときは、すべてのデータベースで移します。これから付けるマークの記録のしかたは、どの名前を指定しても、すべてのデータベースで変わります。" }
+
+["Mapping/"]
+ja = """
+選択しているファイルを、[Mapping Panel](panel-mapping.md) に追加するか、外します。
+
+拡張機能の [mapping](extension-mapping.md) をインストールすると表示されます。
+"""
+
+["mapping.add"]
+ja = """
+選択しているファイルを Mapping Panel に追加します。前に追加したファイルも残ります。
+
+前に追加したファイルが別のデータベースのものだったときは、**Set** と同じ動きになります。
+"""
+
+["mapping.set"]
+ja = """
+Mapping Panel のファイルを、選択しているファイルに入れ替えます。
+"""
+
+["mapping.remove"]
+ja = """
+選択しているファイルを Mapping Panel から外します。ファイルは削除されません。
+"""

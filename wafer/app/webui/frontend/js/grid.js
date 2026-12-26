@@ -1,5 +1,5 @@
 import { thumbUrl, THUMB_SIZE_DEFAULT, THUMB_STEPS } from './api.js';
-import { GAP, knownLayout, layoutCells } from './layouts.js';
+import { GAP, layoutOrDefault, layoutRects } from './layouts.js';
 import { load } from './store.js';
 
 const PAGE = 200;
@@ -56,7 +56,7 @@ export class Grid {
     const width = this.scroll.clientWidth - 2 * GAP;
     if (width <= 0) return;
     this.laidOutWidth = this.scroll.clientWidth;
-    this.cellRects = layoutCells(knownLayout(load('layout')), this.aspects, width, load('thumbSize', THUMB_SIZE_DEFAULT));
+    this.cellRects = layoutRects(layoutOrDefault(load('layout')), this.aspects, width, load('thumbSize', THUMB_SIZE_DEFAULT));
     this.tallest = this.cellRects.h.reduce((tallest, h) => Math.max(tallest, h), 0);
     this.canvas.style.height = `${this.cellRects.height}px`;
     this.cells.clear();

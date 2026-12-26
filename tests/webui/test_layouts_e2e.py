@@ -5,8 +5,8 @@ import pytest
 LAYOUTS = ("justified", "masonry")
 
 MEASURE = """async ([name, aspects, width, size]) => {
-  const { layoutCells } = await import('/js/layouts.js');
-  const { x, y, w, h, height } = layoutCells(name, aspects, width, size);
+  const { layoutRects } = await import('/js/layouts.js');
+  const { x, y, w, h, height } = layoutRects(name, aspects, width, size);
   return { cells: [...x].map((_, i) => [x[i], y[i], w[i], h[i]]), height };
 }"""
 ASPECTS = [0.5, 1.5, 1.0, 0.75, 2.0, 1.33, 0.66] * 12

@@ -26,7 +26,8 @@ export class ToolbarMenu {
       if (this.closingClick) e.stopPropagation();
     }, { capture: true, passive: true });
     document.addEventListener('click', (e) => {
-      if (!this.closingClick || e.detail === 0) return;
+      const fromKeyboard = e.detail === 0;
+      if (!this.closingClick || fromKeyboard) return;
       this.closingClick = false;
       e.stopPropagation();
       e.preventDefault();

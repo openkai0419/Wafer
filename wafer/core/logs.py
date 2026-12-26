@@ -9,6 +9,9 @@ import os
 import re
 import sys
 import threading
+from collections import deque
+from datetime import datetime
+from typing import NamedTuple
 
 import psutil
 
@@ -169,6 +172,12 @@ class _LoggerFactory:
         return logger
 
 
+class Problem(NamedTuple):
+    time: datetime
+    level: str
+    text: str
+
+
 class AppLogger:
     on_critical = Signal()
     on_uncaught_exception = Signal()
@@ -177,6 +186,7 @@ class AppLogger:
     on_info = Signal()
     on_debug = Signal()
     debug_enabled = DEV_MODE or current_profile() is not None
+    problems: deque[Problem] = deque(maxlen=200)
     _node = None
     _role = ""
     _db = ""
@@ -239,6 +249,7 @@ class AppLogger:
         if _logger is not None:
             _logger.error(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
+        AppLogger.problems.append(Problem(datetime.now(), "error", full))
         AppLogger.on_error.emit(full)
         AppLogger._forward("error", full)
 
@@ -247,6 +258,7 @@ class AppLogger:
         if _logger is not None:
             _logger.warning(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
+        AppLogger.problems.append(Problem(datetime.now(), "warning", full))
         AppLogger.on_warning.emit(full)
         AppLogger._forward("warning", full)
 
@@ -280,6 +292,7 @@ def debug_non_recursive(text: str) -> None:
 def _report_uncaught(text, exc_info):
     if _logger is not None:
         _logger.critical(text, exc_info=exc_info)
+    AppLogger.problems.append(Problem(datetime.now(), "critical", text))
     AppLogger.on_critical.emit(text)
 
 

@@ -1,7 +1,11 @@
+from collections import deque
+from datetime import datetime
+
 import pytest
 
-from wafer.builtins.log_panel import LogPanel
-from wafer.core.logs import AppLogger
+from wafer.builtins.log_panel import LogPanel, LogPanelPlugin
+from wafer.core.logs import AppLogger, Problem
+from wafer.plugin.loader import PluginLoader
 
 
 @pytest.fixture
@@ -95,3 +99,43 @@ def test_db_filter_includes_singleton_rows(panel):
     panel.append_log("info", "from wd14", src="collector-wd14-55", db="nai", process_db="")
     panel._db_combo.setCurrentText("nai")
     assert "from wd14" in panel._all_tab.toPlainText()
+
+
+@pytest.fixture
+def open_panel(qtbot, monkeypatch):
+    monkeypatch.setattr(AppLogger, "problems", deque(maxlen=AppLogger.problems.maxlen))
+    for name in ("on_debug", "on_info", "on_warning", "on_error", "on_critical"):
+        monkeypatch.setattr(AppLogger, name, type(AppLogger.on_info)())
+
+    def create():
+        panel = LogPanelPlugin().create_widget()
+        qtbot.addWidget(panel)
+        return panel
+
+    yield create
+    LogPanel._instance = None
+
+
+def test_an_extension_that_failed_to_load_before_the_panel_opened_is_listed(open_panel, tmp_path):
+    folder = tmp_path / "broken_ext"
+    folder.mkdir()
+    (folder / "commands.py").write_text("def oops(\n", encoding="utf-8")
+    PluginLoader(str(tmp_path), {}).load_all()
+
+    text = open_panel()._all_tab.toPlainText()
+
+    assert "WARNING" in text
+    assert "Failed to import: _plugins_broken_ext.commands" in text
+    assert "SyntaxError" in text
+
+
+def test_earlier_problems_keep_their_time_and_come_before_new_lines(open_panel):
+    AppLogger.problems.append(Problem(datetime(2026, 1, 2, 3, 4, 5, 678000), "error", "early"))
+    AppLogger.info("not a problem")
+
+    panel = open_panel()
+    AppLogger.warning("late")
+
+    first, second = panel._all_tab.toPlainText().splitlines()
+    assert first.startswith("03:04:05.678 ERROR") and first.endswith("early")
+    assert second.endswith("late")

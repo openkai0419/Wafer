@@ -198,10 +198,10 @@ class LogPanel(QtWidgets.QWidget):
         if isinstance(current, _LogTab):
             current.scroll_to_bottom()
 
-    def append_log(self, level: str, text: str, src: str = "", db: str = "", process_db: str = ""):
+    def append_log(self, level: str, text: str, src: str = "", db: str = "", process_db: str = "", time: datetime | None = None):
         src = src or f"{AppLogger._role or 'app'}-{os.getpid()}"
         entry = {
-            "time": datetime.now().strftime("%H:%M:%S.%f")[:-3],
+            "time": (time or datetime.now()).strftime("%H:%M:%S.%f")[:-3],
             "level": level,
             "text": text,
             "src": src,
@@ -273,6 +273,8 @@ class LogPanelPlugin(BasePanelPlugin):
 
     def create_widget(self):
         panel = LogPanel()
+        for problem in list(AppLogger.problems):
+            panel.append_log(problem.level, problem.text, time=problem.time)
         AppLogger.on_debug.connect(lambda t: panel._log_signal.emit("debug", t))
         AppLogger.on_info.connect(lambda t: panel._log_signal.emit("info", t))
         AppLogger.on_warning.connect(lambda t: panel._log_signal.emit("warning", t))

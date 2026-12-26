@@ -18,7 +18,7 @@ from wikitools.code import watched_files
 from wikitools.parts import Node, parse
 from wikitools.site import Site
 
-STOP_UNWRITTEN = False  # True once every page is written: stubs and missing descriptions then fail the release
+STOP_UNWRITTEN = True  # every page is written: stubs and missing descriptions fail the release
 PLUGINS_SECTION = "plugins"
 BUILTIN = "組み込み"
 ALWAYS_ON = "いつもオン"

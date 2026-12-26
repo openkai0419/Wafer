@@ -98,7 +98,8 @@ def test_stale_pages_stale_files_and_untied_pages_fail(repo):
     }
 
 
-def test_unwritten_pages_and_empty_descriptions_are_only_counted_until_the_pages_are_done(repo):
+def test_unwritten_pages_and_empty_descriptions_are_only_counted_until_the_pages_are_done(repo, monkeypatch):
+    monkeypatch.setattr(release, "STOP_UNWRITTEN", False)
     site = Site({**WRITTEN, "later": Body("あとで", "", "", "", [])}, [])
     app = AppLists(
         [{**command("file.open"), "params": [{"name": "path"}]}],

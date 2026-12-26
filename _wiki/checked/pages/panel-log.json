@@ -1,5 +1,5 @@
 {
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "Auto Scroll の説明を、動きではなく表示されるものに書き換えた。いちばん下に留まる動きは今のコードどおり",
  "files": {
   "wafer/builtins/log_panel.py": "0419bbe97cdd62cc02438f15ca8577223cc2bbab"
  }

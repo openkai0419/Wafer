@@ -3,7 +3,7 @@
   "wafer/app/viewer/preview/meta_panel.py",
   "wafer/qt/meta/"
  ],
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "項目名を変更したときも _2 が付くことを足した（searchable.py の _dedupe_key）",
  "files": {
   "wafer/app/viewer/preview/meta_panel.py": "80a4153a2fe632880e5c97105780510f476e28f0",
   "wafer/qt/meta/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",

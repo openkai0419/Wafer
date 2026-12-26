@@ -33,7 +33,7 @@ COPY_DIRS: dict[str, set[str]] = {
     "tests": set(),
     "tests-unit": {"test_shoot.py"},
     "_resources": set(),
-    "_wiki": {"shots", "site", "shoot"},
+    "_wiki": {"shots", "site", "shoot", "checked"},  # checked: blob ids of this repository's history, of no use in a copy
     "scripts": set(),
 }
 

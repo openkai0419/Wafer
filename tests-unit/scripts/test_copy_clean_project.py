@@ -1,13 +1,15 @@
 from scripts import copy_clean_project
 
 
-def test_clean_copy_has_wiki_sources_but_not_shots_site_or_shoot(tmp_path, monkeypatch):
+def test_clean_copy_has_wiki_sources_but_not_shots_site_shoot_or_checked(tmp_path, monkeypatch):
     src, dst = tmp_path / "src", tmp_path / "dst"
     files = [
         "_wiki/pages/ja/a.md",
         "_wiki/media/a.webp",
         "_wiki/shots/a.png",
         "_wiki/site/a.html",
+        "_wiki/checked/pages/a.json",
+        "_wiki/checked/start.json",
         "_wiki/tools/wikitools/shoot/app.py",
         "_wiki/tools/wikitools/site.py",
         "tests-unit/_wiki/tools/test_shoot.py",

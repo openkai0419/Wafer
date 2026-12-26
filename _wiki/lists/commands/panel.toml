@@ -1,2 +1,127 @@
 # Panel のページ（commands-panel）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
 lead = { ja = "パネルの表示／非表示と、画面レイアウトの編集・リセットのコマンドです。" }
+
+["win.toggle_layout_mode"]
+ja = """
+パネルを移動できるようにします。もう一度選択すると、移動した配置で固定されます。
+
+オンの間は、各パネルの上に名前の行が表示されます。名前の行をドラッグすると、パネルを移動できます。くわしくは「[画面レイアウトの変更](layout.md#edit)」をご覧ください。
+"""
+
+["panel.reset_layout"]
+ja = """
+パネルの配置とサイズを初期設定に戻します。初期設定の配置に無いパネルを別のウィンドウで表示しているときは、別のウィンドウのまま、Viewer の中央に移動します。
+"""
+
+["panel.reset_floating"]
+ja = """
+別のウィンドウで表示しているパネルを、Viewer の中央に集めます。パネルが画面の外に出てしまったときに使います。
+
+最大化しているパネルは最大化する前のサイズに戻り、ほかのパネルのサイズは変わりません。別のウィンドウで表示していたパネルは、閉じていても、次に表示したときに Viewer の中央に表示されます。
+"""
+
+["panel.solo_current"]
+ja = """
+1 つのパネルだけを、ウィンドウいっぱいに表示します。もう一度実行すると、すべてのパネルの表示に戻ります。
+
+GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて Space キーを押すか、右クリックして表示したメニューから選択します。
+
+別のウィンドウで表示しているパネルでは、そのウィンドウを最大化します。元のサイズに戻すときは、ウィンドウの右上のボタンをクリックします。
+"""
+
+["panel.solo"]
+ja = """
+指定したパネルだけを、ウィンドウいっぱいに表示します。もう一度選択すると、すべてのパネルの表示に戻ります。別のウィンドウで表示しているパネルでは、そのウィンドウを最大化します。
+
+はじめて選択すると、パネルを選択する画面が表示されます。**OK** をクリックすると、選択したパネルが保存され、次からはこの画面は表示されません。
+"""
+
+["panel.solo".options]
+"Panel name" = { ja = "ウィンドウいっぱいに表示するパネルの名前です。閉じているパネルは、先に表示してから指定します。" }
+
+["panel.toggle_toolbar"]
+ja = """
+Toolbar Panel の表示／非表示を切り替えます。メニューボタンや、画面レイアウト・検索条件などを保存するボタンが並ぶパネルです。
+"""
+
+["panel.toggle_folder_tree"]
+ja = """
+Folder Tree Panel の表示／非表示を切り替えます。ソースフォルダと、その中のフォルダが並ぶパネルです。
+"""
+
+["panel.toggle_search"]
+ja = """
+Search Panel の表示／非表示を切り替えます。検索条件を指定するパネルです。
+"""
+
+["panel.toggle_grid_view"]
+ja = """
+GridViewer Panel の表示／非表示を切り替えます。ファイルをサムネイルで並べて表示するパネルです。
+"""
+
+["panel.toggle_content_viewer"]
+ja = """
+FileViewer Panel の表示／非表示を切り替えます。ファイルの中身を大きく表示するパネルです。
+"""
+
+["panel.toggle_meta_viewer"]
+ja = """
+MetaViewer Panel の表示／非表示を切り替えます。FileViewer Panel に表示しているファイルの情報を表示するパネルです。
+"""
+
+["panel.toggle_metadata_filter"]
+ja = """
+Metadata Filter Panel の表示／非表示を切り替えます。自動で収集するファイルの情報から、記録する項目を選択できます。
+"""
+
+["panel.toggle_update"]
+ja = """
+Update Panel の表示／非表示を切り替えます。新しいバージョンの Wafer があるかを確認し、更新できます。
+"""
+
+["panel.toggle_log"]
+ja = """
+Log Panel の表示／非表示を切り替えます。Wafer の動作の記録と、エラーを確認できます。
+"""
+
+["panel.toggle_batch_renamer"]
+ja = """
+Batch Renamer Panel の表示／非表示を切り替えます。複数のファイルの名前を、まとめて変更できます。
+"""
+
+["panel.toggle_database_manager"]
+ja = """
+Database Manager Panel の表示／非表示を切り替えます。ソースフォルダと、除外するフォルダ・ファイルを、データベースごとにまとめて変更できます。
+"""
+
+["panel.toggle_folder_manager"]
+ja = """
+Folder Manager Panel の表示／非表示を切り替えます。フォルダごとのファイルの数を確認できます。名前やファイルの数などの条件に合うフォルダに、色の付いた印を付けることもできます。
+"""
+
+["panel.toggle_plugin_manager"]
+ja = """
+Plugin Manager Panel の表示／非表示を切り替えます。拡張機能のインストールと、拡張機能に含まれているプラグインの有効／無効の切り替えができます。
+"""
+
+["panel.toggle_exiftool_preview"]
+ja = """
+ExifTool Preview Panel の表示／非表示を切り替えます。ExifTool で読み取れるファイルの情報を確認し、記録する項目を選択できます。拡張機能の [exiftool](extension-exiftool.md) をインストールすると使えます。
+"""
+
+["panel.toggle_florence-2_settings"]
+ja = """
+Florence-2 Settings Panel の表示／非表示を切り替えます。Florence-2 という AI が作る画像の説明文を確認しながら、設定を変更できます。拡張機能の [florence](extension-florence.md) をインストールすると使えます。
+"""
+
+["panel.toggle_ai_tagger_settings"]
+ja = """
+AI Tagger Settings Panel の表示／非表示を切り替えます。AI が画像に付けるタグを確認しながら、設定を変更できます。拡張機能の [wd14](extension-wd14.md) をインストールすると使えます。
+"""
+
+["panel.toggle_mapping"]
+ja = """
+Mapping Panel の表示／非表示を切り替えます。情報の似たファイルが近くに集まるように、ファイルを並べて表示できます。拡張機能の [mapping](extension-mapping.md) をインストールすると使えます。
+"""

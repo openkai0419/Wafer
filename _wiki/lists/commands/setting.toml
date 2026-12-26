@@ -1,2 +1,64 @@
 # Setting のページ（commands-setting）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
 lead = { ja = "操作の割り当てや表示言語などの設定、更新の確認、ヘルプのコマンドです。" }
+
+["setting.viewer_thumbnail_default_size"]
+ja = """
+対応する拡張機能が無いファイルは、FileViewer Panel に Windows のサムネイルで表示されます。そのサムネイルのサイズを設定します。
+
+長い辺のピクセル数を、256・512・1024・2048・4096 から選択するか、64〜16384 の数値を入力します。初期設定は 512 です。
+"""
+
+["setting.cache_limits"]
+ja = """
+Wafer が使う 2 つのメモリ（Image cache と SQLite cache）の上限を設定する画面を表示します。どちらも 64〜1048576 MiB の数値を指定でき、初期設定は 512 MiB です。
+
+**Image cache (per Viewer)** は、一度表示した画像をすぐに表示し直すためのメモリです。大きくすると、より多くの画像をすぐに表示し直せます。Viewer を複数開いているときは、それぞれがこの上限まで使います。
+
+**SQLite cache (per process)** は、データベースの読み書きに使うメモリです。Viewer・Indexer・WebUI などのプログラムが、それぞれこの上限まで使います。200 MiB より小さくすると、検索が遅くなります。
+
+**SQLite cache (per process)** を変更して **Save** をクリックすると、Wafer を再起動するかを確認する画面が表示されます。再起動すると反映されます。
+"""
+
+["setting.toggle_language"]
+ja = """
+表示言語を、日本語と英語で切り替えます。Wafer を再起動すると反映されます。
+"""
+
+["setting.explorer_menu"]
+ja = """
+エクスプローラーでファイルを右クリックしたときのメニューに、**Open with Wafer** を表示するかを切り替えます。初期設定では表示されません。
+
+**Open with Wafer** を選択すると、ファイルを表示するワークスペースを選択する、**Open Workspace** の画面が表示されます。ワークスペースは、Viewer のウィンドウごとに記憶される、画面レイアウト・フォルダ・検索条件です。選択して **Open** をクリックすると、そのファイルが Wafer で表示されます。
+"""
+
+["setting.keybind"]
+ja = """
+キーの割り当てを変更する画面を表示します。くわしくは「[操作の割り当て](bindings.md#key)」をご覧ください。
+"""
+
+["setting.mousebind"]
+ja = """
+マウスの操作の割り当てを変更する画面を表示します。くわしくは「[操作の割り当て](bindings.md#mouse)」をご覧ください。
+"""
+
+["setting.openbindingfolder"]
+ja = """
+キーとマウスの操作の割り当てと、メニューで保存したオプションが入っているフォルダを、エクスプローラーで表示します。
+"""
+
+["update.check"]
+ja = """
+新しいバージョンの Wafer があるかを確認し、結果を Update Panel に表示します。
+"""
+
+["help.readme"]
+ja = """
+Wafer の紹介と使い始めかたを書いた説明書（英語）を、別のウィンドウで表示します。
+"""
+
+["help.about"]
+ja = """
+Wafer と、Wafer が使っている Python・Qt・PySide6 のバージョンを表示します。**Copy** をクリックすると、バージョンをまとめてコピーできます。
+"""

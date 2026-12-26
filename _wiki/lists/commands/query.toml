@@ -1,2 +1,161 @@
 # Query のページ（commands-query）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
 lead = { ja = "検索・絞り込みを実行し、その条件とソートを変更するコマンドです。" }
+
+["qry.search"]
+ja = """
+Folder Tree Panel で選択しているフォルダと、Search Panel の条件で検索します。結果は GridViewer Panel に表示されます。
+
+フォルダを選択していないときは、すべてのソースフォルダのファイルを検索します。
+"""
+
+["qry.search".options]
+force = { ja = "オンのときは、条件を変えていなくても検索し直します。オフにすると、前の検索から条件を変えたときだけ検索します。" }
+
+["qry.toggle_auto_execute"]
+ja = """
+オンのときは、フォルダの選択・検索条件・ソートを変更するたびに、自動で検索します。
+
+オフにすると、変更しただけでは GridViewer Panel は変わりません。**Search** を選択すると、変更した条件で検索します。
+"""
+
+["qry.toggle_auto_execute_on_file_update"]
+ja = """
+オンのときは、ソースフォルダのファイルの追加・変更・削除を Wafer が見つけるたびに、自動で検索し直します。新しいファイルが、そのまま GridViewer Panel に表示されます。
+
+ファイルが増えても検索し直さないようにするときは、**Auto Execute on Metadata Update** もオフにします。新しいファイルの情報を収集したときに、そちらでも検索し直すためです。
+"""
+
+["qry.toggle_auto_execute_on_meta_update"]
+ja = """
+オンのときは、タグやマークを付けたときや、ファイルの情報を収集したときなど、ファイルの情報が変わるたびに、自動で検索し直します。
+"""
+
+["qry.toggle_include_subfolders"]
+ja = """
+オンのときは、選択しているフォルダの中にある、すべての階層のフォルダのファイルも表示します。オフにすると、選択しているフォルダにあるファイルだけを表示します。
+"""
+
+["qry.toggle_include_contained_files"]
+ja = """
+オンのときは、ZIP ファイルなどの中にあるファイルも、1 つずつ GridViewer Panel に表示します。オフにすると、中にあるファイルは表示しません。
+
+中のファイルを表示するには、拡張機能の [zip](extension-zip.md) が必要です。
+"""
+
+["Contained Order/"]
+ja = """
+ZIP ファイルなどの中のファイルを、GridViewer Panel のどこに並べるかを選択します。初期設定は **Separate** です。
+
+ZIP ファイルが検索結果に無く、中のファイルだけがあるときは、**Grouped** と **Grouped, Reversed Inside** では、中のファイルだけをまとめて並べます。
+"""
+
+["qry.contained_separate"]
+ja = """
+中のファイルも、ほかのファイルと同じようにソートして並べます。サイズと日時は、ZIP ファイルのサイズと日時でソートします。
+"""
+
+["qry.contained_grouped"]
+ja = """
+中のファイルを、その ZIP ファイルのすぐ後ろにまとめて、名前順に並べます。
+"""
+
+["qry.contained_grouped_reversed"]
+ja = """
+中のファイルを、その ZIP ファイルのすぐ後ろにまとめて、名前の逆順に並べます。
+"""
+
+["qry.cycle_contained_order"]
+ja = """
+選択するたびに、**Contained Order** を **Separate**・**Grouped**・**Grouped, Reversed Inside** の順に切り替えます。
+"""
+
+["Sort By/"]
+ja = """
+GridViewer Panel のファイルを、何の順にソートするかを選択します。初期設定は **None** です。
+"""
+
+["qry.sort_none"]
+ja = """
+ソートしません。**Sort Order** の昇順・降順も使われません。
+"""
+
+["qry.sort_path"]
+ja = """
+ファイルのパスの順にソートします。同じフォルダのファイルが、その中のフォルダのファイルも含めてまとまって並びます。
+
+数字は数の大きさで比べるので、2 は 10 より前に並びます。
+"""
+
+["qry.sort_name"]
+ja = """
+ファイル名の順にソートします。
+
+数字は数の大きさで比べるので、2 は 10 より前に並びます。
+"""
+
+["qry.sort_modified"]
+ja = """
+ファイルを更新した日時の順にソートします。
+"""
+
+["qry.sort_created"]
+ja = """
+ファイルを作成した日時の順にソートします。
+"""
+
+["qry.sort_size"]
+ja = """
+ファイルのサイズの順にソートします。
+"""
+
+["qry.sort_collected"]
+ja = """
+Wafer がファイルを見つけて、データベースに登録した日時の順にソートします。
+"""
+
+["qry.sort_random"]
+ja = """
+ランダムに並べます。検索するたびに、並び順が変わります。
+
+**Sort Order** の昇順・降順は使われません。
+"""
+
+["Sort Order/"]
+ja = """
+**Sort By** で選択した順を、昇順にするか降順にするかを選択します。初期設定は **Descending** です。
+"""
+
+["qry.order_asc"]
+ja = """
+昇順に並べます。日時は古い順、サイズは小さい順です。
+"""
+
+["qry.order_desc"]
+ja = """
+降順に並べます。日時は新しい順、サイズは大きい順です。
+"""
+
+["qry.cycle_sort"]
+ja = """
+選択するたびに、**Sort By** を次の項目に切り替えます。
+
+オプションの none・path などは **Sort By** の項目です。オフにした項目は飛ばします。
+"""
+
+["qry.cycle_sort".options]
+none = { ja = "オフにすると、**None** を飛ばします。" }
+path = { ja = "オフにすると、**Path** を飛ばします。" }
+name = { ja = "オフにすると、**Name** を飛ばします。" }
+modified = { ja = "オフにすると、**Modified** を飛ばします。" }
+created = { ja = "オフにすると、**Created** を飛ばします。" }
+size = { ja = "オフにすると、**Size** を飛ばします。" }
+collected = { ja = "オフにすると、**Collected** を飛ばします。" }
+random = { ja = "オフにすると、**Random** を飛ばします。" }
+reverse = { ja = "オンにすると、**Sort By** の項目を下から上の順に切り替えます。" }
+
+["qry.cycle_order"]
+ja = """
+選択するたびに、昇順と降順を切り替えます。
+"""

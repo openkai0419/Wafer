@@ -67,7 +67,9 @@ GridViewer Panel・[FileViewer Panel](panel-content-viewer.md)・[Mapping Panel]
 
 ※ 名前の右のボタンで、上書き（フロッピーの印）・名前の変更（鉛筆の印）・削除（ごみ箱の印）ができます。
 
-※ GridViewer Panel のサムネイルのサイズとレイアウト（**Justified** など）も、一緒に保存されます。ウィンドウの位置とサイズも保存されますが、切り替えたときに戻るのは、一覧の下の **Restore Window pos** にチェックを付けたときだけです。
+※ GridViewer Panel のサムネイルのサイズとレイアウト（**Justified** など）、FileViewer Panel の表示と再生の設定（見開き・音量など）も、一緒に保存されます。
+
+※ ウィンドウの位置とサイズ、[**Always on Top**](commands-widgets-window.md#win.toggle_always_on_top)（いつも手前に表示する設定）のオン／オフも保存されますが、一覧から切り替えたときに戻るのは、一覧の下の **Restore Window pos** にチェックを付けたときだけです。メニューの [**Workspace › Apply UI Preset**](commands-workspace.md#ui_preset.apply) で切り替えたときは、このチェックに関係なく、初期設定では戻ります。
 
 ※ Viewer のウィンドウを閉じると、そのときの配置が記憶され、次に開くと同じ配置で表示されます（一覧は変わりません）。
 

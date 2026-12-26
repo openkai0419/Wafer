@@ -54,9 +54,9 @@ lead: メニュー・設定・フォルダの追加のボタンが並んでい�
 
 | ボタン | 保存されるもの | 切り替えるときの設定 |
 |---|---|---|
-| **UI** | パネルの配置とサイズ、ウィンドウの位置とサイズ、GridViewer Panel のレイアウトとサムネイルサイズなどの表示の設定 | **Restore Window pos**：ウィンドウの位置とサイズも切り替える（初期設定はオフ） |
+| **UI** | パネルの配置とサイズ、ウィンドウの位置とサイズ、[**Always on Top**](commands-widgets-window.md#win.toggle_always_on_top) のオン／オフ、GridViewer Panel のレイアウトとサムネイルサイズなどの表示の設定、FileViewer Panel の表示と再生の設定（見開き・音量など）、そのほかのパネルの表示の設定 | **Restore Window pos**：ウィンドウの位置とサイズ、**Always on Top** も切り替える（初期設定はオフ） |
 | **Path** | データベース、選択しているフォルダ、Folder Tree Panel でのフォルダの開閉の状態 | なし |
-| **Filter** | [Search Panel](panel-search.md) の検索条件とソート | **Restore Sort**：ソートも切り替える（初期設定はオン）<br>**Replace**：今の検索条件と入れ替える（初期設定）<br>**Append**：今の検索条件を残したまま加える |
+| **Filter** | [Search Panel](panel-search.md) の検索条件とソート、[**Query › Contained Order**](commands-query.md#contained-order) の設定 | **Restore Sort**：ソートと **Query › Contained Order** も切り替える（初期設定はオン）<br>**Replace**：今の検索条件と入れ替える（初期設定）<br>**Append**：今の検索条件を残したまま加える |
 
 ※ **Filter** は、Search Panel の **Filter** とは別のボタンです。
 

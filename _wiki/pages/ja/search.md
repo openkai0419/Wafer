@@ -111,7 +111,7 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 2. **Save current** をクリックする
 
-今の検索条件とソートが、「Filter 1」のような名前で **Save current** の下に並びます。
+今の検索条件とソート、[**Query › Contained Order**](commands-query.md#contained-order) の設定が、「Filter 1」のような名前で **Save current** の下に並びます。
 
 ※ 名前をクリックすると、その検索条件に切り替わります。名前の右のボタンで、上書き（フロッピーの印）・名前の変更（鉛筆の印）・削除（ごみ箱の印）ができます。
 

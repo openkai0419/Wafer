@@ -1,5 +1,229 @@
 # Workspace のページ（commands-workspace）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "画面レイアウト・フォルダの選択・検索条件をプリセットとして保存・適用するコマンドです。データベースもここで切り替えます。" }
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "画面レイアウト・フォルダの選択・検索条件をプリセットとして保存・適用するコマンドです。データベース（ソースフォルダの一覧と、収集した情報をまとめたもの）の切り替え・追加・削除もできます。" }
+
+["ws.show_ui_popup"]
+ja = """
+Toolbar Panel の **UI** ボタンをクリックしたときと同じように、保存した UI Preset（画面レイアウト）の名前を並べて表示します。
+
+名前をクリックすると適用されます。ウィンドウの位置とサイズも戻すときは、先に一覧の下の **Restore Window pos** にチェックを付けます。保存・上書き・名前の変更・削除もできます。
+"""
+
+["ws.show_path_popup"]
+ja = """
+Toolbar Panel の **Path** ボタンをクリックしたときと同じように、保存した Path Preset（データベースとフォルダの選択）の名前を並べて表示します。
+
+名前をクリックすると適用されます。保存・上書き・名前の変更・削除もできます。
+"""
+
+["ws.show_filter_popup"]
+ja = """
+Toolbar Panel の **Filter** ボタンをクリックしたときと同じように、保存した Query Preset（検索条件）の名前を並べて表示します。
+
+名前をクリックすると適用されます。保存・上書き・名前の変更・削除もできます。
+"""
+
+["ws.show_recent_popup"]
+ja = """
+Toolbar Panel の左上の時計のボタンをクリックしたときと同じように、最近使ったワークスペースを並べて表示します。
+
+ワークスペースは、Viewer のウィンドウごとに記憶される、画面レイアウト・フォルダ・検索条件です。クリックしたワークスペースが、新しい Viewer のウィンドウで開きます。もう開いているときは、そのウィンドウが手前に表示されます。
+
+**New workspace** をクリックすると、新しいワークスペースを開きます。名前の変更・削除もできます。
+"""
+
+["ui_preset.save_current"]
+ja = """
+今の画面レイアウトを、UI Preset として保存します。
+
+GridViewer Panel のサムネイルサイズとレイアウト、FileViewer Panel の表示と再生の設定（見開き・音量など）、ウィンドウの位置とサイズも、一緒に保存されます。
+
+同じ名前の UI Preset があるときは、上書きするかを確認する画面が表示されます。
+"""
+
+["ui_preset.save_current".options]
+"name" = { ja = "保存する名前です。空欄のときは、「UI 1」のような名前になります。" }
+
+["ui_preset.apply"]
+ja = """
+保存した画面レイアウトに切り替えます。サムネイルサイズや音量など、一緒に保存した設定も、保存したときのものに戻ります。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["ui_preset.apply".options]
+"Preset" = { ja = "適用する UI Preset です。保存した UI Preset から選択できます。" }
+"restore_window_state" = { ja = "オンにすると、ウィンドウの位置とサイズ、**Always on Top** のオン／オフも、保存したときのものに戻します。" }
+
+["ui_preset.rename"]
+ja = """
+UI Preset の名前を変更します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["ui_preset.rename".options]
+"Preset" = { ja = "名前を変更する UI Preset です。保存した UI Preset から選択できます。" }
+"name" = { ja = "新しい名前です。空欄のときは、名前を入力する画面が表示されます。ほかの UI Preset と同じ名前には変更できません。" }
+
+["ui_preset.delete"]
+ja = """
+UI Preset を削除します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに削除されます。
+"""
+
+["ui_preset.delete".options]
+"Preset" = { ja = "削除する UI Preset です。保存した UI Preset から選択できます。" }
+
+["ui_preset.overwrite"]
+ja = """
+UI Preset の内容を、今の画面レイアウトに置き換えます。名前は変わりません。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに上書きされます。
+"""
+
+["ui_preset.overwrite".options]
+"Preset" = { ja = "上書きする UI Preset です。保存した UI Preset から選択できます。" }
+
+["path_preset.save_current"]
+ja = """
+今のデータベースと、Folder Tree Panel で選択しているフォルダを、Path Preset として保存します。
+
+同じ名前の Path Preset があるときは、上書きするかを確認する画面が表示されます。
+"""
+
+["path_preset.save_current".options]
+"name" = { ja = "保存する名前です。空欄のときは、「Path 1」のような名前になります。" }
+
+["path_preset.apply"]
+ja = """
+保存したデータベースに切り替え、保存したフォルダを選択します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["path_preset.apply".options]
+"Preset" = { ja = "適用する Path Preset です。保存した Path Preset から選択できます。" }
+
+["path_preset.rename"]
+ja = """
+Path Preset の名前を変更します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["path_preset.rename".options]
+"Preset" = { ja = "名前を変更する Path Preset です。保存した Path Preset から選択できます。" }
+"name" = { ja = "新しい名前です。空欄のときは、名前を入力する画面が表示されます。ほかの Path Preset と同じ名前には変更できません。" }
+
+["path_preset.delete"]
+ja = """
+Path Preset を削除します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに削除されます。
+"""
+
+["path_preset.delete".options]
+"Preset" = { ja = "削除する Path Preset です。保存した Path Preset から選択できます。" }
+
+["path_preset.overwrite"]
+ja = """
+Path Preset の内容を、今のデータベースとフォルダの選択に置き換えます。名前は変わりません。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに上書きされます。
+"""
+
+["path_preset.overwrite".options]
+"Preset" = { ja = "上書きする Path Preset です。保存した Path Preset から選択できます。" }
+
+["query_preset.save_current"]
+ja = """
+Search Panel の条件とソートを、Query Preset として保存します。
+
+同じ名前の Query Preset があるときは、上書きするかを確認する画面が表示されます。
+"""
+
+["query_preset.save_current".options]
+"name" = { ja = "保存する名前です。空欄のときは、「Filter 1」のような名前になります。" }
+
+["query_preset.apply"]
+ja = """
+保存した検索条件とソートに切り替えて検索します。[**Query › Re-query on Parameter Change**](commands-query.md#qry.toggle_auto_execute) がオフのときは、条件とソートだけが切り替わります。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["query_preset.apply".options]
+"Preset" = { ja = "適用する Query Preset です。保存した Query Preset から選択できます。" }
+"mode" = { ja = "replace か append を入力します。replace は今の条件と入れ替え、append は今の条件に追加します。" }
+"restore_sort" = { ja = "オンにすると、ソートも保存したときのものに戻します。オフのときは、今のソートのままです。" }
+
+["query_preset.rename"]
+ja = """
+Query Preset の名前を変更します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。
+"""
+
+["query_preset.rename".options]
+"Preset" = { ja = "名前を変更する Query Preset です。保存した Query Preset から選択できます。" }
+"name" = { ja = "新しい名前です。空欄のときは、名前を入力する画面が表示されます。ほかの Query Preset と同じ名前には変更できません。" }
+
+["query_preset.delete"]
+ja = """
+Query Preset を削除します。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに削除されます。
+"""
+
+["query_preset.delete".options]
+"Preset" = { ja = "削除する Query Preset です。保存した Query Preset から選択できます。" }
+
+["query_preset.overwrite"]
+ja = """
+Query Preset の内容を、今の検索条件とソートに置き換えます。名前は変わりません。
+
+選択するたびに、プリセットを選択する画面が表示されます。選択して **OK** をクリックします。すぐに上書きされます。
+"""
+
+["query_preset.overwrite".options]
+"Preset" = { ja = "上書きする Query Preset です。保存した Query Preset から選択できます。" }
+
+["db.next_database"]
+ja = """
+次の[データベース](folders.md#database)に切り替えます。最後のデータベースの次は、最初のデータベースです。
+"""
+
+["db.prev_database"]
+ja = """
+前の[データベース](folders.md#database)に切り替えます。最初のデータベースの前は、最後のデータベースです。
+"""
+
+["db.set_database"]
+ja = """
+指定した[データベース](folders.md#database)に切り替えます。
+
+はじめて選択すると、データベースを選択する画面が表示されます。**OK** をクリックすると、選択したデータベースの名前が保存され、次からはこの画面を表示せずに、そのデータベースに切り替わります。
+"""
+
+["db.set_database".options]
+"name" = { ja = "切り替えるデータベースの名前です。すべてのデータベースから選択できます。" }
+
+["db.add_database"]
+ja = """
+新しいデータベースを追加します。
+
+**Create New** の画面で名前を入力し、**Create** をクリックすると、新しいデータベースに切り替わります。くわしくは「[フォルダの追加](folders.md#database)」をご覧ください。
+"""
+
+["db.remove_database"]
+ja = """
+表示しているデータベースを削除します。確認の画面で **Delete** をクリックすると実行されます。
+
+ソースフォルダの一覧と、収集した情報、自分で付けたタグ・メタデータ・マークが消え、元に戻せません。パソコンのフォルダとファイルは削除されません。データベースが 1 つだけのときは、削除できません。
+"""
 
 ["tray.rescan_all"]
 ja = """
@@ -8,5 +232,7 @@ ja = """
 
 ["tray.cleanup_optimize"]
 ja = """
-すべてのデータベースから、削除したファイルについて収集した情報のうち、残っているものを消し、データベースの空いた容量を詰めます。収集をしていない状態がしばらく続くと、自動でも行います。
+すべてのデータベースから、削除したファイルと、ソースフォルダから外したファイルの情報を消し、データベースのサイズを小さくします。そのファイルに自分で付けたタグとマークも消えます。パソコンのファイルは削除されません。
+
+ファイル情報の収集が 30 分ほど行われていないときは、自動でも実行されます（12 時間に 1 回まで）。
 """

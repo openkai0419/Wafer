@@ -2,7 +2,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from ...command.core import CommandRegistry
 from ...command.context import CommandContext
-from .....core.logs import AppLogger
+from ...command.failure import execute_or_report
 from ..manager import BindingManager
 from .types import ClickType, MouseButton, ModifierKey, MouseActionKey
 from .drag import CommandDragContext, ExternalDropDynamicContext
@@ -157,7 +157,8 @@ class MouseEventDispatcher(QtCore.QObject):
         if meta and "start" in (meta.drag_callbacks or {}):
             cctx = CommandContext.create(self._target, None, source="drag", event=event)
             cctx.put("phase", "start")
-            registry.execute(payload.id, ctx=cctx, **args)
+            if not execute_or_report(payload.id, cctx, args, source=self._target):
+                return None
         return CommandDragContext(payload.id, registry, self._target, args)
 
     def _handle_double_click(self, event):
@@ -238,8 +239,7 @@ class MouseEventDispatcher(QtCore.QObject):
             if meta and "drop" in (meta.drop_callbacks or {}):
                 ctx = CommandContext.create(self._target, None, source="drop", event=event)
                 ctx.put("phase", "drop")
-                registry.execute(payload.id, ctx=ctx, **(payload.args or {}))
-                event.accept()
+                event.setAccepted(execute_or_report(payload.id, ctx, payload.args, source=self._target))
                 return
             self._target._execute_payload(payload, event=event, key=key, source="mouse")
         event.ignore()
@@ -264,15 +264,10 @@ class MouseEventDispatcher(QtCore.QObject):
         if "drop" not in callbacks:
             event.ignore()
             return
-        try:
-            ctx = ExternalDropDynamicContext(self._target, CommandRegistry.instance(), self._resolve_drop_payload)
-            executed = bool(ctx.on_enter(event))
-        except Exception as e:
-            AppLogger.warning("ExternalDropDynamicContext.on_enter failed", exc=e)
-            event.ignore()
-            return
-        self.external_drag = ctx
-        event.accept() if executed else event.ignore()
+        ctx = ExternalDropDynamicContext(self._target, CommandRegistry.instance(), self._resolve_drop_payload)
+        executed = ctx.on_enter(event)
+        self.external_drag = ctx if executed else None
+        event.setAccepted(executed)
 
     def _handle_drag_move(self, event):
         if self._state.is_event_processed(event):
@@ -280,10 +275,7 @@ class MouseEventDispatcher(QtCore.QObject):
         ctx = self.external_drag
         if not self._target.drop_accept(event):
             if ctx:
-                try:
-                    ctx.on_leave(event)
-                except Exception as e:
-                    AppLogger.warning("ctx.on_leave failed during drag_move", exc=e)
+                ctx.on_leave(event)
                 self.external_drag = None
             event.ignore()
             return

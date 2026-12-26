@@ -73,20 +73,20 @@ Tray 起動中はファイル更新も即時検知されるため、バックグ
 
 ##### セットアップ
 
-```bash
+```powershell
 git clone https://github.com/openkai0419/Wafer.git
 cd Wafer
 
 # venv 作成と依存関係のインストール
-setup.bat
+.\setup.bat
 
 # アプリ実行
-main.bat
+.\main.bat
 # もしくは
-python main.py
+.venv\Scripts\python.exe main.py
 ```
 
-アンインストールは `cleanup.bat` を実行後、clone したフォルダを丸ごと削除してください。
+アンインストールは `.\cleanup.bat` を実行後、clone したフォルダを丸ごと削除してください。
 
 ### コード設計
 

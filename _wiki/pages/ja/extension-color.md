@@ -20,7 +20,7 @@ color には、次の 3 つのプラグインが含まれています。イン�
 
 #### 概要 {#collector-color-summary}
 
-ファイルに使われているおもな色を、[バックグラウンドの収集](metadata.md)で記録できるようにします。記録した色は、[color_panel Plugin](#data-color-panel) が [MetaViewer Panel](panel-meta-viewer.md) に表示し、[FilterPlugin の Color Plugin](#filter-color) が絞り込みに使います。
+ファイルに使われているおもな色を、[バックグラウンドの収集](metadata.md)で記録できるようにします。記録した色は、[color_panel Plugin](#data-color-panel) が [MetaViewer Panel](panel-meta-viewer.md) に色見本で表示し、[FilterPlugin の Color Plugin](#filter-color) が絞り込みに使います。
 
 ![FileViewer Panel のひまわりの写真と、MetaViewer Panel の color に並んだ、その写真のおもな 6 色](ext_color_collector)
 
@@ -43,7 +43,7 @@ color には、次の 3 つのプラグインが含まれています。イン�
 
 #### 概要 {#data-color-panel-summary}
 
-[MetaViewer Panel](panel-meta-viewer.md) に、[FileViewer Panel](panel-content-viewer.md) に表示したファイルのおもな色を並べる **color** のまとまりを加えます。色をクリックすると、その色に近い色が使われているファイルに絞り込めます。
+[MetaViewer Panel](panel-meta-viewer.md) の **color** のまとまりを、色見本で表示します。[FileViewer Panel](panel-content-viewer.md) に表示しているファイルのおもな色が並び、色をクリックすると、[Search Panel](panel-search.md) の Color の行にその色が加わり、その色に近い色が使われているファイルに絞り込まれます。
 
 ![MetaViewer Panel の color で青をクリックすると、Search Panel に Color の条件が加わり、GridViewer Panel が青の使われている写真に絞り込まれるところ。最後に × で条件を消している](ext_color_swatch)
 

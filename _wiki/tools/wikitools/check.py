@@ -476,13 +476,13 @@ def built_pages(out: Path) -> dict[str, Path]:
 
 
 def related_links(html: str) -> set[str]:
-    """The pages the related cards of a built page lead to (a plugin's frames included)."""
+    """The pages the related cards of a built page lead to (those of its plugins included)."""
     return {href.split("#")[0].removesuffix(".html") for block in RELATED_CARDS.findall(html) for href in re.findall(r'href="([^"]+)"', block)}
 
 
 def check_related(out: Path) -> list[Finding]:
     """A related card leads both ways: the page it leads to has one back. A page not written yet is passed over as a
-    target (an extension's frames are not there yet)."""
+    target (the cards of an extension's plugins are not there yet)."""
     pages = {path.stem: path.read_text("utf-8") for path in sorted(out.glob("*.html")) if path.name != "index.html"}
     links = {page: related_links(html) for page, html in pages.items()}
     written = built_pages(out).keys()

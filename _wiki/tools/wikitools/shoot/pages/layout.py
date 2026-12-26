@@ -206,7 +206,7 @@ def whole(first: str, shots: list[str]) -> tuple[Layers, Script]:
     for shot in shots:
         film.add(shot)
     s = Script(film.spot(FILM[0] * 0.62, FILM[1] * 0.72), MOVE, RING)
-    s.hold(film.at(first), FIRST)
+    s.hold(film.frame_of(first), FIRST)
     return film, s
 
 
@@ -214,10 +214,10 @@ def resize_film() -> None:
     """The grip between the GridViewer and the FileViewer pressed and dragged left: the FileViewer widens."""
     shots = [f"rs_{k}" for k in range(len(DRAGGED))]
     film, s = whole(shots[0], shots)
-    s.click(film.at(shots[0]), film.spot(*grip(record(shots[0]))))
+    s.click(film.frame_of(shots[0]), film.spot(*grip(record(shots[0]))))
     for shot in shots[1:]:
-        s.go(film.at(shot), film.spot(*grip(record(shot))), DRAG_STEP)
-    s.hold(film.at(shots[-1]), LAST)
+        s.go(film.frame_of(shot), film.spot(*grip(record(shot))), DRAG_STEP)
+    s.hold(film.frame_of(shots[-1]), LAST)
     mouse_film("layout_resize", film.frames, s.plan, FPS)
 
 
@@ -225,9 +225,9 @@ def show_film() -> None:
     """The Edit Layout button clicked, Log clicked in the Panel Menu: the Log opens in a window of its own."""
     film, s = whole("sh_0", ["sh_0", "sh_1"])
     after = film.add("sh_0", "log", popups=False, window="sh_log")
-    s.click(film.at("sh_0"), film.middle(edit_layout(record("sh_0"))))
-    s.hold(film.at("sh_1"), OPENED)
-    s.click(film.at("sh_1"), film.inside("sh_1", scenes.menu_item("sh_m_0", "Log")))
+    s.click(film.frame_of("sh_0"), film.middle(edit_layout(record("sh_0"))))
+    s.hold(film.frame_of("sh_1"), OPENED)
+    s.click(film.frame_of("sh_1"), film.inside("sh_1", scenes.menu_item("sh_m_0", "Log")))
     s.hold(after, LAST)
     mouse_film("layout_show", film.frames, s.plan, FPS)
 
@@ -241,19 +241,19 @@ def title_row(data: dict, panel: str) -> tuple[float, float]:
 def edit_film() -> None:
     """Edit Mode turned on, MetaViewer's name dragged below the Folder Tree, Edit Mode turned off."""
     film, s = whole("ed_0", [f"ed_{k}" for k in range(6)])
-    s.click(film.at("ed_0"), film.middle(edit_layout(record("ed_0"))))
-    s.hold(film.at("ed_1"), OPENED)
-    s.click(film.at("ed_1"), film.inside("ed_1", scenes.menu_item("ed_m1_0", "Edit Mode")))
-    s.hold(film.at("ed_2"), STEP)
+    s.click(film.frame_of("ed_0"), film.middle(edit_layout(record("ed_0"))))
+    s.hold(film.frame_of("ed_1"), OPENED)
+    s.click(film.frame_of("ed_1"), film.inside("ed_1", scenes.menu_item("ed_m1_0", "Edit Mode")))
+    s.hold(film.frame_of("ed_2"), STEP)
     start = film.spot(*title_row(record("ed_2"), "MetaViewer"))
     tree = record("ed_2")["panel_dock_Folder Tree"][0]
-    s.click(film.at("ed_2"), start)
-    s.go(film.at("ed_2"), film.spot(tree[0] + tree[2] / 2, tree[1] + tree[3] - 50), 1.0)
-    s.hold(film.at("ed_3"), STEP)
-    s.click(film.at("ed_3"), film.middle(edit_layout(record("ed_3"))))
-    s.hold(film.at("ed_4"), OPENED)
-    s.click(film.at("ed_4"), film.inside("ed_4", scenes.menu_item("ed_m4_0", "Edit Mode")))
-    s.hold(film.at("ed_5"), LAST)
+    s.click(film.frame_of("ed_2"), start)
+    s.go(film.frame_of("ed_2"), film.spot(tree[0] + tree[2] / 2, tree[1] + tree[3] - 50), 1.0)
+    s.hold(film.frame_of("ed_3"), STEP)
+    s.click(film.frame_of("ed_3"), film.middle(edit_layout(record("ed_3"))))
+    s.hold(film.frame_of("ed_4"), OPENED)
+    s.click(film.frame_of("ed_4"), film.inside("ed_4", scenes.menu_item("ed_m4_0", "Edit Mode")))
+    s.hold(film.frame_of("ed_5"), LAST)
     mouse_film("layout_edit", film.frames, s.plan, FPS)
 
 
@@ -263,11 +263,11 @@ def solo_film() -> None:
     film, s = whole("so_0", ["so_0", "so_1"])
     grid = record("so_0")["GridView"][0]
     over = film.spot(grid[0] + grid[2] * 0.55, grid[1] + grid[3] * 0.45)
-    s.go(film.at("so_0"), over)
-    s.plan.append(s.plan[-1]._replace(frame=film.at("so_0"), start=over, seconds=KEY_LIT, lit=True))
-    s.hold(film.at("so_1"), LAST)
-    s.plan.append(s.plan[-1]._replace(frame=film.at("so_1"), seconds=KEY_LIT, lit=True))
-    s.hold(film.at("so_0"), LAST)
+    s.go(film.frame_of("so_0"), over)
+    s.plan.append(s.plan[-1]._replace(frame=film.frame_of("so_0"), start=over, seconds=KEY_LIT, lit=True))
+    s.hold(film.frame_of("so_1"), LAST)
+    s.plan.append(s.plan[-1]._replace(frame=film.frame_of("so_1"), seconds=KEY_LIT, lit=True))
+    s.hold(film.frame_of("so_0"), LAST)
     caps = {theme: {lit: key_cap("Space", lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
 
     def space(frame, theme, move, j, m):
@@ -281,11 +281,11 @@ def save_film() -> None:
     """The Toolbar's UI clicked, Save current clicked: UI 1 joins the saved arrangements; Gallery clicked: the window takes
     its arrangement."""
     film, s = whole("sv_0", ["sv_0", "sv_1", "sv_2", "sv_3"])
-    s.click(film.at("sv_0"), film.middle(next(b for b in record("sv_0")["_SectionButton"] if b[4] == "UI")))
-    s.hold(film.at("sv_1"), OPENED)
+    s.click(film.frame_of("sv_0"), film.middle(next(b for b in record("sv_0")["_SectionButton"] if b[4] == "UI")))
+    s.hold(film.frame_of("sv_1"), OPENED)
     save = next(b for b in record("sv_a_0")["QPushButton"] if b[4] == "Save current")
-    s.click(film.at("sv_1"), film.inside("sv_1", save))
-    s.hold(film.at("sv_2"), STEP)
-    s.click(film.at("sv_2"), film.inside("sv_2", preset_row("sv_b_0", GALLERY_NAME)))
-    s.hold(film.at("sv_3"), LAST)
+    s.click(film.frame_of("sv_1"), film.inside("sv_1", save))
+    s.hold(film.frame_of("sv_2"), STEP)
+    s.click(film.frame_of("sv_2"), film.inside("sv_2", preset_row("sv_b_0", GALLERY_NAME)))
+    s.hold(film.frame_of("sv_3"), LAST)
     mouse_film("layout_save", film.frames, s.plan, FPS)

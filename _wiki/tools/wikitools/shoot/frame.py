@@ -87,12 +87,12 @@ def bar_html(kind: str, title: str) -> str:
     return f'<div class="phone" style="display:block"><div class="status">12:00{BATTERY}</div><div class="tools"><div class="url" style="justify-content:center">111.222.333.444:8787</div></div></div>'
 
 
-def render(html: str, width: int, height: int, measure: str | None = None) -> tuple[Image.Image, float | None]:
+def render(html: str, width_css: int, height: int, measure: str | None = None) -> tuple[Image.Image, float | None]:
     """HTML drawn at 2x in Chromium; measure is a script whose number is returned with the picture."""
     with sync_playwright() as p:
         browser = p.chromium.launch()
         try:
-            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+            page = browser.new_page(viewport={"width": width_css, "height": height}, device_scale_factor=2)
             page.set_content(html)
             page.wait_for_timeout(150)
             image = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
@@ -107,21 +107,21 @@ def strip(kind: str, logical: int, title: str = "") -> Image.Image:
     return render(f"<style>{CSS}</style>{bar_html(kind, title)}", logical, TALL[kind])[0]
 
 
-def framed(shot: Image.Image, kind: str, logical: int, width: int, height: int | None = None, title: str = "") -> Image.Image:
-    """A shot below its bar, both reduced by the same factor. logical is the width the window had on the screen, width the width on the page; height cuts the whole."""
-    k = width * 2 / logical
-    bar = strip(kind, logical, title).resize((width * 2, round(TALL[kind] * k)), Image.LANCZOS)
-    page = shot.resize((width * 2, round(shot.height * width * 2 / shot.width)), Image.LANCZOS)
-    whole = Image.new("RGB", (width * 2, bar.height + page.height))
+def framed(shot: Image.Image, kind: str, logical: int, width_css: int, height: int | None = None, title: str = "") -> Image.Image:
+    """A shot below its bar, both reduced by the same factor. logical is the width the window had on the screen, width_css the width on the page; height cuts the whole."""
+    k = width_css * 2 / logical
+    bar = strip(kind, logical, title).resize((width_css * 2, round(TALL[kind] * k)), Image.LANCZOS)
+    page = shot.resize((width_css * 2, round(shot.height * width_css * 2 / shot.width)), Image.LANCZOS)
+    whole = Image.new("RGB", (width_css * 2, bar.height + page.height))
     whole.paste(bar, (0, 0))
     whole.paste(page, (0, bar.height))
     return whole.crop((0, 0, whole.width, min(whole.height, height * 2) if height else whole.height // 2 * 2))
 
 
-def phone(shot: Image.Image, logical: int, width: int, height: int) -> Image.Image:
+def phone(shot: Image.Image, logical: int, width_css: int, height: int) -> Image.Image:
     """The same inside the body of a phone, with round corners."""
     rim, radius = 10, 44
-    screen = framed(shot, "phone", logical, width, height - rim)
+    screen = framed(shot, "phone", logical, width_css, height - rim)
     body = Image.new("RGB", (screen.width + rim * 2, screen.height + rim * 2), "#08090a")
     m = Image.new("L", (screen.width * 4, screen.height * 4), 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, m.width - 1, m.height - 1), (radius - rim) * 4, fill=255)
@@ -129,7 +129,7 @@ def phone(shot: Image.Image, logical: int, width: int, height: int) -> Image.Ima
     return body
 
 
-def taskbar(width: int) -> tuple[Image.Image, float]:
+def taskbar(width_css: int) -> tuple[Image.Image, float]:
     """The right end of a Windows 11 taskbar (2x) with the Wafer icon, and the CSS x of the icon's middle."""
     s = TRAY_STROKE
     html = f"""<style>{TRAY_CSS}</style><div class="bar"><div class="b"><svg viewBox="0 0 16 16"><path {s} d="m4 10 4-4 4 4"/></svg></div>
@@ -138,7 +138,7 @@ def taskbar(width: int) -> tuple[Image.Image, float]:
 <svg viewBox="0 0 16 16"><path {s} d="M2.5 6h2.5l3.5-3v10L5 10H2.5zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>
 <svg viewBox="0 0 16 16"><rect {s} x="1.5" y="4.5" width="11.5" height="7" rx="1.5"/><path {s} d="M14.6 6.8v2.4"/><rect x="3" y="6" width="6.5" height="4" rx=".6" fill="#fff"/></svg></div>
 <div class="b clock"><span>12:00</span><span>2026/01/01</span></div></div>"""
-    return render(html, width, TASKBAR_HEIGHT, "(() => { const r = document.querySelector('.on').getBoundingClientRect(); return r.left + r.width / 2 })()")
+    return render(html, width_css, TASKBAR_HEIGHT, "(() => { const r = document.querySelector('.on').getBoundingClientRect(); return r.left + r.width / 2 })()")
 
 
 def folder_picker(name: str, title: str, folders: list[str], chosen: str | None = None) -> None:
@@ -199,10 +199,10 @@ def draw_window(name: str, title: str, place: tuple[str, ...], folders: list[str
     (SHOTS / f"{name}.json").write_text(json.dumps(measured), "utf-8")
 
 
-def viewer(name: str, width: int, height: int | None = None) -> Image.Image:
-    """A whole-window shot below the Viewer's title bar, width CSS px wide on the page."""
+def viewer(name: str, width_css: int, height: int | None = None) -> Image.Image:
+    """A whole-window shot below the Viewer's title bar, width_css wide on the page."""
     data = record(name)
-    return framed(load(name), "viewer", data["MainWindow"][0][2], width, height, data["title"])
+    return framed(load(name), "viewer", data["MainWindow"][0][2], width_css, height, data["title"])
 
 
 def web(name: str) -> tuple[Image.Image, int]:

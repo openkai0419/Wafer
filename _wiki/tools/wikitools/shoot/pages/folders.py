@@ -273,7 +273,7 @@ def manager_film() -> None:
     for k, target in enumerate(picker_clicks("dm_pick")):
         shown = film.add("dm_0", f"dm_pick_{k}")
         s.hold(shown, OPENED)
-        s.click(shown, film.at(f"dm_pick_{k}", target))
+        s.click(shown, film.point_in(f"dm_pick_{k}", target))
     added = film.add("dm_1")
     s.hold(added, STEP)
     s.click(added, film.middle(record("dm_1")["save_btn"][0]))

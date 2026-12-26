@@ -56,9 +56,9 @@ def allow_film() -> None:
     s.hold(window, FIRST)
     s.click(window, film.middle(button("wa_0", "Settings")))
     s.hold(local, OPENED)
-    s.click(local, film.at("wa_dlg0", record("wa_dlg0")["QComboBox"][0][:4]))
+    s.click(local, film.point_in("wa_dlg0", record("wa_dlg0")["QComboBox"][0][:4]))
     s.hold(every, SHOWN)
-    s.click(every, film.at("wa_dlg1", button("wa_dlg1", "Save & Restart")))
+    s.click(every, film.point_in("wa_dlg1", button("wa_dlg1", "Save & Restart")))
     restarting(film, s, "wa_0", FPS)
     mouse_film("webui_allow", film.frames, s.plan, FPS)
 

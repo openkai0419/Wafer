@@ -70,7 +70,7 @@ def add_box(name: str, key: str, b: dict) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 
 
-def at(name: str, key: str, dx: float | None = None, dy: float | None = None) -> tuple[int, int]:
+def point_in(name: str, key: str, dx: float | None = None, dy: float | None = None) -> tuple[int, int]:
     """A part of a desktop shot on its mat (2x px): its middle, or dx, dy CSS px from its top left."""
     x, y, w, h = record(name)["boxes"][key]
     return round((G + x + (w / 2 if dx is None else dx)) * 2), round((G + y + (h / 2 if dy is None else dy)) * 2)

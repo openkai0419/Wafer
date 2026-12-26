@@ -395,7 +395,7 @@ def test_related_pages_tie_panels_command_pages_and_the_extensions_whose_plugins
         "commands-widgets-ownview": ["panel-own", page],
         "panel-pad": [page],
     }
-    assert related.frames == {
+    assert related.plugin_cards == {
         page: {
             ("panel", "Pad View"): ["panel-pad"],
             ("command", "Widgets › OwnView (Grid)"): ["panel-own", "commands-widgets-ownview"],

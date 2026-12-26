@@ -130,10 +130,10 @@ def save(c: Image.Image, name: str) -> None:
     c.resize((c.width // 2, c.height // 2), Image.LANCZOS).save(MEDIA / f"{name}.webp", quality=94, method=6)
 
 
-def save_within(c: Image.Image, name: str, width: int) -> None:
-    """save() a 2x picture, first scaled down when it is wider than `width` CSS px."""
-    if c.width > width * 2:
-        c = c.resize((width * 2, round(c.height * width * 2 / c.width)), Image.LANCZOS)
+def save_within(c: Image.Image, name: str, width_css: int) -> None:
+    """save() a 2x picture, first scaled down when it is wider than `width_css`."""
+    if c.width > width_css * 2:
+        c = c.resize((width_css * 2, round(c.height * width_css * 2 / c.width)), Image.LANCZOS)
     save(c, name)
 
 
@@ -407,7 +407,7 @@ class Layers(Cut):
     def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int], grow: bool = False):
         super().__init__(first, box, size)
         self.grow = grow
-        self.width = self.cut.width + 4 * G  # of a frame, 2x px
+        self.width_2x = self.cut.width + 4 * G  # of a frame
         self.pictures: list[tuple[str, bool, str | None]] = []  # (shot, with its popups, a window laid over it)
         self.index: dict[str, int] = {}
 
@@ -418,7 +418,7 @@ class Layers(Cut):
         self.pictures.append((shot, popups, window))
         return self.index[key or shot]
 
-    def at(self, key: str) -> int:
+    def frame_of(self, key: str) -> int:
         return self.index[key]
 
     def popup_at(self, shot: str, k: int) -> tuple[int, int]:
@@ -453,7 +453,7 @@ class Layers(Cut):
     def window_at(self, name: str) -> tuple[int, int]:
         """Where a window laid over the cut (add's `window`) starts on the mat: in the middle, or WINDOW_TOP from the left
         when it is wider than the cut, cut at the cut's right (and bottom)."""
-        return max((self.width - load(name).width) // 2, (G + WINDOW_TOP) * 2), (G + WINDOW_TOP) * 2
+        return max((self.width_2x - load(name).width) // 2, (G + WINDOW_TOP) * 2), (G + WINDOW_TOP) * 2
 
     def in_window(self, name: str, b: list) -> tuple[int, int]:
         """The middle of a widget `b` (CSS px of the window `name` laid over the cut) on the mat."""
@@ -475,7 +475,7 @@ class Dialogs(Cut):
     def __init__(self, first: str, box: tuple[float, float, float, float], size: tuple[int, int] | None = None, top: int = 60):
         super().__init__(first, box, size)
         self.top = top
-        self.width = self.cut.width // 2
+        self.width_css = self.cut.width // 2
         self.offsets: dict[str, tuple[int, int]] = {}  # a popup's place from the top left of the window it opened from, 2x px
         self.pictures: list[tuple[str, tuple[str, ...], float]] = []  # (the window's shot, the windows over it, how far it faded)
 
@@ -497,7 +497,7 @@ class Dialogs(Cut):
             (ux, uy), (dx, dy) = self.dialog_at(over) if over is not None else self.spot(0, 0), self.offsets[name]
             return ux + dx, uy + dy
         if over is None:
-            return round((G + (self.width - w) / 2) * 2), (G + self.top) * 2
+            return round((G + (self.width_css - w) / 2) * 2), (G + self.top) * 2
         (ux, uy), (uw, uh) = self.dialog_at(over), (v // 2 for v in load(over).size)
         return round(ux + (uw - w) / 2 * 2), round(uy + (uh - h) / 2 * 2)  # CSS px halved, then 2x px
 
@@ -514,7 +514,7 @@ class Dialogs(Cut):
             out.append(frame)
         return out
 
-    def at(self, name: str, b: list, over: str | None = None) -> tuple[int, int]:
+    def point_in(self, name: str, b: list, over: str | None = None) -> tuple[int, int]:
         """The middle of a widget `b` of the window `name` (its CSS px), on the mat."""
         x, y = self.dialog_at(name, over)
         return round(x + (b[0] + b[2] / 2) * 2), round(y + (b[1] + b[3] / 2) * 2)

@@ -4,7 +4,7 @@ the slideshow, and the fingers on a phone."""
 from wikitools.shoot import webfilm
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import Move, Script, annotate, load, mouse_film, record
-from wikitools.shoot.webfilm import PHONE, add_box, at, matted, on_phone, opened, ring, snap
+from wikitools.shoot.webfilm import PHONE, add_box, matted, on_phone, opened, point_in, ring, snap
 
 SHOTS = ["web_screen", "web_show", "web_info", "web_folder", "web_search", "web_sort", "web_slideshow", "web_touch"]
 SCREEN = (880, 560)
@@ -226,11 +226,11 @@ def show_film() -> None:
     names = frames("web_show", 4)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "cell"))
+    s.click(0, point_in(names[0], "cell"))
     s.hold(1, 1.2)
-    s.click(1, at(names[1], "next"))
+    s.click(1, point_in(names[1], "next"))
     s.hold(2, 1.2)
-    s.click(2, at(names[2], "close"))
+    s.click(2, point_in(names[2], "close"))
     s.hold(3, 1.6)
     mouse_film("web_show", matted(names), s.plan)
 
@@ -239,11 +239,11 @@ def info_film() -> None:
     names = frames("web_info", 4)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "info"))
+    s.click(0, point_in(names[0], "info"))
     s.hold(1, 1.4)
-    s.click(1, at(names[1], "next"))
+    s.click(1, point_in(names[1], "next"))
     s.hold(2, 1.4)
-    s.click(2, at(names[2], "info"))
+    s.click(2, point_in(names[2], "info"))
     s.hold(3, 1.2)
     mouse_film("web_info", matted(names), s.plan)
 
@@ -252,7 +252,7 @@ def folder_film() -> None:
     names = frames("web_folder", 2)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "folder", dx=30))
+    s.click(0, point_in(names[0], "folder", dx=30))
     s.hold(1, 2.0)
     mouse_film("web_folder", matted(names), s.plan)
 
@@ -262,7 +262,7 @@ def search_film() -> None:
     names = frames("web_search", 4)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "search", dx=40))
+    s.click(0, point_in(names[0], "search", dx=40))
     for i in (1, 2, 3):
         s.hold(i, 0.5 if i < 3 else 2.0)
     mouse_film("web_search", matted(names), s.plan)
@@ -272,9 +272,9 @@ def sort_film() -> None:
     names = frames("web_sort", 3)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "sort"))
+    s.click(0, point_in(names[0], "sort"))
     s.hold(1, 1.4)
-    s.click(1, at(names[1], "order"))
+    s.click(1, point_in(names[1], "order"))
     s.hold(2, 1.8)
     mouse_film("web_sort", matted(names), s.plan)
 
@@ -283,9 +283,9 @@ def slideshow_film() -> None:
     names = frames("web_slideshow", 5)
     s = Script(rest(names[0]))
     s.hold(0, 1.0)
-    s.click(0, at(names[0], "menu"))
+    s.click(0, point_in(names[0], "menu"))
     s.hold(1, 0.6)
-    s.click(1, at(names[1], "start"))
+    s.click(1, point_in(names[1], "start"))
     away = rest(names[0])
     s.go(2, away)
     s.hold(2, 1.4)

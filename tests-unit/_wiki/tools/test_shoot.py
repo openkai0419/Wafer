@@ -707,7 +707,7 @@ def test_a_window_laid_over_a_cut_stands_in_its_middle_or_from_its_left_when_wid
     shots(tmp_path, monkeypatch, main=(300, 200), opened=(width, 80))
     film = compose.Layers("main", (0, 0, 300, 200), (300, 200))
     G, top = compose.G, compose.WINDOW_TOP
-    x = (film.width - width * 2) // 2 if left == "middle" else (G + top) * 2
+    x = (film.width_2x - width * 2) // 2 if left == "middle" else (G + top) * 2
     assert film.window_at("opened") == (x, (G + top) * 2)
 
 

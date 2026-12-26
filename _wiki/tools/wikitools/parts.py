@@ -167,12 +167,12 @@ def element(tag, children, **attrs):
 
 
 class Converter:
-    def __init__(self, page, source, media, pages, frames=None):
+    def __init__(self, page, source, media, pages, plugin_cards=None):
         self.page = page
         self.lines = source.splitlines()
         self.media = media
         self.pages = pages
-        self.frames = frames or {}
+        self.plugin_cards = plugin_cards or {}
         self.kind = ""
 
     def fail(self, needle, reason):
@@ -342,7 +342,7 @@ class Converter:
 
         Every page goes through here, so a ### is always a plugin's frame: the extension pages name a plugin with its
         Plugin Manager row (Widgets › Video (Grid)), and a page of another kind has no ###. The frame takes its related
-        cards by that name (frames, from lists.related_pages)."""
+        cards by that name (plugin_cards, from lists.related_pages)."""
         ident, title, default = self.heading(node), node.text(), node.get("data-default")
         attrs = [("id", ident), ("class", PLUGIN)] + [(k, node.get(k)) for k in ("data-alias",) if node.get(k) is not None]
         node.attrs = []
@@ -352,7 +352,7 @@ class Converter:
             node.children.append(element("small", [f"初期設定 {default}"], class_="default"))
         section = element("section", [node])
         section.attrs = attrs
-        if related := self.frames.get((self.kind, title)):
+        if related := self.plugin_cards.get((self.kind, title)):
             section.children.append(related)
         return section, (ident, title, SUB)
 
@@ -476,12 +476,12 @@ def section_html(node):
     return f"{open_tag(node)}{inner}\n</section>"
 
 
-def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str], frames: Mapping[tuple[str, str], str] | None = None) -> Body:
-    """`frames`: by (kind heading, plugin name), the cards a plugin's frame shows under its name."""
+def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str], plugin_cards: Mapping[tuple[str, str], str] | None = None) -> Body:
+    """`plugin_cards`: by (kind heading, plugin name), the cards a plugin's frame shows under its name."""
     md = markdown.Markdown(extensions=["meta", "attr_list", "fenced_code", "tables", "md_in_html", ImageMarkerExtension()])
     html = md.convert(text)
     meta = {key: " ".join(values) for key, values in md.Meta.items()}
-    converter = Converter(page, text, media, pages, frames)
+    converter = Converter(page, text, media, pages, plugin_cards)
     if "title" not in meta:
         raise WikiError(f"{page}:1: missing title")
     nodes, toc = converter.sections(parse(html))

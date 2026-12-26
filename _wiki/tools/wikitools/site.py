@@ -229,11 +229,11 @@ def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, 
 
     related = lists.related_pages(app_lists, panels)
     page_cards = {page: html for page, targets in related.pages.items() if page in nav and (html := block(targets))}
-    frame_cards = {
-        page: {(lists.kind_title(kind), name): html for (kind, name), targets in frames.items() if (html := block(targets))}
-        for page, frames in related.frames.items()
+    plugin_cards = {
+        page: {(lists.kind_title(kind), name): html for (kind, name), targets in by_plugin.items() if (html := block(targets))}
+        for page, by_plugin in related.plugin_cards.items()
     }
-    return page_cards, frame_cards
+    return page_cards, plugin_cards
 
 
 def pagers(order: list[str], stubs: set[str], names: dict[str, tuple[str, str]]) -> dict[str, str]:
@@ -361,7 +361,7 @@ def render(root: Path, version: str | None = None) -> Site:
     command_pages = lists.command_pages(app_lists)
     inputs = lists.default_inputs(root.parent) if command_pages.keys() & page_ids else {}
     panels = lists.load_panels(root)
-    cards, frame_cards = related_cards(app_lists, panels, {leaf.page: (leaf, trail) for leaf, trail in entries})
+    cards, plugin_cards = related_cards(app_lists, panels, {leaf.page: (leaf, trail) for leaf, trail in entries})
     notes = lists.load_notes(root, app_lists)
     bodies: dict[str, Body] = {}
     stubs: set[str] = set()
@@ -376,7 +376,7 @@ def render(root: Path, version: str | None = None) -> Site:
             bodies[leaf.page] = Body(command_pages[leaf.page].ja, "", "", html, toc)
             generated.add(leaf.page)
         elif source.is_file():
-            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8-sig"), media, page_ids, frame_cards.get(leaf.page))
+            bodies[leaf.page] = render_body(leaf.page, source.read_text("utf-8-sig"), media, page_ids, plugin_cards.get(leaf.page))
         else:
             bodies[leaf.page] = Body(leaf.ja, "", "", "", [])
             stubs.add(leaf.page)

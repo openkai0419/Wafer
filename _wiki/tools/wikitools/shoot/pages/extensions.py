@@ -95,7 +95,7 @@ def settings_film() -> None:
     s.click(checked, film.middle(data["save_btn"][0]))
     ask = film.add("ext_1", "ext_ask")
     s.hold(ask, OPENED)
-    s.click(ask, film.at("ext_ask", next(b for b in record("ext_ask")["QPushButton"] if b[4] == "Restart")))
+    s.click(ask, film.point_in("ext_ask", next(b for b in record("ext_ask")["QPushButton"] if b[4] == "Restart")))
     restarting(film, s, "ext_1", FPS)
     mouse_film("plugin_settings", film.frames, s.plan, FPS)
 

@@ -441,7 +441,7 @@ class Related:
     CommandPlugins and PanelPlugins, the panel and command page of what the plugin adds."""
 
     pages: dict[str, list[str]]
-    frames: dict[str, dict[tuple[str, str], list[str]]]
+    plugin_cards: dict[str, dict[tuple[str, str], list[str]]]
 
 
 def plugin_menu(name: str) -> str:
@@ -463,7 +463,7 @@ def related_pages(lists: AppLists, panels: list[dict]) -> Related:
     panel_pages = {p["app"]: PANEL_PAGE.format(p["page"]) for p in panels}
     by_plugin = {entry["plugin"]: panel_pages.get(entry["id"]) for entry in lists.panels if entry.get("plugin")}
     extensions: dict[str, set[str]] = {}
-    frames: dict[str, dict[tuple[str, str], list[str]]] = {}
+    plugin_cards: dict[str, dict[tuple[str, str], list[str]]] = {}
     for plugin in lists.plugins:
         kind, name, extension = plugin["kind"], plugin["name"], plugin["extension"]
         if not extension or kind not in (PLUGIN_KIND_COMMAND, PLUGIN_KIND_PANEL):
@@ -473,14 +473,14 @@ def related_pages(lists: AppLists, panels: list[dict]) -> Related:
             what = f"the menu {plugin_menu(name)}" if kind == PLUGIN_KIND_COMMAND else "its panel"
             raise WikiError(f"{LISTS_FILE}: the {kind_title(kind)} {name} of {extension} adds {what}, which has no page")
         unit = units.setdefault(page, [page])
-        frames.setdefault(EXTENSION_PAGE.format(extension), {})[(kind, name)] = unit
+        plugin_cards.setdefault(EXTENSION_PAGE.format(extension), {})[(kind, name)] = unit
         for member in unit:
             extensions.setdefault(member, set()).add(extension)
     pages: dict[str, list[str]] = {}
     for page, unit in units.items():
         found = [EXTENSION_PAGE.format(e) for e in EXTENSIONS if e in extensions.get(page, ())]
         pages[page] = [member for member in unit if member != page] + found
-    return Related(pages, frames)
+    return Related(pages, plugin_cards)
 
 
 def link_title(entry: CommandPage) -> tuple[str, str]:

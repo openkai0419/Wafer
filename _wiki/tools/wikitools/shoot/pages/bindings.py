@@ -443,11 +443,11 @@ def command_steps(film: Layers, s: Script, prefix: str, first: int, path: tuple[
     for k, text in enumerate(path):
         shot = f"{prefix}_{first + k}"
         s.hold(film.add(shot), OPENED)
-        s.go(film.at(shot), film.inside(shot, scenes.menu_item(f"{prefix}_c_0" if k == 0 else f"{prefix}_c{k - 1}_0", text), k=k + 1))
+        s.go(film.frame_of(shot), film.inside(shot, scenes.menu_item(f"{prefix}_c_0" if k == 0 else f"{prefix}_c{k - 1}_0", text), k=k + 1))
     shot = f"{prefix}_{first + len(path)}"
     s.hold(film.add(shot), OPENED)
     last = f"{prefix}_c{len(path) - 1}_0" if path else f"{prefix}_c_0"
-    s.click(film.at(shot), film.inside(shot, scenes.menu_item(last, item), k=len(path) + 1))
+    s.click(film.frame_of(shot), film.inside(shot, scenes.menu_item(last, item), k=len(path) + 1))
     return film.add(f"{prefix}_{first + len(path) + 1}")
 
 
@@ -459,7 +459,7 @@ def in_dialog(film: Layers, shot: str, dialog: str, kind: str, text: str) -> tup
 def ok(film: Layers, s: Script, prefix: str, last: int, end: str) -> None:
     """OK clicked in the binding window of shot <prefix>_<last>: it shuts (shot `end`)."""
     shot = f"{prefix}_{last}"
-    s.click(film.at(shot), in_dialog(film, shot, f"{prefix}_d{last}", "QPushButton", "OK"))
+    s.click(film.frame_of(shot), in_dialog(film, shot, f"{prefix}_d{last}", "QPushButton", "OK"))
     s.hold(film.add(end), LAST)
 
 
@@ -467,10 +467,10 @@ def scrolling(film: Layers, s: Script, prefix: str, first: int, scrolled: int) -
     """The list of buttons of the Mouse Bindings scrolled from shot `first` to shot `scrolled`; returns `scrolled`."""
     s.hold(film.add(f"{prefix}_{first}"), STEP)
     scroll = box_of(record(f"{prefix}_d{first}"), "QScrollArea", "")
-    s.go(film.at(f"{prefix}_{first}"), film.inside(f"{prefix}_{first}", scroll))
+    s.go(film.frame_of(f"{prefix}_{first}"), film.inside(f"{prefix}_{first}", scroll))
     for k in range(first + 1, scrolled + 1):
         s.hold(film.add(f"{prefix}_{k}"), SCROLLED)
-    s.hold(film.at(f"{prefix}_{scrolled}"), STEP)
+    s.hold(film.frame_of(f"{prefix}_{scrolled}"), STEP)
     return scrolled
 
 
@@ -481,9 +481,9 @@ def mouse_bindings_film() -> None:
     film, s = whole("ms_0")
     menu_steps(film, s, "ms", "Mouse Binding Window")
     s.hold(film.add("ms_3"), STEP)
-    s.click(film.at("ms_3"), in_dialog(film, "ms_3", "ms_d3", "QListWidgetItem", ACTION))
+    s.click(film.frame_of("ms_3"), in_dialog(film, "ms_3", "ms_d3", "QListWidgetItem", ACTION))
     scrolling(film, s, "ms", 4, scrolled)
-    s.click(film.at(f"ms_{scrolled}"), in_dialog(film, f"ms_{scrolled}", f"ms_d{scrolled}", "QPushButton", MODIFIER))
+    s.click(film.frame_of(f"ms_{scrolled}"), in_dialog(film, f"ms_{scrolled}", f"ms_d{scrolled}", "QPushButton", MODIFIER))
     after = command_steps(film, s, "ms", scrolled + 1, MOUSE_PATH, MOUSE_ITEM)
     s.hold(after, STEP)
     ok(film, s, "ms", last, "ms_end")
@@ -538,17 +538,17 @@ def key_film() -> None:
     film, s = whole("ky_0")
     menu_steps(film, s, "ky", "Key Binding Window")
     s.hold(film.add("ky_3"), STEP)
-    s.click(film.at("ky_3"), in_dialog(film, "ky_3", "ky_d3", "QPushButton", "Add New"))
+    s.click(film.frame_of("ky_3"), in_dialog(film, "ky_3", "ky_d3", "QPushButton", "Add New"))
     s.hold(film.add("ky_4"), OPENED)
-    press(s, film.at("ky_4"))
+    press(s, film.frame_of("ky_4"))
     s.hold(film.add("ky_5"), STEP)
-    s.click(film.at("ky_5"), film.inside("ky_5", box_of(record("ky_i5"), "QPushButton", "OK"), k=1))
+    s.click(film.frame_of("ky_5"), film.inside("ky_5", box_of(record("ky_i5"), "QPushButton", "OK"), k=1))
     after = command_steps(film, s, "ky", 6, KEY_PATH, KEY_ITEM)
     s.hold(after, STEP)
     ok(film, s, "ky", last, "ky_end")
     grid = record("ky_end")["GridView"][0]
-    s.go(film.at("ky_end"), film.spot(grid[0] + grid[2] * 0.5, grid[1] + grid[3] * 0.4))
-    press(s, film.at("ky_end"))
+    s.go(film.frame_of("ky_end"), film.spot(grid[0] + grid[2] * 0.5, grid[1] + grid[3] * 0.4))
+    press(s, film.frame_of("ky_end"))
     s.hold(film.add("ky_key"), LAST)
     write("bind_key", film, s, KEY)
 
@@ -559,12 +559,12 @@ def search_film() -> None:
     last = record("sr")["last"]
     film, s = whole("sr_0")
     s.hold(film.add("sr_0"), FIRST)
-    s.click(film.at("sr_0"), in_dialog(film, "sr_0", "sr_d0", "QPushButton", "Search Command"))
+    s.click(film.frame_of("sr_0"), in_dialog(film, "sr_0", "sr_d0", "QPushButton", "Search Command"))
     after = command_steps(film, s, "sr", 1, SEARCH_PATH, SEARCH_ITEM)
     s.hold(after, LAST)
     s.click(after, in_dialog(film, f"sr_{last}", f"sr_d{last}", "QPushButton", "Search Command"))
     s.hold(film.add("sr_unset"), OPENED)
-    s.click(film.at("sr_unset"), film.inside("sr_unset", scenes.menu_item("sr_u_0", UNSET), k=1))
+    s.click(film.frame_of("sr_unset"), film.inside("sr_unset", scenes.menu_item("sr_u_0", UNSET), k=1))
     s.hold(film.add("sr_back"), LAST)
     write("bind_search", film, s)
 
@@ -574,7 +574,7 @@ def filter_film() -> None:
     film, s = whole("fl_0")
     s.hold(film.add("fl_0"), FIRST)
     for k, (text, main) in enumerate(((FILTER_MOD, False), (FILTER_KEY, True), (ALL, True), (ALL, False))):
-        s.click(film.at(f"fl_{k}"), film.inside(f"fl_{k}", list_item(record(f"fl_d{k}"), text, main)))
+        s.click(film.frame_of(f"fl_{k}"), film.inside(f"fl_{k}", list_item(record(f"fl_d{k}"), text, main)))
         s.hold(film.add(f"fl_{k + 1}"), LAST if k in (1, 3) else STEP)
     write("bind_filter", film, s)
 
@@ -587,27 +587,27 @@ def option_film() -> None:
     menu = 2 + len(OPTION_PATH) + 1  # the shot of the last menu of OPTION_PATH
     film, s = whole("op_0")
     s.hold(film.add("op_0"), FIRST)
-    s.click(film.at("op_0"), in_dialog(film, "op_0", "op_d0", "QPushButton", "Add New"))
+    s.click(film.frame_of("op_0"), in_dialog(film, "op_0", "op_d0", "QPushButton", "Add New"))
     s.hold(film.add("op_1"), OPENED)
-    press(s, film.at("op_1"))
+    press(s, film.frame_of("op_1"))
     s.hold(film.add("op_2"), STEP)
-    s.click(film.at("op_2"), film.inside("op_2", box_of(record("op_i2"), "QPushButton", "OK"), k=1))
+    s.click(film.frame_of("op_2"), film.inside("op_2", box_of(record("op_i2"), "QPushButton", "OK"), k=1))
     for k, text in enumerate(OPTION_PATH):
         shot = f"op_{3 + k}"
         s.hold(film.add(shot), OPENED)
-        s.go(film.at(shot), film.inside(shot, scenes.menu_item("op_c_0" if k == 0 else f"op_c{k - 1}_0", text), k=k + 1))
+        s.go(film.frame_of(shot), film.inside(shot, scenes.menu_item("op_c_0" if k == 0 else f"op_c{k - 1}_0", text), k=k + 1))
     s.hold(film.add(f"op_{menu}"), OPENED)
-    s.click(film.at(f"op_{menu}"), film.inside(f"op_{menu}", square(f"op_c{len(OPTION_PATH) - 1}_0", OPTION_ITEM), k=len(OPTION_PATH) + 1))
+    s.click(film.frame_of(f"op_{menu}"), film.inside(f"op_{menu}", square(f"op_c{len(OPTION_PATH) - 1}_0", OPTION_ITEM), k=len(OPTION_PATH) + 1))
     layer = len(OPTION_PATH) + 2  # the options, over the window and the menus
     s.hold(film.add(f"op_{menu + 1}"), OPENED)
-    s.click(film.at(f"op_{menu + 1}"), film.inside(f"op_{menu + 1}", record(f"op_o{menu + 1}")["QSpinBox"][0], k=layer))
+    s.click(film.frame_of(f"op_{menu + 1}"), film.inside(f"op_{menu + 1}", record(f"op_o{menu + 1}")["QSpinBox"][0], k=layer))
     s.hold(film.add(f"op_{menu + 2}"), STEP)
-    s.click(film.at(f"op_{menu + 2}"), film.inside(f"op_{menu + 2}", box_of(record(f"op_o{menu + 2}"), "QPushButton", "Apply"), k=layer))
+    s.click(film.frame_of(f"op_{menu + 2}"), film.inside(f"op_{menu + 2}", box_of(record(f"op_o{menu + 2}"), "QPushButton", "Apply"), k=layer))
     s.hold(film.add(f"op_{last}"), STEP)
     ok(film, s, "op", last, "op_end")
     grid = record("op_end")["GridView"][0]
-    s.go(film.at("op_end"), film.spot(grid[0] + grid[2] * 0.5, grid[1] + grid[3] * 0.4))
-    press(s, film.at("op_end"))
+    s.go(film.frame_of("op_end"), film.spot(grid[0] + grid[2] * 0.5, grid[1] + grid[3] * 0.4))
+    press(s, film.frame_of("op_end"))
     s.hold(film.add("op_key"), LAST)
     write("bind_option", film, s, OPTION_CAPS)
 
@@ -618,13 +618,13 @@ def override_film() -> None:
     last = record("ov")["last"]
     film, s = whole("ov_0")
     s.hold(film.add("ov_0"), FIRST)
-    s.click(film.at("ov_0"), in_dialog(film, "ov_0", "ov_d0", "QListWidgetItem", OVERRIDDEN))
+    s.click(film.frame_of("ov_0"), in_dialog(film, "ov_0", "ov_d0", "QListWidgetItem", OVERRIDDEN))
     s.hold(film.add("ov_1"), STEP)
-    s.click(film.at("ov_1"), in_dialog(film, "ov_1", "ov_d1", "QToolButton", "Override"))
+    s.click(film.frame_of("ov_1"), in_dialog(film, "ov_1", "ov_d1", "QToolButton", "Override"))
     s.hold(film.add("ov_2"), OPENED)
-    s.click(film.at("ov_2"), film.inside("ov_2", scenes.menu_item("ov_s_0", SCOPE), k=1))
+    s.click(film.frame_of("ov_2"), film.inside("ov_2", scenes.menu_item("ov_s_0", SCOPE), k=1))
     s.hold(film.add("ov_3"), STEP)
-    s.click(film.at("ov_3"), in_dialog(film, "ov_3", "ov_d3", "QPushButton", SCOPE))
+    s.click(film.frame_of("ov_3"), in_dialog(film, "ov_3", "ov_d3", "QPushButton", SCOPE))
     after = command_steps(film, s, "ov", 4, SCOPE_PATH, SCOPE_ITEM)
     s.hold(after, STEP)
     ok(film, s, "ov", last, "ov_end")
@@ -635,9 +635,9 @@ def delete_film() -> None:
     """The Key Bindings: DELETED clicked, Delete clicked in its section, OK clicked."""
     film, s = whole("dl_0")
     s.hold(film.add("dl_0"), FIRST)
-    s.click(film.at("dl_0"), in_dialog(film, "dl_0", "dl_d0", "QListWidgetItem", DELETED))
+    s.click(film.frame_of("dl_0"), in_dialog(film, "dl_0", "dl_d0", "QListWidgetItem", DELETED))
     s.hold(film.add("dl_1"), STEP)
-    s.click(film.at("dl_1"), in_dialog(film, "dl_1", "dl_d1", "QToolButton", "Delete"))
+    s.click(film.frame_of("dl_1"), in_dialog(film, "dl_1", "dl_d1", "QToolButton", "Delete"))
     s.hold(film.add("dl_2"), STEP)
     ok(film, s, "dl", 2, "dl_end")
     write("bind_delete", film, s)

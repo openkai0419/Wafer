@@ -1,2 +1,32 @@
 # Widgets › Folder Manager のページ（commands-widgets-folder-manager）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "Folder Manager Panel でフォルダを絞り込み・選択するコマンドです。" }
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "Folder Manager Panel で、ルールに合って印の付いたフォルダを選択したり、表示を切り替えたりするコマンドです。" }
+
+["folder_manager.select_matches"]
+ja = """
+[Folder Manager Panel](panel-folder-manager.md) で、ルールに合って印の付いたフォルダを、すべて選択します。閉じたフォルダの中にあるときは、そのフォルダを開いて選択します。
+
+フォルダを選択しているときは、そのフォルダの中（選択したフォルダも含む）だけが対象です。Folder Manager Panel が表示されていないときは、自動で表示してから選択します。
+"""
+
+["folder_manager.matches_only"]
+ja = """
+Folder Manager Panel に、ルールに合って印の付いたフォルダと、それが入っている上の階層のフォルダだけを表示します。もう一度 **Matches only** を選択すると、すべてのフォルダの表示に戻ります。
+
+Folder Manager Panel が表示されていないときは、自動で表示してから切り替えます。
+"""
+
+["folder_manager.collapse_all"]
+ja = """
+Folder Manager Panel で開いているフォルダを、すべて閉じます。
+
+Folder Manager Panel が表示されていないときは、自動で表示してから閉じます。
+"""
+
+["folder_manager.auto_select_foldertree"]
+ja = """
+Folder Manager Panel で選択したフォルダを、Folder Tree Panel でも自動で選択するかを切り替えます。オンの間は、Folder Manager Panel で選択するフォルダを変えるたびに、GridViewer Panel にそのフォルダのファイルが表示されます。
+
+自動で選択されるのは、Folder Manager Panel と Folder Tree Panel で、同じデータベースを選択しているときだけです。Folder Manager Panel が表示されていないときは、自動で表示してから切り替えます。
+"""

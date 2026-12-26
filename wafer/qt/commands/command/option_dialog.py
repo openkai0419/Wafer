@@ -5,10 +5,10 @@ from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from PySide6 import QtWidgets
 from ....core.lang.manager import t
-from ....core.logs import AppLogger
 from ...common.dpi import dpix
 from ...common.icon_engine import themed_icon
 from .core import RegisteredCommand
+from .failure import report_command_failure
 from .state import CommandOptionStore
 
 QT_INT_MAX = 2147483647
@@ -224,7 +224,7 @@ class CommandOptionsDialog(QtWidgets.QDialog):
             if callable(self._execute_callback):
                 self._execute_callback(values)
         except Exception as e:
-            AppLogger.warning("Failed to execute command from dialog", exc=e)
+            report_command_failure(self.command.meta.id, e, source=self)
 
     def _on_reset_defaults(self):
         for param in self.command.meta.params:
@@ -253,7 +253,7 @@ class CommandOptionsDialog(QtWidgets.QDialog):
             if callable(self._execute_callback):
                 self._execute_callback(values)
         except Exception as e:
-            AppLogger.warning("Failed to execute command from dialog", exc=e)
+            report_command_failure(self.command.meta.id, e, source=self)
             return
         self._did_save = True
         self.accept()

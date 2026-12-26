@@ -8,6 +8,7 @@ from ....core.profiling import profiler
 from ...theme import ThemeManager
 from .core import COMMAND_MENU_MARKER, CommandMeta, CommandRegistry, MenuAction, call_with_matching_args, persistent_args
 from .context import CommandContext
+from .failure import report_command_failure
 from ....core.logs import AppLogger
 from .payload import CommandPayload
 from .state import CommandOptionStore
@@ -128,7 +129,7 @@ class CommandMenuBuilder:
         try:
             Command.invoke(name, ctx=ctx, parent=parent)
         except Exception as e:
-            AppLogger.warning(f"Failed to execute command '{name}'", exc=e)
+            report_command_failure(name, e, source=parent)
 
     def execute_action(self, action: MenuAction, parent: QtWidgets.QWidget | None, checked: bool | None = None, *, seed_ctx: CommandContext | None = None):
         if not callable(action.func):
@@ -139,7 +140,7 @@ class CommandMenuBuilder:
         try:
             call_with_matching_args(action.func, {"ctx": ctx, "checked": checked})
         except Exception as e:
-            AppLogger.warning(f"Failed to execute menu action '{action.path}'", exc=e)
+            report_command_failure(action.path, e, source=parent, name=t(action.display) if action.translate else action.display)
 
     @profiler.profile
     def _show_options(self, command_name: str, parent: QtWidgets.QWidget, selection_callback: Callable[[Any], None] | None = None, *, seed_ctx: CommandContext | None = None):

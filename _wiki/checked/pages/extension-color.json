@@ -1,14 +1,14 @@
 {
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "color_panel はまとまりを加えるのではなく色見本で表示する、に 23・46 行を直した。クリックで絞り込む動きは 53・54・67 行のとおり",
  "files": {
   "extensions/color/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
   "extensions/color/_color.py": "3e261a47ccf630d02719db393a203f43546a323e",
   "extensions/color/_qt_settings.py": "c172a890274161520a1f65521f968d7d2d7eb70a",
   "extensions/color/collector.py": "2241ada7fb4b886d2e175af6bce0d04b59a38556",
-  "extensions/color/commands.py": "39afd1f5b84c022a8d91cc0abda7dccc2842ba43",
+  "extensions/color/commands.py": "5538719c5cd102ba113308752af9a612f4068165",
   "extensions/color/filter.py": "126382e90e115d01ee9ddc80947752955d0297ce",
   "extensions/color/panel.py": "942aa5356280d213e18d908bcf23f068ac32b1d6",
   "extensions/color/settings.py": "efb35d8782fba4fc9bdadbc54de78a567f0037f0",
-  "extensions/color/widget.py": "91ec7cf7e5a7ea5ddbf2ef23088bff24eaebe53a"
+  "extensions/color/widget.py": "7d8684fd516b04bd301f369fb4b2f409af978d0f"
  }
 }

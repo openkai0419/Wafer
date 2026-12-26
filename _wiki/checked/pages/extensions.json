@@ -14,7 +14,7 @@
   "extensions/video/viewer.py",
   "extensions/animated/viewer.py"
  ],
- "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "reason": "readme_summary.py は前からあるファイル。行の名前と種類の並びは撮り直した画像に写っている",
  "files": {
   "extensions/animated/viewer.py": "b4f8d42f3032188705d2c55176c0aa03208f3d50",
   "extensions/image/loader.py": "0dabbc02b91207de6eefc6cf377b1596178c6a0e",
@@ -23,6 +23,7 @@
   "wafer/builtins/plugin_manager/badge_texts.py": "020061df41fbda77996ec1e4114cbaaebf7c403d",
   "wafer/builtins/plugin_manager/collectors_tab.py": "0ec34ea09880ce6004c5d8192d169392e0bc7f8d",
   "wafer/builtins/plugin_manager/extensions_tab.py": "811055ee20c6b480d23785db1fdc97c9e25b9366",
+  "wafer/builtins/plugin_manager/readme_summary.py": "49d50d40bd7017313a0d3519ad4a386a17da4a5c",
   "wafer/builtins/plugin_manager/viewers_tab.py": "beba12a7d0e0f81e725a39074fd90b53e7f8577a",
   "wafer/builtins/plugin_manager/widget.py": "0c2b6cea59db34751fdacbce56ee80637c8bc67f",
   "wafer/plugin/badges.py": "e30d8cc0b1d1d409495d43a359cd3b0bf49c1baa",

@@ -1,0 +1,4 @@
+{
+ "reason": "Autoplay on Hover オフでスクロールしても再生しない、外から戻ると再開。extension-video 46・49 行のとおり",
+ "blob": "b3526014cd1697428a0711f85a9e1d99a552b636"
+}

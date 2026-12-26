@@ -13,10 +13,10 @@
   "wafer/app/indexer/watch/setting_watcher.py",
   "wafer/app/indexer/scanner.py"
  ],
- "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "reason": "除外を解除したときの収集し直しと、除外したファイルの消去が確実になった。37・41・71・73 行は新しい動きのとおり（Lock も消えることも書いてある）",
  "files": {
   "wafer/app/indexer/runtime/progress_aggregator.py": "1f4fbe334538cee15fbdeb1e4fbb79858579a16d",
-  "wafer/app/indexer/scanner.py": "cca08ac09759b87b85740f1603d4dc3887322366",
+  "wafer/app/indexer/scanner.py": "20c5bb10effbb0f8d7616a6594f3abf15b96d9de",
   "wafer/app/indexer/watch/setting_watcher.py": "a607148daad52593821f11745a8d08ebc19e3670",
   "wafer/app/viewer/mainwindow.py": "414c88f2b7da79aa16c45f9e881ebbbe65b65d07",
   "wafer/app/viewer/widgets/combo_with_buttons.py": "52e5cd293b5dfc120ccc24fb11e41c61a909b53b",

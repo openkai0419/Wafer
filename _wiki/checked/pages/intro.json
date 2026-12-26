@@ -2,8 +2,8 @@
  "code": [
   "main.py"
  ],
- "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "reason": "使われていない --no-browser が消えただけで、ページに関係しない",
  "files": {
-  "main.py": "bb8915d62a3fde30398eb330857e83c0ebf21910"
+  "main.py": "1080edd90cc0653632d13dbd6ec33b23094dd415"
  }
 }

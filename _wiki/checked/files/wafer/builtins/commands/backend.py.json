@@ -1,0 +1,4 @@
+{
+ "reason": "WebUI のウィンドウの Open Browser が無くなった。ページはもう書いておらず、一覧は app.json から作る",
+ "blob": "26e770595cc9be4fe5c92e14a5eb6ac19c2b505a"
+}

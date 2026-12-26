@@ -16,9 +16,10 @@
   "wafer/builtins/plugin_manager/readme_summary.py",
   "wafer/builtins/updater/plan.py"
  ],
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "readme_summary の要約は 132 行のとおり。failure.py は共通化だけで、117 行のログの文は同じ",
  "files": {
   "wafer/builtins/plugin_manager/extensions_tab.py": "811055ee20c6b480d23785db1fdc97c9e25b9366",
+  "wafer/builtins/plugin_manager/readme_summary.py": "49d50d40bd7017313a0d3519ad4a386a17da4a5c",
   "wafer/builtins/updater/plan.py": "fa70e171badb02fbd62adfec5457eb3466a41d35",
   "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",
   "wafer/core/logs.py": "a7f5916bb69f024e08b204420d74db9ff7bb861e",
@@ -29,7 +30,7 @@
   "wafer/plugin/settings.py": "60ec0bd3ea1e443c6f34725862665aa870d161ba",
   "wafer/qt/commands/command/context.py": "63f834dd7e78e7857c640652cbdadebbe91f9d01",
   "wafer/qt/commands/command/core.py": "27698c592f6b057fd398b4ae80eb36393fe9d016",
-  "wafer/qt/commands/command/failure.py": "7b9f664a41d2e5d0bfaa35c97ace95ca18ec04bf",
+  "wafer/qt/commands/command/failure.py": "e258fe282e9edb3c1b68a7edac6dc601d70c3f54",
   "wafer/qt/commands/command/menu.py": "0bafaa413a93cdd596232cae91445bcd5441c1df",
   "wafer/qt/common/notifier.py": "f3e430e4e4a3fbefc3df009c5526c329795da311"
  }

@@ -22,6 +22,13 @@ STOP_UNWRITTEN = True  # every page is written: stubs and missing descriptions f
 PLUGINS_SECTION = "plugins"
 BUILTIN = "組み込み"
 ALWAYS_ON = "いつもオン"
+# Built-in plugins the reader sees nowhere: the Search Panel's ＋ menu leaves them out (search_container.py
+# _available_filter_classes) and Plugin Manager lists only the plugins of extensions. Any other built-in filter fails.
+TABLE_LEFT_OUT = {
+    ("filter", "directory"): "narrows to the folders chosen in Folder Tree Panel",
+    ("filter", "Contained Files"): "drops the files inside ZIP files when Query › Include Contained/Virtual Files is off",
+    ("filter", "source_children"): "lists the files inside one ZIP file for FileViewer Panel",
+}
 RULE_LISTS_OLD = "一覧が今のアプリと違う（scripts/wiki.py lists で読み直す）"
 RULE_TABLE_MISSING = "種類のページの表に無いプラグイン"
 RULE_TABLE_EXTRA = "アプリに無いプラグインの行"
@@ -45,8 +52,8 @@ def check_lists_current(saved: lists.AppLists, live: lists.AppLists) -> list[Fin
     return found
 
 
-def table_rows(body) -> dict[str, tuple[str, str]]:
-    """Plugin name -> (extension or 組み込み, default) of the rows of the table under the heading {#plugins}."""
+def table_rows(body) -> dict[tuple[str, str], str]:
+    """(plugin name, extension or 組み込み) -> default, of the rows of the table under the heading {#plugins}."""
     rows = {}
     for node, _ in _walk(parse(body.html)):
         if node.tag == "section" and node.get("id") == PLUGINS_SECTION:
@@ -54,8 +61,14 @@ def table_rows(body) -> dict[str, tuple[str, str]]:
                 if row.tag == "tr" and not any(a.tag == "thead" for a in above):
                     cells = [_text(c).strip() for c in row.children if isinstance(c, Node) and c.tag in ("th", "td")]
                     if len(cells) >= 3:
-                        rows[cells[0]] = (cells[1], cells[2])
+                        rows[(cells[0], cells[1])] = cells[2]
     return rows
+
+
+def _shown(pair: tuple[str, str], pairs) -> str:
+    """The plugin's name, with its extension when another plugin of the same type has that name."""
+    name, extension = pair
+    return f"{name} ({extension})" if sum(other[0] == name for other in pairs) > 1 else name
 
 
 def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
@@ -67,11 +80,27 @@ def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
         if body is None or not is_written(body):
             continue
         rows = table_rows(body)
-        wanted = {p["name"]: (p["extension"] or BUILTIN, DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON) for p in app.plugins if p["kind"] == kind}
-        found += [Finding(page, RULE_TABLE_MISSING, name) for name in wanted if name not in rows]
-        found += [Finding(page, RULE_TABLE_EXTRA, name) for name in rows if name not in wanted]
-        found += [Finding(page, RULE_TABLE_WRONG, f"{name}: {' / '.join(rows[name])} → {' / '.join(want)}") for name, want in wanted.items() if name in rows and rows[name] != want]
+        plugins = [p for p in app.plugins if p["kind"] == kind]
+        wanted = {(p["name"], p["extension"] or BUILTIN): DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON for p in plugins}
+        asked = [pair for pair in wanted if not left_out(kind, *pair)]
+        missing = [pair for pair in asked if pair not in rows]
+        extra = [pair for pair in rows if pair not in wanted]
+        # a plugin whose only row names another extension: one wrong row, not a missing plugin and an extra row
+        moved = {}
+        for name in {pair[0] for pair in missing}:
+            gone, kept = [p for p in missing if p[0] == name], [p for p in extra if p[0] == name]
+            if len(gone) == 1 and len(kept) == 1:
+                moved[gone[0]] = kept[0]
+        found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, wanted)) for pair in missing if pair not in moved]
+        found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, rows)) for pair in extra if pair not in moved.values()]
+        changed = [(row, pair) for pair, row in moved.items()] + [(pair, pair) for pair in wanted if pair in rows and rows[pair] != wanted[pair]]
+        found += [Finding(page, RULE_TABLE_WRONG, f"{pair[0]}: {row[1]} / {rows[row]} → {pair[1]} / {wanted[pair]}") for row, pair in changed]
     return found
+
+
+def left_out(kind: str, name: str, extension: str) -> bool:
+    """A plugin its type page's table need not list: the built-in CommandPlugins, and TABLE_LEFT_OUT."""
+    return extension == BUILTIN and (kind == lists.PLUGIN_KIND_COMMAND or (kind, name) in TABLE_LEFT_OUT)
 
 
 def undescribed(root: Path, app: lists.AppLists) -> list[str]:

@@ -22,10 +22,11 @@ def command(command_id: str) -> dict:
     return {"id": command_id, "display": command_id, "visibility": "normal", "params": [], "widgets": [], "requires": [], "file": "wafer/a.py"}
 
 
-def kind_page(*rows: str) -> Site:
+def kind_page(*rows: str, kind: str = "viewer") -> Site:
     table = "\n".join(["| 名前 | 拡張機能 | 初期設定 | 概要 |", "|---|---|---|---|", *rows])
-    text = f"title: ViewerPlugin\n\n## この種類のプラグイン {{#plugins}}\n\n本文です。\n\n{table}\n"
-    return Site({"kind-viewer": render_body("kind-viewer", text, {}, {"kind-viewer", "extension-zip", "extension-wd14"})}, [])
+    text = f"title: Plugin\n\n## この種類のプラグイン {{#plugins}}\n\n本文です。\n\n{table}\n"
+    page = f"kind-{kind}"
+    return Site({page: render_body(page, text, {}, {page, "extension-zip", "extension-wd14"})}, [])
 
 
 def rules(found: list[Finding]) -> list[tuple[str, str]]:
@@ -60,6 +61,29 @@ def test_a_table_row_of_a_plugin_the_app_does_not_have_fails():
 def test_a_table_row_with_another_extension_or_default_fails(row, shown):
     found = check_plugin_tables(kind_page(row, ROWS["wd14"], ROWS["image"]), AppLists([], [], PLUGINS, []))
     assert rules(found) == [(release.RULE_TABLE_WRONG, f"zip: {shown}")]
+
+
+def plugin(kind: str, name: str, extension: str = "") -> dict:
+    return {"kind": kind, "name": name, "extension": extension, "enabled": True}
+
+
+def test_built_in_command_plugins_are_not_asked_for_but_those_of_extensions_are():
+    app = AppLists([], [], [plugin("command", "File"), plugin("command", "Selection"), plugin("command", "Selection", "mapping"), plugin("command", "Zip", "zip")], [])
+    found = check_plugin_tables(kind_page("| Selection | mapping | オン | 選択 |", kind="command"), app)
+    assert rules(found) == [(release.RULE_TABLE_MISSING, "Zip")]
+
+
+def test_two_plugins_of_one_name_are_each_asked_for():
+    app = AppLists([], [], [plugin("viewer", "image"), plugin("viewer", "image", "zip")], [])
+    found = check_plugin_tables(kind_page(ROWS["image"]), app)
+    assert rules(found) == [(release.RULE_TABLE_MISSING, "image (zip)")]
+
+
+def test_the_filters_left_out_of_the_table_are_not_asked_for_but_a_new_built_in_filter_is():
+    left_out = [plugin("filter", name) for name in ("directory", "Contained Files", "source_children")]
+    app = AppLists([], [], [*left_out, plugin("filter", "Text"), plugin("filter", "New")], [])
+    found = check_plugin_tables(kind_page("| Text | 組み込み | いつもオン | 文字 |", kind="filter"), app)
+    assert rules(found) == [(release.RULE_TABLE_MISSING, "New")]
 
 
 def git(repo: Path, *args: str) -> None:

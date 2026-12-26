@@ -132,12 +132,12 @@ main .cards a { display: grid; grid-template-columns: 1fr auto; align-content: s
 main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .crumb { display: flex; } .crumb > span + span::before { content: "/"; margin: 0 8px; }
 h1 small { margin-left: 14px; } .lead { margin-bottom: var(--col); }
-section > h2 { grid-column: 1 / -1; } section > :is(p, ol, ul, .notes, .warning) + :is(p, ol, ul, .notes, .warning) { margin-top: var(--near); }
+section > h2 { grid-column: 1 / -1; } section > :is(p, ol, ul, pre, .notes, .warning) + :is(p, ol, ul, pre, .notes, .warning) { margin-top: var(--near); }
 section { display: grid; grid-template-columns: minmax(0, 1fr) 792px; grid-template-rows: auto repeat(7, auto) 1fr; gap: 0 var(--col); margin-top: var(--apart); }
 h2 em { margin-left: 10px; }
 section > :is(figure, .table) { grid-column: 2; grid-row: 2 / span 8; align-self: start; margin: 0; } section > :is(figure, .table) ~ :is(figure, .table) { grid-row: auto; margin-top: var(--below); }
 section:not(:has(> :is(figure, .table))), section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short { display: block; }
-:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
+:is(section:not(:has(> :is(p, ol, ul))), section:has(> .table), section.stack, section.short) > :is(p, ol, ul, .notes) ~ :is(figure, .table) { margin-top: var(--below); } section > :is(figure, .table) ~ :is(p, ol, ul, pre) { margin-top: var(--below); } section > details { margin-top: var(--near); } figure { margin: 0; }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: var(--near); } figcaption > span { display: flex; align-items: center; gap: 8px; }
 .path > span { white-space: nowrap; } .path i { display: inline-block; width: 5px; height: 5px; margin: 0 8px 2px 5px; border: solid var(--muted); border-width: 1px 1px 0 0; transform: rotate(45deg); }
 .warning { display: flex; gap: var(--near); margin-top: var(--near); padding: var(--near) var(--below); border: 1.5px solid var(--red); border-radius: 10px; }
@@ -150,6 +150,9 @@ ol.steps { margin: var(--near) 0 0; padding: 0; list-style: none; } ol.steps li 
 .stage { padding: var(--round); } .stage img { grid-area: 1 / 1; opacity: 0; transition: opacity .2s; } .stage img.on { opacity: 1; }
 table { width: 100%; border: 1px solid var(--edge); border-radius: 10px; border-spacing: 0; overflow: hidden; text-align: left; } tr:last-child > :is(th, td) { border-bottom: 0; } :is(th, td) { padding: 9px 16px; border-bottom: 1px solid var(--line); } :is(th, td) + td, thead th + th { border-left: 1px solid var(--line); } table :is(th, td):first-child { width: 280px; } thead th, thead tr:last-child > th { padding-block: 6px; border-bottom: 1px solid var(--edge); background: var(--mat); }
 details .table { margin-top: var(--near); }
+/* Code to copy: a frame of its own that scrolls sideways, all in one color (colors have meanings here) */
+pre { margin: 0; padding: var(--near) var(--below); border: 1px solid var(--edge); border-radius: 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; line-height: 1.6; } pre code { font: 400 var(--note) / 1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+ol.steps .n + div { min-width: 0; } ol.steps pre, ol.steps pre + small { margin-top: var(--tight); }
 .table { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 /* A plugin on an extension page: ### <name> is a frame whose head row carries the heading's line and mark; its #### items are rows, the name left */
 section.plugin { display: block; margin-top: var(--col); border: 1px solid var(--edge); border-radius: 10px; } section:has(> h2:only-child) + section.plugin { margin-top: 0; }

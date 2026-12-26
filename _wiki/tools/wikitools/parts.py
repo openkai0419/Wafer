@@ -270,7 +270,7 @@ class Converter:
         for li in ol.children:
             if isinstance(li, str):
                 continue
-            main, small, rest = [], [], []
+            main, code, small, rest = [], [], [], []
             for child in li.children:
                 if isinstance(child, str) and not child.strip() and not (main and not small and not rest):
                     continue
@@ -279,12 +279,15 @@ class Converter:
                     main = child.children
                 elif is_p:
                     small.append(child.children)
+                elif isinstance(child, Node) and child.tag == "pre":
+                    code.append(child)
                 elif (isinstance(child, Node) and child.tag in BLOCKS) or small or rest:
                     rest.append(child)
                 else:
                     main.append(child)
             notes = [p for p in small if is_note(element("p", p))]
             body = element("div", strip(main))
+            body.children += code  # what to run or paste is the step itself: before what the step says about it
             body.children += [element("small", strip(p)) for p in small if not is_note(element("p", p))]
             if notes:  # a note under a step stays with it, styled as the section's notes
                 body.children.append(element("div", [element("p", strip(p)) for p in notes], class_="notes"))
@@ -475,7 +478,7 @@ def section_html(node):
 
 def render_body(page: str, text: str, media: Mapping[str, Media], pages: set[str], frames: Mapping[tuple[str, str], str] | None = None) -> Body:
     """`frames`: by (kind heading, plugin name), the cards a plugin's frame shows under its name."""
-    md = markdown.Markdown(extensions=["meta", "attr_list", "tables", "md_in_html", ImageMarkerExtension()])
+    md = markdown.Markdown(extensions=["meta", "attr_list", "fenced_code", "tables", "md_in_html", ImageMarkerExtension()])
     html = md.convert(text)
     meta = {key: " ".join(values) for key, values in md.Meta.items()}
     converter = Converter(page, text, media, pages, frames)

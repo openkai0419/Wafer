@@ -111,6 +111,17 @@ def test_steps_number_and_small():
     assert '<li><i class="n">2</i><div>次へ</div></li>' in html
 
 
+def test_code_keeps_its_lines_and_is_not_read_as_text():
+    html = render("## S {#s}\n\nx\n\n```python\ndef f(a):\n    ※ **b** （1） <c>\n\n    return a\n```\n").html
+    assert "<p>x</p>" in html
+    assert ">def f(a):\n    ※ **b** （1） &lt;c&gt;\n\n    return a\n</code></pre>" in html
+
+
+def test_code_in_a_step_stays_under_its_text():
+    html = render("## S {#s}\n\n1. first\n\n        python main.py\n\n    It starts.\n\n2. second\n").html
+    assert "<div>first\n<pre><code>python main.py\n</code></pre><small>It starts.</small></div>" in html
+
+
 def test_steps_note_under_a_step():
     """A ※ under a step stays with that step, styled as the section's notes; the steps after it go on numbering."""
     text = "## S {#s}\n\n1. 開く\n2. **Save** をクリックする\n\n    ※ 確認の画面が出ます。\n\n    ※ 2 つ目。\n\n3. 閉じる\n\n※ 節全体の注。\n"

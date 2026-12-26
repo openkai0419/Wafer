@@ -55,14 +55,15 @@ def fit(app: App, part: Callable[[dict], tuple], size: tuple[int, int]) -> None:
 WHOLE = (0, 0, 10**5, 10**5)  # a part that is the whole window
 
 
-def film_window(app: App, tree: dict, n: int, size: tuple[int, int]) -> None:
+def film_window(app: App, tree: dict, n: int, size: tuple[int, int], show_viewer: bool = True) -> None:
     """The window arranged as `tree`, the folder of photo n in the GridViewer and the photo in the FileViewer, the whole
-    window `size` CSS px: a film of the window as it is."""
+    window `size` CSS px: a film of the window as it is. show_viewer=False for a `tree` without the FileViewer, which would
+    open in a window of its own."""
     app.at_scale(2.0)
     app.size(*OUTER)
     app.layout(tree, "justified", 80)
     app.clear_query()
-    app.open(photo(n), wait=2.5)
+    app.open(photo(n), show_viewer=show_viewer, wait=2.5)
     app.idle()
     fit(app, lambda _: WHOLE, size)
 

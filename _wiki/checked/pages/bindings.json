@@ -1,0 +1,39 @@
+{
+ "code": [
+  "wafer/qt/commands/binding/",
+  "wafer/qt/commands/command/menu_builder.py",
+  "wafer/qt/commands/command/menu_item.py",
+  "wafer/qt/commands/command/option_dialog.py",
+  "wafer/qt/commands/command/payload.py",
+  "_resources/key_bindings/standard.json",
+  "_resources/mouse_bindings/standard.json"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
+  "_resources/mouse_bindings/standard.json": "8431d6d82f7dd990c5d3e5761f07d325f8b3d8b7",
+  "wafer/qt/commands/binding/common.py": "e794a783ccc7737d255905aa8f6e985a27e90d54",
+  "wafer/qt/commands/binding/editors_common.py": "b043a8c2197b0e5aceff203fda4abd195c7257ad",
+  "wafer/qt/commands/binding/instance_registry.py": "1e1437a78f36443ed162346c9dd08ee0ddd8f05a",
+  "wafer/qt/commands/binding/key/chord_state.py": "b0c2688931e196dc5f9f74d8892b1ad4057875c3",
+  "wafer/qt/commands/binding/key/combo.py": "71e503fbbe41727f6d0b39751ce12b9079259e71",
+  "wafer/qt/commands/binding/key/editors.py": "5c6cd0d80b42ee6525c7cb86ed63632117bc643d",
+  "wafer/qt/commands/binding/key/runtime.py": "edf726d12daffb4bc8f5cfbfc0de74a83b4048ed",
+  "wafer/qt/commands/binding/key/sequence.py": "5a67ed93ec56846a8d03164225d2201ad96d1a67",
+  "wafer/qt/commands/binding/key/shortcutmanager.py": "fa72eb5349b0cc360eb0e063a708cbe5dc89c710",
+  "wafer/qt/commands/binding/key/store.py": "225656e3fa9c9e594a6d0c53646b799ff1fd9194",
+  "wafer/qt/commands/binding/manager.py": "40c9b6172775d19ca7c9c6d80a62596672ccddb1",
+  "wafer/qt/commands/binding/mixins.py": "876f227fbcf13482b7b99e9054edf0c7f7f8c818",
+  "wafer/qt/commands/binding/mouse/drag.py": "8d5528ce9503cf527ebaf4dc2836a6060f4193a2",
+  "wafer/qt/commands/binding/mouse/editors.py": "4f54886179c300766e2cd19280459fdba4e978cf",
+  "wafer/qt/commands/binding/mouse/manager.py": "a25cdeebd47154fa958c3d20ff8eaf8884b25020",
+  "wafer/qt/commands/binding/mouse/store.py": "d60a7585830ee549fcfcdf9fddd7f48cd6dad022",
+  "wafer/qt/commands/binding/mouse/types.py": "7948446d3ec336bef85c83d95782955768c60a55",
+  "wafer/qt/commands/binding/presets.py": "136aa6ab7682a33596345a16e413663788170f26",
+  "wafer/qt/commands/binding/store_base.py": "0ef9337a80dc32a77b2acc018ba8cf610e85f8ce",
+  "wafer/qt/commands/command/menu_builder.py": "b8459e7a82fa2e1510c0223bf7e2d78193957f31",
+  "wafer/qt/commands/command/menu_item.py": "93c48077c1468d07e06adc964d71ea1b3343d9da",
+  "wafer/qt/commands/command/option_dialog.py": "6f8d55d4727a21ae82326593e78f67b3df8b92ca",
+  "wafer/qt/commands/command/payload.py": "08264512396a8972b36e581da9aaaedda304a54e"
+ }
+}

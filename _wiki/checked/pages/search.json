@@ -1,0 +1,31 @@
+{
+ "code": [
+  "wafer/plugin/query/widgets.py",
+  "wafer/plugin/query/composer.py",
+  "wafer/app/viewer/widgets/search_container.py",
+  "wafer/app/viewer/search.py",
+  "wafer/app/viewer/state_coordinator.py",
+  "wafer/core/db/query.py",
+  "wafer/builtins/filters.py",
+  "wafer/builtins/sorts.py",
+  "wafer/app/viewer/widgets/foldertree.py",
+  "wafer/app/viewer/widgets/workspace_toolbar.py",
+  "wafer/core/store/workspace.py",
+  "_resources/key_bindings/standard.json"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
+  "wafer/app/viewer/search.py": "c4f8675aa8c31661debb3193a1c221cadaa0353f",
+  "wafer/app/viewer/state_coordinator.py": "e42090dbdecd5d764587eec4f78f20f7bb4871f9",
+  "wafer/app/viewer/widgets/foldertree.py": "a23708f77587dd2c2433a1767755398b165dba18",
+  "wafer/app/viewer/widgets/search_container.py": "937d2bde558e72df1d2d4170ac74e3255ebe82e8",
+  "wafer/app/viewer/widgets/workspace_toolbar.py": "0653d627e9a217f1a731dfe1da1ac24f099fc906",
+  "wafer/builtins/filters.py": "8315a68399a0c69191daa65a2ffa12f20221c68c",
+  "wafer/builtins/sorts.py": "7618899965d754a8121fcfd64b8b618fa1a2bf36",
+  "wafer/core/db/query.py": "1478f97e5278868366bcc9c7033f6339165ec691",
+  "wafer/core/store/workspace.py": "3c9c62fb5469f8a932278981ae3fd31a380c9108",
+  "wafer/plugin/query/composer.py": "588a5309912664cf3832a826176716521c72f032",
+  "wafer/plugin/query/widgets.py": "5eb88d315e2721bc19015b385ba41c33aa4d0ce7"
+ }
+}

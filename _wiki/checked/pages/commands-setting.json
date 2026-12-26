@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-20 に書いた時点）",
+ "files": {
+  "wafer/builtins/commands/setting.py": "ac6d33a3edb0b74b0f64bd4f0f6b17976ad23263",
+  "wafer/builtins/commands/tools.py": "80c5e6309c7f443804860b23894330500da1695f",
+  "wafer/builtins/updater/commands.py": "3f0b63b2aba673551badd58d3d47b4827ecb2b50"
+ }
+}

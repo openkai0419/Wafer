@@ -1,0 +1,15 @@
+{
+ "code": [
+  "wafer/core/logs.py",
+  "wafer/core/common/paths.py",
+  "wafer/_version.py",
+  "wafer/builtins/commands/tools.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "wafer/_version.py": "3dbe18ee24bf1e2eeb9d4cb39db4bd17d75e7c5d",
+  "wafer/builtins/commands/tools.py": "80c5e6309c7f443804860b23894330500da1695f",
+  "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",
+  "wafer/core/logs.py": "b107e631b5fb353327307097453764649710c40f"
+ }
+}

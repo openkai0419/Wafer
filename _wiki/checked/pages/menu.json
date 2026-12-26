@@ -1,0 +1,29 @@
+{
+ "code": [
+  "wafer/qt/commands/command/menu.py",
+  "wafer/qt/commands/command/menu_builder.py",
+  "wafer/qt/commands/command/menu_item.py",
+  "wafer/qt/commands/command/menu_session.py",
+  "wafer/qt/commands/command/option_dialog.py",
+  "wafer/qt/commands/command/state.py",
+  "wafer/builtins/commands/menu.py",
+  "wafer/app/viewer/mainwindow.py",
+  "_resources/mouse_bindings/standard.json",
+  "wafer/app/viewer/widgets/foldertree.py",
+  "wafer/builtins/commands/foldertree.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "_resources/mouse_bindings/standard.json": "8431d6d82f7dd990c5d3e5761f07d325f8b3d8b7",
+  "wafer/app/viewer/mainwindow.py": "414c88f2b7da79aa16c45f9e881ebbbe65b65d07",
+  "wafer/app/viewer/widgets/foldertree.py": "a23708f77587dd2c2433a1767755398b165dba18",
+  "wafer/builtins/commands/foldertree.py": "fdd0b7722006861f347cf5bba7f4a7e81444123d",
+  "wafer/builtins/commands/menu.py": "5a2a48f73ba644574a76ea8709e129e3f6768521",
+  "wafer/qt/commands/command/menu.py": "bc6c8cb12711060a63a9de343466882abaf8866c",
+  "wafer/qt/commands/command/menu_builder.py": "b8459e7a82fa2e1510c0223bf7e2d78193957f31",
+  "wafer/qt/commands/command/menu_item.py": "93c48077c1468d07e06adc964d71ea1b3343d9da",
+  "wafer/qt/commands/command/menu_session.py": "006130efb70fd98057449b9e18c3dbb3aeb1d1ab",
+  "wafer/qt/commands/command/option_dialog.py": "6f8d55d4727a21ae82326593e78f67b3df8b92ca",
+  "wafer/qt/commands/command/state.py": "99563ccf6ab1823075c65174a321c55240a67b17"
+ }
+}

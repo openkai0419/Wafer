@@ -1,0 +1,35 @@
+{
+ "code": [
+  "main.py",
+  "setup.bat",
+  "wafer/core/common/profile.py",
+  "wafer/core/common/paths.py",
+  "wafer/core/platform/process.py",
+  "wafer/core/platform/file_operations.py",
+  "wafer/core/platform/folders.py",
+  "wafer/core/db/setting_db.py",
+  "wafer/plugin/installer_queue.py",
+  "wafer/plugin/startup_install.py",
+  "wafer/app/viewer/widgets/workspace_labels.py",
+  "wafer/core/logs.py",
+  "wafer/builtins/log_panel.py",
+  "wafer/qt/common/notifier.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "main.py": "1080edd90cc0653632d13dbd6ec33b23094dd415",
+  "setup.bat": "3146129c6474c77f3fc85356645e6ea07b30e3be",
+  "wafer/app/viewer/widgets/workspace_labels.py": "7003fef30d9020c477f75be516e296e584aa9619",
+  "wafer/builtins/log_panel.py": "0419bbe97cdd62cc02438f15ca8577223cc2bbab",
+  "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",
+  "wafer/core/common/profile.py": "ce93446f838b5271609a716e894bb3f2a02377de",
+  "wafer/core/db/setting_db.py": "af4022a937b8460408cdf81cd73c46595a00ad1d",
+  "wafer/core/logs.py": "a7f5916bb69f024e08b204420d74db9ff7bb861e",
+  "wafer/core/platform/file_operations.py": "36ed30741078648d13a591c6c747fb741b016f30",
+  "wafer/core/platform/folders.py": "3c3afd2e05a3409417c39b91cdee08aba4e7456f",
+  "wafer/core/platform/process.py": "e25332de1ddc02872befab0abcf954f17bb0296f",
+  "wafer/plugin/installer_queue.py": "e09924428da1852b3f95d58dc600a8718b63315a",
+  "wafer/plugin/startup_install.py": "f6a41cc590a3352ad0ac63dd326fb7a21b0e83e8",
+  "wafer/qt/common/notifier.py": "f3e430e4e4a3fbefc3df009c5526c329795da311"
+ }
+}

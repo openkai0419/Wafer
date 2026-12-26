@@ -1,0 +1,7 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/builtins/commands/content_viewer.py": "76b7680045fec26b18479d96295190a2f52aafa1",
+  "wafer/builtins/image_viewer/commands.py": "0020cde9ed73c678e181351c08e6a09dc3ee7926"
+ }
+}

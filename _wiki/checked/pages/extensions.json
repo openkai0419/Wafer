@@ -1,0 +1,38 @@
+{
+ "code": [
+  "wafer/builtins/plugin_manager/",
+  "wafer/plugin/badges.py",
+  "wafer/plugin/installer_queue.py",
+  "wafer/plugin/startup_install.py",
+  "wafer/plugin/installer.py",
+  "wafer/plugin/install_status.py",
+  "wafer/qt/install/waiter.py",
+  "wafer/qt/widgets/restart_prompt.py",
+  "wafer/plugin/settings.py",
+  "wafer/plugin/loader.py",
+  "extensions/image/loader.py",
+  "extensions/video/viewer.py",
+  "extensions/animated/viewer.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "extensions/animated/viewer.py": "b4f8d42f3032188705d2c55176c0aa03208f3d50",
+  "extensions/image/loader.py": "0dabbc02b91207de6eefc6cf377b1596178c6a0e",
+  "extensions/video/viewer.py": "706dc0df3ee059749c4cb94f1a0d307bf28c11a9",
+  "wafer/builtins/plugin_manager/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/builtins/plugin_manager/badge_texts.py": "020061df41fbda77996ec1e4114cbaaebf7c403d",
+  "wafer/builtins/plugin_manager/collectors_tab.py": "0ec34ea09880ce6004c5d8192d169392e0bc7f8d",
+  "wafer/builtins/plugin_manager/extensions_tab.py": "811055ee20c6b480d23785db1fdc97c9e25b9366",
+  "wafer/builtins/plugin_manager/viewers_tab.py": "beba12a7d0e0f81e725a39074fd90b53e7f8577a",
+  "wafer/builtins/plugin_manager/widget.py": "0c2b6cea59db34751fdacbce56ee80637c8bc67f",
+  "wafer/plugin/badges.py": "e30d8cc0b1d1d409495d43a359cd3b0bf49c1baa",
+  "wafer/plugin/install_status.py": "bbef4db9ffd25afa47504b2bd5ba38cf7f7ef789",
+  "wafer/plugin/installer.py": "887b16212e4d28185bb801abf3baabfcd1363637",
+  "wafer/plugin/installer_queue.py": "e09924428da1852b3f95d58dc600a8718b63315a",
+  "wafer/plugin/loader.py": "7e801cf885010702a219f810ca1e2cb3a4e8fe7f",
+  "wafer/plugin/settings.py": "60ec0bd3ea1e443c6f34725862665aa870d161ba",
+  "wafer/plugin/startup_install.py": "f6a41cc590a3352ad0ac63dd326fb7a21b0e83e8",
+  "wafer/qt/install/waiter.py": "23f86523bd6e2ab09557a374eb8a22f4fea57de7",
+  "wafer/qt/widgets/restart_prompt.py": "1974086eb3b91bbdc3b7cc890d263868b2a87108"
+ }
+}

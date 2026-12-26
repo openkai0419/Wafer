@@ -1,0 +1,29 @@
+{
+ "code": [
+  "wafer/qt/layout/manager.py",
+  "wafer/qt/layout/splitter.py",
+  "wafer/qt/layout/dock.py",
+  "wafer/qt/layout/standalone.py",
+  "wafer/qt/layout/tree.py",
+  "wafer/app/viewer/mainwindow.py",
+  "wafer/app/viewer/widgets/workspace_toolbar.py",
+  "wafer/core/store/workspace.py",
+  "_resources/panel_layout/default.json",
+  "_resources/key_bindings/standard.json",
+  "wafer/builtins/commands/panel.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
+  "_resources/panel_layout/default.json": "e864674cdd8c70c9b7d13fb83b0f1babad08962b",
+  "wafer/app/viewer/mainwindow.py": "414c88f2b7da79aa16c45f9e881ebbbe65b65d07",
+  "wafer/app/viewer/widgets/workspace_toolbar.py": "0653d627e9a217f1a731dfe1da1ac24f099fc906",
+  "wafer/builtins/commands/panel.py": "a0bbe83410834030d0933ec7133d8a77a90f115a",
+  "wafer/core/store/workspace.py": "3c9c62fb5469f8a932278981ae3fd31a380c9108",
+  "wafer/qt/layout/dock.py": "d286a4d2a3abb515e7a01a638f396ba47efe9df4",
+  "wafer/qt/layout/manager.py": "80b109b4b592502ef8e4aa1f2c7d49e6969ba2c7",
+  "wafer/qt/layout/splitter.py": "4825694502037697a52529e39a74685c3d5dc661",
+  "wafer/qt/layout/standalone.py": "7d064bc25739fd25c931f47c93d9e04be16aa2c1",
+  "wafer/qt/layout/tree.py": "aef73b4bbfd4d6a7425840fc82ebd3d292a0411d"
+ }
+}

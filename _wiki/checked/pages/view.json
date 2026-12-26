@@ -1,0 +1,31 @@
+{
+ "code": [
+  "_resources/panel_layout/default.json",
+  "_resources/mouse_bindings/standard.json",
+  "_resources/key_bindings/standard.json",
+  "wafer/app/viewer/preview/content_viewer.py",
+  "wafer/app/viewer/preview/file_viewer.py",
+  "wafer/app/viewer/preview/file_model.py",
+  "wafer/app/viewer/grid/viewer_follow.py",
+  "wafer/builtins/image_viewer/viewer.py",
+  "extensions/video/viewer.py",
+  "extensions/video/viewer_widget.py",
+  "extensions/animated/viewer.py",
+  "extensions/animated/viewer_widget.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
+  "_resources/mouse_bindings/standard.json": "8431d6d82f7dd990c5d3e5761f07d325f8b3d8b7",
+  "_resources/panel_layout/default.json": "e864674cdd8c70c9b7d13fb83b0f1babad08962b",
+  "extensions/animated/viewer.py": "b4f8d42f3032188705d2c55176c0aa03208f3d50",
+  "extensions/animated/viewer_widget.py": "45789b0eb3db4cd309f6e4141399c5e06bee983c",
+  "extensions/video/viewer.py": "706dc0df3ee059749c4cb94f1a0d307bf28c11a9",
+  "extensions/video/viewer_widget.py": "85949bd2f92b527daba980b31511228412774d42",
+  "wafer/app/viewer/grid/viewer_follow.py": "729053995e0b89431cf86d7e87123d8c8b81b75b",
+  "wafer/app/viewer/preview/content_viewer.py": "237f9f17b9745b6193afa14bb45446116edf4ffa",
+  "wafer/app/viewer/preview/file_model.py": "eed9b77be214af8aafd048ac5012b69c8b579b7f",
+  "wafer/app/viewer/preview/file_viewer.py": "05f484f01345074e3f63b454c60160971ca76b3b",
+  "wafer/builtins/image_viewer/viewer.py": "4b79b031a380ab3bcce7d7924045524f63b6cc8c"
+ }
+}

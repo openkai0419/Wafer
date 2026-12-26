@@ -1,0 +1,21 @@
+{
+ "code": [
+  "main.py",
+  "wafer/app/tray/main_tray.py",
+  "wafer/builtins/commands/tray.py",
+  "wafer/builtins/commands/window.py",
+  "wafer/app/webui/settings.py",
+  "wafer/app/indexer/main_indexer.py",
+  "wafer/app/indexer/watch/folder_watcher.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "main.py": "1080edd90cc0653632d13dbd6ec33b23094dd415",
+  "wafer/app/indexer/main_indexer.py": "de09b745d7f8830e91b6e7a7ffd76579a77f4455",
+  "wafer/app/indexer/watch/folder_watcher.py": "f80117436fc8b69c382882bd93e2841a8bd315c0",
+  "wafer/app/tray/main_tray.py": "f3dec2b400c31dc4f8cb3a75d0c2a0f8356a205f",
+  "wafer/app/webui/settings.py": "a82422d657456f6f5078a8accc43fed247b08fc3",
+  "wafer/builtins/commands/tray.py": "270e8a30f4cd178b1c7c687c5727d63df1912801",
+  "wafer/builtins/commands/window.py": "c970fa975d9d532db1544724f0de50f53cd6f659"
+ }
+}

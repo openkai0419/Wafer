@@ -1,0 +1,19 @@
+{
+ "code": [
+  "wafer/app/webui/settings.py",
+  "wafer/builtins/commands/backend.py",
+  "wafer/app/webui/window.py",
+  "wafer/app/webui/backend/server.py",
+  "wafer/app/webui/instance.py",
+  "wafer/web/media.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/app/webui/backend/server.py": "4853aec93d45dcd137e27fcfda84fafcfb595fc4",
+  "wafer/app/webui/instance.py": "e22f55667f47390ce4555a3b2f6d2de8074e8a47",
+  "wafer/app/webui/settings.py": "a82422d657456f6f5078a8accc43fed247b08fc3",
+  "wafer/app/webui/window.py": "f2e52c1a8e003b3285227c56caf422bd2e933d43",
+  "wafer/builtins/commands/backend.py": "26e770595cc9be4fe5c92e14a5eb6ac19c2b505a",
+  "wafer/web/media.py": "afa102bb1e0f9e0aaa5f375acb2bc6d76f711397"
+ }
+}

@@ -95,6 +95,8 @@ FileViewer Panel の右半分をクリックすると次のファイル、左半
 | 右ボタン + 「進む」ボタン | GridViewer Panel を、表示しているファイルまでスクロール |
 | 右ボタン + 「戻る」ボタン | Folder Tree Panel で、表示しているファイルのフォルダを選択 |
 | 「進む」「戻る」ボタン<br>1 キー | [マーク](commands-selection.md#mark)を付ける／外す（初回はマークの種類を選択） |
+| W キー・S キー | Folder Tree Panel で、同じ階層の前・次のフォルダを選択 |
+| A キー・D キー | Folder Tree Panel で、上・下の階層のフォルダを選択 |
 | Space キー | FileViewer Panel だけをウィンドウいっぱいに表示／元に戻す |
 | Del キー | 表示しているファイルをごみ箱へ移動 |
 | Ctrl + C キー・Ctrl + X キー | 表示しているファイルをコピー・切り取り |

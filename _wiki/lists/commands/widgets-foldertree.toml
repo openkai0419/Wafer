@@ -8,6 +8,8 @@ ja = """
 Folder Tree Panel の選択を、同じ階層の次のフォルダへ移します。
 
 同じ階層のいちばん下のフォルダを選択しているときは移りません。中のフォルダも順に見ていくには、**Next Folder (DFS)** を選択します。
+
+キーは、GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて押します。Folder Tree Panel にカーソルを合わせたときは効きません。
 """
 
 ["ft.next_folder".options]
@@ -18,6 +20,8 @@ ja = """
 Folder Tree Panel の選択を、同じ階層の前のフォルダへ移します。
 
 同じ階層のいちばん上のフォルダを選択しているときは移りません。
+
+キーは、GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて押します。Folder Tree Panel にカーソルを合わせたときは効きません。
 """
 
 ["ft.prev_folder".options]
@@ -28,6 +32,8 @@ ja = """
 Folder Tree Panel の選択を、1 つ上の階層のフォルダへ移します。
 
 ソースフォルダを選択しているときは移りません。
+
+キーは、GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて押します。Folder Tree Panel にカーソルを合わせたときは効きません。
 """
 
 ["ft.parent_folder".options]
@@ -39,6 +45,8 @@ ja = """
 Folder Tree Panel で選択しているフォルダを展開し、その中の最初のフォルダへ選択を移します。
 
 中にフォルダが無いときは移りません。
+
+キーは、GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて押します。Folder Tree Panel にカーソルを合わせたときは効きません。
 """
 
 ["ft.child_folder".options]
@@ -82,40 +90,40 @@ Toolbar Panel の **Add Folder** ボタンと同じです。フォルダは、Fo
 ja = """
 右クリックしたフォルダに直接入っているファイルを、すべて切り取ります。中のフォルダに入っているファイルは含みません。
 
-Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** の、見出し **All files on disk** の下から選択します。**Widgets › FolderTree** から選択しても、実行されません。
 
 別のフォルダに貼り付けると、ファイルが移動します。
 
-Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。Folder Manager Panel のメニューで、**Rule 1 (matches)** のようなルールの見出しの下に並ぶ同じ項目は、ルールに合うファイルだけが対象です。くわしくは「[Folder Manager Panel](panel-folder-manager.md#files)」をご覧ください。
 """
 
 ["ft.files.copy_direct"]
 ja = """
 右クリックしたフォルダに直接入っているファイルを、すべてコピーします。中のフォルダに入っているファイルは含みません。
 
-Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** の、見出し **All files on disk** の下から選択します。**Widgets › FolderTree** から選択しても、実行されません。
 
-Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。Folder Manager Panel のメニューで、**Rule 1 (matches)** のようなルールの見出しの下に並ぶ同じ項目は、ルールに合うファイルだけが対象です。くわしくは「[Folder Manager Panel](panel-folder-manager.md#files)」をご覧ください。
 """
 
 ["ft.files.cut_all"]
 ja = """
 右クリックしたフォルダと、その中のすべてのフォルダにあるファイルを切り取ります。
 
-Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** の、見出し **All files on disk** の下から選択します。**Widgets › FolderTree** から選択しても、実行されません。
 
 切り取るのはファイルだけです。貼り付けると、すべてのファイルが貼り付け先のフォルダに直接入り、元のフォルダは残ります。
 
-Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。Folder Manager Panel のメニューで、**Rule 1 (matches)** のようなルールの見出しの下に並ぶ同じ項目は、ルールに合うファイルだけが対象です。くわしくは「[Folder Manager Panel](panel-folder-manager.md#files)」をご覧ください。
 """
 
 ["ft.files.copy_all"]
 ja = """
 右クリックしたフォルダと、その中のすべてのフォルダにあるファイルをコピーします。
 
-Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** の、見出し **All files on disk** の下から選択します。**Widgets › FolderTree** から選択しても、実行されません。
 
 コピーするのはファイルだけです。貼り付けると、すべてのファイルが貼り付け先のフォルダに直接入ります。
 
-Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。Folder Manager Panel のメニューで、**Rule 1 (matches)** のようなルールの見出しの下に並ぶ同じ項目は、ルールに合うファイルだけが対象です。くわしくは「[Folder Manager Panel](panel-folder-manager.md#files)」をご覧ください。
 """

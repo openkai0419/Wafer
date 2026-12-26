@@ -9,7 +9,7 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 
 ※ 初期設定では、下の階層のファイルも表示されます。[メニュー](menu.md)の [**Query › Include Subfolders**](commands-query.md#qry.toggle_include_subfolders) で切り替えられます。
 
-※ GridViewer Panel にカーソルを合わせて S キー・W キーを押すと同じ階層の次・前のフォルダ、A キー・D キーを押すと上・下の階層のフォルダを選択できます（Folder Tree Panel にカーソルを合わせたときは効きません）。くわしくは「[Widgets › FolderTree Commands](commands-widgets-foldertree.md#ft.next_folder)」をご覧ください。
+※ GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて S キー・W キーを押すと同じ階層の次・前のフォルダ、A キー・D キーを押すと上・下の階層のフォルダを選択できます（Folder Tree Panel にカーソルを合わせたときは効きません）。くわしくは「[Widgets › FolderTree Commands](commands-widgets-foldertree.md#ft.next_folder)」をご覧ください。
 
 ![Folder Tree Panel で 2025 Flowers をクリックし、Ctrl + クリックで 2024 Coast を足すと、GridViewer Panel のファイルが変わるところ](search_folder)
 
@@ -62,7 +62,7 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 1. いちばん下の行の右の ＋ をクリックする
 2. 条件の種類を選択する
 
-    ※ **Text** は文字、**Mark** は[マーク](commands-selection.md#mark)を付けたファイル、**Color** は[色](extension-color.md)、**Datetime** は[日時](extension-additional_filters.md)、**Regex** は[正規表現](extension-additional_filters.md)で絞り込みます。どれも、インストールしなくても使えます。
+    ※ **Text** は文字、**Mark** は[マーク](commands-selection.md#mark)を付けたファイル、**Color** は[色](extension-color.md#filter-color)、**Datetime** は[日時](extension-additional_filters.md#filter-datetime)、**Regex** は[正規表現](extension-additional_filters.md#filter-regex)で絞り込みます。どれも、インストールしなくても使えます。
 
 3. 加わった行に条件を入力する
 4. 行の左で、上の条件とのつなぎ方（**AND**・**OR**・**NOT**）を選択する

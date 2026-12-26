@@ -21,6 +21,8 @@ Wafer が再起動し、インストールが始まります。
 
 ※ 完了まで数分かかる場合があります。
 
+※ 情報を集める拡張機能（[exiftool](extension-exiftool.md)・[ffmpeg](extension-ffmpeg.md)・[zip](extension-zip.md) など）をインストールしても情報が増えないときは、使うデータベースで、そのプラグインにチェックを付けます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
+
 ![Plugin Manager Panel。1 は推奨の拡張機能、2 は Install、3 は Restart](plugin_manager)
 
 ## プラグインを有効にする {#manager data-alias="有効 無効 オン オフ 切り替え プラグイン Save Revert Restart Not Now"}
@@ -45,7 +47,7 @@ Wafer が再起動し、チェックを付けたプラグインが使われま�
 
 ※ **Save** の前に **Revert** をクリックすると、変更が取り消されます。
 
-※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[ファイル情報の収集](metadata.md#collectors)」をご覧ください。
+※ Plugin Manager Panel の **Collectors** Tab では、データベースごとに収集に使うプラグインを選択できます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ![Plugin Manager Panel でプラグインにチェックを付け、Save と Restart をクリックすると、Wafer が再起動するところ](plugin_settings)
 

@@ -13,9 +13,9 @@ lead: WebUI は Viewer と同じデータベースを読み、ファイルを表
 | アニメーション画像 | ○（[ファイルの表示](view.md#types)） | ○ |
 | ZIP ファイルなどの中のファイル | ○（[検索・絞り込み](search.md#settings)） | ○（[WebUI のメニュー](webui-menu.md#list)） |
 | スライドショー・自動スクロール | ○（[ファイルの表示](view.md#controls)・[GridViewer Panel](panel-grid.md#autoscroll)） | ○（[ファイルの表示・検索](webui-browse.md#slideshow)・[WebUI のメニュー](webui-menu.md#list)） |
-| サムネイルのレイアウト | 拡張機能で増える（[GridViewer Panel](panel-grid.md#layout)） | justified・masonry（[WebUI のメニュー](webui-menu.md#list)） |
+| サムネイルのレイアウト | Justified・Masonry・Bento など（[GridViewer Panel](panel-grid.md#layout)） | justified・masonry（[WebUI のメニュー](webui-menu.md#list)） |
 | フォルダでの絞り込み | 複数のフォルダ（[検索・絞り込み](search.md#folder)） | 1 つのフォルダ（[ファイルの表示・検索](webui-browse.md#folder)） |
-| 文字での検索 | ○（[検索・絞り込み](search.md#text)） | ○（[ファイルの表示・検索](webui-browse.md#text)） |
+| 文字での検索 | 初期設定では、**path**（フォルダ名とファイル名）から探す。英字の大文字と小文字を区別する（[検索・絞り込み](search.md#text)） | 初期設定では、すべての情報から探す。英字の大文字と小文字は区別しない（[ファイルの表示・検索](webui-browse.md#text)） |
 | 条件の組み合わせ・保存 | ○（[検索・絞り込み](search.md#combine)） | ― |
 | ソート | ○（[検索・絞り込み](search.md#sort)） | ○（[ファイルの表示・検索](webui-browse.md#sort)） |
 | 追加したファイルの反映 | 自動で検索し直せる（[検索・絞り込み](search.md#settings)） | 再読み込みで加わる |
@@ -24,6 +24,8 @@ lead: WebUI は Viewer と同じデータベースを読み、ファイルを表
 | 画面レイアウト・操作の割り当ての変更 | ○（[画面レイアウトの変更](layout.md)・[操作の割り当て](bindings.md)） | ― |
 | ファイルの移動・名前の変更・削除 | ○（[File Commands](commands-file.md)） | ― |
 | スマートフォン・ほかの機器からの表示 | ― | ○（[ほかの機器からの表示](webui-mobile.md)） |
+
+※ 文字での検索で語を「,」で区切ると、初期設定では、Viewer はすべての語を含むファイル、WebUI はどれかの語を含むファイルを表示します。
 
 ## WebUI で使われるプラグイン {#plugins data-alias="プラグイン 拡張機能 LoaderPlugin SortPlugin CollectorPlugin ParserPlugin"}
 

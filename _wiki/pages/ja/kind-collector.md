@@ -32,7 +32,7 @@ MetaViewer Panel の画像では、1 つの動画から、Color Plugin（1）と
 
 ![Plugin Manager Panel の Collectors Tab の Per-Database Assignment。プラグインごとの行と、データベースごとの列にチェックが並ぶ](kind_collector_databases)
 
-※ データベースを追加したあとにインストールしたプラグインには、チェックが付いていないことがあります。情報が増えないときは、使うデータベースの列を確認してください。
+※ データベースを追加したあとや、**Collectors** Tab の変更を **Save** で保存したあとにインストールしたプラグインには、チェックが付いていないことがあります。情報が増えないときは、使うデータベースの列を確認してください。
 
 ※ 初期設定がオフのプラグインを使うには、Plugin Manager Panel の拡張機能のカードと、使うデータベースの列の両方にチェックが必要です。カードでチェックを付けると、すぐに **Collectors** Tab に行が加わります。カードについて、くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
 
@@ -46,11 +46,11 @@ MetaViewer Panel の画像では、1 つの動画から、Color Plugin（1）と
 
 | 名前 | 拡張機能 | 初期設定 | 概要 |
 |---|---|---|---|
-| zip | [zip](extension-zip.md) | オン | ZIP ファイルの中のファイルの一覧。中のファイルも [GridViewer Panel](panel-grid.md) に並ぶ |
-| exiftool | [exiftool](extension-exiftool.md) | オン | 画像の撮影日時・カメラ設定など、画像ファイルに書き込まれた情報 |
-| ffmpeg | [ffmpeg](extension-ffmpeg.md) | オン | 動画・音声の長さ・解像度・コーデックなど |
-| wd14 | [wd14](extension-wd14.md) | オフ | AI が画像に付けるタグ |
-| florence | [florence](extension-florence.md) | オフ | AI が作る画像の説明文 |
-| Color | [color](extension-color.md) | オン | 画像・動画の主な色。色による絞り込みに使う |
+| [zip](extension-zip.md#collector-zip) | [zip](extension-zip.md) | オン | ZIP ファイルの中のファイルの一覧。中のファイルも [GridViewer Panel](panel-grid.md) に並ぶ |
+| [exiftool](extension-exiftool.md#collector-exiftool) | [exiftool](extension-exiftool.md) | オン | 画像の撮影日時・カメラ設定など、画像ファイルに書き込まれた情報 |
+| [ffmpeg](extension-ffmpeg.md#collector-ffmpeg) | [ffmpeg](extension-ffmpeg.md) | オン | 動画・音声の長さ・解像度・コーデックなど |
+| [wd14](extension-wd14.md#collector-wd14) | [wd14](extension-wd14.md) | オフ | AI が画像に付けるタグ |
+| [florence](extension-florence.md#collector-florence) | [florence](extension-florence.md) | オフ | AI が作る画像の説明文 |
+| [Color](extension-color.md#collector-color) | [color](extension-color.md) | オン | 画像・動画の主な色。色による絞り込みに使う |
 
 ※ AI 生成画像のプロンプトを集める [text_generation](extension-text_generation.md) に含まれているのは、ParserPlugin です。

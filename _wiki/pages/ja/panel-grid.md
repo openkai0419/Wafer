@@ -25,7 +25,7 @@ lead: Folder Tree Panel で選択したフォルダのファイルを、サム�
 
 ファイルをダブルクリックすると、[FileViewer Panel](panel-content-viewer.md) に表示されます。右ボタンを押したままダブルクリックすると、Windows でその種類のファイルに関連付けたアプリで開きます。
 
-※ FileViewer Panel での操作について、くわしくは「[ファイルの表示](view.md#controls)」をご覧ください。
+※ FileViewer Panel での操作について、くわしくは「[FileViewer Panel](panel-content-viewer.md)」をご覧ください。
 
 ## サムネイルサイズを変更する {#size data-alias="サイズ おおきさ 大きさを変える 拡大 縮小 ズーム zoom scale Reset Scale"}
 
@@ -153,7 +153,7 @@ GridViewer Panel のファイルをドラッグしてエクスプローラーな
 
 ※ くわしくは「[操作の割り当て](bindings.md)」をご覧ください。
 
-※ コピー・削除などのキーはほかのパネルと共通です。くわしくは「[File Commands](commands-file.md)」をご覧ください。
+※ コピー・削除などのキーはほかのパネルと共通です。ZIP ファイルの中のファイルを選択しているときは、ZIP ファイルごと対象になります。くわしくは「[File Commands](commands-file.md)」をご覧ください。
 
 ※ パネルの配置について、くわしくは「[画面レイアウトの変更](layout.md)」をご覧ください。
 
@@ -175,6 +175,8 @@ GridViewer Panel のファイルをドラッグしてエクスプローラーな
 | Ctrl + ホイール<br>右ボタン + ホイール | サムネイルサイズを変更 |
 | ホイールクリック | 自動スクロールを開始／停止 |
 | 右ボタン + ホイールクリック | レイアウトと並ぶ向きを切り替え |
+| W キー・S キー | Folder Tree Panel で、同じ階層の前・次のフォルダを選択 |
+| A キー・D キー | Folder Tree Panel で、上・下の階層のフォルダを選択 |
 | ドラッグ | ファイルをほかのアプリへ持ち出し |
 | ドロップ | ファイルをコピー |
 | Shift + ドロップ | ファイルを移動 |

@@ -14,7 +14,7 @@ lead: ソースフォルダ（Wafer に追加したフォルダ）と、その�
 
 ※ 中のフォルダのファイルも一緒に表示されます。[メニュー](menu.md)の **Query › Include Subfolders** をオフにすると、選択したフォルダに直接入っているファイルだけになります。くわしくは「[Query Commands](commands-query.md#qry.toggle_include_subfolders)」をご覧ください。
 
-※ GridViewer Panel や FileViewer Panel にカーソルを合わせて W・S キーを押すと同じ階層の前・次のフォルダ、A・D キーを押すと上・下の階層のフォルダを選択できます。Folder Tree Panel にカーソルを合わせたときは効きません。くわしくは「[Widgets › FolderTree Commands](commands-widgets-foldertree.md#ft.next_folder)」をご覧ください。
+※ GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて W・S キーを押すと同じ階層の前・次のフォルダ、A・D キーを押すと上・下の階層のフォルダを選択できます。Folder Tree Panel にカーソルを合わせたときは効きません。くわしくは「[Widgets › FolderTree Commands](commands-widgets-foldertree.md#ft.next_folder)」をご覧ください。
 
 ※ ソースフォルダの追加と、フォルダを外す・除外する方法について、くわしくは「[フォルダの追加](folders.md)」をご覧ください。
 
@@ -43,7 +43,7 @@ Shift + 矢印をクリックすると、その中のすべてのフォルダを
 
 ※ 名前を入力している間に Esc キーを押すと、変更を取り消せます。
 
-![Folder Tree Panel で Flowers を選択して F2 キーを押し、Garden と入力して名前を変更するところ](ftree_rename)
+![Folder Tree Panel で Flowers をクリックして選択し、F2 キーを押して、Garden と入力して名前を変更するところ](ftree_rename)
 
 ## フォルダへファイルをコピー・移動する {#drop data-alias="ドラッグ ドロップ D&D 移動 コピー 整理 エクスプローラー Drop Files Copy Move"}
 
@@ -109,7 +109,7 @@ Folder Tree Panel のいちばん下のプルダウンで、表示するデー�
 | ダブルクリック<br>選択しているフォルダをクリック<br>F2 キー | フォルダの名前を変更 |
 | ドラッグ＆ドロップ | ファイルやフォルダを、ドロップした先のフォルダへコピー・移動 |
 | 右クリック | フォルダのメニューを表示 |
-| W キー・S キー<br>（ほかのパネルの上で） | 同じ階層の前・次のフォルダを選択 |
-| A キー・D キー<br>（ほかのパネルの上で） | 上・下の階層のフォルダを選択 |
+| W キー・S キー<br>（GridViewer・FileViewer・Mapping Panel の上で） | 同じ階層の前・次のフォルダを選択 |
+| A キー・D キー<br>（GridViewer・FileViewer・Mapping Panel の上で） | 上・下の階層のフォルダを選択 |
 
 </details>

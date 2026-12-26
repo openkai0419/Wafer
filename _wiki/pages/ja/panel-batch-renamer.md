@@ -27,6 +27,8 @@ Batch Renamer Panel が表示され、選択したファイルが並びます。
 
 ※ エクスプローラーなどから、Batch Renamer Panel にファイルをドロップしても、**Add** と同じように追加できます。フォルダは追加できません。
 
+※ Viewer で別のデータベースに切り替えてから追加すると、**Add** やドロップでも、**Set** と同じ動きになります。
+
 ※ ファイルを外すときは、行を右クリックし、メニューの **Remove "ファイル名"** を選択します。GridViewer Panel で選択して、メニューの [**Selection › Batch Renamer › Remove**](commands-selection.md#file.batch_rename_remove) を選択しても外せます。Batch Renamer Panel から外れるだけで、ファイルは消えません。
 
 ![GridViewer Panel でファイルを選択し、右クリックのメニューの Selection › Batch Renamer › Set で Batch Renamer Panel に追加するところ](renamer_add)

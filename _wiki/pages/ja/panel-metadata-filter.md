@@ -5,7 +5,7 @@ lead: ファイルから収集する情報のうち、記録する項目をプ�
 
 [MetaViewer Panel](panel-meta-viewer.md) の右上の歯車をクリックするか、[メニュー](menu.md)の [**Widgets › Metadata Filter**](commands-widgets.md#setting.metadata_filter) を選択すると表示されます。もう一度同じ操作をすると閉じます。
 
-- タブ（1）：[情報を収集する](metadata.md)プラグインごとに分かれています。
+- タブ（1）：[情報を収集する](metadata.md)プラグインごとに分かれています。自分で付けたマークがあるときは **mark** のタブも、trip.place のように項目名に「.」を入れて追加したタグ・メタデータがあるときは **trip** のタブも並びます。
 - **Filter Mode**（2）：チェックを付けた項目を記録するか、記録しないかを選択します。
 - **Check All**（3）：すべての項目にチェックを付けます。すべてにチェックが付いているときは **Uncheck All** になり、すべて外します。
 - **Filter keys...**（4）：入力した文字を含む項目だけを表示します。**Check All** の対象も、表示している項目だけになります。
@@ -13,7 +13,7 @@ lead: ファイルから収集する情報のうち、記録する項目をプ�
 - 値の例（6）：一覧で項目をクリックすると、その項目に記録されている値が 20 件まで表示されます。
 - **Save**・**Revert**（7）：**Save** は、すべてのタブの変更を保存します。**Revert** は、まだ保存していない変更をすべて取り消します。
 
-※ **Key** か **Count** をクリックすると、項目をソートできます。右上の回転矢印をクリックすると、**Count** を数え直します。
+※ **Key** か **Count** をクリックすると、項目をソートできます。右上の回転矢印のアイコンをクリックすると、**Count** を数え直します。
 
 ![Metadata Filter Panel。プラグインのタブ（1）、Filter Mode（2）、Check All（3）、Filter keys...（4）、項目の一覧（5）、値の例（6）、Save と Revert（7）](mfilter_screen)
 
@@ -40,6 +40,8 @@ lead: ファイルから収集する情報のうち、記録する項目をプ�
 
 ※ 切り替えると、チェックの有無が逆になります。チェックの意味も逆になるので、一覧に並んでいる項目のうち、記録される項目は変わりません。
 
+※ Whitelist では、確認の画面の **Delete existing filtered data** で情報を消した項目は、一覧からも消えます。もう一度記録するときは、**Filter Mode** を **Blacklist (block selected)** に戻して **Save** をクリックし、確認の画面で **Re-collect** にチェックを付けて保存します。すべての項目が記録されるので、収集が終わったら、もう一度選択し直します。
+
 ※ 手順について、くわしくは「[ファイル情報の収集](metadata.md#filter)」をご覧ください。
 
 ![MetaViewer Panel の歯車で Metadata Filter Panel を表示し、プラグインのタブで Whitelist を選択し、Uncheck All のあと項目の Use にチェックを付けて保存するところ](meta_filter)
@@ -55,6 +57,8 @@ lead: ファイルから収集する情報のうち、記録する項目をプ�
 
 ! プラグインが収集した情報は、自分で変更した値も、**Delete existing filtered data** で消え、**Re-collect** で上書きされます。どちらも元に戻せません。残したい値は、先に [MetaViewer Panel](panel-meta-viewer.md) で **Lock** します。くわしくは「[ファイル情報の収集](metadata.md#edit)」をご覧ください。
 
-※ 確認の画面の **Targets** には、設定を変えたプラグインが並びます。「delete only」と表示されたプラグインは、**Re-collect** では収集し直されません。メニューの [**Selection › Recollect › All Databases › Specific collector**](commands-selection.md#file.recollect.all_db.reset_prefix) で、そのプラグインを選択して収集し直してください。
+! **mark** など、自分で付けたもののタブで **Delete existing filtered data** を使うと、記録しない項目にしたマークやタグ・メタデータが、すべてのデータベースから消えます。収集し直しても戻りません。
+
+※ 確認の画面の **Targets** には、設定を変えたプラグインが並びます。「parser (delete only)」と表示されたプラグインは、**Re-collect** では収集し直されません。メニューの [**Selection › Recollect › All Databases › Specific collector**](commands-selection.md#file.recollect.all_db.reset_prefix) で、そのプラグインを選択して収集し直してください。「no collector (delete only)」と表示されたものは、収集し直せません。
 
 ※ どちらのチェックも外して保存すると、すでに記録した情報はそのまま残り、これから収集する情報にだけ設定が反映されます。

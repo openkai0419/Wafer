@@ -15,7 +15,7 @@ alias: 自作 作り方 開発 Python 拡張機能を作る プラグインを�
 
     フォルダの名前が、そのまま拡張機能の名前になります。
 
-※ 自分で作ったフォルダは、Wafer をアップデートしても消えません。
+※ [Update Panel](panel-update.md) で Wafer を更新しても、自分で作ったフォルダは消えません。新しい版の ZIP ファイルを新しいフォルダに展開したときは、自分で作ったフォルダを、その中の **extensions** にコピーします。
 
 ## プラグインを書く {#write data-alias="コード commands.py CommandPlugin MenuGroup CommandMeta NAME DEFAULT_ENABLED ctx sources Notifier サンプル"}
 

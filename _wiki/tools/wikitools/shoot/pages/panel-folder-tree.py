@@ -157,13 +157,16 @@ def expand_film() -> None:
 
 
 def rename_film() -> None:
-    """OLD chosen, F2 pressed, NEW typed and Enter pressed: the folder has its new name."""
-    film, x, y = tree_film("rn_0")
-    before, opened = film.add("rn_0"), film.add("rn_1")
+    """OLD clicked, F2 pressed, NEW typed and Enter pressed: the folder has its new name."""
+    film, x, y = tree_film("ex_3")
+    start, before, opened = film.add("ex_3"), film.add("rn_0"), film.add("rn_1")
     typed = [film.add(f"rn_k{k}") for k in range(1, len(NEW) + 1)]
     after = film.add("rn_2")
     s = Script(film.spot(x + FILM_SIZE[0] * 0.6, y + FILM_SIZE[1] * 0.6), MOVE, RING)
-    s.hold(before, FIRST)
+    s.hold(start, FIRST)
+    rx, ry, rw, rh, _ = row_of(record("ex_3"), OLD)
+    s.click(start, film.spot(rx + rw / 2, ry + rh / 2))
+    s.hold(before, STEP)
     s.plan.append(s.plan[-1]._replace(frame=before, seconds=KEY_TIME, lit=True))
     s.hold(opened, EDITING)
     for frame in typed:

@@ -5,8 +5,8 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 
 ブラウザに表示される WebUI の画面です。
 
-<figure><div class="shot"><img data-themed src="media/web_screen.webp" srcset="media/web_screen@2x.webp 2x" width="992" height="672" loading="lazy" alt="WebUI の画面。1 データベースのプルダウン、2 フォルダの一覧、3 漏斗のボタンと検索欄、4 ソート、5 ☰ のボタン、6 ファイルの一覧"></div>
-<figcaption><span><i class="n">1</i>データベースのプルダウン</span><span><i class="n">2</i>フォルダの一覧</span><span><i class="n">3</i>漏斗のボタンと検索欄</span><span><i class="n">4</i>ソート</span><span><i class="n">5</i>☰ のボタン（<a href="webui-menu.md#list">WebUI のメニュー</a>）</span><span><i class="n">6</i>ファイルの一覧</span></figcaption></figure>
+<figure><div class="shot"><img data-themed src="media/web_screen.webp" srcset="media/web_screen@2x.webp 2x" width="992" height="672" loading="lazy" alt="WebUI の画面。1 データベースのプルダウン、2 フォルダの一覧、3 じょうごのボタンと検索欄、4 ソート、5 ☰ のボタン、6 ファイルの一覧"></div>
+<figcaption><span><i class="n">1</i>データベースのプルダウン</span><span><i class="n">2</i>フォルダの一覧</span><span><i class="n">3</i>じょうごのボタンと検索欄</span><span><i class="n">4</i>ソート</span><span><i class="n">5</i>☰ のボタン（<a href="webui-menu.md#list">WebUI のメニュー</a>）</span><span><i class="n">6</i>ファイルの一覧</span></figcaption></figure>
 
 ※ 追加・変更したファイルは、ブラウザで再読み込みするとファイルの一覧に加わります。
 
@@ -52,13 +52,13 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 
 ![フォルダの一覧で 2023 Animals をクリックすると、一覧がそのフォルダのファイルになるところ](web_folder)
 
-## 文字で検索する {#text data-alias="検索 文字 探す 名前 キーワード 漏斗 項目 AND OR 区切り"}
+## 文字で検索する {#text data-alias="検索 文字 探す 名前 キーワード 漏斗 じょうご 項目 AND OR 区切り"}
 
-検索欄（**search...**）に文字を入力すると、ファイルの一覧がその文字を含むファイルだけになります。ファイル名・パスと、収集したすべての情報から探します。
+検索欄（**search...**）に文字を入力すると、ファイルの一覧がその文字を含むファイルだけになります。ファイル名・パスと、収集したすべての情報から探します。英字の大文字と小文字は区別されません。
 
-※ 探す項目を絞るときは、検索欄の左の漏斗のボタンをクリックし、開いたメニューで項目（例：**name**）をクリックします。項目は、メニューの **filter keys...** に文字を入力して探せます。
+※ 探す項目を絞るときは、検索欄の左のじょうごのボタンをクリックし、開いたメニューで項目（例：**name**）をクリックします。項目は、メニューの **filter keys...** に文字を入力して探せます。
 
-※ 「,」で区切ると、複数の語で探せます。すべての語が 1 つの項目にそろって含まれるか（**AND**）、どれかを含むか（**OR**）は、漏斗のボタンで開くメニューの上で選択します（初期設定は **OR**）。区切りの文字は、その右の **split text by:** で変更できます。
+※ 「,」で区切ると、複数の語で探せます。すべての語が 1 つの項目にそろって含まれるか（**AND**）、どれかを含むか（**OR**）は、じょうごのボタンで開くメニューの上で選択します（初期設定は **OR**）。区切りの文字は、その右の **split text by:** で変更できます。
 
 ![検索欄に coast と入力すると、一覧が coast を含むファイルになるところ](web_search)
 
@@ -69,7 +69,7 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 
 ファイルの一覧のファイルが、その順に並びます。
 
-※ ソートの基準は、SortPlugin を含む拡張機能をインストールすると増えます。くわしくは「[SortPlugin](kind-sort.md)」をご覧ください。
+※ ソートの基準は、プラグイン（[SortPlugin](kind-sort.md)）を作成して増やせます。くわしくは「[プラグインの作成](dev-plugin.md)」をご覧ください。
 
 ![ソートのプルダウンで size を選択し、⌃ のボタンで昇順と降順を切り替えるところ](web_sort)
 

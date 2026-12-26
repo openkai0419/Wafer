@@ -75,8 +75,8 @@ lead: 条件を入力して、選択しているフォルダのファイルを�
 | **Text** | **Filter** で選択した項目（初期設定は **path**）に、入力した文字を含むファイル |
 | **Mark** | 選択した[マーク](commands-selection.md#mark)を付けたファイル |
 | [**Color**](extension-color.md#filter-color) | 指定した色に近い色が使われているファイル |
-| [**Datetime**](extension-additional_filters.md) | 更新日時などが、指定した期間に入るファイル |
-| [**Regex**](extension-additional_filters.md) | 名前などが、正規表現（文字の並びを記号で表す書き方）に合うファイル |
+| [**Datetime**](extension-additional_filters.md#filter-datetime) | 更新日時などが、指定した期間に入るファイル |
+| [**Regex**](extension-additional_filters.md#filter-regex) | 名前などが、正規表現（文字の並びを記号で表す書き方）に合うファイル |
 
 ※ 足した行は、**Filter** のチェックや歯車の設定を、上の行から引き継ぎます。入力した文字・マーク・色・期間は引き継ぎません。
 
@@ -128,7 +128,7 @@ lead: 条件を入力して、選択しているフォルダのファイルを�
 
 ※ **None** と **Random** では、**Order** は使われません。
 
-※ ソートの基準は、SortPlugin を含む拡張機能をインストールすると増えます。くわしくは「[SortPlugin](kind-sort.md)」をご覧ください。
+※ ソートの基準は、プラグイン（[SortPlugin](kind-sort.md)）を作成して増やせます。くわしくは「[プラグインの作成](dev-plugin.md)」をご覧ください。
 
 ![Search Panel の ⇅ のメニューで Size を選択し、もう一度 ⇅ から Ascending を選択するところ](search_sort)
 

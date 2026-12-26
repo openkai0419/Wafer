@@ -20,7 +20,7 @@ ViewerPlugin は、「Viewer で表示できる形式を増やすもの」のグ
 
 ![Plugin Manager Panel の Order Tab の Viewer Priority](kind_viewer_priority)
 
-※ **Order** Tab の使い方について、くわしくは「[Plugin Manager Panel](panel-plugin-manager.md)」をご覧ください。
+※ **Order** Tab の使い方について、くわしくは「[Plugin Manager Panel](panel-plugin-manager.md#order)」をご覧ください。
 
 ※ 組み込みの image Plugin が画像を元の大きさで表示するには、拡張機能 [image](extension-image.md) のインストールが必要です。
 
@@ -30,7 +30,7 @@ zip Plugin・animated Plugin・video Plugin は **Viewer Priority** の初期設
 
 | 名前 | 拡張機能 | 初期設定 | 概要 |
 |---|---|---|---|
-| zip | [zip](extension-zip.md) | オン | ZIP ファイルの中のファイルの表示 |
-| animated | [animated](extension-animated.md) | オン | アニメーション画像の繰り返し再生 |
+| [zip](extension-zip.md#viewer-zip) | [zip](extension-zip.md) | オン | ZIP ファイルの中のファイルの表示 |
+| [animated](extension-animated.md#viewer-animated) | [animated](extension-animated.md) | オン | アニメーション画像の繰り返し再生 |
 | [video](extension-video.md#viewer-video) | [video](extension-video.md) | オン | 動画の再生 |
 | image | 組み込み | いつもオン | ほかのプラグインが引き受けないファイルの表示 |

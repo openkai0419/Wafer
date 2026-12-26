@@ -1,2 +1,158 @@
 # Widgets › FileViewer のページ（commands-widgets-fileviewer）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "FileViewer Panel で表示するファイルの切り替え、スライドショー、拡大・縮小などのコマンドです。" }
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "FileViewer Panel で表示するファイルの切り替え、スライドショー、画像の拡大・縮小や見開きの表示などのコマンドです。" }
+
+["List Mode/"]
+ja = """
+次・前のファイルを、どの並び順で表示するかを選択します。初期設定は **Sync** です。
+
+**Prev File**・**Next File**・**Navigate by Mouse Position**・**Slideshow** と、**Image Spread** で並べる画像に使われます。GridViewer Panel の並び順は変わりません。
+
+GridViewer Panel を FileViewer Panel に合わせてスクロールする [**Widgets › GridViewer › Sync with FileViewer**](commands-widgets-gridviewer.md#grid.sync_file_viewer) とは別の設定です。
+"""
+
+["fv.list_sync"]
+ja = """
+GridViewer Panel に並んでいる順に表示します。
+
+検索やソートで GridViewer Panel の並び順が変わると、次・前のファイルも変わります。表示しているファイルが検索で外れたときは、次・前のどちらに切り替えても、GridViewer Panel の先頭のファイルを表示します。
+"""
+
+["fv.list_fix"]
+ja = """
+今の並び順のまま固定します。検索やソートで GridViewer Panel の並び順が変わっても、次・前のファイルは変わりません。
+
+GridViewer Panel でファイルをダブルクリックして表示すると、そのときの GridViewer Panel の並び順で固定し直します。
+"""
+
+["fv.list_dir"]
+ja = """
+表示しているファイルと同じフォルダのファイルを、名前の順に表示します。
+
+メニューで **Directory** を選択しただけでは、並び順は変わりません。そのあとに GridViewer Panel でファイルをダブルクリックして表示すると、そのファイルのフォルダの並び順になります。
+
+検索で外れて GridViewer Panel に無いファイルも表示します。下の階層のフォルダのファイルは表示しません。ZIP ファイルの中のファイルは、**Open Contained Files as List** がオフでも、ZIP ファイルのすぐ後ろに続けて表示します。
+"""
+
+["fv.open_contained_files_as_list"]
+ja = """
+オンにすると、GridViewer Panel で ZIP ファイルやその中のファイルをダブルクリックして表示したとき、ZIP ファイルの中のファイルを次・前のファイルとして続けて表示できます。初期設定ではオフです。
+
+中のファイルは、ZIP ファイルのすぐ後ろに名前の順で並びます。[**Query › Contained Order**](commands-query.md#contained-order) で **Grouped, Reversed Inside** を選択しているときは、名前の逆の順になります。GridViewer Panel の並び順は変わりません。[**Query › Include Contained/Virtual Files**](commands-query.md#qry.toggle_include_contained_files) をオフにして、ZIP ファイルの中のファイルを GridViewer Panel に並べていないときに役立ちます。
+
+GridViewer Panel に中のファイルを並べていないときは、**Next File** などで ZIP ファイルに切り替えても、中のファイルは続きません。ZIP ファイルの中のファイルを表示するには、拡張機能 [zip](extension-zip.md) が必要です。
+"""
+
+["fv.prev_file"]
+ja = """
+前のファイルを表示します。
+
+前のファイルは、**List Mode** で選択した並び順で決まります。
+"""
+
+["fv.prev_file".options]
+step = { ja = "1 回で戻るファイルの数です。0〜999 の数値を指定でき、0 は 1 と同じです。先頭を越えるときは、先頭のファイルを表示します。" }
+loop = { ja = "オンにすると、先頭を越えるときに最後のファイルを表示します。" }
+by_display_count = { ja = "オンにすると、**Image Spread** で並べて表示している枚数を 1 回分として戻ります。step が 2 なら、その 2 倍戻ります。" }
+
+["fv.next_file"]
+ja = """
+次のファイルを表示します。
+
+次のファイルは、**List Mode** で選択した並び順で決まります。
+"""
+
+["fv.next_file".options]
+step = { ja = "1 回で進むファイルの数です。0〜999 の数値を指定でき、0 は 1 と同じです。最後を越えるときは、最後のファイルを表示します。" }
+loop = { ja = "オンにすると、最後を越えるときに先頭のファイルを表示します。" }
+by_display_count = { ja = "オンにすると、**Image Spread** で並べて表示している枚数を 1 回分として進みます。step が 2 なら、その 2 倍進みます。" }
+
+["fv.navigate_file_by_mouse_position"]
+ja = """
+カーソルが FileViewer Panel の右半分にあるときは次のファイル、左半分にあるときは前のファイルを表示します。
+
+メニューから選択するときは、FileViewer Panel を右クリックしてメニューを開きます。右クリックした位置で決まります。一度に進む数などは、**Prev File**・**Next File** のオプションの画面で **Save** した設定に従います。
+"""
+
+["fv.navigate_file_by_mouse_position".options]
+axis = { ja = "パネルを分ける向きです。left/right は右半分で次・左半分で前、up/down は下半分で次・上半分で前のファイルを表示します。" }
+invert = { ja = "オンにすると、次と前が逆になります。" }
+
+["fv.toggle_slideshow"]
+ja = """
+一定の時間ごとに、次のファイルを自動で表示します。もう一度選択すると止まります。
+
+動画は、1 回再生し終えると次のファイルに進みます。**Image Spread** で画像を並べて表示しているときは、並べている枚数ずつ進みます。スライドショー中に自分でファイルを切り替えても、そのファイルから続きます。
+"""
+
+["fv.toggle_slideshow".options]
+interval = { ja = "1 つのファイルを表示する秒数です。0.5〜60 の数値を指定できます。動画には使われません。" }
+loop = { ja = "オンにすると、最後まで進んだら先頭へ戻って続けます。オフにすると、最後のファイルを表示したままになります。スライドショーはオンのままなので、前のファイルなどに切り替えるとまた進みます。" }
+
+["imgv.fit_in_view"]
+ja = """
+拡大・縮小や移動をした画像を、FileViewer Panel に合わせた表示に戻します。
+
+画像の全体を表示するか、パネルいっぱいに広げるかは、**Toggle Fit Mode** で切り替えた表示に従います。ファイルを切り替えたときや、パネルのサイズを変更したときも、自動で戻ります。このとき、オプションの設定は使われません。動画とアニメーション画像では使えません。
+"""
+
+["imgv.fit_in_view".options]
+padding = { ja = "画像の周りに空ける余白のピクセル数です。0〜999 の数値を指定できます。画像を元のサイズで表示したときの幅なので、縮小して表示しているときは、余白も同じ割合で小さくなります。" }
+mode = { ja = "contain は画像の全体を表示し、cover はパネルいっぱいに広げて表示します。一度も **Save** していないとき（空欄）は、**Toggle Fit Mode** で切り替えた表示に従います。オプションの画面では初めから contain が選択されているので、padding だけを変えて **Save** しても contain になります。" }
+
+["imgv.toggle_fit_mode"]
+ja = """
+画像の全体を表示するか、FileViewer Panel いっぱいに広げて表示するかを切り替えます。初期設定では全体を表示します。
+
+いっぱいに広げると、はみ出した部分は切れて表示されます。ファイルを切り替えても、選択した表示のままです。
+
+動画は [**Widgets › Video › Contain/Cover**](commands-widgets-video.md#vview.toggle_fit_mode)、アニメーション画像は [**Widgets › Animated › Contain/Cover**](commands-widgets-animated.md#aview.toggle_fit_mode) で切り替えます。
+
+![画像の全体を表示した FileViewer Panel（左）と、いっぱいに広げて表示した FileViewer Panel（右）](fit_mode)
+"""
+
+["imgv.zoom_in"]
+ja = """
+カーソルの位置を中心に、画像を拡大します。
+
+メニューから選択するときは、FileViewer Panel を右クリックしてメニューを開きます。右クリックした位置が中心になります。ホイールで実行したときは、1 目盛りごとに拡大します。元のサイズの 50 倍まで拡大できます。動画とアニメーション画像では使えません。
+"""
+
+["imgv.zoom_in".options]
+base = { ja = "1 回で拡大する倍率です。1 より大きく、999 以下の数値を指定します。" }
+
+["imgv.zoom_out"]
+ja = """
+カーソルの位置を中心に、画像を縮小します。
+
+メニューから選択するときは、FileViewer Panel を右クリックしてメニューを開きます。右クリックした位置が中心になります。ホイールで実行したときは、1 目盛りごとに縮小します。元のサイズの 0.05 倍まで縮小できます。動画とアニメーション画像では使えません。
+"""
+
+["imgv.zoom_out".options]
+base = { ja = "1 回で縮小する倍率です。サイズをこの数値で割ります。1 より大きく、999 以下の数値を指定します。" }
+
+["imgv.image_spread"]
+ja = """
+表示している画像と、**List Mode** の並び順でそれに続く画像を並べて、本の見開きのように表示します。初期設定では、2 枚を右から左へ並べます。
+
+ファイルを切り替えても、並べた表示のままです。1 枚だけの表示に戻すには、**Toggle Image Spread** を選択します。
+
+動画とアニメーション画像は並べません。間にあるときは、その前までの画像を並べます。MetaViewer Panel には、1 枚目の画像の情報が表示されます。
+
+**Prev File**・**Next File** では 1 枚ずつ切り替わります。並べている枚数ずつ切り替えるには、それぞれのオプションの by_display_count をオンにします。
+
+![GridViewer Panel で続けて並ぶ犬とオウムの画像を、FileViewer Panel に右から左へ並べて表示したところ](image_spread)
+"""
+
+["imgv.image_spread".options]
+pages = { ja = "並べる枚数です。1〜16 の数値を指定できます。1 のときは 1 枚だけを表示します。" }
+direction = { ja = "並べる向きです。right-to-left は右から左、left-to-right は左から右、top-to-bottom は上から下、bottom-to-top は下から上へ並べます。" }
+match_size = { ja = "オンにすると、横に並べるときは高さ、縦に並べるときは幅をそろえます。オフにすると、大きさをそろえずに、それぞれの画像の元のサイズの比で並べます。" }
+
+["imgv.toggle_image_spread"]
+ja = """
+**Image Spread** で並べた表示と、1 枚だけの表示を切り替えます。初期設定では 1 枚だけを表示します。
+
+並べた表示に切り替えると、**Image Spread** のオプションの画面で **Save** した設定で並べます。**Execute** で実行しただけの設定は使われません。
+"""

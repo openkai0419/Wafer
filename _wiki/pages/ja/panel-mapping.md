@@ -3,6 +3,8 @@ lead: 似ているファイルが近くに集まるように、ファイルを 1
 
 ## Mapping Panel の画面 {#screen data-alias="画面 見かた マップ 一覧 グループ 色 点線 四角 waiting for placement Thumbnails Single Group"}
 
+拡張機能 [mapping](extension-mapping.md) の画面です。先に、mapping を[インストール](extensions.md#install)します。
+
 [メニュー](menu.md)の [**Panel › Mapping**](commands-panel.md#panel.toggle_mapping) を選択すると表示されます。**Map** Tab に、並べたファイルが表示されます。
 
 - ツールバー（1）：サムネイルの表示や、グループの細かさを変更します。
@@ -106,24 +108,24 @@ Mapping Panel の **Map** Tab に、選択したファイルが並びます。
 |---|---|
 | **Thumbnails** | オフにすると、サムネイルの代わりに点で表示する。初期設定はオン |
 | **Spacing** | **Map** Tab のマップの、ファイルどうしの間隔。0〜1 で、小さいほど似たファイルが密集する。初期設定は 0.1 |
-| **Subgroup size** | グループの細かさ。左へ動かすほど、細かいグループに分かれる。右端では、**Settings** Tab の右のマップと同じグループになる |
+| **Subgroup size** | グループの細かさ。左へ動かすほど、細かいグループに分かれる。右端では、**Settings** Tab の右のマップと同じグループになる。初期設定は ×1/20 |
 | **Single**・**Group** | クリックで 1 つずつ選択するか、グループごとに選択するか。初期設定は **Group** |
 | 歯車 | 次の表の設定を開く |
 | 三本線 | 左のファイルの一覧を表示する・隠す |
-| 回る矢印（**Recompute**） | ファイルの情報を読み直して、並べ直す |
+| 回転矢印のアイコン（**Recompute**） | ファイルの情報を読み直して、並べ直す |
 
 歯車で開く画面の設定は、**Map** Tab と **Settings** Tab の両方に使われます。
 
-| 設定 | 変わること | 範囲（初期設定） |
-|---|---|---|
-| **Outliers (%)** | 特に離れたファイル（点線の枠）として扱う割合。そのファイルは、マップを表示した直後の画面には入らない。大きくすると、残りのファイルが大きく見える | 0〜20（1） |
-| **Point size** | 点の大きさ | 1〜16（3） |
-| **Image spacing** | サムネイルどうしの重なりを減らすために空ける幅。大きいほど重なりが減る | 0.01〜2（0.01） |
-| **Image limit** | 一度に表示するサムネイルの数。残りは点で表示する | 0〜2000（300） |
-| **Hover size** | カーソルを合わせたときに表示する画像の大きさ。0 にすると表示しない | 0〜1024（256） |
-| **Thumbnail cache (MiB)** | サムネイルに使うメモリの量 | 64〜65536（352） |
+| 設定 | 変わること |
+|---|---|
+| **Outliers (%)** | 特に離れたファイル（点線の枠）として扱う割合。マップの上下左右の端から、それぞれこの割合のファイルを数える。そのファイルを除いて、マップの表示範囲を決める。大きくすると、残りのファイルが大きく見える。0〜20 で、初期設定は 1 |
+| **Point size** | 点のサイズ。1〜16 で、初期設定は 3 |
+| **Image spacing** | サムネイルどうしの重なりを減らすために空ける幅。大きいほど重なりが減る。0.01〜2 で、初期設定は 0.01 |
+| **Image limit** | 一度に表示するサムネイルの数。残りは点で表示する。0〜2000 で、初期設定は 300 |
+| **Hover size** | カーソルを合わせたときに表示する画像のサイズ。マップを拡大したときの、サムネイルのサイズの上限にもなる。0 にすると、カーソルを合わせても画像を表示しない。0〜1024 で、初期設定は 256 |
+| **Thumbnail cache (MiB)** | サムネイルに使うメモリの量。64〜65536 で、初期設定は 352 |
 
-※ サムネイルの大きさは、Ctrl キーを押したままホイールを回すと変更できます。
+※ サムネイルのサイズは、Ctrl キーを押したままホイールを回すと変更できます。
 
 ## 似ているかを比べる項目を変更する {#keys data-alias="項目 キー 比べ方 重み Keys Number Tags Folders Text Category Color palette Rank Difference Magnitude Separator Regex Min chars Max chars Detail"}
 
@@ -134,28 +136,28 @@ Mapping Panel の **Map** Tab に、選択したファイルが並びます。
 | 比べ方 | 近くに集まるファイル | 選択できる設定 |
 |---|---|---|
 | **Number** | 日付やサイズなど、数の近いファイル | 比べる基準：**Rank**（小さい順に並べたときの順番）・**Difference**（数の差）・**Magnitude**（1 KB と 1 MB のような、桁の違い） |
-| **Tags** | 値がタグのように区切られていて、同じ言葉を多く含むファイル。めずらしい言葉ほど重く見る | 言葉の区切り：**Auto**・**,**・**New line**（改行）・**;**・**\|**・**Space**（空白）・**Regex**（正規表現） |
-| **Folders** | 同じフォルダや、近い階層のフォルダのファイル | なし |
-| **Text** | 値が文章で、文字の並びの似たファイル。日本語の文章にも使える | 何文字ずつ比べるか：**Min chars**（最小。初期設定は 2）・**Max chars**（最大。初期設定は 4）。どちらも 1〜12 |
-| **Category** | 値がまったく同じファイル | なし |
+| **Tags** | 値がタグのように区切られていて、同じ言葉を多く含むファイル。めずらしい言葉ほど重く見る | 言葉の区切り：**Auto**・**,**・**New line**（改行）・**;**・**\|**・**Space**（空白）・**Regex**（正規表現）。**Detail**（下の ※） |
+| **Folders** | 同じフォルダや、近い階層のフォルダのファイル | **Detail**（下の ※） |
+| **Text** | 値が文章で、文字の並びの似たファイル。日本語の文章にも使える | 何文字ずつ比べるか：**Min chars**（最小。初期設定は 2）・**Max chars**（最大。初期設定は 4）。どちらも 1〜12。**Detail**（下の ※） |
+| **Category** | 値がまったく同じファイル | **Detail**（下の ※） |
 | **Color palette** | 使われている色の近いファイル。**[Color] Palette** 専用 | なし |
 
 項目ごとの **×1.00** の数で、その項目をどれくらい重く見るかを変更できます。0〜3 で、大きいほど重く見ます。
 
 ※ **Tags**・**Folders**・**Text**・**Category** の **Detail** は、どこまで細かい違いを見るかです。2〜300 で、初期設定は 50 です。大きいほど細かい違いを見ますが、時間がかかります。
 
-## マップの作り方を変更する {#training data-alias="学習 設定 Training Neighbors Training files Spacing Random seed Group size Strictness Fine groups Quick Train Show whole map Files on the whole map Revert Reset to defaults"}
+## マップの作り方を変更する {#training data-alias="学習 設定 Training Neighbors Training files Spacing Random seed Quick Train Show whole map Files on the whole map Revert Reset to defaults"}
 
 **Settings** Tab の **Training** で、データベース全体のマップの作り方を変更できます。**Save and Retrain** をクリックすると、マップを作り直します。
 
-| 設定 | 変わること | 範囲（初期設定） |
-|---|---|---|
-| **Neighbors** | 1 つのファイルの位置を決めるときに、似たファイルをどれくらい多く見るか。小さいと細かい集まりが、大きいと全体の大まかな分かれ方が見やすくなる | 0.25〜4（1） |
-| **Training files** | マップの形を決めるのに使うファイルの数。残りのファイルは、似たファイルのそばに置く。0 にすると、すべてのファイルを使う | 0〜10,000,000（10,000） |
-| **Spacing** | データベース全体のマップの、ファイルどうしの間隔。小さいほど密集する | 0〜1（0.1） |
-| **Random seed** | 数を変えると、別の形のマップになる | 0〜9999（42） |
-
 作り直す前に、**Quick Train** をクリックすると、一部のファイルだけで今の設定を試せます。結果は右に表示され、保存はされません。よければ **Save and Retrain** をクリックします。
+
+| 設定 | 変わること |
+|---|---|
+| **Neighbors** | 1 つのファイルの位置を決めるときに、似たファイルをどれくらい多く見るか。小さいと細かい集まりが、大きいと全体の大まかな分かれ方が見やすくなる。0.25〜4 で、初期設定は 1 |
+| **Training files** | マップの形を決めるのに使うファイルの数。残りのファイルは、似たファイルのそばに置く。0 にすると、すべてのファイルを使う。0〜10,000,000 で、初期設定は 10,000 |
+| **Spacing** | データベース全体のマップの、ファイルどうしの間隔。小さいほど密集する。0〜1 で、初期設定は 0.1 |
+| **Random seed** | 数を変えると、別の形のマップになる。0〜9999 で、初期設定は 42 |
 
 ※ **Show whole map** をクリックすると、試した結果から、保存したマップの表示に戻ります。
 
@@ -165,24 +167,26 @@ Mapping Panel の **Map** Tab に、選択したファイルが並びます。
 
 ※ **Revert** をクリックすると、保存していない変更を取り消します。
 
-グループの分け方は、右のマップの上に並ぶ、次の設定で変更します。作り直さなくても、すぐに **Map** Tab のグループにも反映されます。
+## グループの分け方を変更する {#grouping data-alias="グループ 分け方 細かく 増やす 減らす 灰色 Group size Strictness Fine groups"}
+
+グループの分け方は、**Settings** Tab の右のマップの上に並ぶ、次の設定で変更します。マップを作り直さなくても、すぐに **Map** Tab のグループにも反映されます。
 
 ※ **Map** Tab のグループだけを細かくするときは、**Map** Tab のツールバーの **Subgroup size** を使います。
 
-| 設定 | 変わること | 範囲（初期設定） |
-|---|---|---|
-| **Group size** | 何個のファイルが集まればグループにするか。ファイルの数に合わせて自動で決まる数の、何倍にするかで指定する。小さいほど、細かいグループが増える | ×1/4〜×16（×1） |
-| **Strictness** | どれくらい密集していればグループにするか。自動で決まる値の、何倍にするかで指定する。小さいほど、グループに入らないファイルが減る | ×1/4〜×16（×1） |
-| **Fine groups** | オンにすると、大きいグループを、その中の細かい集まりに分ける | オフ |
+| 設定 | 変わること |
+|---|---|
+| **Group size** | 何個のファイルが集まればグループにするか。ファイルの数に合わせて自動で決まる数の、何倍にするかで指定する。小さいほど、細かいグループが増える。×1/4〜×16 で、初期設定は ×1 |
+| **Strictness** | どれくらい密集していればグループにするか。自動で決まる値の、何倍にするかで指定する。小さいほど、グループに入らないファイルが減る。×1/4〜×16 で、初期設定は ×1 |
+| **Fine groups** | オンにすると、大きいグループを、その中の細かい集まりに分ける。初期設定はオフ |
 
 ## マップが表示されないとき {#trouble data-alias="表示されない 出ない エラー 困った No files have been placed yet trained map yet Not enough files waiting Enable the Mapping parser"}
 
 | 表示される文字 | すること |
 |---|---|
 | **Enable the Mapping parser for this database in Plugin Manager.** | Plugin Manager Panel の **Collectors** Tab で、Mapping の行の、使うデータベースの列にチェックを付け、**Save** と、表示された画面の **Restart** をクリックする |
-| **This database has no trained map yet. Train one in Settings.** | **Settings** Tab で **Keys** を足し、**Save and Retrain** をクリックする。**Saved map** が **Ready** に変わったら、**Map** Tab の回る矢印（**Recompute**）をクリックする |
-| **No files have been placed yet. …** | しばらく待ってから、**Map** Tab の回る矢印（**Recompute**）をクリックする。変わらないときは、**Keys** で選択した項目の情報があるファイルを並べる |
+| **This database has no trained map yet. Train one in Settings.** | **Settings** Tab で **Keys** を足し、**Save and Retrain** をクリックする。**Saved map** が **Ready** に変わったら、**Map** Tab の回転矢印のアイコン（**Recompute**）をクリックする |
+| **No files have been placed yet. …** | しばらく待ってから、**Map** Tab の回転矢印のアイコン（**Recompute**）をクリックする。変わらないときは、**Keys** で選択した項目の情報があるファイルを並べる |
 | **Not enough files have values for the selected keys.** | 選択した項目の情報があるファイルが、少なすぎる。**Settings** Tab の **Keys** で別の項目を選択し、**Save and Retrain** をクリックする |
 | **Select at least 3 files.** | 3 つ以上のファイルを選択してから、**Map Selection Only** を選択する |
 
-※ 比べる項目の情報がないファイルは、位置が決まらず、マップの下に並びます。たとえば、ZIP ファイルの中のファイルは色が記録されないので、**[Color] Palette** だけで作ったマップでは下に並びます。
+※ 比べる項目の情報がないファイルは、位置が決まらず、マップの下に並びます。たとえば、**[Color] Palette** だけで作ったマップでは、色が記録されていないファイルが下に並びます。

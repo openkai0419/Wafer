@@ -13,16 +13,17 @@ duplicate には、次の 2 つのプラグインが含まれています。イ�
 初期設定ではどちらもオフです。重複を探すときは Duplicate Plugin を、より正確に見分けたいときは Full Hash Plugin も一緒にオンにします。次のように操作します。
 
 1. [Plugin Manager Panel](panel-plugin-manager.md) の duplicate のカードで、使うプラグインにチェックを付けます。
+
+    ※ くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
+
 2. 下半分の **Collectors** Tab の **Per-Database Assignment** で、同じプラグインの行の、使うデータベースの列にチェックを付けます。
 
-    ※ 両方にチェックを付けたプラグインが、収集に使われます。
+    ※ 両方にチェックを付けたプラグインが、収集に使われます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 3. **Save** をクリックします。
 4. **Restart Required** の画面の **Restart** をクリックします。
 
 Wafer が再起動し、収集が始まります。収集が済んでいるファイルも調べます。
-
-※ くわしくは「[プラグインを有効にする](extensions.md#manager)」と「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ## ParserPlugin {#parser data-alias="収集 記録 重複"}
 
@@ -38,7 +39,7 @@ Wafer が再起動し、収集が始まります。収集が済んでいるフ�
 
 #### 追加されるもの {#parser-duplicate-adds}
 
-当てはまるファイルを選択すると、[MetaViewer Panel](panel-meta-viewer.md) に、次の項目が値 `1` で表示されます。2 つの項目は、**duplicate** という名前の別々のまとまりに分かれます。
+当てはまるファイルを選択すると、[MetaViewer Panel](panel-meta-viewer.md) に、次の項目が表示されます。値は、どちらも **1** です。2 つの項目は、**duplicate** という名前の別々のまとまりに分かれます。
 
 | 項目 | 表示されるとき |
 |---|---|
@@ -55,7 +56,7 @@ Wafer が再起動し、収集が始まります。収集が済んでいるフ�
 
     ※ 項目を選択する手順について、くわしくは「[項目を選択して文字で検索する](search.md#text)」をご覧ください。
 
-2. 入力欄に `1` と入力します。
+2. 入力欄に、数字の **1** を入力します。
 
 選択しているフォルダの中の、中身が同じファイルがほかにもあるファイルが、[GridViewer Panel](panel-grid.md) に並びます。
 

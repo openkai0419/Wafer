@@ -23,18 +23,20 @@ text_generation は、インストールしなくても使えます。どのプ�
 
     ※ 生成したソフトに合わせて選択します。NovelAI は novelai、Stable Diffusion WebUI・Forge は webui、ComfyUI は comfyui です。comfyui_panel は、comfyui と一緒に使います。
 
+    ※ くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
+
 3. 下半分の **Collectors** Tab の **Per-Database Assignment** で、同じプラグインの行の、使うデータベースの列にチェックを付けます。
 
-    ※ exiftool Plugin の行にも、チェックが必要です。ffmpeg をインストールしたときは、ffmpeg Plugin の行にも付けます。
+    ※ exiftool Plugin の行にも、チェックが必要です。**Enable Required Collector?** の画面が表示されたら、**Yes** をクリックすると、チェックが付きます。ffmpeg をインストールしたときは、ffmpeg Plugin の行にも付けます。
 
     ※ comfyui_panel Plugin は情報を集めないので、行はありません。手順 2 のチェックだけで使えます。
+
+    ※ くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 4. **Save** をクリックします。
 5. **Restart Required** の画面の **Restart** をクリックします。
 
 Wafer が再起動し、プロンプトや設定が項目に分けて記録されます。前に収集したファイルも項目に分けます。記録した項目は、[MetaViewer Panel](panel-meta-viewer.md) の、プラグインの名前のまとまりに表示されます。
-
-※ くわしくは「[プラグインを有効にする](extensions.md#manager)」と「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ## ParserPlugin {#parser data-alias="収集 記録 プロンプト 生成情報"}
 
@@ -44,9 +46,9 @@ Wafer が再起動し、プロンプトや設定が項目に分けて記録さ�
 
 [ComfyUI](https://www.comfy.org/) でファイルを生成したときの設定を、ノードごとの項目に分けて記録できるようにします。
 
-#### 対応拡張子 {#parser-comfyui-extensions}
+#### 対応拡張子 {#parser-comfyui-files}
 
-png webp flac mp3 mp4 mov
+.png .webp .flac .mp3 .mp4 .mov
 
 #### できること {#parser-comfyui-actions}
 
@@ -75,7 +77,7 @@ png webp flac mp3 mp4 mov
 
 Stable Diffusion WebUI や Forge で生成した画像のプロンプトと設定を、項目に分けて記録できるようにします。
 
-![MetaViewer Panel の webui のまとまり。prompt・negative_prompt・Steps・Sampler などの項目に分かれている](ext_text_webui)
+![MetaViewer Panel の webui のまとまり。prompt・negative_prompt・Steps・Seed などの項目に分かれている](ext_text_webui)
 
 #### できること {#parser-webui-actions}
 

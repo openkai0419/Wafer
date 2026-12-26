@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import sqlite3
+import time
 from collections.abc import Iterator, Sequence
 from configparser import ConfigParser
 from contextlib import closing, contextmanager
@@ -22,6 +23,7 @@ from wikitools.shoot.pages import metadata
 KEPT = photos.ROOT / "kept"  # the profile's own files while the shots are taken
 SECTION, OVERRIDES = "plugins", "enabled_overrides"  # where the plugin settings name the plugins turned on or off
 COLLECT_TIMEOUT = 900.0  # s for the first files: a model loads
+END_NOTCHES = 20  # of the wheel, past the last row of any section
 PANEL_TOP, GAP = 6, 16  # CSS px from the top of the window to its panels; between the file and its section
 LAYOUT = split(scenes.H, (150, 380, 440), "Folder Tree", split(scenes.V, (24, 596), "Search", "GridViewer"), split(scenes.V, (210, 410), "FileViewer", "MetaViewer"))
 OFFLINE = "HF_HUB_OFFLINE"  # a model that is not there is an error, never a download
@@ -116,9 +118,10 @@ def sections(file: Path) -> list[str]:
     return ["file", "source", *tags, *metas]
 
 
-def section(app: App, name: str, file: Path, shown: str) -> None:
-    """The MetaViewer on `file`, every section but the one `shown` folded, so that it has room for all it holds:
-    shots/<name>.png, whose record names its box "section"; then all unfolded, as they were."""
+def section(app: App, name: str, file: Path, shown: str, *, to_end: bool = False) -> None:
+    """The MetaViewer on `file`, every section but the one `shown` folded, so that it has room for all it holds, and with
+    `to_end` its rows scrolled to the last: shots/<name>.png, whose record names its box "section"; then all unfolded,
+    as they were."""
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
     app.layout(LAYOUT, "justified", 90)
@@ -133,7 +136,11 @@ def section(app: App, name: str, file: Path, shown: str) -> None:
     for k in others:
         metadata.toggle(app, metadata.cards(app)[k])
     try:
-        app.shot(name, section=metadata.cards(app)[at][:4])
+        x, y, w, h = metadata.cards(app)[at][:4]
+        if to_end:
+            app.op("wheel", target="MainWindow", dy=-END_NOTCHES, x=x + w // 2, y=y + h // 2)
+            time.sleep(1)
+        app.shot(name, section=(x, y, w, h))
     finally:
         for k in reversed(others):
             metadata.toggle(app, metadata.cards(app)[k])

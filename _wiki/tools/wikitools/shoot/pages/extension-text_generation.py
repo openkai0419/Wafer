@@ -34,6 +34,7 @@ WRITTEN = {  # the texts each program puts into a PNG
     "webui": {"parameters": WEBUI},
     "comfyui": {"prompt": json.dumps(COMFYUI), "workflow": json.dumps(WORKFLOW)},
 }
+SCROLLED = "webui"  # its prompt is among the last rows, out of sight at first
 PLUGINS = ("parser:NovelAiImageParser", "parser:WebUiImageParser", "parser:ComfyUiParser", "key_value_panel:ComfyUiWorkflowPanelPlugin")
 
 
@@ -56,7 +57,7 @@ def capture(app: App) -> None:
     generated()
     with apart.only(app, FOLDER, PLUGINS, tuple(WRITTEN)):
         for name in WRITTEN:
-            apart.section(app, f"gen_{name}", FOLDER / f"{name}.png", name)
+            apart.section(app, f"gen_{name}", FOLDER / f"{name}.png", name, to_end=name == SCROLLED)
 
 
 def compose() -> None:

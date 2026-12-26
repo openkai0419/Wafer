@@ -14,6 +14,8 @@ Search Panel のいちばん下の行の右の ＋ をクリックすると、�
 
 ※ 行に並ぶ入力欄やボタンは、条件の種類によって違います。条件を加える手順について、くわしくは「[条件を組み合わせる](search.md#combine)」をご覧ください。
 
+※ [Folder Manager Panel](panel-folder-manager.md#rule) のルールの **Query** でも、同じ ＋ のメニューから使えます。
+
 ![Search Panel の ＋ をクリックしたところ。使える条件がメニューに並ぶ](kind_filter)
 
 ## プラグインの使われ方 {#use data-alias="Filter Order 順番 Order 並び AND OR NOT 複数"}
@@ -24,7 +26,7 @@ Search Panel のいちばん下の行の右の ＋ をクリックすると、�
 
 ![Plugin Manager Panel の Order Tab の Filter Order](kind_filter_order)
 
-※ **Order** Tab の使い方について、くわしくは「[Plugin Manager Panel](panel-plugin-manager.md)」をご覧ください。
+※ **Order** Tab の使い方について、くわしくは「[プラグインの順番を変更する](panel-plugin-manager.md#order)」をご覧ください。
 
 ## この種類のプラグイン {#plugins data-alias="Text Mark Datetime Regex Color 文字 マーク 日時 正規表現 色 組み込み"}
 

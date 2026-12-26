@@ -35,7 +35,7 @@ additional_layout には、次の 6 つのプラグインが含まれていま�
 
 #### 概要 {#layout-multi-span-summary}
 
-[GridViewer Panel](panel-grid.md) に、正方形のマスを敷き詰めたレイアウトを加えます。1 つのファイルを、縦横比に合わせて、1×1 から最大 3×3 のマスを使って表示します。
+[GridViewer Panel](panel-grid.md) に、正方形のマスを敷き詰めたレイアウトを加えます。1 つのファイルを、縦横比と空いている場所に合わせて、1×1 から最大 3×3 のマスを使って表示します。
 
 ![MultiSpan Grid のレイアウト](layout_multiSpan)
 
@@ -45,7 +45,7 @@ additional_layout には、次の 6 つのプラグインが含まれていま�
 
 #### できること {#layout-multi-span-actions}
 
-- 横に長いファイルは横長に、縦に長いファイルは縦長に、正方形に近いファイルは正方形に表示します。
+- マスを、正方形・横長・縦長に組み合わせて使います。横に長いファイルが、正方形に表示されることもあります。
 - サムネイルは、並べる場所の形に合わせて、端が切れて表示されることがあります。
 
 ### MultiSpan Tiling {#layout-multi-span-tiling data-default="オン" data-alias="タイル マス 1×2 2×1 正方形"}
@@ -62,7 +62,7 @@ additional_layout には、次の 6 つのプラグインが含まれていま�
 
 #### できること {#layout-multi-span-tiling-actions}
 
-- 使う形が 3 種類だけなので、MultiSpan Grid よりサムネイルの大きさがそろいます。
+- 使う形が 3 種類だけなので、MultiSpan Grid よりサムネイルのサイズがそろいます。
 - サムネイルは、並べる場所の形に合わせて、端が切れて表示されることがあります。
 
 ### Justified (Optimized) {#layout-optimized-justified data-default="オフ" data-alias="行の高さ そろえる 最適化"}
@@ -71,11 +71,11 @@ additional_layout には、次の 6 つのプラグインが含まれていま�
 
 [GridViewer Panel](panel-grid.md) に、はじめから使える Justified より、行の高さがそろうレイアウトを加えます。Justified は上の行から順に決めますが、このレイアウトは、どの行もサムネイルサイズに近い高さになるように、次の行に移る所を決めます。
 
-![Justified (Optimized) のレイアウト。どの行もほぼ同じ高さに並ぶ](layout_optimizedJustified)
+![Justified (Optimized) のレイアウト](layout_optimizedJustified)
 
 #### 追加されるもの {#layout-optimized-justified-adds}
 
-[メニュー](menu.md)の **Widgets › GridViewer › Layout** に **Justified (Optimized)** が加わります。
+[Plugin Manager Panel](panel-plugin-manager.md) でオンにすると、[メニュー](menu.md)の [**Widgets › GridViewer › Layout**](commands-widgets-gridviewer.md#layout) に **Justified (Optimized)** が加わります。
 
 #### できること {#layout-optimized-justified-actions}
 
@@ -88,15 +88,15 @@ additional_layout には、次の 6 つのプラグインが含まれていま�
 
 [GridViewer Panel](panel-grid.md) に、画面を 2 つに分けることをくり返して、ファイルを並べるレイアウトを加えます。ファイルの縦横比に合わせて分けるので、縦長と横長のファイルが隙間なく組み合わさります。
 
-![Partition (Aspect) のレイアウト。大きさの違う縦長と横長のサムネイルが隙間なく並ぶ](layout_ratioPartition)
+![Partition (Aspect) のレイアウト。サイズの違う縦長と横長のサムネイルが隙間なく並ぶ](layout_ratioPartition)
 
 #### 追加されるもの {#layout-ratio-partition-adds}
 
-[メニュー](menu.md)の **Widgets › GridViewer › Layout** に **Partition (Aspect)** が加わります。
+[Plugin Manager Panel](panel-plugin-manager.md) でオンにすると、[メニュー](menu.md)の [**Widgets › GridViewer › Layout**](commands-widgets-gridviewer.md#layout) に **Partition (Aspect)** が加わります。
 
 #### できること {#layout-ratio-partition-actions}
 
-- ファイルの縦横比に近い形で表示するので、サムネイルの端はあまり切れません。
+- サムネイルは、並べる場所の形に合わせて、端が切れて表示されることがあります。
 - 形の合う場所に並べるため、近くのファイルどうしで順番が入れ替わります。
 
 ### Spiral {#layout-spiral data-default="オン" data-alias="らせん 渦巻き 黄金比"}

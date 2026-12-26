@@ -15,20 +15,23 @@ wd14 には、次の 2 つのプラグインが含まれています。
 
 1. wd14 を[インストール](extensions.md#install)します。
 
+    ※ **Install** をクリックすると、**Install HEAVY Extension** の画面が表示されます。**OK** をクリックします。
+
     ※ Wafer が再起動すると、インストールが始まります。Plugin Manager Panel の wd14 のカードの表示が **Installed** に変わってから、次の操作に進みます。
 
 2. [Plugin Manager Panel](panel-plugin-manager.md) の wd14 のカードで、wd14 Plugin にチェックを付けます。
+
+    ※ くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
+
 3. Plugin Manager Panel の下半分の **Collectors** Tab を表示します。
 4. **Per-Database Assignment** の wd14 の行で、使うデータベースの列にチェックを付けます。
 
-    ※ 手順 2 のチェックを付けるだけでは、タグは付きません。データベースごとに選択します。
+    ※ 手順 2 のチェックを付けるだけでは、タグは付きません。データベースごとに選択します。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 5. **Save** をクリックします。
 6. **Restart Required** の画面の **Restart** をクリックします。
 
 Wafer が再起動し、チェックを付けたデータベースのファイルに順番にタグを付けます。
-
-※ くわしくは「[プラグインを有効にする](extensions.md#manager)」と「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ## インストールするもの {#install data-alias="onnxruntime モデル wd-swinv2-tagger-v3 Hugging Face CUDA GPU"}
 
@@ -36,9 +39,9 @@ Wafer が再起動し、チェックを付けたデータベースのファイ�
 
 | 名前 | 種類 | 取得元 | 使いみち |
 |---|---|---|---|
-| [wd-swinv2-tagger-v3](https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3) | AI モデル | Hugging Face | 画像のタグを見分ける AI の本体 |
+| [wd-swinv2-tagger-v3](https://huggingface.co/SmilingWolf/wd-swinv2-tagger-v3) | AI モデル | Hugging Face | 画像のタグを見分ける AI の本体（約 450 MB） |
 | onnxruntime-gpu | Python パッケージ | PyPI | モデルを動かす |
-| nvidia-cudnn-cu12 | Python パッケージ | PyPI | NVIDIA のグラフィックボードでモデルを速く動かす。CUDA 12 も別に要る |
+| nvidia-cudnn-cu12 | Python パッケージ | PyPI | NVIDIA のグラフィックボードで速く動かす（CUDA 12 も必要） |
 | numpy・pillow | Python パッケージ | PyPI | 画像をモデルに渡せる形にする |
 | huggingface_hub | Python パッケージ | PyPI | モデルをダウンロードする |
 
@@ -54,22 +57,28 @@ Wafer が再起動し、チェックを付けたデータベースのファイ�
 
 ![FileViewer Panel の子猫の写真と、MetaViewer Panel の wd14 に並んだ、その写真の rating と tags](ext_wd14_collector)
 
+#### 追加されるもの {#collector-wd14-adds}
+
+付けたタグが、[MetaViewer Panel](panel-meta-viewer.md) の **wd14** のまとまりに、次の項目に分かれて表示されます。見つからなかった種類の項目は並びません。
+
+| 項目 | 中身 |
+|---|---|
+| **tags** | 髪型・服装・表情・背景など、描かれているもの |
+| **character** | キャラクターの名前 |
+| **copyright**・**artist** | 作品の名前と、作者の名前。これらを見分けられるモデルを[追加](panel-ai-tagger-settings.md#models)して使うと記録する |
+| **meta** | 画像の種類や状態。**copyright**・**artist** と同じく、見分けられるモデルを追加して使うと記録する |
+| **rating**・**rating_score** | 年齢制限の区分と、その確かさ（0〜1）。区分は、制限の弱い順に **general**・**sensitive**・**questionable**・**explicit** の 4 つ |
+| **model** | タグ付けに使ったモデル |
+
+※ MetaViewer Panel の右上の ＋ で自分で追加したタグやメタデータは、別のまとまりの **tag**・**meta** に表示されます。
+
 #### できること {#collector-wd14-actions}
-
-- タグは、[MetaViewer Panel](panel-meta-viewer.md) の **wd14** のまとまりに、次の項目に分かれて表示されます。見つからなかった種類の項目は並びません。自分で追加したタグやメタデータは、別のまとまりの **tag**・**meta** に表示されます。
-
-    | 項目 | 中身 |
-    |---|---|
-    | **tags** | 髪型・服装・表情・背景など、描かれているもの |
-    | **character** | キャラクターの名前 |
-    | **copyright**・**artist** | 作品の名前と、作者の名前。これらを見分けられるモデルを[追加](panel-ai-tagger-settings.md#models)して使うと記録する |
-    | **meta** | 画像の種類や状態。**copyright**・**artist** と同じく、見分けられるモデルを追加して使うと記録する |
-    | **rating**・**rating_score** | 年齢制限の区分と、その確かさ（0〜1）。区分は、制限の弱い順に **general**・**sensitive**・**questionable**・**explicit** の 4 つ |
-    | **model** | タグ付けに使ったモデル |
 
 - 記録したタグは、[Search Panel](panel-search.md) の **Filter** で **wd14.tags** などの項目を選択し、英語で入力して検索できます。くわしくは「[項目を選択して文字で検索する](search.md#text)」をご覧ください。
 - 動画は Windows のサムネイル、アニメーション画像は最初のコマから、タグを付けます。
 - グラフィックボードが無くても使えます。NVIDIA のグラフィックボードがあるときは、CUDA 12 もインストールすると、タグを速く付けられます。CUDA 12 は、NVIDIA の [CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit-archive) か、拡張機能 [florence](extension-florence.md) をインストールすると使えます。
+
+※ ZIP ファイルの中の画像には、1 枚ずつのタグは付きません。ZIP ファイルのサムネイルから付けたタグが、中のすべての画像に表示されます。
 
 ## PanelPlugin {#panel data-alias="画面 設定 しきい値"}
 

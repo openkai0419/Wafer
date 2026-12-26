@@ -30,7 +30,7 @@ ParserPlugin は、「バックグラウンドの収集で使われるもの」�
 
 使うプラグインは、[Plugin Manager Panel](panel-plugin-manager.md) の **Collectors** Tab の **Per-Database Assignment** で、データベースごとに選択します。チェックを付けて **Save** をクリックし、Wafer を再起動すると、すでに収集したファイルからも新しい情報を作ります。
 
-※ comfyui・novelai・webui は、CollectorPlugin が集めた情報をもとにするので、その CollectorPlugin も、同じデータベースで使うように選択します。必要なプラグインの名前は、拡張機能のカードの、それぞれの行の **Requires** に表示されます。
+※ comfyui・novelai・webui は、[exiftool](extension-exiftool.md) などの CollectorPlugin が集めた情報をもとにします。その拡張機能もインストールし、同じデータベースで使うように選択します。必要なプラグインの名前は、拡張機能のカードの、それぞれの行の **Requires** に表示されます。
 
 ※ 初期設定がオフのプラグインを使うには、拡張機能のカードと、使うデータベースの列の両方にチェックが必要です。カードについて、くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
 
@@ -47,6 +47,6 @@ ParserPlugin は、「バックグラウンドの収集で使われるもの」�
 | [webui](extension-text_generation.md#parser-webui) | [text_generation](extension-text_generation.md) | オフ | Stable Diffusion WebUI・Forge で生成した画像のプロンプトと設定 |
 | [Duplicate](extension-duplicate.md#parser-duplicate) | [duplicate](extension-duplicate.md) | オフ | 中身が同じファイルが、ほかにもあるかどうか |
 | [Full Hash](extension-duplicate.md#parser-full-hash) | [duplicate](extension-duplicate.md) | オフ | ファイル全体を読み取って計算した値（**file_hash**）。Duplicate の判定が、より正確になる |
-| [Mapping](extension-mapping.md) | [mapping](extension-mapping.md) | オン | [Mapping Panel](panel-mapping.md) でのファイルの位置とグループ |
+| [Mapping](extension-mapping.md#parser-mapping) | [mapping](extension-mapping.md) | オン | [Mapping Panel](panel-mapping.md) でのファイルの位置とグループ |
 
 ※ 「初期設定」は、拡張機能のカードのチェックです。Mapping を使うには、データベースの列にもチェックを付け、Mapping Panel で比べる項目を選択します。くわしくは「[マップを使う準備をする](panel-mapping.md#setup)」をご覧ください。

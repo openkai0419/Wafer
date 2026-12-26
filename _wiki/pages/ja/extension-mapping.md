@@ -99,6 +99,6 @@ mapping には、次の 4 つのプラグインが含まれています。
 
 - [Frame Selection](commands-widgets-mapping.md#mapping.frame_selection) で、選択したファイルがすべて見えるように、マップの位置と倍率を合わせられます。
 - [Map Selection Only](commands-widgets-mapping.md#mapping.drill_down) で、選択したファイルだけのマップを作り、[Back](commands-widgets-mapping.md#mapping.drill_up) で 1 つ前のマップに戻せます。
-- [Larger Images](commands-widgets-mapping.md#mapping.image_scale_up)・[Smaller Images](commands-widgets-mapping.md#mapping.image_scale_down) で、サムネイルの大きさを変更できます。
+- [Larger Images](commands-widgets-mapping.md#mapping.image_scale_up)・[Smaller Images](commands-widgets-mapping.md#mapping.image_scale_down) で、サムネイルのサイズを変更できます。
 - [Select Whole Groups](commands-widgets-mapping.md#mapping.selection_mode) で、クリックしたときに、グループごとに選択するか、1 つずつ選択するかを切り替えられます。
 - [Recompute](commands-widgets-mapping.md#mapping.recompute) で、ファイルの情報を読み直して、マップに並べ直せます。あとから位置が決まったファイルも、マップに入ります。

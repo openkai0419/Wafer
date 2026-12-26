@@ -15,20 +15,23 @@ florence には、次の 2 つのプラグインが含まれています。
 
 1. florence を[インストール](extensions.md#install)します。
 
+    ※ **Install** をクリックすると、**Install HEAVY Extension** の画面が表示されます。**OK** をクリックします。
+
     ※ Wafer が再起動すると、インストールが始まります。Plugin Manager Panel の florence のカードの表示が **Installed** に変わってから、次の操作に進みます。
 
 2. [Plugin Manager Panel](panel-plugin-manager.md) の florence のカードで、florence Plugin にチェックを付けます。
+
+    ※ くわしくは「[プラグインを有効にする](extensions.md#manager)」をご覧ください。
+
 3. Plugin Manager Panel の下半分の **Collectors** Tab を表示します。
 4. **Per-Database Assignment** の florence の行で、使うデータベースの列にチェックを付けます。
 
-    ※ 手順 2 のチェックを付けるだけでは、説明文は作られません。データベースごとに選択します。
+    ※ 手順 2 のチェックを付けるだけでは、説明文は作られません。データベースごとに選択します。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 5. **Save** をクリックします。
 6. **Restart Required** の画面の **Restart** をクリックします。
 
 Wafer が再起動し、チェックを付けたデータベースのファイルの説明文を順番に作ります。
-
-※ くわしくは「[プラグインを有効にする](extensions.md#manager)」と「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ## インストールするもの {#install data-alias="torch transformers モデル Florence-2-base Hugging Face CUDA GPU"}
 
@@ -36,7 +39,7 @@ Wafer が再起動し、チェックを付けたデータベースのファイ�
 
 | 名前 | 種類 | 取得元 | 使いみち |
 |---|---|---|---|
-| [Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | AI モデル | Hugging Face | 画像の説明文を作る AI の本体 |
+| [Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | AI モデル | Hugging Face | 画像の説明文を作る AI の本体（約 450 MB） |
 | torch・torchvision | Python パッケージ | PyTorch・PyPI | モデルを動かす |
 | transformers・timm・einops・safetensors | Python パッケージ | PyPI | モデルを読み込む |
 | pillow | Python パッケージ | PyPI | 画像をモデルに渡せる形にする |
@@ -61,6 +64,8 @@ Wafer が再起動し、チェックを付けたデータベースのファイ�
 - 動画は Windows のサムネイル、アニメーション画像は最初のコマから、説明文を作ります。
 - グラフィックボードが無くても使えます。NVIDIA のグラフィックボードがあると、説明文を速く作れます。
 - [mapping](extension-mapping.md) もインストールすると、説明文を使って、[Mapping Panel](panel-mapping.md) で内容の近いファイルを近くに並べられます。
+
+※ ZIP ファイルの中の画像の説明文は、1 枚ずつは作られません。ZIP ファイルのサムネイルから作った説明文が、中のすべての画像に表示されます。
 
 ## PanelPlugin {#panel data-alias="画面 設定"}
 

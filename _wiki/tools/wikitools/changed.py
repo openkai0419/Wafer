@@ -21,8 +21,8 @@ MAIN = re.compile(r"<main\b.*</main>", re.S)
 PAGER = re.compile(r"<nav class=\"pager\b.*?</nav>", re.S)  # names its neighbours from the contents only, which their text does not change
 
 
-def git(repo: Path, *args: str) -> bytes:
-    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False)
+def git(repo: Path, *args: str, input: str | None = None) -> bytes:
+    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False, input=None if input is None else input.encode())
     if done.returncode:
         raise WikiError(f"git {' '.join(args[:2])}: {done.stderr.decode(errors='replace').strip()} (--all checks every page without git)")
     return done.stdout

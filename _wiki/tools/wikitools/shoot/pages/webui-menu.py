@@ -1,4 +1,4 @@
-"""The WebUI's own settings: the menu of the list's ☰ button and the menu of the ☰ button while a file shows."""
+"""The WebUI's menus: the menu of the list's ☰ button and the menu of the ☰ button while a file shows."""
 
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import crop, load, record

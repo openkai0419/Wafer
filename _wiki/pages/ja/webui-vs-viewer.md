@@ -11,9 +11,9 @@ lead: WebUI は Viewer と同じデータベースを読み、ファイルを表
 | ファイルの表示 | ○（[ファイルの表示](view.md)） | ○（[ファイルの表示・検索](webui-browse.md#show)） |
 | 動画のファイルの再生 | 拡張機能 [video](extension-video.md) が再生できる形式 | MP4・WebM・M4V・OGV |
 | アニメーション画像 | ○（[ファイルの表示](view.md#types)） | ○ |
-| ZIP ファイルなどの中のファイル | ○（[検索・絞り込み](search.md#settings)） | ○（[WebUI の表示の設定](webui-settings.md#list)） |
-| スライドショー・自動スクロール | ○（[ファイルの表示](view.md#controls)・[GridViewer Panel](panel-grid.md#autoscroll)） | ○（[ファイルの表示・検索](webui-browse.md#slideshow)・[WebUI の表示の設定](webui-settings.md#list)） |
-| サムネイルのレイアウト | 拡張機能で増える（[GridViewer Panel](panel-grid.md#layout)） | justified・masonry（[WebUI の表示の設定](webui-settings.md#list)） |
+| ZIP ファイルなどの中のファイル | ○（[検索・絞り込み](search.md#settings)） | ○（[WebUI のメニュー](webui-menu.md#list)） |
+| スライドショー・自動スクロール | ○（[ファイルの表示](view.md#controls)・[GridViewer Panel](panel-grid.md#autoscroll)） | ○（[ファイルの表示・検索](webui-browse.md#slideshow)・[WebUI のメニュー](webui-menu.md#list)） |
+| サムネイルのレイアウト | 拡張機能で増える（[GridViewer Panel](panel-grid.md#layout)） | justified・masonry（[WebUI のメニュー](webui-menu.md#list)） |
 | フォルダでの絞り込み | 複数のフォルダ（[検索・絞り込み](search.md#folder)） | 1 つのフォルダ（[ファイルの表示・検索](webui-browse.md#folder)） |
 | 文字での検索 | ○（[検索・絞り込み](search.md#text)） | ○（[ファイルの表示・検索](webui-browse.md#text)） |
 | 条件の組み合わせ・保存 | ○（[検索・絞り込み](search.md#combine)） | ― |

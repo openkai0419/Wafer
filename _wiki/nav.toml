@@ -34,7 +34,7 @@ items = [
   { page = "webui-start", ja = "WebUI の起動", en = "Start the WebUI" },
   { page = "webui-mobile", ja = "ほかの機器からの表示", en = "Use on other devices" },
   { page = "webui-browse", ja = "ファイルの表示・検索", en = "Browse and search" },
-  { page = "webui-settings", ja = "WebUI の表示の設定", en = "Display settings" },
+  { page = "webui-menu", ja = "WebUI のメニュー", en = "Menus" },
   { page = "webui-vs-viewer", ja = "Viewer との違い", en = "Differences from the Viewer" },
 ]
 

@@ -6,7 +6,7 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 ブラウザに表示される WebUI の画面です。
 
 <figure><div class="shot"><img data-themed src="media/web_screen.webp" srcset="media/web_screen@2x.webp 2x" width="992" height="672" loading="lazy" alt="WebUI の画面。1 データベースのプルダウン、2 フォルダの一覧、3 漏斗のボタンと検索欄、4 ソート、5 ☰ のボタン、6 ファイルの一覧"></div>
-<figcaption><span><i class="n">1</i>データベースのプルダウン</span><span><i class="n">2</i>フォルダの一覧</span><span><i class="n">3</i>漏斗のボタンと検索欄</span><span><i class="n">4</i>ソート</span><span><i class="n">5</i>☰ のボタン（<a href="webui-settings.md#list">WebUI の表示の設定</a>）</span><span><i class="n">6</i>ファイルの一覧</span></figcaption></figure>
+<figcaption><span><i class="n">1</i>データベースのプルダウン</span><span><i class="n">2</i>フォルダの一覧</span><span><i class="n">3</i>漏斗のボタンと検索欄</span><span><i class="n">4</i>ソート</span><span><i class="n">5</i>☰ のボタン（<a href="webui-menu.md#list">WebUI のメニュー</a>）</span><span><i class="n">6</i>ファイルの一覧</span></figcaption></figure>
 
 ※ 追加・変更したファイルは、ブラウザで再読み込みするとファイルの一覧に加わります。
 
@@ -48,7 +48,7 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 
 フォルダの一覧でフォルダをクリックすると、そのフォルダのファイルだけがファイルの一覧に並びます。フォルダの左の › をクリックすると、中のフォルダが表示されます。
 
-※ 初期設定では、下の階層のフォルダのファイルも並びます。「[WebUI の表示の設定](webui-settings.md#list)」の **folder selection** で切り替えられます。
+※ 初期設定では、下の階層のフォルダのファイルも並びます。「[WebUI のメニュー](webui-menu.md#list)」の **folder selection** で切り替えられます。
 
 ![フォルダの一覧で 2023 Animals をクリックすると、一覧がそのフォルダのファイルになるところ](web_folder)
 
@@ -106,4 +106,4 @@ lead: ブラウザで、ソースフォルダのファイルを表示・検索�
 
 ![スマートフォンでファイルをタップして大きく表示し、左へスワイプして次のファイルを表示して、× で一覧に戻るところ](web_touch)
 
-※ 画像に重なったボタンは、触らずに 3 秒たつと隠れます。隠れないようにするには、「[WebUI の表示の設定](webui-settings.md#viewer)」の **auto hide UI** をオフにします。
+※ 画像に重なったボタンは、触らずに 3 秒たつと隠れます。隠れないようにするには、「[WebUI のメニュー](webui-menu.md#viewer)」の **auto hide UI** をオフにします。

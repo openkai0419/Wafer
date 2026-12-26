@@ -4,8 +4,8 @@
 """What only the release checks: the wiki has caught up with the app.
 
 1. Every feature of the running app is in the wiki: the lists match the app, and each plugin type page's table lists the
-   type's plugins with their extension and default.
-2. No page is a stub and no command or option lacks its description (counted only, until every page is written).
+   type's plugins with their extension and default (but the built-in CommandPlugins and TABLE_LEFT_OUT).
+2. No page is a stub and no command or option lacks its description (only counted while STOP_UNWRITTEN is off).
 3. No page or file changed since it was last checked (fresh)."""
 
 from dataclasses import fields

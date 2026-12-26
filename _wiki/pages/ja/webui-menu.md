@@ -1,5 +1,5 @@
 title: WebUI のメニュー
-lead: ブラウザの WebUI の画面の右上にある ☰ のボタンのメニューです。Wafer WebUI のウィンドウの **Menu** とは別のものです。メニューで変えた設定は、ブラウザごとに保存されます。
+lead: ブラウザの WebUI の画面の右上にある ☰ のボタンのメニューです。Wafer WebUI のウィンドウの Menu とは別のものです。メニューで変えた設定は、ブラウザごとに保存されます。
 
 ## ファイルの一覧のメニュー {#list data-alias="設定 メニュー 一覧の表示 ☰ フォルダ 下の階層 ZIP レイアウト サムネイル サイズ 自動スクロール folder selection include contained files contained order layout thumbnail size auto scroll"}
 

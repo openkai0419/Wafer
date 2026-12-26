@@ -93,6 +93,17 @@ class TestRenameEngine:
         assert results[0].new_name == "prefix_a.jpg"
         assert results[1].new_name == "prefix_b.jpg"
 
+    @pytest.mark.parametrize("columns", [[RenameColumn(FixedSource(""))], [RenameColumn(NameSource(), enabled=False)], []])
+    def test_a_name_of_only_the_extension_is_invalid(self, columns):
+        results, _ = RenameEngine.preview([Path("a.jpg")], columns, RenameColumn(ExtSource()))
+        assert results[0].new_name == ".jpg"
+        assert results[0].errors
+
+    def test_a_name_that_starts_with_a_dot_is_valid(self):
+        results, _ = RenameEngine.preview([Path(".gitignore"), Path(".env.txt")], [RenameColumn(NameSource())], RenameColumn(ExtSource()))
+        assert [r.new_name for r in results] == [".gitignore", ".env.txt"]
+        assert not any(r.has_issue for r in results)
+
     def test_conflict_detection(self):
         paths = [Path("a.jpg"), Path("b.jpg")]
         cols = [RenameColumn(FixedSource("same"))]

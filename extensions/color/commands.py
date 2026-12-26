@@ -7,10 +7,10 @@ from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from ._color import normalize_hex, normalize_tolerance
 
 
-def _color_widgets(search_row_widget) -> list:
+def _color_widgets(search_row_widget, *, enabled_only: bool = False) -> list:
     if search_row_widget is None or not hasattr(search_row_widget, "param_widgets"):
         return []
-    return [widget for widget in search_row_widget.param_widgets("color") if widget is not None]
+    return [widget for widget in search_row_widget.param_widgets("color", enabled_only=enabled_only) if widget is not None]
 
 
 def _has_color(widget, hex_color: str) -> bool:
@@ -40,11 +40,13 @@ def apply_color_filter(search_row_widget=None, hex_color: str = "", tolerance: f
     hex_color = normalize_hex(hex_color)
     if not hex_color:
         return
-    for widget in _color_widgets(search_row_widget):
-        if _has_color(widget, hex_color):
-            return
     tolerance = normalize_tolerance(tolerance)
-    for widget in reversed(_color_widgets(search_row_widget)):
+    widgets = _color_widgets(search_row_widget, enabled_only=True)
+    if any(widget.replace_starting_color(hex_color, tolerance) for widget in reversed(widgets)):
+        return
+    if any(_has_color(widget, hex_color) for widget in widgets):
+        return
+    for widget in reversed(widgets):
         if not hasattr(widget, "add_color"):
             continue
         widget.add_color(hex_color, tolerance)

@@ -162,8 +162,10 @@ class RenameEngine:
             segment = SegmentInfo(index=order.get(key, i), total=total, original_path=p, stem=p.stem, ext=p.suffix.lstrip("."), metadata=metadata.get(key, {}))
             segs = [col.evaluate(segment, key) for col in columns]
             ext_part = ext_column.evaluate(segment, key)
-            new_name = "".join(s for s, col in zip(segs, columns) if col.enabled) + (ext_part if ext_column.enabled else "")
-            results.append(RenameResult(original=p.name, segments=[*segs, ext_part], new_name=new_name))
+            stem = "".join(s for s, col in zip(segs, columns) if col.enabled)
+            new_name = stem + (ext_part if ext_column.enabled else "")
+            errors = validate_filename(new_name) if stem else ["empty"]
+            results.append(RenameResult(original=p.name, segments=[*segs, ext_part], new_name=new_name, errors=errors))
         regex_errors = [f"regex: {error}" for col in [*columns, ext_column] if (error := col.post.regex_error())]
         RenameEngine._mark_duplicates(paths, results)
         return results, regex_errors
@@ -173,7 +175,6 @@ class RenameEngine:
         existing = {str(p).lower() for p in paths}
         seen: dict[str, list[int]] = defaultdict(list)
         for idx, (r, p) in enumerate(zip(results, paths)):
-            r.errors = validate_filename(r.new_name)
             seen[str(p.parent / r.new_name).lower()].append(idx)
         for full_path, indices in seen.items():
             if len(indices) > 1:

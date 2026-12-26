@@ -3,11 +3,15 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from PySide6 import QtGui
 import pytest
 
 from extensions.color import commands
 from extensions.color.commands import apply_color_filter, apply_selected_color
+from extensions.color.filter import ColorFilter
 from extensions.color.widget import ColorFilterWidget
+from wafer.app.viewer.widgets.search_container import SearchContainer
+from wafer.plugin.query.handler import filter_registry
 
 
 def test_apply_color_filter_appends_ratio_tolerance():
@@ -42,6 +46,8 @@ def test_apply_selected_color_says_so_when_no_color_is_selected(qapp, monkeypatc
 def test_apply_color_filter_appends_to_last_color_widget(qapp):
     first = ColorFilterWidget()
     last = ColorFilterWidget()
+    first.add_color("#445566")
+    last.add_color("#445566")
     search = SimpleNamespace(param_widgets=MagicMock(return_value=[first, last]), apply_bars=MagicMock())
 
     apply_color_filter(search, hex_color="#112233", tolerance=0.25)
@@ -63,3 +69,72 @@ def test_apply_color_filter_ignores_existing_duplicate_color(qapp):
     after = color_widget.read_params()["colors"]
     assert after == before
     search.apply_bars.assert_not_called()
+
+
+class TestClickedColorBecomesTheFilter:
+    @pytest.fixture()
+    def search(self, qapp, monkeypatch):
+        monkeypatch.setattr(filter_registry, "get", lambda name: ColorFilter if name == "color" else None)
+        container = SearchContainer()
+        container._on_remove_row(container._rows[0])
+        return container
+
+    @staticmethod
+    def _rows(search) -> list[tuple[bool, list[str]]]:
+        return [(row.is_enabled(), [color["hex"] for color in row.get_param_widget().read_params()["colors"]]) for row in search.filter_rows("color")]
+
+    def test_a_row_that_is_off_is_left_alone(self, search):
+        apply_color_filter(search, hex_color="#112233")
+        search.filter_rows("color")[0].set_enabled(False)
+
+        apply_color_filter(search, hex_color="#112233")
+        apply_color_filter(search, hex_color="#445566")
+
+        assert self._rows(search) == [(False, ["#112233"]), (True, ["#112233", "#445566"])]
+
+    def test_the_gray_of_a_row_just_added_is_replaced(self, search):
+        search._add_row(ColorFilter)
+        changed = MagicMock()
+        search.filter_changed.connect(changed)
+
+        apply_color_filter(search, hex_color="#112233", tolerance=0.25)
+
+        assert self._rows(search) == [(True, ["#112233"])]
+        assert search.param_widgets("color")[0].read_params()["colors"][0]["tolerance"] == pytest.approx(0.25)
+        changed.assert_called_once()
+
+        apply_color_filter(search, hex_color="#445566")
+        assert self._rows(search) == [(True, ["#112233", "#445566"])]
+
+    def test_the_gray_of_a_second_row_just_added_is_replaced(self, search):
+        apply_color_filter(search, hex_color="#112233")
+        search._add_row(ColorFilter)
+
+        apply_color_filter(search, hex_color="#445566")
+
+        assert self._rows(search) == [(True, ["#112233"]), (True, ["#445566"])]
+
+    def test_a_gray_that_was_clicked_stays(self, search):
+        search._add_row(ColorFilter)
+
+        apply_color_filter(search, hex_color="#808080")
+        apply_color_filter(search, hex_color="#112233")
+
+        assert self._rows(search) == [(True, ["#808080", "#112233"])]
+
+    def test_a_gray_that_was_picked_stays(self, search, monkeypatch):
+        search._add_row(ColorFilter)
+        monkeypatch.setattr("extensions.color.widget.ColorPickerDialog.get_color", lambda *args, **kwargs: QtGui.QColor("#808080"))
+        search.param_widgets("color")[0]._rows[0]._on_swatch_clicked()
+
+        apply_color_filter(search, hex_color="#112233")
+
+        assert self._rows(search) == [(True, ["#808080", "#112233"])]
+
+    def test_a_gray_whose_tolerance_was_changed_stays(self, search):
+        search._add_row(ColorFilter)
+        search.param_widgets("color")[0]._rows[0]._tolerance.setValue(35.0)
+
+        apply_color_filter(search, hex_color="#112233")
+
+        assert self._rows(search) == [(True, ["#808080", "#112233"])]

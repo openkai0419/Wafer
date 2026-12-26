@@ -1,13 +1,13 @@
 """The zip extension: the GridViewer with a ZIP file and the photos in it, and the film of one of them opened by a double-click
 and the next ones by the ↓ key.
 
-The ZIP file is made from the photos in a source folder of its own (sources.archive), taken off again."""
+The ZIP file is made from the photos in a source folder of its own (sources.archive), taken off again. Its icon is the one of Windows (sources.ZIP_ICON_CODE)."""
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
 from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, Layers, Script, crop, key_cap, load, mouse_film, record
 from wikitools.shoot.photos import ROOT
-from wikitools.shoot.sources import archive, rest, source_folder
+from wikitools.shoot.sources import ZIP_ICON_CODE, archive, helper, rest, source_folder
 
 SHOTS = ["ext_zip_grid", "ext_zip_viewer"]
 H, V = scenes.H, scenes.V
@@ -29,7 +29,7 @@ def capture(app: App) -> None:
         return
     archive(ZIP, INSIDE)
     app.at_scale(2.0)
-    with source_folder(app, FOLDER):
+    with helper(app, zip_icon=ZIP_ICON_CODE), source_folder(app, FOLDER):
         app.size(*scenes.OUTER)
         app.layout(GRID_LAYOUT, "justified", ROW_HEIGHT)
         app.clear_query()

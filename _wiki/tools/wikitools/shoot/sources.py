@@ -1,6 +1,6 @@
 """What a page's shots need beside the photos, put in the shooting profile for them alone: a second source folder, animated
 pictures and an archive made from the photos, a plugin turned off, a plugin of the shoot's own that drops a file on a panel,
-folds the sections of the MetaViewer and marks files."""
+folds the sections of the MetaViewer and marks files, and the icon that Windows itself gives a ZIP file."""
 
 import json
 import math
@@ -103,14 +103,71 @@ class ShootHelper(MenuGroup):
         ]
 '''
 
+# a ZIP file gets the icon of a Windows with no other archiver, in the Viewer and in the Indexer (which takes the shape of the cell
+# from it): with one installed, Windows gives the icon or the thumbnail of that program
+ZIP_ICON_CODE = '''
+import ctypes
+from ctypes import wintypes
+
+import win32gui
+import win32ui
+from PIL import Image
+
+from wafer.core.platform import thumbnails
+from wafer.plugin import BaseSingletonCollector
+
+SIID_ZIPFILE, SHGSI_ICONLOCATION = 105, 0
+
+
+class StockIcon(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("icon", wintypes.HANDLE), ("image", ctypes.c_int), ("index", ctypes.c_int), ("path", ctypes.c_wchar * 260)]
+
+
+def zip_icon(size):
+    stock = StockIcon()
+    stock.size = ctypes.sizeof(stock)
+    if ctypes.windll.shell32.SHGetStockIconInfo(SIID_ZIPFILE, SHGSI_ICONLOCATION, ctypes.byref(stock)):
+        raise OSError("Windows has no icon for a ZIP file")
+    icon = wintypes.HICON()
+    if ctypes.windll.user32.PrivateExtractIconsW(stock.path, stock.index, size, size, ctypes.byref(icon), None, 1, 0) != 1:
+        raise OSError(f"no icon {stock.index} in {stock.path}")
+    _, _, _, mask, color = win32gui.GetIconInfo(icon.value)
+    data = win32ui.CreateBitmapFromHandle(color).GetBitmapBits(True)
+    win32gui.DeleteObject(mask)
+    win32gui.DestroyIcon(icon.value)
+    return Image.frombuffer("RGBA", (size, size), data, "raw", "BGRA", 0, 1).copy()
+
+
+def is_zip(path):
+    return str(path).lower().endswith(".zip")
+
+
+thumbnail, aspect = thumbnails.FileThumbnailer.get_thumbnail, thumbnails._get_thumbnail_aspect_ratio
+thumbnails.FileThumbnailer.get_thumbnail = staticmethod(lambda path, size=256: zip_icon(size) if is_zip(path) else thumbnail(path, size))
+thumbnails._get_thumbnail_aspect_ratio = lambda path, size=96: 1.0 if is_zip(path) else aspect(path, size)
+
+
+class ShootZipIcon(BaseSingletonCollector):
+    """Collects nothing: the Indexer imports only the modules that hold a collector."""
+
+    NAME = "wiki_shoot_zip_icon"
+    EXTENSIONS = (".wiki_shoot",)
+    DEFAULT_ENABLED = True
+
+    def process(self, path, file_info):
+        return None
+'''
+
 
 @contextmanager
-def helper(app: App) -> Iterator[None]:
-    """Wafer started again with the commands of HELPER_CODE (shoot.drop...), and once more without them at the end."""
+def helper(app: App, **modules: str) -> Iterator[None]:
+    """Wafer started again with the commands of HELPER_CODE (shoot.drop...) and the code of `modules`, and once more without them
+    at the end."""
     folder = Path(get_plugin_dir()) / HELPER
     folder.mkdir()
     try:
-        (folder / "commands.py").write_text(HELPER_CODE, "utf-8")
+        for name, code in {"commands": HELPER_CODE, **modules}.items():
+            (folder / f"{name}.py").write_text(code, "utf-8")
         scenes.restart(app)
         yield
     finally:

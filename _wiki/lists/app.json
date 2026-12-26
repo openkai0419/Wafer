@@ -215,7 +215,7 @@
     {"id": "showimageviewmenu", "display": "Image View Menu", "visibility": "normal", "widgets": [], "requires": [], "params": []},
     {"id": "tray.cleanup_optimize", "display": "Cleanup and Optimize", "visibility": "normal", "widgets": [], "requires": [], "params": []},
     {"id": "tray.quit", "display": "Quit Tray", "visibility": "normal", "widgets": [], "requires": [], "params": []},
-    {"id": "tray.rescan_all", "display": "ReScan All", "visibility": "normal", "widgets": [], "requires": [], "params": []},
+    {"id": "tray.rescan_all", "display": "Rescan All", "visibility": "normal", "widgets": [], "requires": [], "params": []},
     {"id": "tray.show_window", "display": "Show/Hide Viewer", "visibility": "normal", "widgets": [], "requires": [], "params": []},
     {"id": "ui_preset.apply", "display": "Apply UI Preset", "visibility": "normal", "widgets": [], "requires": ["MainWindow"], "params": [{"name": "Preset", "default": ""}, {"name": "restore_window_state", "default": true}]},
     {"id": "ui_preset.delete", "display": "Delete UI Preset", "visibility": "normal", "widgets": [], "requires": [], "params": [{"name": "Preset", "default": ""}]},

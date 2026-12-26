@@ -23,7 +23,7 @@ class Recollect:
         re-scan them, re-collecting from scratch.
       - ``rescan``: scan folder subtrees (``prefixes``) or whole databases
         against the disk without deleting anything. All databases without
-        prefixes is the app-wide ``rescan`` (ReScan All).
+        prefixes is the app-wide ``rescan`` (Rescan All).
     """
 
     @staticmethod

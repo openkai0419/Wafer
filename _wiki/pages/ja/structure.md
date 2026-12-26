@@ -40,7 +40,7 @@ lead: Wafer は Viewer・WebUI・Tray・Indexer の 4 つのプログラムで�
 
 Windows のタスクバーに常駐し、Viewer・WebUI・Indexer と通信して Wafer 全体を管理します。Viewer をすべて閉じても終了しません。
 
-Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示／非表示を切り替えられます。右クリックすると、[Widgets](commands-widgets.md)・[Workspace](commands-workspace.md)・[Process](commands-process.md)・[Setting](commands-setting.md) の項目が並んだメニューが表示されます。
+Wafer のアイコンはタスクバー右端の通知領域にあります。クリックすると Viewer の表示と最小化を切り替えられます。右クリックすると、[Widgets](commands-widgets.md)・[Workspace](commands-workspace.md)・[Process](commands-process.md)・[Setting](commands-setting.md) の項目が並んだメニューが表示されます。
 
 ※ アイコンが見えないときは通知領域の ^ をクリックします。
 

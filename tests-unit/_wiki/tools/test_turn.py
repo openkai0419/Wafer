@@ -3,6 +3,7 @@ import sys
 import threading
 from pathlib import Path
 
+import psutil
 import pytest
 from wafer.core.platform.window_lock import WindowLock
 from wikitools.shoot import turn as shoot_turn
@@ -11,33 +12,45 @@ from wikitools.shoot.turn import owner_of, turn
 REPO = Path(__file__).resolve().parents[3]
 TOOLS = REPO / "_wiki" / "tools"
 HOLDER = """
-import sys, time
+import os, sys, time
 sys.path[:0] = [sys.argv[3], sys.argv[4]]
 from pathlib import Path
 from wikitools.shoot.turn import turn
 with turn(Path(sys.argv[2]), Path(sys.argv[1])):
-    print("held", flush=True)
+    print(os.getpid(), flush=True)
     time.sleep(120)
 """
 
 
 @pytest.fixture
 def holder(tmp_path):
-    """Another shoot (a process) that holds the turn at tmp_path/turn.lock from the checkout tmp_path/other."""
+    """Another shoot (a process) that holds the turn at tmp_path/turn.lock from the checkout tmp_path/other. The python.exe of
+    a venv runs the script in a child process, which ends a little after a killed parent: this is the one with the lock."""
     proc = subprocess.Popen([sys.executable, "-c", HOLDER, str(tmp_path / "turn.lock"), str(tmp_path / "other"), str(REPO), str(TOOLS)], stdout=subprocess.PIPE, text=True)
     try:
-        assert proc.stdout.readline().strip() == "held"
-        yield proc
+        yield psutil.Process(int(proc.stdout.readline()))
     finally:
         proc.kill()
         proc.wait(10)
 
 
+class Waits(list):
+    """The lines a waiting shoot has logged. `said` is set by the first one."""
+
+    def __init__(self):
+        super().__init__()
+        self.said = threading.Event()
+
+    def info(self, message: str, *args, **kwargs) -> None:
+        self.append(message)
+        self.said.set()
+
+
 @pytest.fixture
 def waits(monkeypatch):
-    lines = []
+    lines = Waits()
     monkeypatch.setattr(shoot_turn, "POLL", 0.05)
-    monkeypatch.setattr(shoot_turn.AppLogger, "info", lambda message, *a, **k: lines.append(message))
+    monkeypatch.setattr(shoot_turn.AppLogger, "info", lines.info)
     return lines
 
 
@@ -56,6 +69,7 @@ def take_in_thread(lock: Path, checkout: Path) -> tuple[threading.Thread, thread
 def test_a_second_shoot_waits_until_the_first_ends(holder, waits, tmp_path):
     lock = tmp_path / "turn.lock"
     thread, taken = take_in_thread(lock, tmp_path / "mine")
+    assert waits.said.wait(60)
     assert not taken.wait(1.0)
     assert owner_of(lock)["checkout"] == str(tmp_path / "other")
     assert len(waits) == 1 and str(tmp_path / "other") in waits[0] and owner_of(lock)["started"] in waits[0]

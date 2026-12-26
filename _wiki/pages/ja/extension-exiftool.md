@@ -61,11 +61,11 @@ ExifTool が読み取った情報が、項目として記録されます。項�
 
 - [Search Panel](panel-search.md) で項目を選択して検索できます。たとえば **exiftool** の **IFD0:Model** を選択してカメラの機種を入力すると、そのカメラで撮影した写真に絞り込めます。くわしくは「[項目を選択して文字で検索する](search.md#text)」をご覧ください。
 - [Batch Renamer Panel](panel-batch-renamer.md) で **Meta (Raw)** の列を加え、**Key** で項目を選択すると、撮影日時などをファイル名に使えます。「:」や「/」はファイル名に使えないので、列の **Replace** でほかの文字に置き換えます。くわしくは「[列の文字を加工する](panel-batch-renamer.md#post)」をご覧ください。
-- [text_generation](extension-text_generation.md) もインストールして、そのプラグインをオンにすると、画像に書き込まれた生成 AI のプロンプトなどが、項目ごとに分かれて [MetaViewer Panel](panel-meta-viewer.md) に表示されます。
+- [text_generation](extension-text_generation.md) のプラグインもオンにすると、画像に書き込まれた生成 AI のプロンプトなどが、項目ごとに分かれて [MetaViewer Panel](panel-meta-viewer.md) に表示されます。オンにする手順について、くわしくは「[text_generation](extension-text_generation.md#plugins)」をご覧ください。
 
 ※ 記録する項目は選択できます。くわしくは「[記録する項目を選ぶ](metadata.md#filter)」をご覧ください。
 
-※ データベースごとに、収集に使うかを切り替えられます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
+※ データベースごとに、収集に使うかを切り替えられます。情報が集まらないときは、[Plugin Manager Panel](panel-plugin-manager.md) の **Collectors** Tab で、使うデータベースの列にチェックが付いているかを確かめてください。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
 ## PanelPlugin {#panel data-alias="パネル"}
 

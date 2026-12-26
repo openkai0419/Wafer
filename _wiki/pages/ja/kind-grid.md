@@ -24,7 +24,7 @@ GridViewer Panel に並んだファイルのうち、対応する GridPlugin が
 
 ![Plugin Manager Panel の Order Tab の Grid Priority](kind_grid_priority)
 
-※ **Order** Tab の使い方について、くわしくは「[Plugin Manager Panel](panel-plugin-manager.md)」をご覧ください。
+※ **Order** Tab の使い方について、くわしくは「[プラグインの順番を変更する](panel-plugin-manager.md#order)」をご覧ください。
 
 ## この種類のプラグイン {#plugins data-alias="zip animated video"}
 

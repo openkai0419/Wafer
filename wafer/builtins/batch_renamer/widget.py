@@ -904,6 +904,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
 
     def _on_settings_changed(self):
         self._remember_source_settings()
+        self._seg_model.refresh_headers()
         self._refresh_slot.cancel()
         self._rename_btn.setEnabled(False)
         self._refresh_soon()
@@ -1063,7 +1064,10 @@ class BatchRenameWidget(QtWidgets.QWidget):
             return None
         is_ext = column is self._ext_column
         meta_keys = sorted({key for m in self._metadata.values() for key in m})
+        settings = column.source.settings()
         popup = ColumnSettingsPopup(column, is_ext=is_ext, meta_keys=meta_keys, parent=self)
+        if column.source.settings() != settings:
+            self._on_settings_changed()
         popup.changed.connect(self._on_settings_changed)
         popup.resequence_requested.connect(lambda: (self._close_popup(), self._resequence()))
         if not is_ext:
@@ -1234,7 +1238,10 @@ class BatchRenameWidget(QtWidgets.QWidget):
         if self._regex_errors or any(r.has_issue for r in self._results):
             return
         renames = self.planned_renames()
-        if not renames or not self._confirm_rename(renames):
+        if not renames:
+            Notifier.info(t("No names to change"), source=self)
+            return
+        if not self._confirm_rename(renames):
             return
         self._do_rename(renames)
 

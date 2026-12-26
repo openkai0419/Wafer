@@ -97,8 +97,16 @@ class SegmentModel(QtCore.QAbstractTableModel):
         self._ext_column = ext_column
         self._add_section = len(columns)
         self._ext_section = len(columns) + 1
-        self._headers = [col.source.display_name() if col.enabled else f"\u25cc {col.source.display_name()}" for col in columns] + [self.ADD_LABEL, ext_column.source.display_name()]
+        self._headers = self._header_texts()
         self.endResetModel()
+
+    def _header_texts(self) -> list[str]:
+        *names, ext_name = [col.source.display_name() if col.enabled else f"\u25cc {col.source.display_name()}" for col in (*self._columns, self._ext_column)]
+        return [*names, self.ADD_LABEL, ext_name]
+
+    def refresh_headers(self):
+        self._headers = self._header_texts()
+        self.headerDataChanged.emit(Qt.Horizontal, 0, len(self._headers) - 1)
 
     def set_results(self, results: list[RenameResult], keys: list[str], *, reset: bool):
         self._keys = keys
@@ -138,17 +146,12 @@ class SegmentModel(QtCore.QAbstractTableModel):
         has_issue = r.has_issue
 
         if role == Qt.ForegroundRole:
-            if col < seg_n:
-                if not self._columns[col].enabled:
-                    return c.disabled_fg
-                if self._is_overridden(row, col):
-                    return c.overridden_fg
-                return c.warn if has_issue else c.ok
-            if col == self._ext_section:
-                if self._is_overridden(row, col):
-                    return c.overridden_fg
-                return c.warn if has_issue else c.ok
-            return None
+            column = self._columns[col] if col < seg_n else self._ext_column
+            if not column.enabled:
+                return c.disabled_fg
+            if self._is_overridden(row, col):
+                return c.overridden_fg
+            return c.warn if has_issue else c.ok
 
         if role == Qt.BackgroundRole:
             if col == self._ext_section:
@@ -167,6 +170,8 @@ class SegmentModel(QtCore.QAbstractTableModel):
     def setData(self, index, value, role=Qt.EditRole):
         if role != Qt.EditRole:
             return False
+        if str(value) == self.data(index, Qt.EditRole):
+            return True
         col = index.column()
         row = index.row()
         if col < self._add_section:

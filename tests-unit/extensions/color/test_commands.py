@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from extensions.color import commands
 from extensions.color.commands import apply_color_filter, apply_selected_color
 from extensions.color.widget import ColorFilterWidget
 
@@ -24,6 +25,18 @@ def test_apply_selected_color_updates_selected_widget():
     search = SimpleNamespace(param_widgets=MagicMock(return_value=[widget]))
     apply_selected_color(search, hex_color="#ff0000")
     widget.replace_selected_color.assert_called_once_with("#FF0000")
+
+
+def test_apply_selected_color_says_so_when_no_color_is_selected(qapp, monkeypatch):
+    widget = ColorFilterWidget()
+    before = widget.read_params()
+    notifier = MagicMock()
+    monkeypatch.setattr(commands, "Notifier", notifier)
+
+    apply_selected_color(SimpleNamespace(param_widgets=MagicMock(return_value=[widget])), hex_color="#ff0000")
+
+    notifier.info.assert_called_once()
+    assert widget.read_params() == before
 
 
 def test_apply_color_filter_appends_to_last_color_widget(qapp):

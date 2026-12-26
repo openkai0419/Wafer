@@ -50,7 +50,7 @@ class PluginDispatcher:
         self._scheduler = scheduler
         self._writer = writer
         self._progress = progress
-        self._plugins = list(plugins or self.resolver.names())
+        self._plugins = list(self.resolver.names() if plugins is None else plugins)
         singletons = set(self.resolver.singleton_names())
         self._per_indexer = [p for p in self._plugins if p not in singletons]
         self._tray_pid = tray_pid

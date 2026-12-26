@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from wafer.core.lang.manager import t
+from wafer.plugin import Notifier
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 
 from ._color import normalize_hex, normalize_tolerance
@@ -63,8 +65,7 @@ def apply_selected_color(search_row_widget=None, hex_color: str = ""):
     if not hex_color:
         return
     for widget in reversed(_color_widgets(search_row_widget)):
-        if not hasattr(widget, "has_selection") or not widget.has_selection():
-            continue
-        if not hasattr(widget, "replace_selected_color") or not widget.replace_selected_color(hex_color):
+        if hasattr(widget, "has_selection") and widget.has_selection():
+            widget.replace_selected_color(hex_color)
             return
-        return
+    Notifier.info(t("No color selected in the Color filter"))

@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 
 from wafer.builtins.batch_renamer.widget import BatchRenameWidget, read_metadata
 from wafer.builtins.batch_renamer.engine import ExtSource, RenameColumn, RenameEngine, RenameResult, file_key
-from wafer.builtins.rename_sources import NameSource, FixedSource, SequentialSource
+from wafer.builtins.rename_sources import MetaSource, NameSource, FixedSource, SequentialSource
 from wafer.builtins.batch_renamer.widget import BatchRenamerPlugin
 from wafer.core.db.file_db import FileDB
 from wafer.qt.common.dpi import dpix
@@ -355,6 +355,19 @@ class TestRenameExecution:
         with patch(RENAME, return_value=results), patch(NOTIFIER) as notifier, patch.object(dlg, "_rebuild"):
             dlg._do_rename([(tmp_files[0], tmp_files[0].parent / "x.jpg")])
         assert text in getattr(notifier, level).call_args[0][0]
+        dlg.close()
+
+
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_rename_says_so_when_no_name_changes(self, mock_init, qtbot, tmp_files):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        qtbot.waitUntil(dlg._rename_btn.isEnabled, timeout=5000)
+        with patch(NOTIFIER) as notifier, patch.object(dlg, "_confirm_rename") as confirm:
+            dlg._rename_btn.click()
+        notifier.info.assert_called_once()
+        confirm.assert_not_called()
         dlg.close()
 
 
@@ -1094,6 +1107,24 @@ class TestSegmentEditingNavigation:
         finally:
             dlg.close()
 
+    @pytest.mark.parametrize("key", [Qt.Key_Return, Qt.Key_Tab])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_leaving_a_cell_unchanged_does_not_pin_it(self, mock_init, qtbot, tmp_files, key):
+        dlg = self._prepare_dialog(qtbot, tmp_files)
+        try:
+            source = SequentialSource()
+            dlg._columns[1] = RenameColumn(source)
+            dlg._rebuild()
+            qtbot.waitUntil(lambda: dlg._results[0].segments[1] == "001", timeout=5000)
+            editor = self._open_editor(dlg, qtbot, 0, 1)
+            qtbot.keyClick(editor, key)
+            qtbot.waitUntil(lambda: dlg._seg_table.findChild(QtWidgets.QLineEdit) is not editor, timeout=3000)
+            source.start = 5
+            results, _ = RenameEngine.preview(tmp_files, dlg._columns, dlg._ext_column)
+            assert [r.segments[1] for r in results] == ["005", "006", "007"]
+        finally:
+            dlg.close()
+
     @patch.object(BatchRenameWidget, "_load_metadata")
     def test_shift_tab_moves_to_previous_row_same_column(self, mock_init, qtbot, tmp_files):
         dlg = self._prepare_dialog(qtbot, tmp_files)
@@ -1578,6 +1609,46 @@ class TestThumbCacheLRU:
         dlg._thumbs.store("extra", img)
         assert file_key(tmp_files[0]) in dlg._thumbs
         assert file_key(tmp_files[1]) not in dlg._thumbs
+        dlg.close()
+
+
+class TestColumnSettings:
+    def _open(self, dlg, qtbot, section):
+        dlg._on_seg_header_click(section)
+        qtbot.waitUntil(lambda: dlg._popup is not None and dlg._popup.isVisible(), timeout=5000)
+        return dlg._popup
+
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_the_key_a_new_meta_column_shows_is_in_the_name(self, mock_init, qtbot, tmp_files):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.show()
+        dlg.set_files(tmp_files)
+        dlg._on_metadata_loaded({file_key(p): {"camera": "X100"} for p in tmp_files})
+        dlg._add_column(MetaSource)
+        qtbot.waitUntil(lambda: bool(dlg._results) and len(dlg._results[0].segments) == 3, timeout=5000)
+        popup = self._open(dlg, qtbot, 1)
+        assert any("camera" in b.text() for b in popup.findChildren(QtWidgets.QPushButton))
+        qtbot.waitUntil(lambda: dlg._results[0].new_name == "aX100.jpg", timeout=5000)
+        assert dlg._popup is popup
+        dlg.close()
+
+    @pytest.mark.parametrize("column", ["name", "ext"])
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    def test_the_header_marks_an_excluded_column_at_once(self, mock_init, qtbot, tmp_files, column):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.show()
+        dlg.set_files(tmp_files)
+        section = 0 if column == "name" else dlg._ext_section
+        shown = dlg._seg_model.headerData(section, Qt.Horizontal)
+        popup = self._open(dlg, qtbot, section)
+        include = next(cb for cb in popup.findChildren(QtWidgets.QCheckBox) if "Include" in cb.text())
+        with qtbot.waitSignal(dlg._seg_model.headerDataChanged, timeout=1000):
+            include.setChecked(False)
+        assert dlg._seg_model.headerData(section, Qt.Horizontal) != shown
+        include.setChecked(True)
+        assert dlg._seg_model.headerData(section, Qt.Horizontal) == shown
         dlg.close()
 
 

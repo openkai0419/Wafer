@@ -61,6 +61,8 @@ Search Panel の Color の行にある色を、[MetaViewer Panel](panel-meta-vie
 2. MetaViewer Panel で、新しい色を右クリックします。
 3. **Override selected color** を選択します。
 
+※ 色を選択していないときは、**No color selected in the Color filter** と表示されます。
+
 ※ Color の行について、くわしくは「[FilterPlugin の Color Plugin](#filter-color)」をご覧ください。
 
 ## FilterPlugin {#filter data-alias="絞り込み 検索 条件"}

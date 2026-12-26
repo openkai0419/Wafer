@@ -56,15 +56,46 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 
 ※ キーは、GridViewer Panel・[FileViewer Panel](panel-content-viewer.md)・[Mapping Panel](panel-mapping.md) にカーソルを合わせているときに効きます。文字の入力欄に入力している間は効きません。
 
-※ すでに割り当てのあるキーのコマンドを変えるときは、**Main Key** の一覧でそのキーをクリックし、右に表示された枠の **Command** をクリックします。
-
-※ コマンドを割り当てたキーを探すには、**Search Command** をクリックし、表示されたメニューでそのコマンドをクリックします。右に、そのコマンドを割り当てたキーの枠だけが並びます。同じメニューのいちばん上の **None (Unset)** をクリックすると、すべてのキーの表示に戻ります（割り当ては消えません）。
-
 ※ 初期設定の割り当ては、コマンドのページの「初期設定の割り当て」の列にあります（例：「[Widgets › GridViewer Commands](commands-widgets-gridviewer.md)」）。
 
-※ メニューを表示する操作を割り当てるときは、「[Widgets › Menus Commands](commands-widgets-menus.md)」のコマンドを選択します。
+※ メニューを表示するには、手順 5 のメニューの **Widgets › Menus** にあるコマンドを選択します（一覧は「[Widgets › Menus Commands](commands-widgets-menus.md)」）。
 
 ![Key Bindings の画面の Add New で R キーに Cycle Sort By を割り当て、R キーでファイルがソートされるところ](bind_key)
+
+## コマンドから、割り当てたキーを探す {#find data-alias="探す 検索 調べる どのキー Search Command None (Unset)"}
+
+1. **Key Bindings** の画面（[メニュー](menu.md)の [**Setting › Key Binding Window**](commands-setting.md#setting.keybind)）の **Search Command** をクリックする
+2. 表示されたメニューで、コマンド（動画では [**Widgets › FileViewer › Next File**](commands-widgets-fileviewer.md#fv.next_file)）をクリックする
+
+画面の右に、そのコマンドを割り当てたキーの枠（キーの組み合わせ 1 つ分の割り当ての表示）だけが並びます。
+
+※ 元に戻すには、もう一度 **Search Command** をクリックし、メニューのいちばん上の **None (Unset)** をクリックします。割り当ては消えません。
+
+※ **Search Command** で絞り込んでいる間も、画面にはその表示が出ません。
+
+※ **Mouse Bindings** の画面には **Search Command** はありません。
+
+![Key Bindings の画面の Search Command で Next File を選択して Down キーの枠だけにし、None (Unset) で元に戻すところ](bind_search)
+
+## キーで割り当てを絞り込む {#filter data-alias="絞り込み 一覧 キー 組み合わせ Modifier Key Main Key (All) (None) Ctrl Control"}
+
+1. **Key Bindings** の画面（[メニュー](menu.md)の [**Setting › Key Binding Window**](commands-setting.md#setting.keybind)）の **Modifier Key** の一覧で、ほかのキーと一緒に押すキー（動画では **Control**（Ctrl キー））をクリックする
+
+    右に、そのキーを使う割り当ての枠だけが並びます。
+
+2. **Main Key** の一覧で、キー（動画では **C**）をクリックする
+
+右に、選択した 2 つのキーの組み合わせ（動画では Control+C）の枠だけが並びます。
+
+※ 両方の一覧で **(All)** をクリックすると、すべての割り当てが並びます。**Modifier Key** の **(None)** では、ほかのキーを押さずに 1 つのキーだけを押す割り当てが並びます。
+
+※ 一覧には、割り当てのあるキーだけが並びます。
+
+※ **Search Command**（このページの「コマンドから、割り当てたキーを探す」）で絞り込んでいる間は、一覧で選択したキーのうち、そのコマンドの枠だけが並びます。両方の一覧を **(All)** にしても、そのコマンドの枠だけです。割り当てがあるのに枠が並ばないときは、両方の一覧の **(All)** と、**Search Command** のメニューの **None (Unset)** をクリックします。
+
+※ 割り当てのコマンドを変えるときは、右に表示された枠の **Command** ボタンをクリックし、表示されたメニューでコマンドをクリックして、**Key Bindings** の画面の **OK** をクリックします。
+
+![Key Bindings の画面で Modifier Key の Control、Main Key の C をクリックして Control+C の枠だけにし、(All) で元に戻すところ](bind_filter)
 
 ## オプションを付けて割り当てる {#options data-alias="オプション 四角形 ボタン Apply 使い分け on_conflict overwrite Drop Files ドロップ 上書き"}
 

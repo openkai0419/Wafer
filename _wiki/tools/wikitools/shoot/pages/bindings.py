@@ -10,7 +10,7 @@ from wikitools.shoot import scenes
 from wikitools.shoot.app import ORDER, App, split, widgets
 from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Script, key_cap, list_row, mouse_film, record
 
-SHOTS = ["bind_mouse", "bind_key", "bind_option", "bind_override", "bind_delete"]
+SHOTS = ["bind_mouse", "bind_key", "bind_search", "bind_filter", "bind_option", "bind_override", "bind_delete"]
 H, V = scenes.H, scenes.V
 FILM = (678, 560)  # CSS px of the window in the films: the binding windows (600 and 640 x 480) fit in it below DIALOG_TOP
 TREE = split(H, (193, 273, 190), split(V, (54, 476), "Toolbar", "Folder Tree"), split(V, (24, 506), "Search", "GridViewer"), split(V, (270, 270), "FileViewer", "MetaViewer"))
@@ -18,11 +18,14 @@ DIALOG_TOP = 40  # CSS px from the window's top to a binding window
 KEYS, MOUSE, KEY_INPUT, OPTIONS = "KeyBindingEditor", "MouseBindingEditor", "_TwoKeyCaptureDialog", "CommandOptionsDialog"
 KEYS_TITLE, MOUSE_TITLE = "Key Bindings", "Mouse Bindings"
 DEPTH = 20  # the buttons of the binding windows sit deep in their scroll areas
-PHOTOS = {"mouse": 22, "key": 67, "option": 17, "override": 1, "delete": 31}  # the photo in the FileViewer of each film: its folder in the GridViewer
+PHOTOS = {"mouse": 22, "key": 67, "search": 40, "filter": 63, "option": 17, "override": 1, "delete": 31}  # the photo in the FileViewer of each film: its folder in the GridViewer
 KEY = "R"  # the key the film adds, given KEY_ITEM
 KEY_PATH, KEY_ITEM = ("Query",), "Cycle Sort By"
 ACTION, MODIFIER = "WHEEL DOWN", "Shift +"  # the mouse action the film gives MOUSE_ITEM, with Shift held
 MOUSE_PATH, MOUSE_ITEM = ("Widgets", "FileViewer"), "Next File"
+SEARCH_PATH, SEARCH_ITEM = ("Widgets", "FileViewer"), "Next File"  # the command Search Command looks for: bound to Down alone
+UNSET = "None (Unset)"  # the top item of a command menu: it ends the search
+FILTER_MOD, FILTER_KEY, ALL = "Control", "C", "(All)"  # the keys the film picks in the Modifier Key and Main Key lists, and the item that picks every key
 OPTION_ACTION, OPTION_MODIFIER = "DROP", "Ctrl +"  # the mouse action the film gives OPTION_ITEM with options: unbound at first
 SCOPE_GRID = "GridView"  # the drop commands belong to the GridViewer: they are listed in its Override row alone
 OPTION_ITEM, CHOICES, CHOICE = "Drop Files (Copy)", ("ask", "overwrite", "rename", "skip"), "overwrite"  # its on_conflict, the choices top to bottom
@@ -37,6 +40,8 @@ SCROLLED, KEY_LIT = 0.25, 0.3  # s: each shot of the scroll, a key held
 def capture(app: App) -> None:
     mouse_steps(app)
     key_steps(app)
+    search_steps(app)
+    filter_steps(app)
     option_steps(app)
     override_steps(app)
     delete_steps(app)
@@ -229,6 +234,71 @@ def bindings_window(app: App, film: str, prefix: str, command: str = "setting.ke
     scenes.state(app, f"{prefix}_0", scenes.dialog(app, f"{prefix}_d0", cls))
 
 
+def list_item(data: dict, text: str, main: bool) -> list:
+    """The row `text` of the Modifier Key list, or of the Main Key list at its right (both hold (All))."""
+    rows = sorted((b for b in data.get("QListWidgetItem", []) if b[4] == text), key=lambda b: b[0])
+    if not rows:
+        raise RuntimeError(f"no row {text!r} in {sorted({b[4] for b in data.get('QListWidgetItem', [])})}")
+    return rows[-1] if main else rows[0]
+
+
+def sections(shot: str) -> list[str]:
+    """The keys of the boxes at the right of a shot of the Key Bindings."""
+    return [b[4] for b in record(shot).get("_KeySequenceSection", [])]
+
+
+def search_steps(app: App) -> None:
+    """The Key Bindings (shots/sr_0.png), Search Command clicked: the command menu, SEARCH_PATH opened in it, SEARCH_ITEM
+    clicked: its keys alone (sr_<last>); Search Command again, UNSET clicked: every key again (sr_back); then Cancel."""
+    if "sr_back" in app.taken:
+        return
+    try:
+        bindings_window(app, "search", "sr")
+        every = sections("sr_d0")
+        last = commands(app, "sr", 0, KEYS, lambda: click(app, KEYS, "QPushButton", "Search Command"), SEARCH_PATH, SEARCH_ITEM)
+        found = sections(f"sr_d{last}")
+        if not found or len(found) >= len(every):
+            raise RuntimeError(f"sr: Search Command left the boxes {found}")
+        dialog = scenes.dialog(app, f"sr_d{last}b", KEYS)
+        before = app.open_windows()
+        click(app, KEYS, "QPushButton", "Search Command")
+        menus = scenes.popups(app, "sr_u", scenes.MENU, before)
+        if len(menus) != 1:
+            raise RuntimeError(f"sr: {len(menus)} command menus opened instead of 1")
+        scenes.state(app, "sr_unset", dialog, menus)
+        app.mouse(scenes.MENU, *scenes.middle(scenes.menu_item(menus[0][0], UNSET)))
+        time.sleep(1.5)
+        shut_menus(app)
+        scenes.state(app, "sr_back", scenes.dialog(app, "sr_db", KEYS))
+        if len(sections("sr_db")) != len(every):
+            raise RuntimeError(f"sr: {UNSET} left {len(sections('sr_db'))} boxes of {len(every)}")
+        app.record("sr", {"last": last})
+        cancel(app, KEYS)
+    finally:
+        shut_all(app)
+
+
+def filter_steps(app: App) -> None:
+    """The Key Bindings (shots/fl_0.png), FILTER_MOD clicked in the Modifier Key list (1), FILTER_KEY in the Main Key list
+    (2), ALL in the Main Key list (3) and in the Modifier Key list (4): every key again; then Cancel."""
+    if "fl_4" in app.taken:
+        return
+    try:
+        bindings_window(app, "filter", "fl")
+        every = sections("fl_d0")
+        for k, (text, main) in enumerate(((FILTER_MOD, False), (FILTER_KEY, True), (ALL, True), (ALL, False)), 1):
+            app.mouse(KEYS, *scenes.middle(list_item(tree_of(app, KEYS), text, main)))
+            time.sleep(1.2)
+            scenes.state(app, f"fl_{k}", scenes.dialog(app, f"fl_d{k}", KEYS))
+        if len(sections("fl_d2")) != 1:
+            raise RuntimeError(f"fl: {FILTER_MOD} and {FILTER_KEY} left the boxes {sections('fl_d2')}")
+        if not 1 < len(sections("fl_d1")) < len(every) or len(sections("fl_d4")) != len(every):
+            raise RuntimeError(f"fl: the boxes were {len(sections('fl_d1'))} for {FILTER_MOD} and {len(sections('fl_d4'))} at the end, of {len(every)}")
+        cancel(app, KEYS)
+    finally:
+        shut_all(app)
+
+
 def square(shot: str, item: str) -> list:
     """The square button at the right of the row `item` of a menu shot (CSS px of the menu)."""
     row = scenes.menu_item(shot, item)
@@ -364,6 +434,8 @@ def delete_steps(app: App) -> None:
 def compose() -> None:
     mouse_bindings_film()
     key_film()
+    search_film()
+    filter_film()
     option_film()
     override_film()
     delete_film()
@@ -484,6 +556,32 @@ def key_film() -> None:
     press(s, film.at("ky_end"))
     s.hold(film.add("ky_key"), LAST)
     write("bind_key", film, s, KEY)
+
+
+def search_film() -> None:
+    """The Key Bindings: Search Command clicked, SEARCH_ITEM clicked in the command menu: its keys alone; Search Command
+    again, UNSET clicked: every key again."""
+    last = record("sr")["last"]
+    film, s = whole("sr_0")
+    s.hold(film.add("sr_0"), FIRST)
+    s.click(film.at("sr_0"), in_dialog(film, "sr_0", "sr_d0", "QPushButton", "Search Command"))
+    after = command_steps(film, s, "sr", 1, SEARCH_PATH, SEARCH_ITEM)
+    s.hold(after, LAST)
+    s.click(after, in_dialog(film, f"sr_{last}", f"sr_d{last}", "QPushButton", "Search Command"))
+    s.hold(film.add("sr_unset"), OPENED)
+    s.click(film.at("sr_unset"), film.inside("sr_unset", scenes.menu_item("sr_u_0", UNSET), k=1))
+    s.hold(film.add("sr_back"), LAST)
+    write("bind_search", film, s)
+
+
+def filter_film() -> None:
+    """The Key Bindings: FILTER_MOD and FILTER_KEY clicked in the lists, then ALL in both: every key again."""
+    film, s = whole("fl_0")
+    s.hold(film.add("fl_0"), FIRST)
+    for k, (text, main) in enumerate(((FILTER_MOD, False), (FILTER_KEY, True), (ALL, True), (ALL, False))):
+        s.click(film.at(f"fl_{k}"), film.inside(f"fl_{k}", list_item(record(f"fl_d{k}"), text, main)))
+        s.hold(film.add(f"fl_{k + 1}"), LAST if k in (1, 3) else STEP)
+    write("bind_filter", film, s)
 
 
 def option_film() -> None:

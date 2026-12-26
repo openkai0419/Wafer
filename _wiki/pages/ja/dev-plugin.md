@@ -100,7 +100,7 @@ class MyCommands(MenuGroup):
 | カードはあるが、**Command** の行が無い | コードの間違いで読み込めていない、ファイルの名前が **commands.py.txt** になっている、`NAME` が無い、のどれか |
 | **Command** の行にチェックが付いている | `def commands` の中に間違いがある |
 
-コマンドを選択しても何も表示されないときは、`show_total_size` の中でエラーが起きています。コードの間違いやエラーの内容は、ログファイルで確かめます。
+コマンドを選択して **Failed to run "Show Total Size"** と表示されたときは、`show_total_size` の中でエラーが起きています。コードの間違いやエラーの内容は、ログファイルで確かめます。[Log Panel](panel-log.md) にも、同じ内容が表示されます。
 
 1. エクスプローラーのアドレスバーに **%LOCALAPPDATA%\Wafer\\.log** と入力する
 2. Enter キーを押す
@@ -114,7 +114,7 @@ class MyCommands(MenuGroup):
 
 ```text
 [PluginLoader] Failed to import: _plugins_my_plugin.commands (expected ':' (commands.py, line 6))
-Failed to execute command 'my_plugin.total_size'
+Failed to run "Show Total Size" — my_plugin.total_size
 ```
 
 コマンドがメニューに無く、**Failed to** も見つからないときは、ファイルの名前と `NAME` を確かめます。

@@ -83,7 +83,7 @@ def show_total_size(ctx):
 | `AppLogger.warning()` | 失敗したが、続けられる |
 | `AppLogger.error()` | 失敗して、続けられない |
 
-※ Log Panel に表示されるのは、パネルを表示したあとのログだけです。Log Panel を表示してから、コマンドを選択します。起動したときのログは、**%LOCALAPPDATA%\Wafer\\.log** フォルダのファイルで見ます。デバッグ版では **%LOCALAPPDATA%\Wafer-debug\debug-test\\.log** です。
+※ Log Panel を表示する前のログは、プラグインを読み込めなかったときのエラーなど、WARNING と ERROR だけが表示されます。ほかのログも見るには、Log Panel を表示してから、コマンドを選択します。起動したときのすべてのログは、**%LOCALAPPDATA%\Wafer\\.log** フォルダのファイルで見ます。デバッグ版では **%LOCALAPPDATA%\Wafer-debug\debug-test\\.log** です。
 
 `Notifier.info()` で表示したお知らせも、ログに残ります。次の画像は、**Show Total Size** を選択したあとの Log Panel です。
 

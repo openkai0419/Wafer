@@ -889,7 +889,10 @@ def test_list_panels_names_every_panel_of_the_viewer(qtbot, monkeypatch):
     monkeypatch.setattr(qt_inspect, "plugin_registries", lambda: {PLUGIN_KIND_PANEL: panels})
     for name in ("Alpha Panel", "Beta"):
         main.layout_manager.register(name, QtWidgets.QWidget)
-    assert qt_inspect.list_panels() == [{"id": "Alpha Panel", "title": "Alpha Panel", "plugin": ""}, {"id": "Beta", "title": "Beta", "plugin": "Beta (Tools)"}]
+    assert qt_inspect.list_panels() == [
+        {"id": "Alpha Panel", "title": "Alpha Panel", "plugin": "", "file": ""},
+        {"id": "Beta", "title": "Beta", "plugin": "Beta (Tools)", "file": "tests-unit/debug/test_qt_inspect.py"},
+    ]
 
 
 def test_list_panels_outside_a_viewer_raises(qtbot):
@@ -1112,14 +1115,3 @@ def test_a_command_no_class_adds_names_the_file_of_its_function_through_its_deco
     registered = {"panel.toggle": _registered(require(pad="Pad")(qt_inspect.list_panels))}
     assert qt_inspect.command_files([_FileGroup], registered) == {"panel.toggle": "debug/qt_inspect.py"}
 
-
-def test_a_panel_names_the_file_of_its_plugin_and_nothing_for_the_windows_own():
-    class Pad:
-        TITLE = ""
-
-        @classmethod
-        def display_name(cls):
-            return "Pad"
-
-    assert qt_inspect.panel_entry("Pad", Pad) == {"id": "Pad", "title": "Pad", "plugin": "Pad", "file": "tests-unit/debug/test_qt_inspect.py"}
-    assert qt_inspect.panel_entry("GridViewer", None) == {"id": "GridViewer", "title": "GridViewer", "plugin": "", "file": ""}

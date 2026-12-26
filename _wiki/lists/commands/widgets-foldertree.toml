@@ -1,2 +1,121 @@
 # Widgets › FolderTree のページ（commands-widgets-foldertree）の説明。キーはコマンドの id、サブメニューは「名前/」。
-lead = { ja = "Folder Tree Panel でフォルダを移動・追加し、フォルダの中のファイルを切り取り・コピーするコマンドです。" }
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "Folder Tree Panel で選択するフォルダを切り替え、ソースフォルダを追加し、フォルダの中のファイルをまとめて切り取り・コピーするコマンドです。" }
+
+["ft.next_folder"]
+ja = """
+Folder Tree Panel の選択を、同じ階層の次のフォルダへ移します。
+
+同じ階層のいちばん下のフォルダを選択しているときは移りません。中のフォルダも順に見ていくには、**Next Folder (DFS)** を選択します。
+"""
+
+["ft.next_folder".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+
+["ft.prev_folder"]
+ja = """
+Folder Tree Panel の選択を、同じ階層の前のフォルダへ移します。
+
+同じ階層のいちばん上のフォルダを選択しているときは移りません。
+"""
+
+["ft.prev_folder".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+
+["ft.parent_folder"]
+ja = """
+Folder Tree Panel の選択を、1 つ上の階層のフォルダへ移します。
+
+ソースフォルダを選択しているときは移りません。
+"""
+
+["ft.parent_folder".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+collapse = { ja = "オンにすると、移った先のフォルダを折りたたみます。オフにすると、展開したままにします。" }
+
+["ft.child_folder"]
+ja = """
+Folder Tree Panel で選択しているフォルダを展開し、その中の最初のフォルダへ選択を移します。
+
+中にフォルダが無いときは移りません。
+"""
+
+["ft.child_folder".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+
+["ft.next_folder_dfs"]
+ja = """
+Folder Tree Panel の選択を、すべてのフォルダを展開して上から並べたときの、1 つ下のフォルダへ移します。選択しているフォルダを折りたたんでいるときは、展開して、その中の最初のフォルダへ移します。
+
+繰り返し実行すると、階層にかかわらず、すべてのフォルダを上から 1 つずつ見ていけます。全体のいちばん下のフォルダを選択しているときは移りません。
+"""
+
+["ft.next_folder_dfs".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+
+["ft.prev_folder_dfs"]
+ja = """
+Folder Tree Panel の選択を、すべてのフォルダを展開して上から並べたときの、1 つ上のフォルダへ移します。すぐ上のフォルダを折りたたんでいるときは、展開して、その中のいちばん下のフォルダへ移します。
+
+全体のいちばん上のフォルダを選択しているときは移りません。
+"""
+
+["ft.prev_folder_dfs".options]
+trigger_search = { ja = "オンにすると、移った先のフォルダのファイルを GridViewer Panel に表示します。オフにすると、Folder Tree Panel の選択だけが移り、GridViewer Panel は変わりません。" }
+
+["ft.reload_tree"]
+ja = """
+フォルダを調べ直し、エクスプローラーなどで追加・削除したフォルダを Folder Tree Panel に反映します。
+
+展開したフォルダと選択は、そのまま残ります。
+"""
+
+["ft.add_folder"]
+ja = """
+フォルダを選択する画面を表示し、選択したフォルダをソースフォルダとして追加します。
+
+Toolbar Panel の **Add Folder** ボタンと同じです。フォルダは、Folder Tree Panel のいちばん下のプルダウンで選択しているデータベースに追加されます。くわしくは「[フォルダの追加](folders.md#add)」をご覧ください。
+"""
+
+["ft.files.cut_direct"]
+ja = """
+右クリックしたフォルダに直接入っているファイルを、すべて切り取ります。中のフォルダに入っているファイルは含みません。
+
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+
+別のフォルダに貼り付けると、ファイルが移動します。
+
+Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+"""
+
+["ft.files.copy_direct"]
+ja = """
+右クリックしたフォルダに直接入っているファイルを、すべてコピーします。中のフォルダに入っているファイルは含みません。
+
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+
+Wafer に表示されていないファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+"""
+
+["ft.files.cut_all"]
+ja = """
+右クリックしたフォルダと、その中のすべてのフォルダにあるファイルを切り取ります。
+
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+
+切り取るのはファイルだけです。貼り付けると、すべてのファイルが貼り付け先のフォルダに直接入り、元のフォルダは残ります。
+
+Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+"""
+
+["ft.files.copy_all"]
+ja = """
+右クリックしたフォルダと、その中のすべてのフォルダにあるファイルをコピーします。
+
+Folder Tree Panel か Folder Manager Panel でフォルダを右クリックし、メニューの **Files in Folder** から選択します。**Widgets › FolderTree** から選択しても、実行されません。
+
+コピーするのはファイルだけです。貼り付けると、すべてのファイルが貼り付け先のフォルダに直接入ります。
+
+Wafer に表示されていないファイルや、Wafer から[除外したフォルダ](folders.md#remove)の中のファイルも対象です。複数のフォルダを選択しているときは、そのすべてが対象です。
+"""

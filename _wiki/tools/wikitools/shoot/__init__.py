@@ -14,7 +14,7 @@ from wikitools.shoot import compose, photos
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
-PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "search", "metadata", "layout", "bindings", "panel-grid", "panel-batch-renamer", "panel-folder-manager", "panel-update", "panel-log", "panel-database-manager", "panel-plugin-manager", "extension-video", "extension-color", "commands-widgets-fileviewer", "kind-collector", "kind-viewer", "kind-command", "kind-key_value_panel", "kind-rename_source", "kind-panel", "webui-start", "webui-mobile", "webui-browse", "webui-menu", "readme", "dev-plugin", "feedback")
+PAGES = ("intro", "structure", "menu", "extensions", "folders", "view", "search", "metadata", "layout", "bindings", "panel-toolbar", "panel-folder-tree", "panel-search", "panel-content-viewer", "panel-meta-viewer", "panel-metadata-filter", "panel-grid", "panel-batch-renamer", "panel-folder-manager", "panel-update", "panel-log", "panel-database-manager", "panel-plugin-manager", "extension-video", "extension-color", "commands-widgets-fileviewer", "kind-collector", "kind-viewer", "kind-command", "kind-key_value_panel", "kind-rename_source", "kind-panel", "webui-start", "webui-mobile", "webui-browse", "webui-menu", "readme", "dev-plugin", "feedback")
 INDEX_TIMEOUT = 1800.0
 
 

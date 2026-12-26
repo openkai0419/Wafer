@@ -1,5 +1,6 @@
 import json
 
+from wafer.core.lang import manager
 from wafer.core.lang.manager import TranslationManager
 
 
@@ -73,3 +74,15 @@ def test_dump_merges_keys_another_process_wrote_meanwhile(tmp_path):
     second.dump_missing_keys()
 
     assert _read(path) == {"A": {}, "B": {}}
+
+
+def test_a_debug_profile_leaves_the_translations_file_alone(tmp_path, monkeypatch):
+    path = tmp_path / "translations.json"
+    path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(manager, "current_profile", lambda: "debug-test")
+    tm = TranslationManager(str(path), "en")
+    tm("Hello")
+
+    tm.dump_missing_keys()
+
+    assert _read(path) == {}

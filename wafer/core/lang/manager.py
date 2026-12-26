@@ -3,6 +3,7 @@ import os
 from ..common.paths import get_resource_path, resolve_data_path
 from ..logs import AppLogger
 from ..common.json_io import read_json_file, write_json_file
+from ..common.profile import current_profile
 from ..platform.process_lock import file_lock
 
 _t_instance = None
@@ -58,7 +59,7 @@ class TranslationManager:
 
     def dump_missing_keys(self, output_path=None):
         output_path = output_path or self.json_path
-        if not self.missing_keys:
+        if not self.missing_keys or current_profile() is not None:
             return
         with file_lock(resolve_data_path(".temp/translations.lock")):
             existing = read_json_file(output_path, None)

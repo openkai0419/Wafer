@@ -48,7 +48,7 @@ AI が画像の説明文を作る拡張機能 [florence](extension-florence.md) 
 
 設定は、すべてのデータベースに反映されます。
 
-! 消した説明文は、元に戻せません。florence Plugin がオフのときや、florence Plugin を使わないデータベースでは、作り直されず、消えたままになります。説明文を自分で変更していたときは、その説明文も **Delete existing Florence data** で消え、**Re-collect** で上書きされます。残したい説明文は、先に [MetaViewer Panel](panel-meta-viewer.md) で **Lock** します。くわしくは「[値を変更する・上書きされないようにする](metadata.md#edit)」をご覧ください。
+! 消した説明文は、元に戻せません。florence Plugin がオフのときや、florence Plugin を使わないデータベースでは、作り直されず、消えたままになります。つながっていない外付けドライブなどのファイルの説明文も消え、つなぎ直しても自動では作り直されないので、先にドライブをつないでください。説明文を自分で変更していたときは、その説明文も **Delete existing Florence data** で消え、**Re-collect** で上書きされます。残したい説明文は、先に [MetaViewer Panel](panel-meta-viewer.md) で **Lock** します。くわしくは「[値を変更する・上書きされないようにする](metadata.md#edit)」をご覧ください。
 
 ※ 自分で追加したタグ・メタデータと、マークは消えません。
 

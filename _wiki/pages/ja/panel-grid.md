@@ -48,7 +48,7 @@ Ctrl キーを押しながらホイールを回すと、サムネイルのサイ
 <label><input type="radio" name="ly" value="justified" checked><span><b>Justified</b><small>各行の高さをそろえ、端まで詰めて表示</small></span></label>
 <label><input type="radio" name="ly" value="masonry"><span><b>Masonry</b><small>各列の幅をそろえて表示</small></span></label>
 <label><input type="radio" name="ly" value="bento"><span><b>Bento</b><small>大小の枠を組み合わせて表示</small></span></label>
-<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比に合わせて最大 3×3 のマスに表示</small></span></label>
+<label><input type="radio" name="ly" value="multiSpan"><span><b>MultiSpan Grid</b><small>縦横比と空いている場所に合わせて最大 3×3 のマスに表示</small></span></label>
 <label><input type="radio" name="ly" value="multiSpanTiling"><span><b>MultiSpan Tiling</b><small>正方形と横長・縦長のマスで隙間なく表示</small></span></label>
 <label><input type="radio" name="ly" value="spiral"><span><b>Spiral</b><small>黄金比のらせん状に表示</small></span></label>
 </div>

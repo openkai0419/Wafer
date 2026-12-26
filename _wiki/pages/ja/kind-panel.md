@@ -16,7 +16,7 @@ Wafer に最初から入っている、組み込みの PanelPlugin のパネル�
 
 ※ [Plugin Manager Panel](panel-plugin-manager.md) の拡張機能のカードにある **Open** をクリックしても表示できます。プラグインをオフにしているときは、クリックできません。
 
-※ 増えたパネルも、ほかのパネルと同じように Viewer のウィンドウに並べられます。くわしくは「[パネルの配置を変更する](layout.md#edit)」をご覧ください。
+※ 増えたパネルも、ほかのパネルと同じように Viewer のウィンドウに並べられます。くわしくは「[パネルを編集する](layout.md#edit)」をご覧ください。
 
 ![Panel のメニュー。拡張機能で増えたパネルは Plugin の下に並ぶ](kind_panel)
 
@@ -24,10 +24,10 @@ Wafer に最初から入っている、組み込みの PanelPlugin のパネル�
 
 | 名前 | 拡張機能 | 初期設定 | 概要 |
 |---|---|---|---|
-| ExifTool Preview | [exiftool](extension-exiftool.md) | オン | ファイルに書き込まれた情報の確認と、記録する項目の選択 |
-| Florence-2 Settings | [florence](extension-florence.md) | オン | AI が作る画像の説明文の設定 |
-| AI Tagger Settings | [wd14](extension-wd14.md) | オン | AI が画像に付けるタグの設定 |
-| Mapping | [mapping](extension-mapping.md) | オン | 似ているファイルが近くに並ぶマップの表示 |
+| [ExifTool Preview](panel-exiftool-preview.md) | [exiftool](extension-exiftool.md) | オン | ファイルに書き込まれた情報の確認と、記録する項目の選択 |
+| [Florence-2 Settings](panel-florence-2-settings.md) | [florence](extension-florence.md) | オン | AI が作る画像の説明文の設定 |
+| [AI Tagger Settings](panel-ai-tagger-settings.md) | [wd14](extension-wd14.md) | オン | AI が画像に付けるタグの設定 |
+| [Mapping](panel-mapping.md) | [mapping](extension-mapping.md) | オン | 似ているファイルが近くに並ぶマップの表示 |
 | [Metadata Filter](panel-metadata-filter.md) | 組み込み | いつもオン | 収集する情報のうち、記録する項目の選択 |
 | [Update](panel-update.md) | 組み込み | いつもオン | Wafer の更新 |
 | [Log](panel-log.md) | 組み込み | いつもオン | 動作の記録の表示 |

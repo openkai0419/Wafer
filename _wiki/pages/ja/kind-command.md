@@ -20,7 +20,7 @@ CommandPlugin は、「Viewer の操作を増やすもの」のグループに�
 
 すべての CommandPlugin のコマンドが、メニューに並びます。複数の CommandPlugin が同じ場所のメニューにコマンドを加えると、1 つのメニューにまとまります。たとえば video の 2 つのプラグインのコマンドは、どちらも **Widgets › Video** に並びます。
 
-**Animated** と **Video** のような、拡張機能のコマンドが加わるメニューの順番は、[Plugin Manager Panel](panel-plugin-manager.md) の **Order** Tab の **Command Order** で変更できます。Wafer に最初から入っている、組み込みのコマンドは、いつも拡張機能のコマンドより上に並びます。
+**Animated** と **Video** のような、拡張機能のコマンドが加わるメニューの順番は、[Plugin Manager Panel](panel-plugin-manager.md#order) の **Order** Tab の **Command Order** で変更できます。Wafer に最初から入っている、組み込みのコマンドは、いつも拡張機能のコマンドより上に並びます。
 
 ## この種類のプラグイン {#plugins data-alias="Animated Mapping Video Zip Selection 組み込み"}
 

@@ -20,7 +20,7 @@ lead: 拡張機能をインストールし、プラグインのオン・オフ�
 | 表示 | 意味 |
 |---|---|
 | ★ | 推奨の拡張機能 |
-| 名前の左の、三角に「!」のアイコン | GPU を多く使い、インストールに時間がかかる拡張機能。カーソルを合わせると、英語の説明が表示される |
+| 名前の左の、三角に「!」のアイコン | グラフィックボード（GPU）に大きな負荷がかかり、インストールに時間がかかる拡張機能。カーソルを合わせると、英語の説明が表示される |
 | 名前の左の、四角から矢印が出たアイコン | Wafer に付属していない拡張機能 |
 | ▶ **README.md** | クリックすると、拡張機能の説明が表示される |
 | **Grid**・**Viewer** などの色付きのラベル | プラグインの[種類](kinds.md)。**Viewer** なら ViewerPlugin |
@@ -30,7 +30,7 @@ lead: 拡張機能をインストールし、プラグインのオン・オフ�
 
 ※ インストールが必要な拡張機能では、プラグインの行は、インストールすると表示されます。
 
-※ GPU を多く使う拡張機能では、**Install** をクリックすると **Install HEAVY Extension** の画面が表示されます。**OK** をクリックすると、次に Wafer を起動するときにインストールします。
+※ グラフィックボードに大きな負荷がかかる拡張機能では、**Install** をクリックすると **Install HEAVY Extension** の画面が表示されます。**OK** をクリックすると、次に Wafer を起動するときにインストールします。
 
 カードの右上には、インストールの状態が表示されます。
 
@@ -57,6 +57,10 @@ lead: 拡張機能をインストールし、プラグインのオン・オフ�
 ※ **Per-Database Assignment** でプラグインの名前をクリックすると、そのプラグインのチェックを、すべてのデータベースでまとめて付けられます。すべてに付いているときは、まとめて外れます。
 
 ※ ParserPlugin には、決まった CollectorPlugin の情報を使うものがあります。その ParserPlugin を使うデータベースでは、その CollectorPlugin にもチェックを付けてください。どの CollectorPlugin かは、カードの **Requires** で確かめられます。
+
+※ **Per-Database Assignment** で ParserPlugin にチェックを付けたときに **Enable Required Collector?** の画面が表示されたら、**Yes** をクリックします。必要な CollectorPlugin にもチェックが付きます。
+
+※ **Required Collector Unavailable** と表示されたら、拡張機能のカードで、その CollectorPlugin にチェックを付けてから、データベースの列にもチェックを付けてください。カードにプラグインの行が無いときは、先にその[拡張機能をインストール](extensions.md#install)します。
 
 ![Collectors Tab の Per-Database Assignment の、Collectors の枠](kind_collector_databases)
 

@@ -77,10 +77,10 @@ if __name__ == "__main__":  # started by capture()
 
 from wafer.core.common.profile import PROFILE_ARG  # noqa: E402
 from wikitools.shoot.app import PROFILE, SCALE_ENV, App  # noqa: E402
-from wikitools.shoot.compose import SHOTS as SHOT_DIR, Dialogs, Script, annotate, load, mouse_film  # noqa: E402
+from wikitools.shoot.compose import SHOTS as SHOT_DIR, Dialogs, Script, annotate, load, mouse_film, restarting  # noqa: E402
 
 SHOTS = ["update_screen", "update_run"]
-FPS, FIRST, MOVE, RING, TICK, STEP, LAST = 30, 1.6, 0.7, 0.18, 0.1, 1.0, 2.4  # s: the first picture, a move of the mouse, a click's ring, a step of the download, the unpacking, the end
+FPS, FIRST, MOVE, RING, TICK, STEP = 30, 1.6, 0.7, 0.18, 0.1, 1.0  # s: the first picture, a move of the mouse, a click's ring, a step of the download, the unpacking
 
 
 def capture(app: App) -> None:
@@ -105,7 +105,8 @@ def compose() -> None:
 
 
 def film_run() -> None:
-    """Download Update clicked, the download and the unpacking, and the mouse on Restart to Update."""
+    """Download Update clicked, the download and the unpacking, and Restart to Update clicked: the panel
+    goes as Wafer restarts."""
     film = Dialogs("up_0", (0, 0, *SIZE), SIZE)
     found = boxes()
 
@@ -123,5 +124,5 @@ def film_run() -> None:
     ready = film.add("up_2")
     s.hold(ready, STEP)
     s.click(ready, at("up_2", "Restart to Update"))
-    s.hold(ready, LAST)
+    restarting(film, s, "up_2", FPS)
     mouse_film("update_run", film.frames, s.plan, FPS)

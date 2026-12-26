@@ -10,9 +10,9 @@ DataPlugin は、「Viewer の特定のパネルに機能を足すもの」の�
 
 ## 使われる場所 {#where data-alias="MetaViewer まとまり 色 カード 一覧 検索"}
 
-[GridViewer Panel](panel-grid.md) でファイルをダブルクリックすると、MetaViewer Panel に、そのファイルの情報がまとまりごとに表示されます。DataPlugin があるまとまりは、専用の見た目になります。
+[GridViewer Panel](panel-grid.md) でファイルをダブルクリックすると、MetaViewer Panel に、そのファイルの情報がまとまりごとに表示されます。DataPlugin があるまとまりは、専用の見た目になります。MetaViewer Panel の画像では、color のまとまり（1）に、色の見本が並んでいます。
 
-DataPlugin が無いまとまりは、項目と値の一覧で表示されます。
+DataPlugin が無いまとまりは、exiftool のまとまり（2）のように、項目と値の一覧で表示されます。
 
 ![MetaViewer Panel。1 は color_panel Plugin が表示する color のまとまり、2 は DataPlugin が無い exiftool のまとまり](kind_data)
 
@@ -24,8 +24,8 @@ DataPlugin が無いまとまりは、項目と値の一覧で表示されます
 |---|---|---|---|
 | mark_panel | 組み込み | いつもオン | ファイルに付けた[マーク](commands-selection.md#mark)の表示と変更 |
 | [color_panel](extension-color.md#data-color-panel) | [color](extension-color.md) | オン | ファイルの主な色の見本 |
-| comfyui_panel | [text_generation](extension-text_generation.md) | オフ | 画像生成 AI のアプリ ComfyUI で作成したファイルの情報の表示。ComfyUI へドラッグしてワークフローを読み込める行もある |
+| [comfyui_panel](extension-text_generation.md#data-comfyui-panel) | [text_generation](extension-text_generation.md) | オフ | 画像生成 AI のアプリ ComfyUI で作成したファイルの情報の表示。ComfyUI へドラッグしてワークフローを読み込める行もある |
 
 ※ mark のまとまりは、マークを付けたファイルにだけ表示されます。
 
-※ comfyui_panel を使うには、同じ拡張機能の ParserPlugin の comfyui もオンにします。くわしくは「[プラグインを有効にする](extensions.md#manager)」と「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
+※ comfyui_panel Plugin を使うには、拡張機能 [exiftool](extension-exiftool.md)（動画・音声では [ffmpeg](extension-ffmpeg.md)）をインストールし、text_generation の comfyui Plugin（ParserPlugin）もオンにします。手順について、くわしくは「[text_generation](extension-text_generation.md#plugins)」をご覧ください。

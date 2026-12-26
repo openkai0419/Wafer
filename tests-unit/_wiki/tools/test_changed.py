@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
-from wikitools.changed import changed_pages
+from wikitools.changed import changed_files, changed_pages
 from wikitools.site import build
 
 pytestmark = pytest.mark.timeout(120)  # each test runs git about 12 times in a temporary repo: 37-74 s on a busy F: drive
@@ -116,3 +116,10 @@ def test_the_shooting_scripts_open_only_the_changed_pages(repo):
     assert changed(repo) == set()
     (repo / "_wiki" / "pages" / "ja" / "other.md").write_text(page("ほか", "書き直しました。"), encoding="utf-8")
     assert changed(repo) == {"other"}
+
+
+def test_a_change_of_records_alone_opens_no_page(repo):
+    record = repo / "_wiki" / "checked" / "pages" / "view.json"
+    record.parent.mkdir(parents=True)
+    record.write_text('{"reason": "読んだ", "files": {}}', encoding="utf-8")
+    assert changed_files(repo)[1] == []

@@ -116,6 +116,62 @@ def run_check(args: argparse.Namespace) -> int:
     return report(findings)
 
 
+def written_pages(root: Path) -> list[str]:
+    """The pages of the wiki that are written (not stubs)."""
+    from wikitools.check import is_written
+    from wikitools.site import render
+
+    site = render(root)
+    return [page for page, body in site.pages.items() if is_written(body)]
+
+
+def change_line(path: str, before: str, now: str) -> str:
+    if not before:
+        return f"  {path}: 新しいファイル（git show {now}）"
+    if not now:
+        return f"  {path}: 消えたファイル（git show {before}）"
+    return f"  {path}: git diff {before} {now}"
+
+
+def run_stale(args: argparse.Namespace) -> int:
+    from wikitools import fresh
+    from wikitools.code import watched_files
+    from wikitools.lists import load, load_panels
+
+    root = args.root.resolve()
+    try:
+        written, app, panels = written_pages(root), load(root), load_panels(root)
+        files = watched_files(ROOT)
+        pages, changed = fresh.stale_pages(ROOT, written, app, panels, files), fresh.stale_files(ROOT, files)
+    except WikiError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    lines = []
+    for item in pages:
+        lines += [f"{item.name}: {item.why}", *(change_line(*change) for change in item.changes), ""]
+    codes = fresh.page_codes(ROOT, written, app, panels)
+    for item in changed:
+        tied = fresh.pages_of(item.name, codes)
+        lines += [f"{item.name}: {item.why}", *(change_line(*change) for change in item.changes), f"  ページ: {', '.join(tied) or 'なし'}", ""]
+    lines.append(f"見直すページ {len(pages)}、見るファイル {len(changed)}")
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return 0
+
+
+def run_confirm(args: argparse.Namespace) -> int:
+    from wikitools import fresh
+    from wikitools.lists import load, load_panels
+
+    root = args.root.resolve()
+    try:
+        path = fresh.confirm(ROOT, args.name, args.reason, written_pages(root), load(root), load_panels(root))
+    except WikiError as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 1
+    sys.stdout.write(f"{path.relative_to(ROOT).as_posix()}\n")
+    return 0
+
+
 def report(findings: list) -> int:
     """Prints the broken rules, then the notices after NOTICE_PREFIX; only a broken rule fails the check."""
     errors = [f for f in findings if f.fails]
@@ -139,6 +195,14 @@ def main(argv: list[str] | None = None) -> int:
     check_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
     check_parser.add_argument("--all", action="store_true", help="open every page in the browser, not only the changed ones")
     check_parser.set_defaults(run=run_check)
+    stale_parser = commands.add_parser("stale", help="list the pages to look at again and the files to look at, changed since they were checked")
+    stale_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    stale_parser.set_defaults(run=run_stale)
+    confirm_parser = commands.add_parser("confirm", help="record that a page or a file was checked against the code of now")
+    confirm_parser.add_argument("name", help="a page id, or a file's path from the repository's root")
+    confirm_parser.add_argument("reason", help="what was fixed, or why nothing was, in one line")
+    confirm_parser.add_argument("--root", type=Path, default=ROOT / "_wiki")
+    confirm_parser.set_defaults(run=run_confirm)
     shoot_parser = commands.add_parser("shoot", help="shoot the debug app and compose the pictures of the pages (all when none is given)")
     shoot_parser.add_argument("pages", nargs="*")
     shoot_parser.add_argument("--compose-only", action="store_true", help="compose from the shots already taken")

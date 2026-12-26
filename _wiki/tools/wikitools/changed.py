@@ -13,7 +13,7 @@ from wikitools.site import build
 
 BASE = "main_develop"
 EVERY_PAGE = ("_wiki/theme/", "_wiki/tools/", "scripts/wiki.py", "wafer/plugin/kinds.py")  # the look, the check itself or the contents of every page changed
-NOT_BUILT = "_wiki/tools/wikitools/shoot/"  # the shooting scripts: neither the build nor the check runs them
+NOT_BUILT = ("_wiki/tools/wikitools/shoot/", "_wiki/checked/")  # the shooting scripts and the records of what was checked: no page shows them
 BUILD_INPUTS = ("_wiki", "_resources/key_bindings/standard.json", "_resources/mouse_bindings/standard.json")
 MEDIA = re.compile(r"media/[^\"'\s,)]+")
 LINK = re.compile(r"href=\"([\w-]+)\.html")
@@ -32,7 +32,7 @@ def changed_files(repo: Path, base: str = BASE) -> tuple[str, list[str]]:
     """The commit this branch forked from `base`, and the files of the wiki changed since: committed, staged, in the
     working tree or new."""
     fork = git(repo, "merge-base", base, "HEAD").decode().strip()
-    paths = (*BUILD_INPUTS, *EVERY_PAGE, f":(exclude){NOT_BUILT}")
+    paths = (*BUILD_INPUTS, *EVERY_PAGE, *(f":(exclude){path}" for path in NOT_BUILT))
     names = git(repo, "diff", "-z", "--name-only", "--no-renames", fork, "--", *paths)
     names += git(repo, "ls-files", "-z", "--others", "--exclude-standard", "--", *paths)
     return fork, sorted({name for name in names.decode().split("\0") if name})

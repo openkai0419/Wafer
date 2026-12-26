@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/rename/__init__.py": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+  "wafer/plugin/rename/base.py": "597be51d7c9d9f142beed0cc083b0ee6513d59e2",
+  "wafer/plugin/rename/handler.py": "062d1d460ed3c5ab46bde31b73f5cc58c4150384"
+ }
+}

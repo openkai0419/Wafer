@@ -1,7 +1,7 @@
 {
- "reason": "最初の記録（2026-12-20 に書いた時点）",
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
  "files": {
-  "wafer/builtins/commands/panel.py": "3ca0f5ecccc0304a9dec91d5c6d43d1944c06234",
+  "wafer/builtins/commands/panel.py": "a0bbe83410834030d0933ec7133d8a77a90f115a",
   "wafer/qt/layout/manager.py": "80b109b4b592502ef8e4aa1f2c7d49e6969ba2c7"
  }
 }

@@ -1,0 +1,12 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/exiftool/THIRD_PARTY_LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+  "extensions/exiftool/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/exiftool/_downloader.py": "e75560b7db6a9bd9a1dedf2a41657aa716534e78",
+  "extensions/exiftool/collector.py": "7a1cc8545d74fb46bf8b90a38aca14bc73635df6",
+  "extensions/exiftool/panel.py": "97719fae793071de04bc7793e899be2f37de6081",
+  "extensions/exiftool/parser.py": "08d278a1b53fa4e40abf597285ce99863136defc",
+  "extensions/exiftool/requirements.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+ }
+}

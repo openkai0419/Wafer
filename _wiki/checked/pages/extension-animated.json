@@ -1,0 +1,14 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/animated/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/animated/_common.py": "26754be17cac1b18ea1f73a50ae485ba1ddd2bb9",
+  "extensions/animated/grid.py": "1302b1444497f80f433448e8823493b8f98fb385",
+  "extensions/animated/requirements.txt": "67e52a84c54a8b798707ef642bcb5bfabfd0e708",
+  "extensions/animated/settings.py": "e0dc026eeb8386a6d4ea0cce5bf870432f56a153",
+  "extensions/animated/viewer.py": "b4f8d42f3032188705d2c55176c0aa03208f3d50",
+  "extensions/animated/viewer_commands.py": "15cfeadeb4e62fa97148a447ae11baf00b70e0f4",
+  "extensions/animated/viewer_widget.py": "45789b0eb3db4cd309f6e4141399c5e06bee983c",
+  "extensions/animated/widget.py": "b8fedc36cbd294d0447fb7285689f93b1af4504c"
+ }
+}

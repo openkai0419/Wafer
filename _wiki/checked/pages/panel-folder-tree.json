@@ -1,0 +1,11 @@
+{
+ "code": [
+  "wafer/app/viewer/widgets/foldertree.py",
+  "wafer/builtins/commands/foldertree.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/app/viewer/widgets/foldertree.py": "a23708f77587dd2c2433a1767755398b165dba18",
+  "wafer/builtins/commands/foldertree.py": "fdd0b7722006861f347cf5bba7f4a7e81444123d"
+ }
+}

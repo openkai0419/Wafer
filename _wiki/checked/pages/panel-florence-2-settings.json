@@ -1,0 +1,12 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/florence/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/florence/_downloader.py": "5de0e741d4a4b1815d467ee952c3b08c1c5cd045",
+  "extensions/florence/_inference.py": "b9c197cd36237ad199d10c47a3a06e6782c541cd",
+  "extensions/florence/collector.py": "7deebfa61b4fdba5b0f0fbd9bec517ebddd187c6",
+  "extensions/florence/panel.py": "ec1cd037510f59cc9aa0936f4915d34e28199569",
+  "extensions/florence/requirements.txt": "d81d1c74ac29ded463589ac6172b667db0cf8463",
+  "extensions/florence/settings.py": "1cb78b40317bdafd65b6d62c835338b10d64d033"
+ }
+}

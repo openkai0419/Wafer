@@ -1,0 +1,9 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/grid/__init__.py": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+  "wafer/plugin/grid/base.py": "b3eb7b999241fd1f7def84f5ccef01a5c5e7ab17",
+  "wafer/plugin/grid/handler.py": "c74e1d48dfc5385fd4875f6f9a1c1431e37ff1a6",
+  "wafer/plugin/grid/thumbnail_loader.py": "b6a33ee4e07d36ed011faef4b32cf3a49ae779a6"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/builtins/key_filter/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/builtins/key_filter/panel.py": "8f9074daa3931bf24be4c5cec4deac68297eb108"
+ }
+}

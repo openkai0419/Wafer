@@ -1,0 +1,13 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/wd14/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/wd14/_downloader.py": "cf52f7fe163ab17b0d0e38764006442fe0713e18",
+  "extensions/wd14/_inference.py": "25b0f68ad7914123240426bd119bec52c3372c1b",
+  "extensions/wd14/_models.py": "ce4d6407993ef3243037d57d54c1b9b144ec3b52",
+  "extensions/wd14/collector.py": "882ae44cdc3e7ca449dae7fd0850a0d25188ca97",
+  "extensions/wd14/panel.py": "4ea90f97dd0c40c5e525a542a49028f2867db49a",
+  "extensions/wd14/requirements.txt": "b11d1d7811d26d6e9e300dbcf06a10ea3a2cae8d",
+  "extensions/wd14/settings.py": "da47fb73a0855093e206024066ca41087fbe8ef5"
+ }
+}

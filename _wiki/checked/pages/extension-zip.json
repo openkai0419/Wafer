@@ -1,0 +1,13 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/zip/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/zip/archive.py": "6ebc524bb6bfaeb0b81efbf26f92082867c8933b",
+  "extensions/zip/cache.py": "7da63bb79106b3a7dbce16c3c87266c9e822cc46",
+  "extensions/zip/collector.py": "3428197145742570ac29a9650d7a9ab9214c06a8",
+  "extensions/zip/commands.py": "9b3d31dc4c4eb27d5a7d94e856df5fff916e2865",
+  "extensions/zip/requirements.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/zip/resolver.py": "c9aad799ced7e409161d838788f9df43e4e4520c",
+  "extensions/zip/settings.py": "547a52630e74c6bd7c6f9fb72525db8eba50c3d8"
+ }
+}

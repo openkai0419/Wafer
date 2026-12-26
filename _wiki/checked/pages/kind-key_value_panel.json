@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/key_value_panel/__init__.py": "fdc93ab423edb903895a801eb9ae9ab457cb9a24",
+  "wafer/plugin/key_value_panel/base.py": "07cd36015018aeef85e744c688ecfb8c0d0bc4aa",
+  "wafer/plugin/key_value_panel/handler.py": "e45517fb49c3b8cd8aecdb95380e074de8fbfdc8"
+ }
+}

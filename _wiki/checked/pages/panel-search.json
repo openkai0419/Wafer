@@ -1,0 +1,19 @@
+{
+ "code": [
+  "wafer/app/viewer/widgets/search_container.py",
+  "wafer/app/viewer/search.py",
+  "wafer/plugin/query/widgets.py",
+  "wafer/builtins/filters.py",
+  "wafer/builtins/sorts.py",
+  "wafer/builtins/mark/filter.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/app/viewer/search.py": "c4f8675aa8c31661debb3193a1c221cadaa0353f",
+  "wafer/app/viewer/widgets/search_container.py": "937d2bde558e72df1d2d4170ac74e3255ebe82e8",
+  "wafer/builtins/filters.py": "8315a68399a0c69191daa65a2ffa12f20221c68c",
+  "wafer/builtins/mark/filter.py": "c68b7d0a1517e9443f568c57dceb13244f7cf8f2",
+  "wafer/builtins/sorts.py": "7618899965d754a8121fcfd64b8b618fa1a2bf36",
+  "wafer/plugin/query/widgets.py": "5eb88d315e2721bc19015b385ba41c33aa4d0ce7"
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/mapping/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/mapping/commands.py": "fef104e4c545de3e97bd196ea90f4d846e806708",
+  "extensions/mapping/encoders.py": "4a1cf24af710c0d8df186963def98a53ad2e9576",
+  "extensions/mapping/feature_bar.py": "d89f59c3525168c8e64757bb7a852f1f0f3fbf99",
+  "extensions/mapping/file_list.py": "3fff278ab1fdedf04ade8e5d137907fdc90ab571",
+  "extensions/mapping/hover_preview.py": "67ae7daeb880dff40dc88c686b709f206013ac6c",
+  "extensions/mapping/map_host.py": "ad1659e0e84b0901d64cd66af73443873500b12a",
+  "extensions/mapping/map_toolbar.py": "267c40f1902822bd8375f9519ac980f3e97b8dd6",
+  "extensions/mapping/map_view.py": "121eb365fa05553e837952c2b3b63cca7ed1f8a4",
+  "extensions/mapping/panel.py": "a88a8e99a226f364191690d46e98cb4a2f8ae226",
+  "extensions/mapping/params.py": "02abba78d391551d31fb1c973ba76069bd2bd3a8",
+  "extensions/mapping/parser.py": "15677e31ebe9063a8a1ff8ed27673849d8c3b1f6",
+  "extensions/mapping/projection.py": "07fa5e6037a844e595d9b53786c475e9121434ac",
+  "extensions/mapping/requirements.txt": "994d9a57c6b87d8b13fdddbf6def07d40e34d01d",
+  "extensions/mapping/session.py": "37081b7591351d253bb99a509074318c29e076fb",
+  "extensions/mapping/space.py": "68308f09a300c9c7785c5baf47835172d24aaca1",
+  "extensions/mapping/space_panel.py": "e6b7b33a5d45620cfcac9fe296fd656230966ae5",
+  "extensions/mapping/tuning.py": "8c48e1789a77794e268919eefa49d6657d69f6e9",
+  "extensions/mapping/view_settings.py": "5f233ab8aa3cccd2046d3f2c0c028081d49141b9",
+  "extensions/mapping/widget.py": "4a3330b11f98b744a660c6c5dc3aa555433ca3cb"
+ }
+}

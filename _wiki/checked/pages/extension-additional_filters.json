@@ -1,0 +1,10 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/additional_filters/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/additional_filters/filter.py": "c1c7150ac15b773157256d832dbc354d404c076a",
+  "extensions/additional_filters/regex_filter.py": "6799735228ddcb8adedd91e8a2e80506dd1a0548",
+  "extensions/additional_filters/regex_widget.py": "3b32a605bd9543cfa2b7df1354f104f3943a4f52",
+  "extensions/additional_filters/widget.py": "50a0575e09bba4c0886f10df6e16bd1f35b18ec5"
+ }
+}

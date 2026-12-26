@@ -1,0 +1,14 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/builtins/folder_manager/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/builtins/folder_manager/commands.py": "17a509a3f9a46b9128bd01b8517b5cfc9fbfabf6",
+  "wafer/builtins/folder_manager/database.py": "2d9db449333e0a6a6ba49963e6362e58bced2d10",
+  "wafer/builtins/folder_manager/rule_editor.py": "a0d11bea0340ad38318866d09d29dc09d86a6450",
+  "wafer/builtins/folder_manager/rules.py": "c18137eaf2e5c877699fb094a3b1f2a33d434360",
+  "wafer/builtins/folder_manager/shared_settings.py": "328b8722ef205ac851f24c8bbc806809b46ee376",
+  "wafer/builtins/folder_manager/stats.py": "227a51c3421f8b484b9649b6c3a91c1938a45c9e",
+  "wafer/builtins/folder_manager/view.py": "4216e05a563d1898a6a782dfa528ecf4f70603c3",
+  "wafer/builtins/folder_manager/widget.py": "1a3af286183f731373ad45d86a5cbf18ef0c8caa"
+ }
+}

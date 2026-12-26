@@ -1,8 +1,8 @@
 {
- "reason": "最初の記録（2026-12-20 に書いた時点）",
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
  "files": {
   "extensions/mapping/commands.py": "fef104e4c545de3e97bd196ea90f4d846e806708",
-  "wafer/builtins/commands/file.py": "d6701d54cbab0d34183ce17324e766d87680e765",
+  "wafer/builtins/commands/file.py": "b485e71fb379923976c9b2d40d729948d0ae0bff",
   "wafer/builtins/commands/recollect.py": "6ac8809a00a3d7f37c52eb944f61e67724b8968e",
   "wafer/builtins/mark/commands.py": "c3db584e6bd6e005458b3829a59185a3ccee592b"
  }

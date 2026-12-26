@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/builtins/database_manager/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/builtins/database_manager/data_tab.py": "a8e99dc8e1881335cc3761928dbc76b914ab2fc9",
+  "wafer/builtins/database_manager/widget.py": "8340b86768c1d4a7410c47d2c60cdca7b2d037ff"
+ }
+}

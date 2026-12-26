@@ -97,39 +97,38 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 
 ![Key Bindings の画面で Modifier Key の Control、Main Key の C をクリックして Control+C の枠だけにし、(All) で元に戻すところ](bind_filter)
 
-## オプションを付けて割り当てる {#options data-alias="オプション 四角形 ボタン Apply 使い分け on_conflict overwrite Drop Files ドロップ 上書き"}
+## オプションを付けて割り当てる {#options data-alias="オプション 四角形 ボタン Apply 使い分け step 10 個先 Next File ドロップ"}
 
-オプションを付けずに割り当てたコマンドは、メニューで保存したオプション（「[メニューの使い方](menu.md#options)」の **Save**）で実行されます。オプションを付けて割り当てると、その操作でだけ別のオプションで実行でき、メニューで保存し直しても、付けたオプションは変わりません。
+オプションを付けずに割り当てたコマンドは、メニューで保存したオプション（「[メニューの使い方](menu.md#options)」の **Save**）で実行されます。オプションを付けて割り当てると、その操作のときだけ、別のオプションで実行されます。変えなかった項目も含め、オプションの画面の値がすべて割り当てに保存されるので、メニューで保存し直しても変わりません。
 
-オプションは、コマンドを選択するメニューで、項目の右の四角形のボタンから付けます。下の手順は、**Override** の行に並ぶドロップのコマンドに付ける例です。動画では、Ctrl を押しながらのドロップに、上書きしてよいか聞かずに上書きするオプションを付けます。
+オプションは、コマンドを選択するメニューで、項目の右の四角形のボタンから付けます。動画では、↓ キーで 1 つ先へ進む **Next File** を、10 個先へ進むようにして Ctrl + ↓ キーに割り当てます。
 
-1. **Mouse Bindings** の画面（[メニュー](menu.md)の [**Setting › Mouse Binding Window**](commands-setting.md#setting.mousebind)）の **Mouse Actions:** で、操作（動画では **DROP**）をクリックする
-2. 右に並ぶボタンのうち、一緒に押すキーかマウスのボタン（動画では **Ctrl +**）の右の **Override** をクリックする
+1. **Key Bindings** の画面（[メニュー](menu.md)の [**Setting › Key Binding Window**](commands-setting.md#setting.keybind)）の **Add New** をクリックする
 
-    ※ ドロップのコマンドは GridViewer Panel で使うものなので、**Override** で加えた **GridView** の行にだけ並びます（このページの「パネルごとに割り当てを変える」）。
+    **Key Input** の画面が表示されます。
 
-3. 表示されたメニューで、パネルの種類（動画では **GridView**）をクリックする
-
-4. 加わった行の **GridView** のボタンをクリックする
-5. 表示されたメニューで、コマンド（動画では [**Drop Files (Copy)**](commands-no-menu.md#grid.drop_files_copy)）の右の四角形のボタンをクリックする
+2. 割り当てるキー（動画では Ctrl + ↓）を押し、**OK** をクリックする
+3. 表示されたメニューで、コマンド（動画では [**Widgets › FileViewer › Next File**](commands-widgets-fileviewer.md#fv.next_file)）の右の四角形のボタンをクリックする
 
     オプションの画面が表示されます。
 
-6. オプションを選択し、**Apply** をクリックする（動画では、**on_conflict**（同じ名前のファイルがあるとき）を **overwrite**（上書き）にする）
+4. オプションを変更し（動画では、**step**（進むファイルの数）を 10 にする）、**Apply** をクリックする
+
+    オプションの画面とメニューが閉じ、右に、付けたオプションを表示した枠が加わります。
 
     ※ 割り当てるときのオプションの画面には、**Execute**・**Save** の代わりに **Apply** があります。
 
-7. **Mouse Bindings** の画面の **OK** をクリックする
+5. **Key Bindings** の画面の **OK** をクリックする
 
-その操作では、付けたオプションでコマンドが実行されます。動画の例では、Ctrl を押しながらほかのアプリから GridViewer Panel にファイルをドロップすると、同じ名前のファイルがあっても、上書きしてよいか聞かずに上書きします。何も押さずにドロップすると、これまでどおり聞かれます。
+その操作では、付けたオプションでコマンドが実行されます。動画の例では、Ctrl + ↓ キーで 10 個先のファイルへ進みます。↓ キーだけなら、これまでどおり 1 つ先へ進みます。
 
-※ ドラッグ・ドロップ用のコマンドは Wafer のメニュー（「[メニューの使い方](menu.md)」）に無く、オプションを **Save** できないので、割り当てるときに付けます。
+※ **Mouse Bindings** の画面でも、コマンドを選択するメニューの四角形のボタンで同じように付けられます。
 
-※ **Key Bindings** の画面でも、コマンドを選択するメニューの四角形のボタンで同じように付けられます。
+※ ドロップ用のコマンド（[**Drop Files (Copy)**](commands-no-menu.md#grid.drop_files_copy) など）は、メニュー（「[メニューの使い方](menu.md)」）から実行するコマンドではないので、オプションを **Save** できず、付けずに割り当てると初期値で実行されます。初期値と違う動きにするときは、割り当てるときに付けます。これらは **Mouse Bindings** の画面で **Override** から加えた行に並びます（このページの「パネルごとに割り当てを変える」）。
 
-![Mouse Bindings の画面で DROP の Ctrl + の Override に GridView を加え、on_conflict を overwrite にした Drop Files (Copy) を割り当てるところ](bind_option)
+![Key Bindings の画面で Ctrl + ↓ キーに、step を 10 にした Next File を割り当て、そのキーで 10 個先のファイルへ進むところ](bind_option)
 
-## パネルごとに割り当てを変える {#override data-alias="パネルごと 別のコマンド 上書き Override GridView ImageView VideoView AnimatedView MappingView"}
+## パネルごとに割り当てを変える {#override data-alias="パネルごと 別のコマンド 上書き Override GridView ImageView VideoView AnimatedView MappingView ドロップ Drop Files on_conflict overwrite"}
 
 同じキーやマウスの操作を、パネルによって別のコマンドにできます。
 
@@ -146,6 +145,8 @@ lead: キーやマウスの操作に、メニューの項目（コマンド）�
 そのパネルでだけ、別のコマンドが実行されます。ほかのパネルでは、**Command** の下に表示されているコマンドのままです。
 
 ※ **Mouse Bindings** の画面でも、各ボタンの右の **Override** で同じようにできます。
+
+※ ドラッグ用・ドロップ用のコマンドは、**Mouse Bindings** の画面で **Override** から加えた行にだけ並びます。たとえば、**Mouse Actions:** で **DROP** をクリックし、**Ctrl +** の右の **Override** で **GridView** を加えます。その行のボタンで表示されたメニューで、[**Drop Files (Copy)**](commands-no-menu.md#grid.drop_files_copy) の右の四角形のボタンで、オプションの **on_conflict**（同じ名前のファイルがあるとき）を **overwrite**（上書き）にして割り当てると、Ctrl を押しながら GridViewer Panel にドロップしたときは、コピー先に同じ名前のファイルがあっても、確認せずに上書きします。
 
 ![Key Bindings の画面で Space キーの Override から VideoView を加え、Play/Pause を割り当てるところ](bind_override)
 

@@ -1,5 +1,5 @@
 """Changing the controls: a mouse action given a command in the Mouse Bindings; a key added in the Key Bindings and
-pressed; a mouse action given a command with options (the square button, Apply); a key given another command in one panel
+pressed; a key given a command with options (the square button, Apply); a key given another command in one panel
 (Override); a key's command deleted. The binding windows are dialogs of the Viewer, moved over the middle of its window, and the films lay them where
 they stood. Every change is cancelled, so the profile keeps its bindings; the films show OK clicked, which shuts them alike."""
 
@@ -8,7 +8,9 @@ from collections.abc import Callable
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import ORDER, App, split, widgets
-from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Script, key_cap, list_row, mouse_film, record
+from PIL import Image, ImageDraw
+
+from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Script, font, key_cap, mouse_film, record
 
 SHOTS = ["bind_mouse", "bind_key", "bind_search", "bind_filter", "bind_option", "bind_override", "bind_delete"]
 H, V = scenes.H, scenes.V
@@ -26,9 +28,8 @@ MOUSE_PATH, MOUSE_ITEM = ("Widgets", "FileViewer"), "Next File"
 SEARCH_PATH, SEARCH_ITEM = ("Widgets", "FileViewer"), "Next File"  # the command Search Command looks for: bound to Down alone
 UNSET = "None (Unset)"  # the top item of a command menu: it ends the search
 FILTER_MOD, FILTER_KEY, ALL = "Control", "C", "(All)"  # the keys the film picks in the Modifier Key and Main Key lists, and the item that picks every key
-OPTION_ACTION, OPTION_MODIFIER = "DROP", "Ctrl +"  # the mouse action the film gives OPTION_ITEM with options: unbound at first
-SCOPE_GRID = "GridView"  # the drop commands belong to the GridViewer: they are listed in its Override row alone
-OPTION_ITEM, CHOICES, CHOICE = "Drop Files (Copy)", ("ask", "overwrite", "rename", "skip"), "overwrite"  # its on_conflict, the choices top to bottom
+OPTION_KEY, OPTION_CAPS, OPTION_BOX = "Ctrl+Down", ("Ctrl", "↓"), "Control+Down"  # the key the film gives OPTION_ITEM with options (unbound at first; Down alone runs it with step 1), its keys below the film, its box
+OPTION_PATH, OPTION_ITEM, OPTION_STEP = ("Widgets", "FileViewer"), "Next File", 10  # its option step: the file OPTION_STEP files on
 OVERRIDDEN, SCOPE = "Space", "VideoView"  # the key the film gives another command in one panel, and the panel's name
 SCOPE_PATH, SCOPE_ITEM = ("Widgets", "Video"), "Play/Pause"
 DELETED = "1"  # the key whose command the film deletes: bound alone (X is bound only with Ctrl)
@@ -126,9 +127,9 @@ def setting_menu(app: App, prefix: str, item: str, command: str, title: str, cls
     opened(app, title, cls)
 
 
-def commands(app: App, prefix: str, shots: int, cls: str, opener: Callable[[], None], path: tuple[str, ...], item: str) -> int:
-    """After shot `shots` of a binding window `cls`: `opener` opens the command menu, each menu of `path` is opened, `item`
-    clicked; a shot after each (shots/<prefix>_<k>.png). Returns the number of the last shot."""
+def open_commands(app: App, prefix: str, shots: int, cls: str, opener: Callable[[], None], path: tuple[str, ...]) -> tuple[int, list, list]:
+    """After shot `shots` of a binding window `cls`: `opener` opens the command menu and each menu of `path` is opened; a shot
+    after each (shots/<prefix>_<k>.png). Returns the number of the last shot, the window's layer and the menus."""
     dialog = scenes.dialog(app, f"{prefix}_d{shots}", cls)
     before = app.open_windows()
     opener()
@@ -141,6 +142,12 @@ def commands(app: App, prefix: str, shots: int, cls: str, opener: Callable[[], N
         menus = [*menus, *scenes.submenu(app, f"{prefix}_c{k}", text)]
         shots += 1
         scenes.state(app, f"{prefix}_{shots}", dialog, menus)
+    return shots, dialog, menus
+
+
+def commands(app: App, prefix: str, shots: int, cls: str, opener: Callable[[], None], path: tuple[str, ...], item: str) -> int:
+    """open_commands, then `item` clicked: a shot of the binding window after (shots/<prefix>_<k>.png). Returns its number."""
+    shots, _, menus = open_commands(app, prefix, shots, cls, opener, path)
     app.mouse(scenes.MENU, *scenes.middle(scenes.menu_item(menus[-1][0], item)))  # the mouse op reaches the menu on top
     time.sleep(1.5)
     shut_menus(app)
@@ -308,78 +315,49 @@ def square(shot: str, item: str) -> list:
     return found[-1]
 
 
-def beside(data: dict, kind: str, text: str, anchor: list, below: bool) -> list:
-    """The widget `kind` showing `text` nearest after `anchor`: at its right on its row, or the first below it."""
-    def after(b):
-        return b[1] > anchor[1] + anchor[3] / 2 if below else abs(b[1] + b[3] / 2 - (anchor[1] + anchor[3] / 2)) < anchor[3] / 2 and b[0] > anchor[0]
-    found = sorted((b for b in data.get(kind, []) if b[4].startswith(text) and after(b)), key=lambda b: (b[1], b[0]))
-    if not found:
-        raise RuntimeError(f"no {kind} {text!r} {'below' if below else 'beside'} {anchor[4]!r}")
-    return found[0]
-
-
 def option_steps(app: App) -> None:
-    """The Mouse Bindings (shots/op_0.png), OPTION_ACTION clicked (1), its list scrolled down until OPTION_MODIFIER shows, the
-    Override at its right clicked: its menu; SCOPE_GRID clicked: a row of it; its button clicked: the command menu; the square
-    button of OPTION_ITEM clicked: its options; their combo box clicked: its list; CHOICE chosen; Apply clicked; then Cancel
-    (op_end)."""
-    if "op_end" in app.taken:
+    """The Key Bindings (shots/op_0.png), Add New clicked: the Key Input (1), OPTION_KEY pressed (2), OK clicked, OPTION_PATH
+    opened in the command menu (3..), the square button of OPTION_ITEM clicked: its options; OPTION_STEP typed in its step;
+    Apply clicked; then Cancel (op_end), and OPTION_ITEM run with OPTION_STEP as OPTION_KEY runs it (op_key)."""
+    if "op_key" in app.taken:
         return
     try:
-        bindings_window(app, "option", "op", "setting.mousebind", MOUSE_TITLE, MOUSE)
-        click(app, MOUSE, "QListWidgetItem", OPTION_ACTION)
-        scenes.state(app, "op_1", scenes.dialog(app, "op_d1", MOUSE))
-        scrolled = scroll_to(app, "op", 1, OPTION_MODIFIER)
-        k = scrolled + 1
-        tree = tree_of(app, MOUSE)
-        modifier = box_of(tree, "QPushButton", OPTION_MODIFIER)
-        dialog = scenes.dialog(app, f"op_d{k}", MOUSE)
-        before = app.open_windows()
-        app.mouse(MOUSE, *scenes.middle(beside(tree, "QToolButton", "Override", modifier, below=False)))
-        time.sleep(1.2)
-        scopes = scenes.popups(app, "op_s", scenes.MENU, before)
-        scenes.state(app, f"op_{k}", dialog, scopes)
-        app.mouse(scenes.MENU, *scenes.middle(scenes.menu_item(scopes[0][0], SCOPE_GRID)))
-        time.sleep(1.2)
-        shut_menus(app)
-        dialog = scenes.dialog(app, f"op_d{k + 1}", MOUSE)
-        scenes.state(app, f"op_{k + 1}", dialog)
-        tree = tree_of(app, MOUSE)
-        before = app.open_windows()
-        app.mouse(MOUSE, *scenes.middle(beside(tree, "QPushButton", SCOPE_GRID, box_of(tree, "QPushButton", OPTION_MODIFIER), below=True)))
-        time.sleep(1.2)
-        menus = scenes.popups(app, "op_c", scenes.MENU, before)
-        if len(menus) != 1:
-            raise RuntimeError(f"op: {len(menus)} command menus opened instead of 1")
-        scenes.state(app, f"op_{k + 2}", dialog, menus)
-        app.mouse(scenes.MENU, *scenes.middle(square(menus[0][0], OPTION_ITEM)))
+        bindings_window(app, "option", "op")
+        click(app, KEYS, "QPushButton", "Add New", 1.5)
+        if (app.op("modal_state") or {}).get("class") != KEY_INPUT:
+            raise RuntimeError("op: Add New opened no Key Input")
+        dialog = scenes.dialog(app, "op_d1", KEYS)
+        scenes.state(app, "op_1", dialog, scenes.dialog(app, "op_i1", KEY_INPUT))
+        app.key(OPTION_KEY)
+        time.sleep(1)
+        scenes.state(app, "op_2", dialog, scenes.dialog(app, "op_i2", KEY_INPUT))
+        k, dialog, menus = open_commands(app, "op", 2, KEYS, lambda: click(app, KEY_INPUT, "QPushButton", "OK"), OPTION_PATH)
+        app.mouse(scenes.MENU, *scenes.middle(square(menus[-1][0], OPTION_ITEM)))
         time.sleep(1.5)
         if (app.op("modal_state") or {}).get("class") != OPTIONS:
             raise RuntimeError(f"op: the square button of {OPTION_ITEM} opened no options")
-        options = scenes.dialog(app, f"op_o{k + 3}", OPTIONS)
-        scenes.state(app, f"op_{k + 3}", dialog, menus, options)
-        combo = record(f"op_o{k + 3}")["QComboBox"][0]
-        before = app.open_windows()
-        app.mouse(OPTIONS, *scenes.middle(combo))
-        time.sleep(scenes.OPENED)
-        listing = scenes.popups(app, "op_list", scenes.COMBO_LIST, before)
-        if len(listing) != 1:
-            raise RuntimeError(f"op: the combo box opened {len(listing)} lists")
-        scenes.state(app, f"op_{k + 4}", dialog, menus, options, listing)
-        app.key("Escape")
+        scenes.state(app, f"op_{k + 1}", dialog, menus, scenes.dialog(app, f"op_o{k + 1}", OPTIONS))
+        app.mouse(OPTIONS, *scenes.middle(record(f"op_o{k + 1}")["QSpinBox"][0]))  # step: the first of its options
         time.sleep(0.5)
-        for _ in range(CHOICES.index(CHOICE)):
-            app.key("Down")  # the list's rows are no widgets; the box keeps the focus and steps to the next choice
-            time.sleep(0.5)
-        scenes.state(app, f"op_{k + 5}", dialog, menus, scenes.dialog(app, f"op_o{k + 5}", OPTIONS))
+        app.key("Ctrl+A")
+        for digit in str(OPTION_STEP):
+            app.key(digit)
+        time.sleep(0.8)
+        scenes.state(app, f"op_{k + 2}", dialog, menus, scenes.dialog(app, f"op_o{k + 2}", OPTIONS))
         click(app, OPTIONS, "QPushButton", "Apply", 1.5)
         if (app.op("modal_state") or {}).get("class") == OPTIONS:
             raise RuntimeError("op: Apply did not shut the options")
         shut_menus(app)
-        scenes.state(app, f"op_{k + 6}", scenes.dialog(app, f"op_d{k + 6}", MOUSE))
-        app.record("op", {"scrolled": scrolled, "last": k + 6})
-        cancel(app, MOUSE)
+        scenes.state(app, f"op_{k + 3}", scenes.dialog(app, f"op_d{k + 3}", KEYS))
+        if OPTION_BOX not in sections(f"op_d{k + 3}"):
+            raise RuntimeError(f"op: no box {OPTION_BOX} in {sections(f'op_d{k + 3}')}")
+        app.record("op", {"last": k + 3})
+        cancel(app, KEYS)
         scenes.state(app, "op_end")
+        app.go("fv.next_file", step=OPTION_STEP)
+        time.sleep(2.5)
+        app.idle()
+        scenes.state(app, "op_key")
     finally:
         shut_all(app)
 
@@ -512,11 +490,28 @@ def mouse_bindings_film() -> None:
     write("bind_mouse", film, s)
 
 
-def key_caps(key: str) -> dict:
-    return {theme: {lit: key_cap(key, lit, *KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
+def combo_cap(keys: tuple[str, ...], lit: bool, on: tuple, idle: str, letter: str) -> Image.Image:
+    """The keys pressed together, joined by "+" (2x px), to lay below a film."""
+    caps = [key_cap(k, lit, on, idle, letter) for k in keys]
+    gap = 32
+    layer = Image.new("RGBA", (sum(c.width for c in caps) + gap * (len(caps) - 1), caps[0].height))
+    x = 0
+    for k, cap in enumerate(caps):
+        if k:
+            ImageDraw.Draw(layer).text((x - gap / 2, layer.height / 2), "+", font=font("segoeui.ttf", 26), fill=idle, anchor="mm")
+        layer.paste(cap, (x, 0), cap)
+        x += cap.width + gap
+    return layer
 
 
-def write(name: str, film: Layers, s: Script, key: str | None = None) -> None:
+def key_caps(key: str | tuple[str, ...]) -> dict:
+    """The key, or the keys pressed together, below a film: by theme, then unlit and lit."""
+    def cap(lit, ink):
+        return key_cap(key, lit, *ink) if isinstance(key, str) else combo_cap(key, lit, *ink)
+    return {theme: {lit: cap(lit, KEY_INK[theme]) for lit in (False, True)} for theme in THEMES}
+
+
+def write(name: str, film: Layers, s: Script, key: str | tuple[str, ...] | None = None) -> None:
     """The film written, with `key` below it lit by the lit moves."""
     if key is None:
         mouse_film(name, film.frames, s.plan, FPS)
@@ -585,33 +580,36 @@ def filter_film() -> None:
 
 
 def option_film() -> None:
-    """The Mouse Bindings: OPTION_ACTION clicked, its list scrolled down, the Override of OPTION_MODIFIER clicked, SCOPE_GRID
-    clicked, its button clicked, the square button of OPTION_ITEM clicked in the command menu, CHOICE chosen in the combo box
-    of its options, Apply clicked, OK clicked."""
-    scrolled, last = record("op")["scrolled"], record("op")["last"]
-    k = scrolled + 1
+    """The Key Bindings: Add New clicked, OPTION_KEY pressed, OK clicked, OPTION_PATH pointed at in the command menu, the
+    square button of OPTION_ITEM clicked, OPTION_STEP typed in its step, Apply clicked, OK clicked; then OPTION_KEY pressed
+    over the GridViewer: the FileViewer shows the file OPTION_STEP files on."""
+    last = record("op")["last"]
+    menu = 2 + len(OPTION_PATH) + 1  # the shot of the last menu of OPTION_PATH
     film, s = whole("op_0")
     s.hold(film.add("op_0"), FIRST)
-    s.click(film.at("op_0"), in_dialog(film, "op_0", "op_d0", "QListWidgetItem", OPTION_ACTION))
-    scroll = scrolling(film, s, "op", 1, scrolled)
-    data = record(f"op_d{scroll}")
-    s.click(film.at(f"op_{scroll}"), film.inside(f"op_{scroll}", beside(data, "QToolButton", "Override", box_of(data, "QPushButton", OPTION_MODIFIER), below=False)))
-    s.hold(film.add(f"op_{k}"), OPENED)
-    s.click(film.at(f"op_{k}"), film.inside(f"op_{k}", scenes.menu_item("op_s_0", SCOPE_GRID), k=1))
-    s.hold(film.add(f"op_{k + 1}"), STEP)
-    data = record(f"op_d{k + 1}")
-    s.click(film.at(f"op_{k + 1}"), film.inside(f"op_{k + 1}", beside(data, "QPushButton", SCOPE_GRID, box_of(data, "QPushButton", OPTION_MODIFIER), below=True)))
-    s.hold(film.add(f"op_{k + 2}"), OPENED)
-    s.click(film.at(f"op_{k + 2}"), film.inside(f"op_{k + 2}", square("op_c_0", OPTION_ITEM), k=1))
-    s.hold(film.add(f"op_{k + 3}"), OPENED)
-    s.click(film.at(f"op_{k + 3}"), film.inside(f"op_{k + 3}", record(f"op_o{k + 3}")["QComboBox"][0], k=2))
-    s.hold(film.add(f"op_{k + 4}"), OPENED)
-    s.click(film.at(f"op_{k + 4}"), film.inside(f"op_{k + 4}", list_row("op_list_0", CHOICES, CHOICE), k=3))
-    s.hold(film.add(f"op_{k + 5}"), STEP)
-    s.click(film.at(f"op_{k + 5}"), film.inside(f"op_{k + 5}", box_of(record(f"op_o{k + 5}"), "QPushButton", "Apply"), k=2))
-    s.hold(film.add(f"op_{k + 6}"), STEP)
+    s.click(film.at("op_0"), in_dialog(film, "op_0", "op_d0", "QPushButton", "Add New"))
+    s.hold(film.add("op_1"), OPENED)
+    press(s, film.at("op_1"))
+    s.hold(film.add("op_2"), STEP)
+    s.click(film.at("op_2"), film.inside("op_2", box_of(record("op_i2"), "QPushButton", "OK"), k=1))
+    for k, text in enumerate(OPTION_PATH):
+        shot = f"op_{3 + k}"
+        s.hold(film.add(shot), OPENED)
+        s.go(film.at(shot), film.inside(shot, scenes.menu_item("op_c_0" if k == 0 else f"op_c{k - 1}_0", text), k=k + 1))
+    s.hold(film.add(f"op_{menu}"), OPENED)
+    s.click(film.at(f"op_{menu}"), film.inside(f"op_{menu}", square(f"op_c{len(OPTION_PATH) - 1}_0", OPTION_ITEM), k=len(OPTION_PATH) + 1))
+    layer = len(OPTION_PATH) + 2  # the options, over the window and the menus
+    s.hold(film.add(f"op_{menu + 1}"), OPENED)
+    s.click(film.at(f"op_{menu + 1}"), film.inside(f"op_{menu + 1}", record(f"op_o{menu + 1}")["QSpinBox"][0], k=layer))
+    s.hold(film.add(f"op_{menu + 2}"), STEP)
+    s.click(film.at(f"op_{menu + 2}"), film.inside(f"op_{menu + 2}", box_of(record(f"op_o{menu + 2}"), "QPushButton", "Apply"), k=layer))
+    s.hold(film.add(f"op_{last}"), STEP)
     ok(film, s, "op", last, "op_end")
-    write("bind_option", film, s)
+    grid = record("op_end")["GridView"][0]
+    s.go(film.at("op_end"), film.spot(grid[0] + grid[2] * 0.5, grid[1] + grid[3] * 0.4))
+    press(s, film.at("op_end"))
+    s.hold(film.add("op_key"), LAST)
+    write("bind_option", film, s, OPTION_CAPS)
 
 
 def override_film() -> None:

@@ -8,7 +8,7 @@
   "_resources/key_bindings/standard.json",
   "_resources/mouse_bindings/standard.json"
  ],
- "reason": "失敗したときの知らせが増えただけ。キーの効くパネル（57 行）も今のコードどおり",
+ "reason": "drag.py は変数の改名だけ。ドラッグとドロップの説明はそのまま",
  "files": {
   "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
   "_resources/mouse_bindings/standard.json": "8431d6d82f7dd990c5d3e5761f07d325f8b3d8b7",
@@ -24,7 +24,7 @@
   "wafer/qt/commands/binding/key/store.py": "225656e3fa9c9e594a6d0c53646b799ff1fd9194",
   "wafer/qt/commands/binding/manager.py": "40c9b6172775d19ca7c9c6d80a62596672ccddb1",
   "wafer/qt/commands/binding/mixins.py": "69e05176c4f6d0e7c5962a54564e9ed4b3c965e7",
-  "wafer/qt/commands/binding/mouse/drag.py": "b044c5c7eef9fe5fe7c0ee71e5e211301ea36144",
+  "wafer/qt/commands/binding/mouse/drag.py": "3827281d810c79195b8deace510daf6a2131e233",
   "wafer/qt/commands/binding/mouse/editors.py": "4f54886179c300766e2cd19280459fdba4e978cf",
   "wafer/qt/commands/binding/mouse/manager.py": "3de5cdc3869a1111384b44921cf13e620ef4a9dd",
   "wafer/qt/commands/binding/mouse/store.py": "d60a7585830ee549fcfcdf9fddd7f48cd6dad022",

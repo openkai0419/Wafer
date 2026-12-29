@@ -30,7 +30,7 @@ class ExternalDropDynamicContext(DragContext):
         self.resolver = resolver
         self._active_payload = None
         self._active_key = None
-        self._failed = False
+        self._moves_stopped = False
 
     def _exec(self, payload, suffix: str, event):
         if not payload or not payload.id:
@@ -44,7 +44,7 @@ class ExternalDropDynamicContext(DragContext):
             return False
         ctx = CommandContext.create(self.widget, None, source="drop", event=event, extras={"context": self, "phase": str(suffix)})
         ok = execute_or_report(payload.id, ctx, payload.args, source=self.widget)
-        self._failed = self._failed or not ok
+        self._moves_stopped = self._moves_stopped or not ok
         return ok
 
     def _switch_if_needed(self, payload, key, event, allow_enter: bool):
@@ -54,7 +54,7 @@ class ExternalDropDynamicContext(DragContext):
             self._exec(self._active_payload, "leave", event)
         self._active_payload = payload
         self._active_key = key
-        self._failed = False
+        self._moves_stopped = False
         if allow_enter and self._active_payload is not None and self._active_key is not None:
             self._exec(self._active_payload, "enter", event)
 
@@ -67,7 +67,7 @@ class ExternalDropDynamicContext(DragContext):
     def on_move(self, event):
         payload, key = self.resolver(event)
         self._switch_if_needed(payload, key, event, allow_enter=True)
-        return not self._failed and self._exec(self._active_payload, "move", event)
+        return not self._moves_stopped and self._exec(self._active_payload, "move", event)
 
     def on_leave(self, event):
         if self._active_payload is None or self._active_key is None:
@@ -97,7 +97,7 @@ class CommandDragContext(DragContext):
         self.registry = registry
         self.widget = widget
         self.args = args or {}
-        self._failed = False
+        self._moves_stopped = False
 
     def _dispatch(self, phase: str, source: str, callback_attr: str, event):
         command = self.registry.get_command(self.base_id)
@@ -105,10 +105,10 @@ class CommandDragContext(DragContext):
         if meta and phase in (getattr(meta, callback_attr, None) or {}):
             ctx = CommandContext.create(self.widget, None, source=source, event=event, extras={"context": self, "phase": phase})
             if not execute_or_report(self.base_id, ctx, self.args, source=self.widget):
-                self._failed = True
+                self._moves_stopped = True
 
     def on_move(self, event):
-        if not self._failed:
+        if not self._moves_stopped:
             self._dispatch("move", "drag", "drag_callbacks", event)
 
     def on_end(self, event):

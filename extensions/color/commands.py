@@ -33,7 +33,7 @@ def _search_container(search_row_widget=None):
     return InstanceRegistry.instance().get_one("SearchContainer")
 
 
-def apply_color_filter(search_row_widget=None, hex_color: str = "", tolerance: float = 0.1, mode: str = "append_or", join: str = "OR"):
+def apply_color_filter(search_row_widget=None, hex_color: str = "", tolerance: float = 0.1):
     search_row_widget = _search_container(search_row_widget)
     if search_row_widget is None:
         return

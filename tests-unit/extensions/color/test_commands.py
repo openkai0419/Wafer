@@ -16,7 +16,7 @@ from wafer.plugin.query.handler import filter_registry
 
 def test_apply_color_filter_appends_ratio_tolerance():
     search = SimpleNamespace(param_widgets=MagicMock(return_value=[]), apply_bars=MagicMock())
-    apply_color_filter(search, hex_color="#ff0000", tolerance=1.0, mode="append_and", join="AND")
+    apply_color_filter(search, hex_color="#ff0000", tolerance=1.0)
     bars = search.apply_bars.call_args.args[0]
     assert search.apply_bars.call_args.kwargs["mode"] == "append"
     assert "op" not in bars[0]

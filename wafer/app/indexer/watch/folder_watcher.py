@@ -285,7 +285,8 @@ class FolderWatcher:
     def set_ignore(self, paths, patterns):
         self._ignore_paths = normalize_prefixes(paths)
         self._ignore_pattern_re = compile_ignore_patterns(patterns)
-        if self._scanner.set_exclusions(paths, patterns) and self._folders:
+        files_let_in_again = self._scanner.set_exclusions(paths, patterns)
+        if files_let_in_again and self._folders:
             self.rescan_all()
 
     def request_cleanup(self):

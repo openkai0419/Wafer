@@ -83,14 +83,14 @@ def capture(app: App) -> None:
         menus(app)
         selecting(app)
         syncing(app)
-    finally:
-        app.close_menus()
         scenes.shut_window(app, TITLE, COMMAND)
+    finally:  # the Viewer is asked for nothing before its restart: the shots may have stopped because it hangs
+        settings().remove_parent_folder(str(ARCHIVE))
         app.stop()
         first_use()
-        settings().remove_parent_folder(str(ARCHIVE))
         shutil.rmtree(ARCHIVE, ignore_errors=True)
         app.start(app.scale)
+        scenes.shut_window(app, TITLE, COMMAND)  # open again when the shots stopped before they shut it
 
 
 def snap(app: App, name: str, settle: bool = True) -> None:

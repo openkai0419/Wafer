@@ -1,4 +1,4 @@
-"""The GridViewer panel: the whole window with its parts named, the layouts, the orientations, the film of the row height, the
+"""The GridViewer panel: the layouts, the orientations, the film of the row height, the
 film of the auto-scroll and the film of the GridViewer following the FileViewer."""
 
 import math
@@ -9,8 +9,7 @@ from PIL import Image, ImageDraw
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, split
-from wikitools.shoot.compose import COLUMN, G, KEY_INK, MEDIA, THEMES, annotate, around, click_ring, cursor, draw_key, font, key_cap, load, mask, mat, poster, record, video
-from wikitools.shoot.frame import viewer
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, MEDIA, THEMES, around, click_ring, cursor, draw_key, font, key_cap, load, mask, mat, poster, record, video
 from wikitools.shoot.photos import photo
 
 from wafer.core.store.workspace import UIPreset
@@ -18,7 +17,7 @@ from wafer.core.store.workspace import UIPreset
 LAYOUTS = ("justified", "masonry", "multiSpan", "multiSpanTiling", "bento", "spiral")
 # media name: the command that sets the orientation
 ORIENTATIONS = {"z": "grid.orientation_z", "s": "grid.orientation_reverse_z", "n": "grid.orientation_n", "rn": "grid.orientation_reverse_n"}
-SHOTS = ["overview", *(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "sync"]
+SHOTS = [*(f"layout_{n}" for n in LAYOUTS), *(f"orientation_{n}" for n in ORIENTATIONS), "zoom", "autoscroll", "sync"]
 GALLERY = split(scenes.H, (292, 666), split(scenes.V, (54, 556), "Toolbar", "Folder Tree"), split(scenes.V, (24, 580), "Search", "GridViewer"))
 # the auto-scroll film: a GridViewer as wide as the film, so that the film shows the whole GridViewer, its scroll bar included
 SCROLL_PICTURE = (COLUMN - 2 * G, 480)  # the GridViewer the film shows, CSS px
@@ -58,15 +57,10 @@ SYNC_IDLE = 3.5  # s: the GridViewer does not follow for 3 s after it is used (V
 
 
 def capture(app: App) -> None:
-    scenes.windows(app, "big_standard")
     if "zoom_00" in app.taken:
         return
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    scenes.scope(app, scenes.STANDARD, 18, every_folder=True)
-    app.layout(scenes.STANDARD, "justified", 100)
-    app.top()
-    app.shot("overview")
     scenes.scope(app, scenes.STANDARD, 63, every_folder=True)
     for name in LAYOUTS:
         app.layout(GALLERY, name, 130)
@@ -150,7 +144,6 @@ def sync_shots(app: App) -> None:
 
 
 def compose() -> None:
-    overview()
     for name in LAYOUTS:
         layout(f"layout_{name}")
     for name in ORIENTATIONS:
@@ -160,34 +153,6 @@ def compose() -> None:
         film(theme)
         autoscroll_film(strip, tops, theme)
         sync_film(theme)
-
-
-def overview() -> None:
-    """The grid page's own whole window, with the names of its parts."""
-    g = record("big_standard")
-    k = 880 / g["MainWindow"][0][2]
-    im = viewer("big_standard", 880, 578)
-    dy = round(31 * k)
-    w, h = im.width / 2, im.height / 2
-
-    def at(name):
-        return [v * k + (dy if i == 1 else 0) for i, v in enumerate(g[name][0][:4])]
-
-    def draw(note, box, brace):
-        x, _, bw, _ = at("GridView")
-        brace(1, "bottom", h, x + 3, x + bw - 3)
-        _, y, _, bh = at("LazyFolderTreeView")
-        brace(2, "left", 0, y + 3, y + bh - 3)
-        x, y, bw, bh = at("SearchContainer")
-        ring = (x - 2, y - 2, bw + 4, bh + 4)
-        box(*ring)
-        note(3, x + bw * 0.75 + 30, -36, ring)
-        _, y, _, bh = at("ContentViewerWidget")
-        brace(4, "right", w, y + 3, y + bh - 3)
-        _, y, _, bh = at("MetaViewerWidget")
-        brace(5, "right", w, y + 3, y + bh - 3)
-
-    annotate(im, "overview", 3, draw)
 
 
 def layout(name: str) -> None:

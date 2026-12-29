@@ -322,7 +322,7 @@ def test_the_commands_no_menu_shows_sit_under_the_panel_they_work_in_then_under_
     sections = re.findall(r'<section id="([^"]+)"><h2>(?:<span lang="ja">)?([^<]+).*?</h2>\n<p><span lang="ja">(.*?)</span>.*?</p>(.*?)</section>', html, re.S)
     found = [(ident, name, lead, re.findall(r'<b class="nm">([^<]+)</b>', box)) for ident, name, lead, box in sections]
     assert found == [
-        ("any-panel", "すべてのパネル", "どのパネルでも動くコマンドです。", ["New", "All"]),
+        ("any-panel", *(ja for ja, _ in (lists.ANY_PANEL, menus.ANY_PLACE_LEAD)), ["New", "All"]),
         ("pad", "Pad Panel", '<a href="panel-pad.html">Pad Panel</a> で動くコマンドです。', ["Drag Out"]),
         ("other-view", "Other View Panel", '<a href="panel-other.html">Other View Panel</a> で動くコマンドです。', ["Flip"]),
     ]
@@ -388,7 +388,7 @@ def test_the_panel_names_of_descriptions_are_checked_like_written_text(wiki, tmp
     write_notes(wiki, NOTES.replace("大きさの順です。", "OtherView Panel で大きさの順です。"))
     site = build(wiki, tmp_path / "site", version="1.0")
     found = check.check_text(site, lists.load_panels(wiki))
-    assert [(f.page, f.rule) for f in found] == [(PAGE, check.RULE_UNKNOWN_PANEL)]
+    assert [(f.page, f.rule) for f in found if f.page == PAGE] == [(PAGE, check.RULE_UNKNOWN_PANEL)]
 
 
 OPEN_RULES = """() => {

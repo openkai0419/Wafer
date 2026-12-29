@@ -1,6 +1,7 @@
 import io
 import json
 import shutil
+from configparser import ConfigParser
 from types import SimpleNamespace
 
 import numpy as np
@@ -12,7 +13,7 @@ from wafer.core.db.setting_db import SettingDB
 from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
 from wikitools.shoot import app as shoot_app
-from wikitools.shoot import compose, scenes, sources, webfilm
+from wikitools.shoot import apart, compose, scenes, sources, webfilm
 from wikitools.shoot.app import DATABASE, PROFILE, App
 
 RED = (255, 0, 0)
@@ -156,6 +157,8 @@ def test_app_stops_profile_when_capture_raises(calls, monkeypatch):
 
 def test_the_shoot_starts_without_the_helper_a_killed_one_left(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "get_plugin_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(sources, "profile_data_root", lambda profile: tmp_path / "no profile")
+    monkeypatch.setattr(apart, "KEPT", tmp_path / "nothing kept")
     monkeypatch.setattr(shoot.photos, "prepare", lambda: None)
     (tmp_path / "my_plugin").mkdir()
     left = tmp_path / sources.HELPER
@@ -164,6 +167,75 @@ def test_the_shoot_starts_without_the_helper_a_killed_one_left(tmp_path, monkeyp
     shoot.prepare()
     shoot.prepare()
     assert [p.name for p in tmp_path.iterdir()] == ["my_plugin"]
+
+
+@pytest.fixture
+def shooting_profile(tmp_path, monkeypatch):
+    """A shooting profile of plain files, and the shoot's own folders."""
+    root = tmp_path / "profile"
+    folders = (root / "data", root / "dirs")
+    for folder in folders:
+        folder.mkdir(parents=True)
+        (folder / f"{DATABASE}.db").write_text("own", "utf-8")
+    (root / scenes.PLUGIN_INI).write_text("own", "utf-8")
+    monkeypatch.setattr(apart, "KEPT", tmp_path / "kept")
+    monkeypatch.setattr(apart, "PARTIAL", tmp_path / "kept-partial")
+    monkeypatch.setattr(apart, "ini", lambda: root / scenes.PLUGIN_INI)
+    monkeypatch.setattr(apart, "folders", lambda: folders)
+    return root
+
+
+def profile_texts(root):
+    return {file.relative_to(root).as_posix(): file.read_text("utf-8") for file in root.rglob("*") if file.is_file()}
+
+
+def test_the_next_shoot_puts_back_the_profile_a_killed_one_kept(shooting_profile, tmp_path):
+    before = profile_texts(shooting_profile)
+    apart.keep()
+    for name in before:
+        (shooting_profile / name).write_text("for the shots", "utf-8")
+    (shooting_profile / "data" / f"{DATABASE}.db-wal").write_text("for the shots", "utf-8")
+
+    apart.put_back_leftover()
+
+    assert profile_texts(shooting_profile) == before
+    assert [p.name for p in tmp_path.iterdir()] == ["profile"]
+
+
+def test_a_shoot_killed_while_it_copied_the_profile_puts_nothing_back(shooting_profile, monkeypatch):
+    before = profile_texts(shooting_profile)
+    copy = shutil.copy2
+
+    def killed(source, target):
+        if source.parent.name == "dirs":
+            raise KeyboardInterrupt
+        copy(source, target)
+
+    monkeypatch.setattr(apart.shutil, "copy2", killed)
+    with pytest.raises(KeyboardInterrupt):
+        apart.keep()
+    monkeypatch.setattr(apart.shutil, "copy2", copy)
+
+    apart.put_back_leftover()
+    assert profile_texts(shooting_profile) == before
+    apart.keep()
+    apart.put_back()
+    assert profile_texts(shooting_profile) == before
+
+
+def test_the_shoot_starts_with_every_exiftool_item_whatever_a_stopped_one_left_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(sources, "profile_data_root", lambda profile: tmp_path)
+    ini = tmp_path / scenes.PLUGIN_INI
+    other = {"mode": "blacklist", "keys": ["a"]}
+    filters = {"exiftool": {"mode": "blacklist", "keys": ["File:Size"]}, "other": other}
+    ini.write_text(f"[plugins]\nkept = 1\n\n[key_filter]\nfilters = {json.dumps(filters)}\n", "utf-8")
+
+    sources.use_every_exiftool_item()
+
+    parser = ConfigParser(interpolation=None)
+    parser.read(ini, encoding="utf-8")
+    assert json.loads(parser["key_filter"]["filters"]) == {"other": other}
+    assert parser["plugins"]["kept"] == "1"
 
 
 @pytest.mark.parametrize("rows", [{}, {"QListWidgetItem": [[0, 0, 90, 20, "this PC: another"]]}])

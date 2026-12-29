@@ -41,10 +41,10 @@ def source(app: App, folder: Path) -> Iterator[None]:
         app.start(app.scale)
         app.idle()
         yield
-    finally:
-        app.close_menus()
+    finally:  # the Viewer last: the shots may have stopped because it hangs
         settings().remove_parent_folder(str(folder))
         shutil.rmtree(folder, ignore_errors=True)
+        app.close_menus()
 
 
 def album() -> None:

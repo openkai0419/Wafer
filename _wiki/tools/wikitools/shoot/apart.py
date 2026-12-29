@@ -22,6 +22,7 @@ from wikitools.shoot.compose import G, around, load, record, scene
 from wikitools.shoot.pages import metadata
 
 KEPT = photos.ROOT / "kept"  # the profile's own files while the shots are taken
+PARTIAL = photos.ROOT / "kept-partial"  # KEPT while it is being filled or deleted
 SECTION, OVERRIDES = "plugins", "enabled_overrides"  # where the plugin settings name the plugins turned on or off
 COLLECT_TIMEOUT = 900.0  # s for the first files: a model loads
 END_NOTCHES = 20  # of the wheel, past the last row of any section
@@ -67,13 +68,21 @@ def folders() -> tuple[Path, Path]:
 
 
 def keep() -> None:
-    shutil.rmtree(KEPT, ignore_errors=True)
-    KEPT.mkdir(parents=True)
-    shutil.copy2(ini(), KEPT / ini().name)
+    """Copies the profile's files to KEPT, which is there only while it holds them all."""
+    shutil.rmtree(PARTIAL, ignore_errors=True)
+    PARTIAL.mkdir(parents=True)
+    shutil.copy2(ini(), PARTIAL / ini().name)
     for folder in folders():
-        (KEPT / folder.name).mkdir()
+        (PARTIAL / folder.name).mkdir()
         for file in folder.glob(f"{DATABASE}.db*"):
-            shutil.copy2(file, KEPT / folder.name / file.name)
+            shutil.copy2(file, PARTIAL / folder.name / file.name)
+    PARTIAL.rename(KEPT)
+
+
+def put_back_leftover() -> None:
+    """The profile as it was before the shots of a shoot that was killed while it kept the profile's files (Wafer stopped)."""
+    if KEPT.exists():
+        put_back()
 
 
 def put_back() -> None:
@@ -83,7 +92,9 @@ def put_back() -> None:
         for file in (KEPT / folder.name).iterdir():
             shutil.copy2(file, folder / file.name)
     shutil.copy2(KEPT / ini().name, ini())
-    shutil.rmtree(KEPT)
+    shutil.rmtree(PARTIAL, ignore_errors=True)
+    KEPT.rename(PARTIAL)
+    shutil.rmtree(PARTIAL)
 
 
 def change(folder: Path | None, plugins: Sequence[str], collectors: Sequence[str]) -> None:

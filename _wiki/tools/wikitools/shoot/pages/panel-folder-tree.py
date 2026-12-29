@@ -40,10 +40,10 @@ def capture(app: App) -> None:
         opening(app)
         renaming(app)
         menu(app)
-    finally:
-        app.close_menus()
+    finally:  # the Viewer last: the shots may have stopped because it hangs
         settings().remove_parent_folder(str(TRIPS))
         shutil.rmtree(TRIPS, ignore_errors=True)
+        app.close_menus()
 
 
 def files() -> None:

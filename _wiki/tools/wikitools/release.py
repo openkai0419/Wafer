@@ -81,24 +81,29 @@ def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
         body = site.pages.get(page)
         if body is None or not is_written(body):
             continue
-        listed = table_rows(body)
-        rows = dict(listed)
+        rows = table_rows(body)
+        in_table = dict(rows)
         plugins = [p for p in app.plugins if p["kind"] == kind]
-        wanted = {(p["name"], p["extension"] or BUILTIN): DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON for p in plugins}
-        asked = [pair for pair in wanted if not left_out(kind, *pair)]
-        missing = [pair for pair in asked if pair not in rows]
-        extra = [pair for pair in rows if pair not in wanted]
-        # a plugin whose only row names another extension: one wrong row, not a missing plugin and an extra row
-        moved = {}
-        for name in {pair[0] for pair in missing}:
-            gone, kept = [p for p in missing if p[0] == name], [p for p in extra if p[0] == name]
-            if len(gone) == 1 and len(kept) == 1:
-                moved[gone[0]] = kept[0]
-        found += [Finding(page, RULE_TABLE_TWICE, _shown(pair, rows)) for pair, count in Counter(pair for pair, _ in listed).items() if count > 1]
-        found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, wanted)) for pair in missing if pair not in moved]
-        found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, rows)) for pair in extra if pair not in moved.values()]
-        changed = [(row, pair) for pair, row in moved.items()] + [(pair, pair) for pair in wanted if pair in rows and rows[pair] != wanted[pair]]
-        found += [Finding(page, RULE_TABLE_WRONG, f"{pair[0]}: {row[1]} / {rows[row]} → {pair[1]} / {wanted[pair]}") for row, pair in changed]
+        in_app = {(p["name"], p["extension"] or BUILTIN): DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON for p in plugins}
+        only_app = [pair for pair in in_app if pair not in in_table and not left_out(kind, *pair)]
+        only_table = [pair for pair in in_table if pair not in in_app]
+        renamed = wrong_extensions(only_app, only_table)
+        found += [Finding(page, RULE_TABLE_TWICE, _shown(pair, in_table)) for pair, count in Counter(pair for pair, _ in rows).items() if count > 1]
+        found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, in_app)) for pair in only_app if pair not in renamed]
+        found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, in_table)) for pair in only_table if pair not in renamed.values()]
+        wrong = [*renamed.items(), *((pair, pair) for pair in in_app if pair in in_table and in_table[pair] != in_app[pair])]
+        found += [Finding(page, RULE_TABLE_WRONG, f"{app_pair[0]}: {table_pair[1]} / {in_table[table_pair]} → {app_pair[1]} / {in_app[app_pair]}") for app_pair, table_pair in wrong]
+    return found
+
+
+def wrong_extensions(only_app: list[tuple[str, str]], only_table: list[tuple[str, str]]) -> dict[tuple[str, str], tuple[str, str]]:
+    """The app's (name, extension) -> the table's, of each plugin whose only row names another extension: one wrong row, not a
+    missing plugin and an extra row."""
+    found = {}
+    for name in {pair[0] for pair in only_app}:
+        app_pairs, table_pairs = ([pair for pair in pairs if pair[0] == name] for pairs in (only_app, only_table))
+        if len(app_pairs) == 1 and len(table_pairs) == 1:
+            found[app_pairs[0]] = table_pairs[0]
     return found
 
 

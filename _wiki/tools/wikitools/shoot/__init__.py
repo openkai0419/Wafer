@@ -10,7 +10,7 @@ from types import ModuleType
 import numpy as np
 from PIL import Image
 
-from wikitools.shoot import compose, photos, sources
+from wikitools.shoot import apart, compose, photos, sources
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
@@ -56,7 +56,10 @@ def changed(name: str, before: dict[str, bytes]) -> bool:
 
 
 def prepare() -> None:
+    """The profile and the photos as every shoot starts from them, whatever a shoot that was stopped left (Wafer stopped)."""
     sources.remove_leftover_helper()
+    apart.put_back_leftover()
+    sources.use_every_exiftool_item()
     photos.prepare()
 
 

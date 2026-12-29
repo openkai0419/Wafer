@@ -79,11 +79,11 @@ def capture(app: App) -> None:
         building(app)
         ordering(app)
         running(app)  # last: it renames the files
-    finally:
-        app.close_menus()
-        scenes.shut_window(app, TITLE, "setting.batch_renamer")
+    finally:  # the Viewer last: the shots may have stopped because it hangs
         settings().remove_parent_folder(str(TRIP))
         shutil.rmtree(TRIP, ignore_errors=True)
+        app.close_menus()
+        scenes.shut_window(app, TITLE, "setting.batch_renamer")
 
 
 def snap(app: App, name: str, *layers: list[list], settle: bool = True) -> dict:

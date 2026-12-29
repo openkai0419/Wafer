@@ -4,7 +4,7 @@ alias: プラグイン 種類 グループ 分類
 
 ## 種類とグループ {#groups data-alias="収集 Indexer 読み込み WebUI Viewer 表示 サムネイル クエリ 操作 パネル"}
 
-| グループ | 種類 | インストールすると |
+| グループ | 種類 | 増えるもの・変わること |
 |---|---|---|
 | バックグラウンドの収集で使われるもの | [CollectorPlugin](kind-collector.md) | ファイルから集めて記録する情報が増える |
 | | [ParserPlugin](kind-parser.md) | 集めた情報から作る情報が増える |

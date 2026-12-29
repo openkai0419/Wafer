@@ -169,6 +169,20 @@ def remove_leftover_helper() -> None:
         shutil.rmtree(helper_folder())
 
 
+def use_every_exiftool_item() -> None:
+    """No item of exiftool is taken out of the record, as on the first use (Wafer stopped): the film of the ExifTool Preview
+    Panel takes some out and back, and a shoot stopped in between leaves them out."""
+    ini = profile_data_root(PROFILE) / scenes.PLUGIN_INI
+    parser = ConfigParser(interpolation=None)
+    parser.read(ini, encoding="utf-8-sig")
+    filters = json.loads(parser.get("key_filter", "filters", fallback="{}"))
+    if filters.pop("exiftool", None) is None:
+        return
+    parser.set("key_filter", "filters", json.dumps(filters))
+    with ini.open("w", encoding="utf-8") as f:
+        parser.write(f)
+
+
 @contextmanager
 def helper(app: App, **modules: str) -> Iterator[None]:
     """Wafer started again with the commands of HELPER_CODE (shoot.drop...) and the code of `modules`, and once more without them

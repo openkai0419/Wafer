@@ -4,8 +4,8 @@
 """A command page: one menu of the app (lists/app.json "menus") drawn as the app shows it, row by row, each row with its
 description, its options (lists/commands/<page>.toml) and its default keys and mouse buttons. Under it, the rows of the same
 menu that only the menu of another program has (the Wafer WebUI window's Menu, the Tray icon's menu), in a box of their own
-under a heading for each. The commands no menu shows have a page of their own, in the same boxes: one under a heading for each
-panel they work in, then one for those that work in any."""
+under a heading for each. The commands no menu shows have a page of their own, in the same boxes: one for those that three panels share, then one under a
+heading for each panel they work in."""
 
 import re
 from collections.abc import Iterator, Mapping
@@ -21,7 +21,11 @@ OPTIONS_PAGE = "menu"  # the page that tells how the options button at the right
 OPTIONS_HEADING = "options"  # the heading of that page about it
 OPTIONS_NOTE = f'※ オプションの指定のしかたは「<a href="{OPTIONS_PAGE}.html#{OPTIONS_HEADING}">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
 PLACE_LEAD = ("{} で動くコマンドです。", "Commands that work in the {}.")
-ANY_PLACE_LEAD = ("どのパネルでも動くコマンドです。", "Commands that work in every panel.")
+# The panels whose keys and mouse buttons run a command that needs no panel of its own
+ANY_PLACE_LEAD = (
+    "GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて使うコマンドです。",
+    "Commands to use with the pointer over the GridViewer Panel, the FileViewer Panel or the Mapping Panel.",
+)
 ANY_PLACE_ID = "any-panel"
 HEAD = (("名前", "Name"), ("説明", "Description"), ("オプション", "Options"), ("初期設定の割り当て", "Default"))
 DEFAULT = ("初期値", "Default")

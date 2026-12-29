@@ -52,7 +52,7 @@ SCOPE_PANELS = {
 # ones need no panel.
 INSTANCE_PANELS = {**SCOPE_PANELS, "FileViewerController": "FileViewer"}
 WINDOW_INSTANCES = ("MainWindow",)
-ANY_PANEL = ("すべてのパネル", "Every panel")
+ANY_PANEL = ("3 つのパネルで共通", "Shared by three panels")
 # The labels of the app's Panel menu -> the names (ja, en) of their folders of the contents.
 PANEL_FOLDERS = {"Core": ("標準パネル", "Core"), "Builtin": ("ビルトインパネル", "Builtin"), "Plugin": ("プラグインパネル", "Plugin")}
 MOUSE_BUTTONS = {"LEFT": ("", "Left "), "RIGHT": ("右", "Right "), "MIDDLE": ("ホイール", "Middle "), "X1": ("X1 ", "X1 "), "X2": ("X2 ", "X2 ")}

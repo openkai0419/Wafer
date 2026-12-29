@@ -1,4 +1,5 @@
 import os
+from functools import cache
 
 import numpy as np
 from PySide6 import QtCore, QtGui
@@ -15,10 +16,15 @@ def load_image_plugins() -> None:
     takes Qt's signal-slot locks. Made by a QImageReader call on a worker, that is the deadlock
     described in suffix_reader.
     """
-    QtGui.QImageReader.supportedImageFormats()
+    qt_suffixes()
 
 
-CACHE_CHUNK = 1 << 20
+@cache
+def qt_suffixes() -> frozenset[bytes]:
+    return frozenset(bytes(suffix) for suffix in QtGui.QImageReader.supportedImageFormats())
+
+
+READ_CHUNK = 1 << 20
 
 
 class _OpenFile:
@@ -33,6 +39,18 @@ class _OpenFile:
         self.file.close()  # the device leaves the handle to the file
 
 
+def read_ahead(file) -> None:
+    """Reads the file through, so that Qt's header queries find it in the system's file cache.
+
+    Qt reads with the GIL held, and while another thread's query holds Qt's image-handler mutex it
+    waits for it with the GIL held too, so a slow disk would stop every Python thread, the main one
+    included. Python's own reads release the GIL. Every caller reads the whole image next anyway.
+    """
+    while file.read(READ_CHUNK):
+        pass
+    file.seek(0)
+
+
 def suffix_reader(path: str) -> QtGui.QImageReader:
     """A reader that reads the file only with the Qt plugin of its suffix.
 
@@ -43,18 +61,15 @@ def suffix_reader(path: str) -> QtGui.QImageReader:
     holds such a lock while it destroys a QObject and waits for the GIL. Here a broken or
     mislabeled file has no size, and a suffix with no Qt plugin gives UnsupportedFormatError.
 
-    Python opens the file and reads it through before Qt gets it, so the queries neither open it
-    nor read the disk: they do both with the GIL held, and while another thread's query holds Qt's
-    image-handler mutex, they wait for it with the GIL held too, so a slow disk would stop every
-    Python thread, the main one included. Python's own open and reads release the GIL. Every caller
-    reads the whole file next anyway.
+    Python opens the file, as Qt would do that with the GIL held, and reads an image ahead
+    (read_ahead). A suffix with no Qt plugin, such as a video's, is not read: its thumbnail comes
+    from elsewhere.
     """
     suffix = os.path.splitext(path)[1][1:].lower().encode()
     try:
         source = _OpenFile(open(path, "rb", buffering=0))
-        while source.file.read(CACHE_CHUNK):
-            pass
-        source.file.seek(0)
+        if suffix in qt_suffixes():
+            read_ahead(source.file)
     except OSError as e:
         AppLogger.debug(f"[image] could not read ahead {path}: {e}")
         reader = QtGui.QImageReader(path, suffix)

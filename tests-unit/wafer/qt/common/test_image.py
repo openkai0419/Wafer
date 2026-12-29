@@ -1,6 +1,8 @@
 from PySide6 import QtGui
+import pytest
 
 from test_support.qt_signal_locks import run_child
+from wafer.qt.common import image
 from wafer.qt.common.image import suffix_reader
 
 
@@ -16,6 +18,21 @@ def test_suffix_reader_reads_the_size_of_an_image(qapp, tmp_path):
 
 def test_suffix_reader_of_a_missing_file_has_no_size(qapp, tmp_path):
     assert not suffix_reader(str(tmp_path / "gone.png")).size().isValid()
+
+
+@pytest.mark.parametrize(("name", "read"), [("a.PNG", True), ("a.mp4", False)])
+def test_only_a_file_qt_has_a_plugin_for_isread_ahead(qapp, tmp_path, monkeypatch, name, read):
+    path = tmp_path / name
+    path.write_bytes(b"x" * 100)
+    ahead = []
+    suffix_ahead = image.read_ahead
+    monkeypatch.setattr(image, "read_ahead", lambda file: ahead.append(file.name) or suffix_ahead(file))
+
+    reader = suffix_reader(str(path))
+
+    assert not reader.size().isValid()
+    assert (reader.error() == QtGui.QImageReader.ImageReaderError.UnsupportedFormatError) is not read
+    assert ahead == ([str(path)] if read else [])
 
 
 def test_the_file_can_be_deleted_once_the_reader_is_gone(qapp, tmp_path):

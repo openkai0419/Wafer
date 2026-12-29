@@ -1,6 +1,6 @@
 {
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "Help の Wiki を足した変更だけで、このページの Manager と Tools のコマンドは変わっていない",
  "files": {
-  "wafer/builtins/commands/tools.py": "80c5e6309c7f443804860b23894330500da1695f"
+  "wafer/builtins/commands/tools.py": "95c560cfea1d5369a357a8963728b2e8e51df359"
  }
 }

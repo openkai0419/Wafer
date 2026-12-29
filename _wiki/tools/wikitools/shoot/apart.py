@@ -133,7 +133,7 @@ def sections(file: Path) -> list[str]:
 def section(app: App, name: str, file: Path, shown: str, *, to_end: bool = False) -> None:
     """The MetaViewer on `file`, every section but the one `shown` folded, so that it has room for all it holds, and with
     `to_end` its rows scrolled to the last: shots/<name>.png, whose record names its box "section"; then all unfolded,
-    as they were."""
+    as they were. By clicks alone, so inside only(); where helper() runs, see sources.section_shot."""
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
     app.layout(LAYOUT, "justified", 90)

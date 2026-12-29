@@ -49,17 +49,17 @@ def test_ignore_pattern_normalizes_backslashes(setting_db):
     assert setting_db.get_all_ignore_patterns() == ["path/cache"]
 
 
-def test_sync_ignore_patterns(setting_db):
+def test_apply_ignore_pattern_changes(setting_db):
     setting_db.add_ignore_pattern("*old*")
-    setting_db.sync_ignore_patterns(["*old*"], ["*new1*", "*new2*"])
+    setting_db.apply_ignore_pattern_changes(["*old*"], ["*new1*", "*new2*"])
     patterns = setting_db.get_all_ignore_patterns()
     assert "*old*" not in patterns
     assert set(patterns) == {"*new1*", "*new2*"}
 
 
-def test_sync_parent_folders(setting_db):
+def test_apply_parent_folder_changes(setting_db):
     setting_db.add_parent_folder("C:/old")
-    setting_db.sync_parent_folders(["C:/old"], ["C:/new1", "C:/new2"])
+    setting_db.apply_parent_folder_changes(["C:/old"], ["C:/new1", "C:/new2"])
     assert "C:/old" not in setting_db.get_all_parent_folders()
     assert len(setting_db.get_all_parent_folders()) == 2
 
@@ -71,7 +71,7 @@ def test_sync_leaves_what_changed_elsewhere_since_the_list_was_read(setting_db):
     setting_db.add_parent_folder("C:/added_there")
     setting_db.remove_parent_folder("C:/gone_there")
 
-    setting_db.sync_parent_folders(read, [path for path in read if "gone_here" not in path] + ["C:/added_here"])
+    setting_db.apply_parent_folder_changes(read, [path for path in read if "gone_here" not in path] + ["C:/added_here"])
 
     assert set(setting_db.get_all_parent_folders()) == {normalize_path(f"C:/{name}") for name in ("kept", "added_there", "added_here")}
 
@@ -79,7 +79,7 @@ def test_sync_leaves_what_changed_elsewhere_since_the_list_was_read(setting_db):
 def test_sync_keeps_a_folder_removed_and_added_again_in_another_spelling(setting_db):
     setting_db.add_parent_folder("C:/photos")
     read = setting_db.get_all_parent_folders()
-    setting_db.sync_parent_folders(read, ["C:\\photos\\"])
+    setting_db.apply_parent_folder_changes(read, ["C:\\photos\\"])
     assert setting_db.get_all_parent_folders() == read
 
 
@@ -99,7 +99,7 @@ def test_kv_store_complex_value(setting_db):
 
 def test_invalid_table_raises(setting_db):
     with pytest.raises(ValueError, match="Invalid table"):
-        setting_db._sync_entries("invalid_table", [], [])
+        setting_db._apply_entry_changes("invalid_table", [], [])
     with pytest.raises(ValueError, match="Invalid table"):
         setting_db._add_entry("malicious; DROP TABLE", "C:/")
     with pytest.raises(ValueError, match="Invalid table"):

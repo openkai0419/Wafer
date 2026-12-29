@@ -22,11 +22,11 @@ OPTIONS_HEADING = "options"  # the heading of that page about it
 OPTIONS_NOTE = f'※ オプションの指定のしかたは「<a href="{OPTIONS_PAGE}.html#{OPTIONS_HEADING}">メニューの使い方</a>」をご覧ください。'  # English once the Japanese is approved
 PLACE_LEAD = ("{} で動くコマンドです。", "Commands that work in the {}.")
 # The panels whose keys and mouse buttons run a command that needs no panel of its own
-ANY_PLACE_LEAD = (
+SHARED_PANELS_LEAD = (
     "GridViewer Panel・FileViewer Panel・Mapping Panel のどれかにカーソルを合わせて使うコマンドです。",
     "Commands to use with the pointer over the GridViewer Panel, the FileViewer Panel or the Mapping Panel.",
 )
-ANY_PLACE_ID = "any-panel"
+SHARED_PANELS_ID = "any-panel"
 HEAD = (("名前", "Name"), ("説明", "Description"), ("オプション", "Options"), ("初期設定の割り当て", "Default"))
 DEFAULT = ("初期値", "Default")
 ON_OFF = {True: ("オン", "On"), False: ("オフ", "Off")}
@@ -282,10 +282,10 @@ class MenuPage:
         return f'<div class="menu"><div class="mi hd" data-noindex>{head}</div>\n{self.rows(rows)}</div>'
 
     def place(self, place: str, ids: list[str]) -> tuple[str, tuple[str, str]]:
-        """A section of the commands no menu shows that work in the panel `place` ("" for any), and its line of contents."""
+        """A section of the commands no menu shows that work in the panel `place` ("" for the shared panels), and its line of contents."""
         panel = next((p for p in self.panels if p["app"] == place), None)
         if panel is None:
-            ident, (ja, en), lead = ANY_PLACE_ID, lists.ANY_PANEL, bilingual(*ANY_PLACE_LEAD)
+            ident, (ja, en), lead = SHARED_PANELS_ID, lists.SHARED_PANELS, bilingual(*SHARED_PANELS_LEAD)
         else:
             ident, (ja, en) = lists.slug(place), lists.panel_name(panel)
             page = lists.PANEL_PAGE.format(panel["page"])

@@ -281,7 +281,9 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if not name:
             self._detail_stack.setCurrentWidget(self._empty_label)
             return
-        self._detail_widget.load(name)
+        first_read = self._detail_widget.load(name)
+        if first_read:
+            self._initial_paths[name] = first_read
         self._detail_stack.setCurrentWidget(self._detail_widget)
 
     def _add_database(self):
@@ -498,15 +500,14 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
             ignore_patterns = [self._ignore_pattern_list.item(i).text() for i in range(self._ignore_pattern_list.count())]
             self._buffers[self._db_name] = (sources, ignores, ignore_patterns)
 
-    def load(self, db_name: str):
+    def load(self, db_name: str) -> tuple[list[str], list[str], list[str]] | None:
+        """Shows the lists of the database; returns them when they were read from it now, for the first time."""
         self._save_current_to_buffer()
         self._db_name = db_name
-        if db_name in self._buffers:
-            sources, ignores, ignore_patterns = self._buffers[db_name]
-        else:
-            sdb = SettingDB(setting_db_path(db_name))
-            sources, ignores, ignore_patterns = sdb.get_all_folder_settings()
-            self._buffers[db_name] = (sources, ignores, ignore_patterns)
+        first_read = None
+        if db_name not in self._buffers:
+            first_read = self._buffers[db_name] = SettingDB(setting_db_path(db_name)).get_all_folder_settings()
+        sources, ignores, ignore_patterns = self._buffers[db_name]
         self._source_list.clear()
         for path in sources:
             self._source_list.addItem(path)
@@ -516,6 +517,7 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
         self._ignore_pattern_list.clear()
         for pattern in ignore_patterns:
             self._ignore_pattern_list.addItem(pattern)
+        return first_read
 
     def forget(self, db_name: str):
         self._buffers.pop(db_name, None)
@@ -544,22 +546,17 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
                 continue
             sdb = SettingDB(setting_db_path(name))
             if buf_src != initial[0]:
-                sdb.sync_parent_folders(initial[0], buf_src)
+                sdb.apply_parent_folder_changes(initial[0], buf_src)
             if buf_ign != initial[1]:
-                sdb.sync_ignore_folders(initial[1], buf_ign)
+                sdb.apply_ignore_folder_changes(initial[1], buf_ign)
             if buf_ign_patterns != initial[2]:
-                sdb.sync_ignore_patterns(initial[2], buf_ign_patterns)
+                sdb.apply_ignore_pattern_changes(initial[2], buf_ign_patterns)
             changed[name] = (list(buf_src), list(buf_ign), list(buf_ign_patterns))
         return changed
 
-    def revert(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]):
-        self._buffers.clear()
-        for name, (sources, ignores, ignore_patterns) in initial_paths.items():
-            self._buffers[name] = (list(sources), list(ignores), list(ignore_patterns))
-
     def reset(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]):
         self._db_name = None
-        self.revert(initial_paths)
+        self._buffers = {name: (list(sources), list(ignores), list(ignore_patterns)) for name, (sources, ignores, ignore_patterns) in initial_paths.items()}
 
     @staticmethod
     def _add_unique_item(list_widget: QtWidgets.QListWidget, value: str):

@@ -87,11 +87,11 @@ def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
         in_app = {(p["name"], p["extension"] or BUILTIN): DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON for p in plugins}
         only_app = [pair for pair in in_app if pair not in in_table and not left_out(kind, *pair)]
         only_table = [pair for pair in in_table if pair not in in_app]
-        renamed = wrong_extensions(only_app, only_table)
+        wrong_extension = wrong_extensions(only_app, only_table)
         found += [Finding(page, RULE_TABLE_TWICE, _shown(pair, in_table)) for pair, count in Counter(pair for pair, _ in rows).items() if count > 1]
-        found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, in_app)) for pair in only_app if pair not in renamed]
-        found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, in_table)) for pair in only_table if pair not in renamed.values()]
-        wrong = [*renamed.items(), *((pair, pair) for pair in in_app if pair in in_table and in_table[pair] != in_app[pair])]
+        found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, in_app)) for pair in only_app if pair not in wrong_extension]
+        found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, in_table)) for pair in only_table if pair not in wrong_extension.values()]
+        wrong = [*wrong_extension.items(), *((pair, pair) for pair in in_app if pair in in_table and in_table[pair] != in_app[pair])]
         found += [Finding(page, RULE_TABLE_WRONG, f"{app_pair[0]}: {table_pair[1]} / {in_table[table_pair]} → {app_pair[1]} / {in_app[app_pair]}") for app_pair, table_pair in wrong]
     return found
 

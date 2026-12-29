@@ -52,7 +52,7 @@ SCOPE_PANELS = {
 # ones need no panel.
 INSTANCE_PANELS = {**SCOPE_PANELS, "FileViewerController": "FileViewer"}
 WINDOW_INSTANCES = ("MainWindow",)
-ANY_PANEL = ("3 つのパネルで共通", "Shared by three panels")
+SHARED_PANELS = ("3 つのパネルで共通", "Shared by three panels")
 # The labels of the app's Panel menu -> the names (ja, en) of their folders of the contents.
 PANEL_FOLDERS = {"Core": ("標準パネル", "Core"), "Builtin": ("ビルトインパネル", "Builtin"), "Plugin": ("プラグインパネル", "Plugin")}
 MOUSE_BUTTONS = {"LEFT": ("", "Left "), "RIGHT": ("右", "Right "), "MIDDLE": ("ホイール", "Middle "), "X1": ("X1 ", "X1 "), "X2": ("X2 ", "X2 ")}
@@ -398,7 +398,7 @@ def command_pages(lists: AppLists) -> dict[str, CommandPage]:
 
 def command_place(entry: dict) -> str:
     """The panel (its name in the app) a command works in, from its target widgets and the instances it requires; "" when
-    nothing ties it to one. A need lists.INSTANCE_PANELS does not know, or needs of two panels, stop the build."""
+    nothing ties it to one (SHARED_PANELS). A need lists.INSTANCE_PANELS does not know, or needs of two panels, stop the build."""
     needs = [*entry["widgets"], *entry["requires"]]
     unknown = [need for need in needs if need not in INSTANCE_PANELS and need not in WINDOW_INSTANCES]
     if unknown:
@@ -410,7 +410,7 @@ def command_place(entry: dict) -> str:
 
 
 def places(lists: AppLists, ids: Iterable[str], panels: list[dict]) -> list[tuple[str, list[str]]]:
-    """The commands `ids` by the panel they work in (command_place): those that work in any ("") first, then the panels in
+    """The commands `ids` by the panel they work in (command_place): those tied to none ("") first, then the panels in
     the order of the contents."""
     entries = {entry["id"]: entry for entry in lists.commands}
     found: dict[str, list[str]] = {}

@@ -84,7 +84,7 @@ class SettingDB:
     def _normalize_entry(self, column, value):
         return normalize_path(value) if column == "path" else value.strip().replace("\\", "/")
 
-    def _sync_entries(self, table, old_values, new_values):
+    def _apply_entry_changes(self, table, old_values, new_values):
         """Writes only what changed from `old_values` to `new_values`: an entry added elsewhere since `old_values` was read stays."""
         column = self._validate_table(table)
         old, new = ({self._normalize_entry(column, v) for v in values if v and v.strip()} for values in (old_values, new_values))
@@ -121,8 +121,8 @@ class SettingDB:
             return [row[0] for row in cur.fetchall()]
 
     @profiler.profile
-    def sync_parent_folders(self, old_paths, new_paths):
-        self._sync_entries("parent_folders", old_paths, new_paths)
+    def apply_parent_folder_changes(self, old_paths, new_paths):
+        self._apply_entry_changes("parent_folders", old_paths, new_paths)
 
     @profiler.profile
     def add_parent_folder(self, path):
@@ -140,8 +140,8 @@ class SettingDB:
         return self._get_all_entries("parent_folders")
 
     @profiler.profile
-    def sync_ignore_folders(self, old_paths, new_paths):
-        self._sync_entries("ignore_folders", old_paths, new_paths)
+    def apply_ignore_folder_changes(self, old_paths, new_paths):
+        self._apply_entry_changes("ignore_folders", old_paths, new_paths)
 
     @profiler.profile
     def add_ignore_folder(self, path):
@@ -156,8 +156,8 @@ class SettingDB:
         return self._get_all_entries("ignore_folders")
 
     @profiler.profile
-    def sync_ignore_patterns(self, old_patterns, new_patterns):
-        self._sync_entries("ignore_patterns", old_patterns, new_patterns)
+    def apply_ignore_pattern_changes(self, old_patterns, new_patterns):
+        self._apply_entry_changes("ignore_patterns", old_patterns, new_patterns)
 
     @profiler.profile
     def add_ignore_pattern(self, pattern):

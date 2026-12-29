@@ -221,7 +221,7 @@ class TestDatabaseManagerWidget:
 
         qtbot.waitUntil(lambda: not db_file.exists() and not setting_file.exists(), timeout=3000)
 
-    def _deletable_widget(self, qtbot, tmp_path, monkeypatch, node):
+    def _deletable_widget(self, qtbot, tmp_path, monkeypatch, node, row=1):
         names = ["keep", "del_me"]
         monkeypatch.setattr("wafer.builtins.database_manager.widget.list_setting_db_names", lambda: [n for n in names if (tmp_path / f"{n}.db").exists()])
         monkeypatch.setattr("wafer.builtins.database_manager.widget.setting_db_path", lambda name: str(tmp_path / f"{name}.db"))
@@ -238,7 +238,7 @@ class TestDatabaseManagerWidget:
 
         dlg = DatabaseManagerWidget()
         qtbot.addWidget(dlg)
-        dlg._db_list.setCurrentRow(1)
+        dlg._db_list.setCurrentRow(row)
         return dlg
 
     def test_deleted_database_is_not_recreated_on_save(self, qtbot, tmp_path, monkeypatch):
@@ -311,6 +311,25 @@ class TestDatabaseManagerWidget:
         assert set(db.get_all_parent_folders()) == saved
         assert {sources.item(i).text() for i in range(sources.count())} == saved
         assert not dlg.has_changes()
+
+    @pytest.mark.parametrize("added", [[], ["/src/here"]])
+    def test_save_removes_a_folder_added_elsewhere_before_its_database_was_first_selected(self, qtbot, tmp_path, monkeypatch, added):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
+        dlg.show()
+        db = SettingDB(str(tmp_path / "del_me.db"))
+        before = db.get_all_parent_folders()
+        db.add_parent_folder("/src/there")
+
+        dlg._db_list.setCurrentRow(1)
+        assert not dlg.has_changes()
+        sources = dlg._detail_widget._source_list
+        shown = [sources.item(i).text() for i in range(sources.count())]
+        sources.takeItem(shown.index(normalize_path("/src/there")))
+        for path in added:
+            dlg._detail_widget._add_unique_item(sources, path)
+        dlg._on_save()
+
+        assert set(db.get_all_parent_folders()) == {*before, *map(normalize_path, added)}
 
     def test_what_is_edited_while_it_reads_again_is_kept(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
@@ -757,7 +776,7 @@ class TestDatabaseDetailWidget:
         widget.load("db_a")
         assert widget._source_list.count() == 1
 
-    def test_revert_restores_buffers(self, qtbot, tmp_path, monkeypatch):
+    def test_reset_restores_buffers(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         SettingDB(sdb_path)
 
@@ -777,7 +796,7 @@ class TestDatabaseDetailWidget:
         widget._add_source()
 
         initial = {"test": ([], [], [])}
-        widget.revert(initial)
+        widget.reset(initial)
         assert widget._buffers["test"] == ([], [], [])
 
 

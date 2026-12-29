@@ -943,10 +943,13 @@ class BatchRenameWidget(QtWidgets.QWidget):
             return
         self._apply_refresh_done(results, paths, regex_errors, auto_size)
 
+    def _row_keys_after_rename(self) -> list[str]:
+        return [self._row_renames.get(key, key) for key in self._row_keys]
+
     def _apply_refresh_done(self, results, paths, regex_errors, auto_size=True):
         keys = [file_key(p) for p in paths]
         same_rows = keys == self._row_keys
-        current_keys = [self._row_renames.get(key, key) for key in self._row_keys]
+        current_keys = self._row_keys_after_rename()
         selected = {current_keys[r] for r in self._selected_rows(self._orig_view)}
         anchor = current_keys[self._selected_row] if 0 <= self._selected_row < len(current_keys) else None
         self._applying = True
@@ -1016,10 +1019,10 @@ class BatchRenameWidget(QtWidgets.QWidget):
 
     def _show_reordered(self, order: list[int], select_rows: list[int] | None = None):
         files = {file_key(p): p for p in self._files}
-        current = [self._row_renames.get(key, key) for key in self._row_keys]
-        kept = [i for i in order if current[i] in files]
-        placed = {current[i] for i in kept}
-        rows = [files[current[i]] for i in kept]
+        current_keys = self._row_keys_after_rename()
+        kept = [i for i in order if current_keys[i] in files]
+        placed = {current_keys[i] for i in kept}
+        rows = [files[current_keys[i]] for i in kept]
         self._files = rows + [p for p in self._files if file_key(p) not in placed]
         position = {row: n for n, row in enumerate(kept)}
         self._pending_select_rows = None if select_rows is None else [position[order[r]] for r in select_rows if order[r] in position]

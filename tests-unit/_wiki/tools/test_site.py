@@ -228,6 +228,13 @@ def test_footer_shows_the_given_version(wiki, tmp_path):
     assert "<footer>Wafer v1.2.3</footer>" in (tmp_path / "site" / "intro.html").read_text("utf-8")
 
 
+@pytest.mark.parametrize("version", ["1.2.3", "1.2.3.dev1+g0123abc"])
+def test_footer_shows_the_release_on_a_commit_after_its_tag(wiki, tmp_path, monkeypatch, version):
+    monkeypatch.setattr("wafer.__version__", version)
+    build(wiki, tmp_path / "site")
+    assert "<footer>Wafer v1.2.3</footer>" in (tmp_path / "site" / "intro.html").read_text("utf-8")
+
+
 def test_page_file_missing_from_nav_stops_the_build(wiki, tmp_path):
     (wiki / "pages" / "ja" / "foo.md").write_text(VIEW, encoding="utf-8")
     with pytest.raises(WikiError, match="pages/ja/foo.md is not listed in nav.toml"):

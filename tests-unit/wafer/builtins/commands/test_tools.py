@@ -51,3 +51,11 @@ def test_copy_stands_left_of_ok(qtbot, monkeypatch):
 def test_enter_presses_ok(qtbot, monkeypatch):
     dialog, _ = open_about(qtbot, monkeypatch)
     assert button(dialog, "OK").isDefault()
+
+
+def test_wiki_opens_the_published_site_in_the_browser(monkeypatch):
+    opened = []
+    monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toString())))
+    (command,) = [row for row in tools.HelpCommands.commands() if getattr(row, "path", None) == "help.wiki"]
+    command.func(None)
+    assert opened == ["https://openkai0419.github.io/Wafer/"]

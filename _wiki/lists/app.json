@@ -116,6 +116,7 @@
     {"id": "grid.toggle_overlay", "display": "Show overlay badges", "visibility": "normal", "widgets": [], "requires": [], "file": "wafer/builtins/commands/grid.py", "params": []},
     {"id": "help.about", "display": "Version Info", "visibility": "normal", "widgets": [], "requires": [], "file": "wafer/builtins/commands/tools.py", "params": []},
     {"id": "help.readme", "display": "README.md", "visibility": "normal", "widgets": [], "requires": [], "file": "wafer/builtins/commands/tools.py", "params": []},
+    {"id": "help.wiki", "display": "Wiki", "visibility": "normal", "widgets": [], "requires": [], "file": "wafer/builtins/commands/tools.py", "params": []},
     {"id": "imgv.fit_in_view", "display": "Fit In View", "visibility": "normal", "widgets": [], "requires": ["ImageView"], "file": "wafer/builtins/image_viewer/commands.py", "params": [{"name": "padding", "default": 0.0}, {"name": "mode", "default": null}]},
     {"id": "imgv.image_spread", "display": "Image Spread", "visibility": "normal", "widgets": [], "requires": [], "file": "wafer/builtins/image_viewer/commands.py", "params": [{"name": "pages", "default": 2}, {"name": "direction", "default": "right-to-left"}, {"name": "match_size", "default": true}]},
     {"id": "imgv.pan", "display": "Pan", "visibility": "normal", "widgets": ["ImageView"], "requires": ["ImageView"], "file": "wafer/builtins/image_viewer/commands.py", "params": []},
@@ -776,6 +777,7 @@
     {"menu": "Setting", "kind": "command", "id": "update.check", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "separator"},
     {"menu": "Setting", "kind": "label", "text": "Help"},
+    {"menu": "Setting", "kind": "command", "id": "help.wiki", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.readme", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.about", "checked": null, "radio": false}
   ],
@@ -867,6 +869,7 @@
     {"menu": "Setting", "kind": "command", "id": "update.check", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "separator"},
     {"menu": "Setting", "kind": "label", "text": "Help"},
+    {"menu": "Setting", "kind": "command", "id": "help.wiki", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.readme", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.about", "checked": null, "radio": false}
   ],
@@ -913,6 +916,7 @@
     {"menu": "Setting", "kind": "command", "id": "update.check", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "separator"},
     {"menu": "Setting", "kind": "label", "text": "Help"},
+    {"menu": "Setting", "kind": "command", "id": "help.wiki", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.readme", "checked": null, "radio": false},
     {"menu": "Setting", "kind": "command", "id": "help.about", "checked": null, "radio": false}
   ]

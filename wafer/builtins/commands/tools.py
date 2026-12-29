@@ -11,6 +11,8 @@ from ..._version import __version__
 from ...core.lang.manager import t
 from .panel import open_panel
 
+WIKI_URL = "https://openkai0419.github.io/Wafer/"
+
 
 def runtime_versions() -> list[tuple[str, str]]:
     from PySide6 import __version__ as qt_version
@@ -52,6 +54,10 @@ class AboutDialog(BaseDialog):
 def show_about(ctx):
     w = ctx.get_instance("MainWindow")
     AboutDialog(w if w else None).exec()
+
+
+def open_wiki(ctx):
+    QtGui.QDesktopServices.openUrl(QtCore.QUrl(WIKI_URL))
 
 
 def show_readme(ctx):
@@ -115,6 +121,11 @@ class HelpCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":Help",
+            ActionKit.Command(
+                path="help.wiki",
+                display="Wiki",
+                func=open_wiki,
+            ),
             ActionKit.Command(
                 path="help.readme",
                 display="README.md",

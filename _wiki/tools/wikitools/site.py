@@ -261,9 +261,10 @@ def fill(template: str, fields: dict[str, str]) -> str:
 
 
 def app_version() -> str:
+    """The release the site belongs to: a commit after its tag (the merge into main) still shows that release."""
     from wafer import __version__
 
-    return __version__
+    return __version__.split(".dev")[0]
 
 
 def made_by_build(folder: Path) -> bool:

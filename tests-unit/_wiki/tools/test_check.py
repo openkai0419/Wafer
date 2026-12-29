@@ -127,6 +127,14 @@ def test_user_name_in_page_text(tmp_path, monkeypatch):
     assert [f.page for f in check_private(tmp_path)] == ["a"]
 
 
+def test_user_path_in_a_command_description(tmp_path):
+    commands = tmp_path / "lists" / "commands"
+    commands.mkdir(parents=True)
+    (commands / "file.toml").write_text('ja = "C:/Users/someone/pictures を開く"\n', encoding="utf-8")
+    (commands / "query.toml").write_text('ja = "D:/pictures を開く"\n', encoding="utf-8")
+    assert [f.page for f in check_private(tmp_path)] == ["file"]
+
+
 def test_missing_list_items_are_findings(tmp_path):
     (tmp_path / "nav.toml").write_text('[[group]]\nja = "使い方"\nen = "Guide"\nitems = [{ page = "intro", ja = "はじめに", en = "Start" }]\n', encoding="utf-8")
     save(tmp_path, AppLists([], [{"id": "Pad View"}], [], []))

@@ -1,5 +1,6 @@
 import io
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -57,6 +58,23 @@ def test_lists_does_not_wait_for_the_photos_database(monkeypatch, tmp_path):
     assert wiki.main(["lists", "--root", str(tmp_path)]) == 0
     assert waits == [{"database": None}]
     assert (tmp_path / "lists" / "app.json").is_file()
+
+
+def test_stale_lists_everything_beside_a_page_whose_code_is_written_wrong(monkeypatch, tmp_path, capsys):
+    from wikitools import code, fresh, lists
+
+    monkeypatch.setattr(wiki, "ROOT", tmp_path)
+    monkeypatch.setattr(wiki, "written_pages", lambda root: ["bad", "view"])
+    monkeypatch.setattr(lists, "load", lambda root: lists.AppLists([], [], [], []))
+    monkeypatch.setattr(lists, "load_panels", lambda root: [])
+    monkeypatch.setattr(code, "watched_files", lambda repo: {"wafer/y.py": "2"})
+    fresh.write(fresh.page_record_path(tmp_path, "bad"), {"code": "無し"})
+    fresh.write(fresh.page_record_path(tmp_path, "view"), {"code": ["wafer/y.py"], "files": {"wafer/y.py": "1"}})
+    assert wiki.run_stale(SimpleNamespace(root=tmp_path)) == 0
+    out = capsys.readouterr().out
+    assert 'bad: code はファイルの一覧か "none": 無し' in out
+    assert "  ページ: view" in out
+    assert out.endswith("見直すページ 2、見るファイル 1\n")
 
 
 def test_check_fails_on_a_broken_rule_and_only_tells_a_notice(capsys):

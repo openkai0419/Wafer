@@ -52,6 +52,12 @@ def test_a_plugin_missing_from_the_table_of_its_type_page_fails():
     assert rules(found) == [(release.RULE_TABLE_MISSING, "wd14")]
 
 
+def test_a_plugin_listed_twice_fails_even_when_its_last_row_is_right():
+    wrong = "| zip | [zip](extension-zip.md) | オフ | ZIP |"
+    found = check_plugin_tables(kind_page(wrong, *ROWS.values()), AppLists([], [], PLUGINS, []))
+    assert rules(found) == [(release.RULE_TABLE_TWICE, "zip")]
+
+
 def test_a_table_row_of_a_plugin_the_app_does_not_have_fails():
     found = check_plugin_tables(kind_page(*ROWS.values(), "| gone | [zip](extension-zip.md) | オン | 古い |"), AppLists([], [], PLUGINS, []))
     assert rules(found) == [(release.RULE_TABLE_EXTRA, "gone")]

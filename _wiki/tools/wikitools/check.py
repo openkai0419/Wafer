@@ -348,13 +348,14 @@ def user_name() -> str:
 
 
 def check_private(root: Path) -> list[Finding]:
-    """The user's name and user-folder paths must not be in the shot records or the page text."""
+    """The user's name and user-folder paths must not be in the shot records, the page text or the lists (the command pages)."""
     name = user_name()
     patterns = [re.escape("C:/Users"), re.escape("C:\\Users")]
     if name:
         patterns.append(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])")
     found: list[Finding] = []
-    sources = [*sorted((root / "shots").glob("*.json")), *sorted((root / "pages" / "ja").glob("*.md"))]
+    lists = [path for path in sorted((root / "lists").rglob("*")) if path.suffix in (".toml", ".json")]
+    sources = [*sorted((root / "shots").glob("*.json")), *sorted((root / "pages" / "ja").glob("*.md")), *lists]
     for path in sources:
         text = path.read_text("utf-8")
         for pattern in patterns:

@@ -8,6 +8,7 @@
 2. No page is a stub and no command or option lacks its description (only counted while STOP_UNWRITTEN is off).
 3. No page or file changed since it was last checked (fresh)."""
 
+from collections import Counter
 from dataclasses import fields
 from itertools import zip_longest
 from pathlib import Path
@@ -32,6 +33,7 @@ TABLE_LEFT_OUT = {
 RULE_LISTS_OLD = "一覧が今のアプリと違う（scripts/wiki.py lists で読み直す）"
 RULE_TABLE_MISSING = "種類のページの表に無いプラグイン"
 RULE_TABLE_EXTRA = "アプリに無いプラグインの行"
+RULE_TABLE_TWICE = "種類のページの表に 2 回あるプラグイン"
 RULE_TABLE_WRONG = "表の拡張機能・初期設定がアプリと違う"
 RULE_STALE_PAGE = "見直していないページ（scripts/wiki.py stale）"
 RULE_STALE_FILE = "見ていないファイル（scripts/wiki.py stale）"
@@ -52,16 +54,16 @@ def check_lists_current(saved: lists.AppLists, live: lists.AppLists) -> list[Fin
     return found
 
 
-def table_rows(body) -> dict[tuple[str, str], str]:
-    """(plugin name, extension or 組み込み) -> default, of the rows of the table under the heading {#plugins}."""
-    rows = {}
+def table_rows(body) -> list[tuple[tuple[str, str], str]]:
+    """((plugin name, extension or 組み込み), default) of each row of the table under the heading {#plugins}."""
+    rows = []
     for node, _ in _walk(parse(body.html)):
         if node.tag == "section" and node.get("id") == PLUGINS_SECTION:
             for row, above in _walk(node.children):
                 if row.tag == "tr" and not any(a.tag == "thead" for a in above):
                     cells = [_text(c).strip() for c in row.children if isinstance(c, Node) and c.tag in ("th", "td")]
                     if len(cells) >= 3:
-                        rows[(cells[0], cells[1])] = cells[2]
+                        rows.append(((cells[0], cells[1]), cells[2]))
     return rows
 
 
@@ -79,7 +81,8 @@ def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
         body = site.pages.get(page)
         if body is None or not is_written(body):
             continue
-        rows = table_rows(body)
+        listed = table_rows(body)
+        rows = dict(listed)
         plugins = [p for p in app.plugins if p["kind"] == kind]
         wanted = {(p["name"], p["extension"] or BUILTIN): DEFAULTS[p["enabled"]] if p["extension"] else ALWAYS_ON for p in plugins}
         asked = [pair for pair in wanted if not left_out(kind, *pair)]
@@ -91,6 +94,7 @@ def check_plugin_tables(site: Site, app: lists.AppLists) -> list[Finding]:
             gone, kept = [p for p in missing if p[0] == name], [p for p in extra if p[0] == name]
             if len(gone) == 1 and len(kept) == 1:
                 moved[gone[0]] = kept[0]
+        found += [Finding(page, RULE_TABLE_TWICE, _shown(pair, rows)) for pair, count in Counter(pair for pair, _ in listed).items() if count > 1]
         found += [Finding(page, RULE_TABLE_MISSING, _shown(pair, wanted)) for pair in missing if pair not in moved]
         found += [Finding(page, RULE_TABLE_EXTRA, _shown(pair, rows)) for pair in extra if pair not in moved.values()]
         changed = [(row, pair) for pair, row in moved.items()] + [(pair, pair) for pair in wanted if pair in rows and rows[pair] != wanted[pair]]
@@ -130,7 +134,7 @@ def check_unwritten(root: Path, site: Site, app: lists.AppLists) -> list[Finding
 def check_fresh(repo: Path, site: Site, app: lists.AppLists, panels: list[dict]) -> list[Finding]:
     written = [page for page, body in site.pages.items() if is_written(body)]
     files = watched_files(repo)
-    found = [Finding(item.name, RULE_UNTIED if item.why.startswith(fresh.UNTIED) else RULE_STALE_PAGE, item.why) for item in fresh.stale_pages(repo, written, app, panels, files)]
+    found = [Finding(item.name, RULE_UNTIED if item.untied else RULE_STALE_PAGE, item.why) for item in fresh.stale_pages(repo, written, app, panels, files)]
     found += [Finding(item.name, RULE_STALE_FILE, item.why) for item in fresh.stale_files(repo, files)]
     return found
 

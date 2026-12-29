@@ -9,6 +9,7 @@ file; blob ids, not commits, so a rebase changes nothing."""
 
 import json
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,17 +19,17 @@ from wikitools.parts import WikiError
 
 CHECKED = Path("_wiki") / "checked"
 NO_CODE = "none"  # a page tied to no code, like the contacts
-UNTIED = "どのコードとも結び付いていない"
 
 
 @dataclass(frozen=True)
 class Stale:
     """A page or file to look at again: why, and each changed file as (path, blob checked, blob now), "" for the side
-    that has none."""
+    that has none; `untied` for a page no one has tied to its code yet."""
 
     name: str
     why: str
     changes: tuple[tuple[str, str, str], ...] = ()
+    untied: bool = False
 
 
 def page_record_path(repo: Path, page: str) -> Path:
@@ -71,11 +72,12 @@ def hand_code(record: dict | None) -> list[str] | str:
 
 
 def untied_why(repo: Path, page: str) -> str:
-    return f'{UNTIED}（{page_record_path(repo, page).relative_to(repo).as_posix()} の code に書くか "{NO_CODE}" にする）'
+    return f'どのコードとも結び付いていない（{page_record_path(repo, page).relative_to(repo).as_posix()} の code に書くか "{NO_CODE}" にする）'
 
 
 def code_of(page: str, record: dict | None, auto: dict[str, tuple[str, ...]]) -> tuple[str, ...] | None:
-    """The code a page is tied to: the app's and the hand-written; None for a page tied to none."""
+    """The code a page is tied to: the app's and the hand-written. None for a page said to have no code (NO_CODE), which is
+    fine; () for one no one has tied yet, which is stale."""
     hand = hand_code(record)
     if hand == NO_CODE:
         return None
@@ -97,7 +99,7 @@ def stale_pages(repo: Path, written: Iterable[str], app: lists.AppLists, panels:
         try:
             code = code_of(page, record, auto)
             if code == ():
-                found.append(Stale(page, untied_why(repo, page)))
+                found.append(Stale(page, untied_why(repo, page), untied=True))
             if not code:
                 continue
             now = tied(code, files)
@@ -136,9 +138,14 @@ def pages_of(path: str, codes: dict[str, tuple[str, ...] | None]) -> list[str]:
 
 
 def page_codes(repo: Path, written: Iterable[str], app: lists.AppLists, panels: list[dict]) -> dict[str, tuple[str, ...] | None]:
-    """Each written page's code (code_of)."""
+    """Each written page's code (code_of), but the pages whose record names it wrong: stale_pages says so of them."""
     auto = auto_code(app, panels)
-    return {page: code_of(page, read(page_record_path(repo, page)), auto) for page in written}
+    codes = {}
+    for page in written:
+        record = read(page_record_path(repo, page))
+        with suppress(WikiError):
+            codes[page] = code_of(page, record, auto)
+    return codes
 
 
 def is_file_name(name: str) -> bool:

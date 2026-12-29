@@ -6,7 +6,7 @@ import time
 import numpy as np
 from PIL import Image
 
-from wikitools.shoot import scenes
+from wikitools.shoot import kept, scenes
 from wikitools.shoot.app import DATABASE, App, split
 from wikitools.shoot.compose import Dialogs, Script, annotate, around, changed_pixels, list_row, load, mouse_film, record, restarting
 from wikitools.shoot.photos import photo
@@ -345,7 +345,7 @@ def collectors(app: App) -> None:
     checked (coll_2) and Save's call to restart (coll_restart). Not Now, and Wafer restarted: the collector is on as before."""
     if "coll_restart" in app.taken:
         return
-    with scenes.plugins_kept(app):
+    with kept.plugins_kept(app):
         collectors_tab(app, "off")
         if scenes.is_checked("off_1", assignment_box(record("off_1"))):  # off already, if a shoot stopped before turning it on
             click_in(app, assignment_box(record("off_1")))

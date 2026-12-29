@@ -146,7 +146,7 @@ def register() -> None:
     path = profile_setup.settings_db_path(profile_data_root(PROFILE), DATABASE)
     path.parent.mkdir(parents=True, exist_ok=True)
     settings = SettingDB(str(path))
-    roots = settings.get_all_folder_settings()[0]
+    roots = settings.get_all_folder_settings().source_folders
     for root in roots:
         if normalize_path(root) != normalize_path(PHOTOS):
             settings.remove_parent_folder(root)

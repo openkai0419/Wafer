@@ -1,10 +1,10 @@
 """The image extension: the FileViewer showing one photo without the extension and with it, side by side."""
 
-from wikitools.shoot import scenes
+from wikitools.shoot import kept, scenes
 from wikitools.shoot.app import App, split
 from wikitools.shoot.compose import G, around, load, record, scene
 from wikitools.shoot.photos import photo
-from wikitools.shoot.sources import plugin_off, rest
+from wikitools.shoot.sources import rest
 
 SHOTS = ["ext_image_viewer"]
 H, V = scenes.H, scenes.V
@@ -20,7 +20,7 @@ def capture(app: App) -> None:
         return
     app.at_scale(2.0)
     show(app, "image_on")
-    with plugin_off(app, "imageloader:ImageFileLoader"):
+    with kept.plugins_switched(app, {"imageloader:ImageFileLoader": False}):
         show(app, "image_off")
 
 

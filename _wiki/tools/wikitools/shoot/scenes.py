@@ -2,20 +2,16 @@
 
 import json
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 
 import numpy as np
 from PIL import Image
 
 from playwright.sync_api import sync_playwright
 
-from debug import profile_setup
-from wafer.core.common.paths import profile_data_root
-from wafer.core.db.setting_db import SettingDB
 from wafer.core.logs import AppLogger
 
-from wikitools.shoot.app import DATABASE, ORDER, PROFILE, TREE_DEPTH, App, client_of, split, widgets, window_rect, windows_named
+from wikitools.shoot.app import ORDER, TREE_DEPTH, App, client_of, split, widgets, window_rect, windows_named
 from wikitools.shoot.compose import SHOTS, neutral, record, window_cut
 from wikitools.shoot.photos import photo
 
@@ -292,29 +288,6 @@ TRAY_MENU_AT = (900, 500)  # high enough on the screen for the whole menu to ope
 
 PLUGIN_INI = "viewer_plugins.ini"  # the profile's plugin settings: the plugins on, the collectors of new databases, a call to restart
 COLLECTORS = "enabled_collectors"  # the setting of a database that names its collectors
-
-
-@contextmanager
-def plugins_kept(app: App) -> Iterator[None]:
-    """Shots that change the plugin settings and set them back at their end. If they stop half way, the settings as they were
-    are written back while Wafer is stopped, and Wafer started again: later shots and runs see the plugins as before."""
-    root = profile_data_root(PROFILE)
-    ini = root / PLUGIN_INI
-    saved = ini.read_bytes() if ini.is_file() else None
-    database = SettingDB(str(profile_setup.settings_db_path(root, DATABASE)))
-    collectors = database.get_setting(COLLECTORS)
-    try:
-        yield
-    except BaseException:
-        AppLogger.warning("[wiki] the shots stopped half way; the plugin settings are written back as they were")
-        app.stop()
-        if saved is None:
-            ini.unlink(missing_ok=True)
-        else:
-            ini.write_bytes(saved)
-        database.set_setting(COLLECTORS, collectors)
-        app.start(app.scale)
-        raise
 
 
 def restart(app: App) -> None:

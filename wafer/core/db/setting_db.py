@@ -1,5 +1,6 @@
 import contextlib
 import json
+from typing import NamedTuple
 from ..common.paths import normalize_path, profile_allows_folder
 from ..common.helpers import try_json_loads
 from ..profiling import profiler
@@ -11,6 +12,12 @@ _ENTRY_TABLE_COLUMNS = {
     "ignore_folders": "path",
     "ignore_patterns": "pattern",
 }
+
+
+class FolderLists(NamedTuple):
+    source_folders: list[str]
+    ignore_folders: list[str]
+    ignore_patterns: list[str]
 
 
 class SettingDB:
@@ -172,7 +179,7 @@ class SettingDB:
         return self._get_all_entries("ignore_patterns")
 
     @profiler.profile
-    def get_all_folder_settings(self) -> tuple[list[str], list[str], list[str]]:
+    def get_all_folder_settings(self) -> FolderLists:
         return read_folder_settings(self.db_name)
 
     @profiler.profile
@@ -212,12 +219,12 @@ class SettingDB:
 
 
 @profiler.profile
-def read_folder_settings(db_path) -> tuple[list[str], list[str], list[str]]:
+def read_folder_settings(db_path) -> FolderLists:
     con = open_readonly(db_path)
     try:
-        parents = [row[0] for row in con.execute("SELECT path FROM parent_folders ORDER BY id ASC")]
-        ignores = [row[0] for row in con.execute("SELECT path FROM ignore_folders ORDER BY id ASC")]
-        patterns = [row[0] for row in con.execute("SELECT pattern FROM ignore_patterns ORDER BY id ASC")]
+        source_folders = [row[0] for row in con.execute("SELECT path FROM parent_folders ORDER BY id ASC")]
+        ignore_folders = [row[0] for row in con.execute("SELECT path FROM ignore_folders ORDER BY id ASC")]
+        ignore_patterns = [row[0] for row in con.execute("SELECT pattern FROM ignore_patterns ORDER BY id ASC")]
     finally:
         con.close()
-    return parents, ignores, patterns
+    return FolderLists(source_folders, ignore_folders, ignore_patterns)

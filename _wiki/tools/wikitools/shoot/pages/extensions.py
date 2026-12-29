@@ -3,7 +3,7 @@ and Wafer restarting."""
 
 import time
 
-from wikitools.shoot import scenes
+from wikitools.shoot import kept, scenes
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import Dialogs, Script, annotate, load, mouse_film, record, restarting
 
@@ -54,7 +54,7 @@ def switched_on(app: App) -> None:
     Wafer restarted: the plugin is on as before, and no call to restart is left over."""
     if "ext_ask" in app.taken:
         return
-    with scenes.plugins_kept(app):
+    with kept.plugins_kept(app):
         open_manager(app, "ext_on")
         if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):  # off already, if a shoot stopped before turning it on
             click_and_save(app, first_plugin(record("ext_on")), record("ext_on")["save_btn"][0])

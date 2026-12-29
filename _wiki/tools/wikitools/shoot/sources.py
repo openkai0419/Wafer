@@ -1,6 +1,7 @@
 """What a page's shots need beside the photos, put in the shooting profile for them alone: a second source folder, animated
-pictures and an archive made from the photos, a plugin turned off, a plugin of the shoot's own that drops a file on a panel,
-folds the sections of the MetaViewer and marks files, and the icon that Windows itself gives a ZIP file. For a plugin that is off at first and collects, see apart."""
+pictures and an archive made from the photos, a plugin of the shoot's own that drops a file on a panel, folds the sections of
+the MetaViewer and marks files, and the icon that Windows itself gives a ZIP file. For a plugin turned on or off see kept; for
+one that is off at first and collects, apart."""
 
 import json
 import math
@@ -230,29 +231,6 @@ def source_folder(app: App, folder: Path) -> Iterator[None]:
     finally:  # the settings first: they need no Viewer, which a stopped film may have left hung
         settings().remove_parent_folder(str(folder))
         app.stop()
-        app.start(app.scale)
-        app.idle()
-
-
-@contextmanager
-def plugin_off(app: App, name: str) -> Iterator[None]:
-    """The plugin `name` ("<kind>:<class>", loader.qualify_plugin_name) turned off, Wafer restarted; then as it was."""
-    ini = profile_data_root(PROFILE) / scenes.PLUGIN_INI
-    saved = ini.read_bytes()
-    app.stop()
-    try:
-        parser = ConfigParser(interpolation=None)
-        parser.read_string(saved.decode("utf-8-sig"))
-        overrides = json.loads(parser.get("plugins", "enabled_overrides", fallback="{}"))
-        parser.set("plugins", "enabled_overrides", json.dumps({**overrides, name: False}))
-        with ini.open("w", encoding="utf-8") as f:
-            parser.write(f)
-        app.start(app.scale)
-        app.idle()
-        yield
-    finally:
-        app.stop()
-        ini.write_bytes(saved)
         app.start(app.scale)
         app.idle()
 

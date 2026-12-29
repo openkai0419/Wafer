@@ -13,7 +13,7 @@ from wafer.core.db.setting_db import SettingDB
 from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
 from wikitools.shoot import app as shoot_app
-from wikitools.shoot import apart, compose, scenes, sources, webfilm
+from wikitools.shoot import compose, kept, scenes, sources, webfilm
 from wikitools.shoot.app import DATABASE, PROFILE, App
 
 RED = (255, 0, 0)
@@ -158,7 +158,7 @@ def test_app_stops_profile_when_capture_raises(calls, monkeypatch):
 def test_the_shoot_starts_without_the_helper_a_killed_one_left(tmp_path, monkeypatch):
     monkeypatch.setattr(sources, "get_plugin_dir", lambda: str(tmp_path))
     monkeypatch.setattr(sources, "profile_data_root", lambda profile: tmp_path / "no profile")
-    monkeypatch.setattr(apart, "KEPT", tmp_path / "nothing kept")
+    monkeypatch.setattr(kept, "KEPT", tmp_path / "nothing kept")
     monkeypatch.setattr(shoot.photos, "prepare", lambda: None)
     (tmp_path / "my_plugin").mkdir()
     left = tmp_path / sources.HELPER
@@ -178,10 +178,10 @@ def shooting_profile(tmp_path, monkeypatch):
         folder.mkdir(parents=True)
         (folder / f"{DATABASE}.db").write_text("own", "utf-8")
     (root / scenes.PLUGIN_INI).write_text("own", "utf-8")
-    monkeypatch.setattr(apart, "KEPT", tmp_path / "kept")
-    monkeypatch.setattr(apart, "PARTIAL", tmp_path / "kept-partial")
-    monkeypatch.setattr(apart, "ini", lambda: root / scenes.PLUGIN_INI)
-    monkeypatch.setattr(apart, "folders", lambda: folders)
+    monkeypatch.setattr(kept, "KEPT", tmp_path / "kept")
+    monkeypatch.setattr(kept, "PARTIAL", tmp_path / "kept-partial")
+    monkeypatch.setattr(kept, "ini", lambda: root / scenes.PLUGIN_INI)
+    monkeypatch.setattr(kept, "folders", lambda: folders)
     return root
 
 
@@ -191,12 +191,12 @@ def profile_texts(root):
 
 def test_the_next_shoot_puts_back_the_profile_a_killed_one_kept(shooting_profile, tmp_path):
     before = profile_texts(shooting_profile)
-    apart.keep()
+    kept.keep()
     for name in before:
         (shooting_profile / name).write_text("for the shots", "utf-8")
     (shooting_profile / "data" / f"{DATABASE}.db-wal").write_text("for the shots", "utf-8")
 
-    apart.put_back_leftover()
+    kept.put_back_leftover()
 
     assert profile_texts(shooting_profile) == before
     assert [p.name for p in tmp_path.iterdir()] == ["profile"]
@@ -211,16 +211,91 @@ def test_a_shoot_killed_while_it_copied_the_profile_puts_nothing_back(shooting_p
             raise KeyboardInterrupt
         copy(source, target)
 
-    monkeypatch.setattr(apart.shutil, "copy2", killed)
+    monkeypatch.setattr(kept.shutil, "copy2", killed)
     with pytest.raises(KeyboardInterrupt):
-        apart.keep()
-    monkeypatch.setattr(apart.shutil, "copy2", copy)
+        kept.keep()
+    monkeypatch.setattr(kept.shutil, "copy2", copy)
 
-    apart.put_back_leftover()
+    kept.put_back_leftover()
     assert profile_texts(shooting_profile) == before
-    apart.keep()
-    apart.put_back()
+    kept.keep()
+    kept.put_back()
     assert profile_texts(shooting_profile) == before
+
+
+PLUGINS = '[plugins]\nenabled_overrides = {"a": true}\n\n'
+
+
+@pytest.fixture
+def app_of_profile(shooting_profile):
+    """An app that notes the profile's plugin settings each time Wafer starts."""
+    (shooting_profile / scenes.PLUGIN_INI).write_text(PLUGINS, "utf-8")
+    started = []
+    ini = shooting_profile / scenes.PLUGIN_INI
+    return SimpleNamespace(
+        scale=2,
+        started=started,
+        titled=lambda title: False,
+        idle=lambda: None,
+        stop=lambda: started.append(None),
+        start=lambda scale: started.append(ini.read_text("utf-8") if ini.is_file() else ""),
+    )
+
+
+def for_the_shots(root):
+    for name in profile_texts(root):
+        (root / name).write_text("for the shots", "utf-8")
+
+
+@pytest.mark.parametrize("context", [kept.plugins_kept, lambda app: kept.plugins_switched(app, {"b": False})], ids=["kept", "switched"])
+def test_the_next_shoot_puts_back_the_plugins_a_killed_one_changed(shooting_profile, app_of_profile, tmp_path, context):
+    before = profile_texts(shooting_profile)
+
+    def killed():
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt), context(app_of_profile):
+        for_the_shots(shooting_profile)
+        app_of_profile.stop = killed
+        killed()
+    assert profile_texts(shooting_profile) != before
+
+    kept.put_back_leftover()
+
+    assert profile_texts(shooting_profile) == before
+    assert [p.name for p in tmp_path.iterdir()] == ["profile"]
+
+
+def test_plugins_are_switched_for_the_shots_alone(shooting_profile, app_of_profile, tmp_path):
+    before = profile_texts(shooting_profile)
+    with kept.plugins_switched(app_of_profile, {"b": False}):
+        config = ConfigParser(interpolation=None)
+        config.read_string(app_of_profile.started[-1])
+        assert json.loads(config.get("plugins", "enabled_overrides")) == {"a": True, "b": False}
+    assert app_of_profile.started[-1] == PLUGINS
+    assert profile_texts(shooting_profile) == before
+    assert [p.name for p in tmp_path.iterdir()] == ["profile"]
+
+
+@pytest.mark.parametrize("has_settings", [True, False])
+def test_the_plugin_settings_are_written_back_when_the_shots_stop(shooting_profile, app_of_profile, has_settings):
+    if not has_settings:
+        (shooting_profile / scenes.PLUGIN_INI).unlink()
+    before = profile_texts(shooting_profile)
+    with pytest.raises(RuntimeError), kept.plugins_kept(app_of_profile):
+        (shooting_profile / scenes.PLUGIN_INI).write_text("for the shots", "utf-8")
+        for_the_shots(shooting_profile)
+        raise RuntimeError("stopped")
+    assert profile_texts(shooting_profile) == before
+    assert app_of_profile.started[-2:] == [None, PLUGINS if has_settings else ""]
+
+
+def test_the_plugin_settings_stay_as_the_shots_left_them_when_they_end(shooting_profile, app_of_profile, tmp_path):
+    with kept.plugins_kept(app_of_profile):
+        for_the_shots(shooting_profile)
+    kept.put_back_leftover()
+    assert set(profile_texts(shooting_profile).values()) == {"for the shots"}
+    assert [p.name for p in tmp_path.iterdir()] == ["profile"]
 
 
 def test_the_shoot_starts_with_every_exiftool_item_whatever_a_stopped_one_left_out(tmp_path, monkeypatch):
@@ -819,47 +894,6 @@ def test_a_popup_stands_where_it_opened_from_its_window(tmp_path, monkeypatch):
     film.offsets["listing"] = (30, 50)
     x, y = film.dialog_at("dialog")
     assert film.dialog_at("listing", "dialog") == (x + 30, y + 50)
-
-
-def kept_settings(tmp_path, monkeypatch):
-    """A profile with plugin settings and a database naming two collectors, and an app that records its stops and starts."""
-    monkeypatch.setattr(scenes, "profile_data_root", lambda profile: tmp_path)
-    monkeypatch.setattr(scenes.profile_setup, "settings_db_path", lambda root, database: tmp_path / "settings.db")
-    (tmp_path / scenes.PLUGIN_INI).write_text("[plugins]\nenabled_overrides = {}\n", "utf-8")
-    database = SettingDB(str(tmp_path / "settings.db"))
-    database.set_setting(scenes.COLLECTORS, ["Color", "exiftool"])
-    events = []
-    app = SimpleNamespace(scale=2, stop=lambda: events.append("stop"), start=lambda scale: events.append("start"))
-    return app, database, events
-
-
-def test_the_plugin_settings_are_written_back_when_the_shots_stop(tmp_path, monkeypatch):
-    app, database, events = kept_settings(tmp_path, monkeypatch)
-    with pytest.raises(RuntimeError), scenes.plugins_kept(app):
-        (tmp_path / scenes.PLUGIN_INI).write_text('[plugins]\nenabled_overrides = {"a": false}\n', "utf-8")
-        database.set_setting(scenes.COLLECTORS, ["exiftool"])
-        raise RuntimeError("stopped")
-    assert (tmp_path / scenes.PLUGIN_INI).read_text("utf-8") == "[plugins]\nenabled_overrides = {}\n"
-    assert database.get_enabled_collectors() == ["Color", "exiftool"]
-    assert events == ["stop", "start"]
-
-
-def test_a_plugin_settings_file_that_was_not_there_is_removed_when_the_shots_stop(tmp_path, monkeypatch):
-    app, _, events = kept_settings(tmp_path, monkeypatch)
-    (tmp_path / scenes.PLUGIN_INI).unlink()
-    with pytest.raises(RuntimeError), scenes.plugins_kept(app):
-        (tmp_path / scenes.PLUGIN_INI).write_text("[plugins]\nrestart = true\n", "utf-8")
-        raise RuntimeError("stopped")
-    assert not (tmp_path / scenes.PLUGIN_INI).exists()
-    assert events == ["stop", "start"]
-
-
-def test_the_plugin_settings_stay_as_the_shots_left_them_when_they_end(tmp_path, monkeypatch):
-    app, database, events = kept_settings(tmp_path, monkeypatch)
-    with scenes.plugins_kept(app):
-        database.set_setting(scenes.COLLECTORS, ["exiftool"])
-    assert database.get_enabled_collectors() == ["exiftool"]
-    assert events == []
 
 
 class Panels:

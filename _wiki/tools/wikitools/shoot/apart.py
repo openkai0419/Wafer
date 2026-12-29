@@ -1,14 +1,12 @@
 """Shots of what a plugin that is off at first collects: Wafer runs a while with that plugin on and a folder of the shoot as
 its only source folder, so that a slow collector reads a few files; then the profile is as it was, its collected data too.
-For a source folder beside the photos, or a plugin turned off, see sources."""
+For a source folder beside the photos see sources; for a plugin only turned on or off, kept."""
 
-import json
 import os
 import shutil
 import sqlite3
 import time
 from collections.abc import Iterator, Sequence
-from configparser import ConfigParser
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -16,14 +14,11 @@ from debug import profile_setup
 from wafer.core.common.paths import profile_data_root
 from wafer.core.db.setting_db import SettingDB
 
-from wikitools.shoot import photos, scenes
+from wikitools.shoot import kept, scenes
 from wikitools.shoot.app import DATABASE, PROFILE, App, split
 from wikitools.shoot.compose import G, around, load, record, scene
 from wikitools.shoot.pages import metadata
 
-KEPT = photos.ROOT / "kept"  # the profile's own files while the shots are taken
-PARTIAL = photos.ROOT / "kept-partial"  # KEPT while it is being filled or deleted
-SECTION, OVERRIDES = "plugins", "enabled_overrides"  # where the plugin settings name the plugins turned on or off
 COLLECT_TIMEOUT = 900.0  # s for the first files: a model loads
 END_NOTCHES = 20  # of the wheel, past the last row of any section
 PANEL_TOP, GAP = 6, 16  # CSS px from the top of the window to its panels; between the file and its section
@@ -37,7 +32,7 @@ def only(app: App, folder: Path | None, plugins: Sequence[str] = (), collectors:
     ("<kind>:<class>") turned on and `collectors` collecting too, once they are done; at the end the folder is deleted."""
     offline = os.environ.get(OFFLINE)
     app.stop()
-    keep()
+    kept.keep()
     try:
         change(folder, plugins, collectors)
         os.environ[OFFLINE] = "1"
@@ -50,59 +45,15 @@ def only(app: App, folder: Path | None, plugins: Sequence[str] = (), collectors:
             os.environ.pop(OFFLINE, None)
         else:
             os.environ[OFFLINE] = offline
-        put_back()
+        kept.put_back()
         if folder:
             shutil.rmtree(folder, ignore_errors=True)
         app.start(app.scale)
         app.idle()
 
 
-def ini() -> Path:
-    return profile_data_root(PROFILE) / scenes.PLUGIN_INI
-
-
-def folders() -> tuple[Path, Path]:
-    """Where the profile keeps the databases: the collected data, the settings."""
-    root = profile_data_root(PROFILE)
-    return root / "data", profile_setup.settings_db_path(root, DATABASE).parent
-
-
-def keep() -> None:
-    """Copies the profile's files to KEPT, which is there only while it holds them all."""
-    shutil.rmtree(PARTIAL, ignore_errors=True)
-    PARTIAL.mkdir(parents=True)
-    shutil.copy2(ini(), PARTIAL / ini().name)
-    for folder in folders():
-        (PARTIAL / folder.name).mkdir()
-        for file in folder.glob(f"{DATABASE}.db*"):
-            shutil.copy2(file, PARTIAL / folder.name / file.name)
-    PARTIAL.rename(KEPT)
-
-
-def put_back_leftover() -> None:
-    """The profile as it was before the shots of a shoot that was killed while it kept the profile's files (Wafer stopped)."""
-    if KEPT.exists():
-        put_back()
-
-
-def put_back() -> None:
-    for folder in folders():
-        for file in folder.glob(f"{DATABASE}.db*"):
-            file.unlink()
-        for file in (KEPT / folder.name).iterdir():
-            shutil.copy2(file, folder / file.name)
-    shutil.copy2(KEPT / ini().name, ini())
-    shutil.rmtree(PARTIAL, ignore_errors=True)
-    KEPT.rename(PARTIAL)
-    shutil.rmtree(PARTIAL)
-
-
 def change(folder: Path | None, plugins: Sequence[str], collectors: Sequence[str]) -> None:
-    config = ConfigParser(interpolation=None)
-    config.read(ini(), encoding="utf-8")
-    config.set(SECTION, OVERRIDES, json.dumps({**json.loads(config.get(SECTION, OVERRIDES, fallback="{}")), **dict.fromkeys(plugins, True)}))
-    with ini().open("w", encoding="utf-8") as f:
-        config.write(f)
+    kept.switch_plugins(dict.fromkeys(plugins, True))
     settings = SettingDB(str(profile_setup.settings_db_path(profile_data_root(PROFILE), DATABASE)))
     if folder:
         for root in settings.get_all_parent_folders():
@@ -121,7 +72,7 @@ def lone(folder: Path, photo: Path) -> Path:
 
 def sections(file: Path) -> list[str]:
     """The names of the sections the MetaViewer has for `file`, top to bottom: its tags by plugin, then its metadata."""
-    with closing(sqlite3.connect(f"file:{(folders()[0] / f'{DATABASE}.db').as_posix()}?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(f"file:{(kept.folders()[0] / f'{DATABASE}.db').as_posix()}?mode=ro", uri=True)) as db:
         of_file = "FROM files JOIN sources ON sources.id = files.source_id JOIN {table} ON {link} JOIN keys ON keys.id = {table}.key_id WHERE files.name = ?"
         tags, metas = (
             sorted({key.partition(".")[0] for (key,) in db.execute("SELECT keys.key " + of_file.format(table=table, link=link), (file.name,)) if "." in key})

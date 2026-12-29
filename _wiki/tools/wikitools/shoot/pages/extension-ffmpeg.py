@@ -4,7 +4,7 @@ from wikitools.shoot import scenes
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import crop, load, record
 from wikitools.shoot.photos import PHOTOS
-from wikitools.shoot.sources import META_LAYOUT, helper, section, section_shot
+from wikitools.shoot.sources import META_LAYOUT, helper, section_box, section_shot
 
 SHOTS = ["ext_ffmpeg"]
 CLIP = "clip_2.mp4"
@@ -22,4 +22,4 @@ def capture(app: App) -> None:
 
 
 def compose() -> None:
-    crop(load("ff_meta"), "ext_ffmpeg", section(record("ff_meta")))
+    crop(load("ff_meta"), "ext_ffmpeg", section_box(record("ff_meta")))

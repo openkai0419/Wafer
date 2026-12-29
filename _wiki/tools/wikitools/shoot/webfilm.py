@@ -186,6 +186,8 @@ def readdress(name: str) -> None:
 def rename_host(name: str) -> None:
     """Writes PC_NAME over this machine's name in the rows of a list of shots/<name>.png (Allowed hosts names it)."""
     host = socket.gethostname()
-    for x, y, w, h, text in record(name).get("QListWidgetItem", []):
-        if host in text:
-            repaint(name, (x, y, w, h), text.replace(host, PC_NAME))
+    rows = [row for row in record(name).get("QListWidgetItem", []) if host in row[4]]
+    if not rows:
+        raise RuntimeError(f"{name}: no row names this machine, so its name may still be in the picture")
+    for x, y, w, h, text in rows:
+        repaint(name, (x, y, w, h), text.replace(host, PC_NAME))

@@ -12,7 +12,7 @@ from wafer.core.db.setting_db import SettingDB
 from wafer.core.platform.window_lock import WindowLock
 from wikitools import shoot
 from wikitools.shoot import app as shoot_app
-from wikitools.shoot import compose, scenes
+from wikitools.shoot import compose, scenes, sources, webfilm
 from wikitools.shoot.app import DATABASE, PROFILE, App
 
 RED = (255, 0, 0)
@@ -144,7 +144,7 @@ def test_app_stops_profile_when_capture_raises(calls, monkeypatch):
 
     page = SimpleNamespace(SHOTS=["a"], capture=capture, compose=lambda: pytest.fail("composed after a failed capture"))
     monkeypatch.setattr(shoot, "load_page", lambda name: page)
-    monkeypatch.setattr(shoot.photos, "prepare", lambda: None)
+    monkeypatch.setattr(shoot, "prepare", lambda: None)
     monkeypatch.setattr(App, "idle", lambda self, timeout=0: {"idle": True})
 
     with pytest.raises(RuntimeError, match="capture failed"):
@@ -152,6 +152,36 @@ def test_app_stops_profile_when_capture_raises(calls, monkeypatch):
 
     launched = calls.index(("launch", PROFILE))
     assert calls[launched + 1 :] == [("stop", PROFILE)]
+
+
+def test_the_shoot_starts_without_the_helper_a_killed_one_left(tmp_path, monkeypatch):
+    monkeypatch.setattr(sources, "get_plugin_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(shoot.photos, "prepare", lambda: None)
+    (tmp_path / "my_plugin").mkdir()
+    left = tmp_path / sources.HELPER
+    left.mkdir()
+    (left / "commands.py").write_text("", "utf-8")
+    shoot.prepare()
+    shoot.prepare()
+    assert [p.name for p in tmp_path.iterdir()] == ["my_plugin"]
+
+
+@pytest.mark.parametrize("rows", [{}, {"QListWidgetItem": [[0, 0, 90, 20, "this PC: another"]]}])
+def test_a_shot_with_no_row_to_hide_this_machine_in_stops_the_shoot(monkeypatch, rows):
+    monkeypatch.setattr(webfilm.socket, "gethostname", lambda: "REAL-PC")
+    monkeypatch.setattr(webfilm, "record", lambda name: rows)
+    with pytest.raises(RuntimeError, match="no row names this machine"):
+        webfilm.rename_host("shot")
+
+
+def test_a_notice_is_waited_for_and_its_absence_stops_the_shoot(monkeypatch):
+    monkeypatch.setattr(scenes, "NOTICE_TIMEOUT", 0.3)
+    shows = iter([[], ["toast"]])
+    monkeypatch.setattr(scenes, "popups", lambda *args: next(shows))
+    assert scenes.notice(None, "run", set()) == ["toast"]
+    monkeypatch.setattr(scenes, "popups", lambda *args: [])
+    with pytest.raises(RuntimeError, match="no notice"):
+        scenes.notice(None, "run", set())
 
 
 def test_load_rewrites_user_path(tmp_path, monkeypatch):

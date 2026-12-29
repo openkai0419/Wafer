@@ -417,10 +417,23 @@ def misplaced(rects: list[tuple[int, int, int, int]], click: tuple[int, int], wi
     return f"the menu at ({outside[0][0]}, {outside[0][1]}) runs out of the window {window}" if outside else ""
 
 
+NOTICE_TIMEOUT = 5.0  # s for a notice to show
+
+
 def popups(app: App, name: str, window: str, before: set[int]) -> list[list]:
     """The windows opened since `before` (App.print_popups: shots/<name>_<k>.png) as layers of a state: [shot, rect on the
     screen, whether it is a menu, whose rim compose.menu cuts]."""
     return [[f"{name}_{k}", list(rect), window == MENU] for k, rect in enumerate(app.print_popups(name, window, before))]
+
+
+def notice(app: App, name: str, before: set[int]) -> list[list]:
+    """The notice that shows after a click, waited for, as layers (popups())."""
+    deadline = time.monotonic() + NOTICE_TIMEOUT
+    while not (shown := popups(app, name, "Toast", before)):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"{name}: no notice showed")
+        time.sleep(0.2)
+    return shown
 
 
 def dialog(app: App, name: str, window: str) -> list[list]:

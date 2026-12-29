@@ -5,7 +5,7 @@ from wikitools.shoot import scenes
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import crop, load, record
 from wikitools.shoot.photos import ROOT
-from wikitools.shoot.sources import META_LAYOUT, camera_photo, helper, section, section_shot, source_folder
+from wikitools.shoot.sources import META_LAYOUT, camera_photo, helper, section_box, section_shot, source_folder
 
 SHOTS = ["ext_exiftool"]
 FOLDER = ROOT / "Camera roll"
@@ -26,5 +26,5 @@ def capture(app: App) -> None:
 
 
 def compose() -> None:
-    x, y, w, h = section(record("exif_meta"))
+    x, y, w, h = section_box(record("exif_meta"))
     crop(load("exif_meta"), "ext_exiftool", (x, y, w, min(h, SHOWN)))

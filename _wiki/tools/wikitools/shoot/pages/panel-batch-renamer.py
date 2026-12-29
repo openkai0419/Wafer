@@ -379,7 +379,7 @@ def running(app: App) -> None:
     before = app.open_windows()
     app.op("modal_click", text="OK")
     time.sleep(NOTICE)
-    toast = scenes.popups(app, "run_toast", "Toast", before)
+    toast = scenes.notice(app, "run_toast", before)
     snap(app, "run_2", toast)
 
 

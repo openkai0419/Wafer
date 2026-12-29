@@ -1,5 +1,6 @@
 """Shots of what a plugin that is off at first collects: Wafer runs a while with that plugin on and a folder of the shoot as
-its only source folder, so that a slow collector reads a few files; then the profile is as it was, its collected data too."""
+its only source folder, so that a slow collector reads a few files; then the profile is as it was, its collected data too.
+For a source folder beside the photos, or a plugin turned off, see sources."""
 
 import json
 import os

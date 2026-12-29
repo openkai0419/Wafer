@@ -10,7 +10,7 @@ from types import ModuleType
 import numpy as np
 from PIL import Image
 
-from wikitools.shoot import compose, photos
+from wikitools.shoot import compose, photos, sources
 from wikitools.shoot.app import App
 from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels
 
@@ -55,6 +55,11 @@ def changed(name: str, before: dict[str, bytes]) -> bool:
     return {p.name for p in files} != before.keys() or any(differs(p, before[p.name]) for p in files)
 
 
+def prepare() -> None:
+    sources.remove_leftover_helper()
+    photos.prepare()
+
+
 def run(pages: list[str] | None = None, capture: bool = True) -> list[str]:
     """Shoots (unless capture is False) and composes the pages, all when None; returns the media whose pixels changed."""
     modules = [load_page(name) for name in pages or PAGES]
@@ -62,7 +67,7 @@ def run(pages: list[str] | None = None, capture: bool = True) -> list[str]:
     before = snapshot(names)
     if capture:
         compose.SHOTS.mkdir(parents=True, exist_ok=True)
-        with App.launch(prepare=photos.prepare) as app:
+        with App.launch(prepare=prepare) as app:
             app.idle(INDEX_TIMEOUT)
             for module in modules:
                 module.capture(app)

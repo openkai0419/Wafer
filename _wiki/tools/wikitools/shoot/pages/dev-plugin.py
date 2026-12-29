@@ -26,7 +26,6 @@ PICKED = [(225, 65), (278, 65), (353, 65)]  # CSS px of the window: the files th
 # the first row
 RIGHT_CLICK = (228, 84)  # on the first of them, low enough for the menu to leave the row in sight
 LOG_SIZE = (1040, 420)  # the Log's window on the screen, frame included
-NOTICE_TIMEOUT = 5.0  # s for the notice to show after the click
 TOAST = 3.5  # s an info toast stays, and a little more
 FPS, FIRST, MOVE, RING, OPENED, STEP, LAST = 30, 1.2, 0.6, 0.18, 0.6, 0.5, 2.5  # s: the first picture, a move of the mouse, a click's ring, a menu just opened, a file selected, the result
 KEY_LIT = 0.3  # s Ctrl shows held before its click
@@ -90,11 +89,7 @@ def run(app: App, menu: str, name: str) -> list[list]:
     """The command clicked in the shot `menu` of its open menu: the notice it shows, as a layer."""
     before = app.open_windows()
     app.mouse(scenes.MENU, *scenes.middle(scenes.menu_item(menu, MENUS[-1])))  # a row of the menu, not an action
-    deadline = time.monotonic() + NOTICE_TIMEOUT
-    while not (notice := scenes.popups(app, name, "Toast", before)):
-        if time.monotonic() > deadline:
-            raise RuntimeError(f"{name}: the click on {MENUS[-1]} showed no notice")
-        time.sleep(0.2)
+    notice = scenes.notice(app, name, before)
     app.close_menus()
     return notice
 

@@ -1,6 +1,6 @@
 """What a page's shots need beside the photos, put in the shooting profile for them alone: a second source folder, animated
 pictures and an archive made from the photos, a plugin turned off, a plugin of the shoot's own that drops a file on a panel,
-folds the sections of the MetaViewer and marks files, and the icon that Windows itself gives a ZIP file."""
+folds the sections of the MetaViewer and marks files, and the icon that Windows itself gives a ZIP file. For a plugin that is off at first and collects, see apart."""
 
 import json
 import math
@@ -159,11 +159,21 @@ class ShootZipIcon(BaseSingletonCollector):
 '''
 
 
+def helper_folder() -> Path:
+    return Path(get_plugin_dir()) / HELPER
+
+
+def remove_leftover_helper() -> None:
+    """Deletes the helper a killed shoot left: every Wafer of this checkout would load it, and helper() could not make it."""
+    if helper_folder().exists():
+        shutil.rmtree(helper_folder())
+
+
 @contextmanager
 def helper(app: App, **modules: str) -> Iterator[None]:
     """Wafer started again with the commands of HELPER_CODE (shoot.drop...) and the code of `modules`, and once more without them
     at the end."""
-    folder = Path(get_plugin_dir()) / HELPER
+    folder = helper_folder()
     folder.mkdir()
     try:
         for name, code in {"commands": HELPER_CODE, **modules}.items():
@@ -186,7 +196,7 @@ def section_shot(app: App, name: str, file: Path, title: str) -> None:
     app.go("shoot.only_section")
 
 
-def section(data: dict) -> tuple:
+def section_box(data: dict) -> tuple:
     """The unfolded section of a section_shot's record (CSS px of the window), as far as the MetaViewer shows it."""
     _, top, _, height, _ = data["MetaViewerWidget"][0]
     x, y, w, h = next(b for b in data["collapsibleCard"] if b[3] >= FOLDED)[:4]

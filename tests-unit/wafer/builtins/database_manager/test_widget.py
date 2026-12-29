@@ -287,6 +287,63 @@ class TestDatabaseManagerWidget:
         sources = dlg._detail_widget._source_list
         assert "/src/more" in [sources.item(i).text() for i in range(sources.count())]
 
+    def test_first_shown_it_reads_what_changed_since_it_was_made(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert [ignored.item(i).text() for i in range(ignored.count())] == [normalize_path("/src/del_me/skip")]
+
+    def test_save_keeps_a_folder_added_elsewhere_while_the_panel_is_open(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        db = SettingDB(str(tmp_path / "del_me.db"))
+        before = db.get_all_parent_folders()
+        db.add_parent_folder("/src/there")
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/here")
+
+        dlg._on_save()
+
+        saved = {*before, normalize_path("/src/there"), normalize_path("/src/here")}
+        sources = dlg._detail_widget._source_list
+        assert set(db.get_all_parent_folders()) == saved
+        assert {sources.item(i).text() for i in range(sources.count())} == saved
+        assert not dlg.has_changes()
+
+    def test_what_is_edited_while_it_reads_again_is_kept(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+        landing = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Dispatcher.invoke", lambda self, fn: landing.append(fn))
+        dlg.show()
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+
+        for fn in landing:
+            fn()
+
+        sources = dlg._detail_widget._source_list
+        assert landing and "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+
+    def test_shown_again_it_reads_the_databases_off_the_main_thread(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+        waiting = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Dispatcher.post", lambda self, fn, **kw: waiting.append(fn))
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert ignored.count() == 0
+        for fn in waiting:
+            fn()
+        assert ignored.count() == 1
+
     def test_delete_failure_is_reported(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
         warnings = []
@@ -636,7 +693,7 @@ class TestDatabaseDetailWidget:
 
         initial = {"test": ([], [], [])}
         changed = widget.commit(initial)
-        assert changed == ["test"]
+        assert list(changed) == ["test"]
         assert len(sdb.get_all_parent_folders()) == 1
 
     def test_commit_skips_database_that_no_longer_exists(self, qtbot, tmp_path, monkeypatch):
@@ -648,7 +705,7 @@ class TestDatabaseDetailWidget:
         qtbot.addWidget(widget)
         widget._buffers["gone"] = (["/src"], [], [])
 
-        assert widget.commit({}) == []
+        assert widget.commit({}) == {}
         assert not (tmp_path / "gone.db").exists()
 
     def test_commit_skips_unchanged(self, qtbot, tmp_path, monkeypatch):
@@ -669,7 +726,7 @@ class TestDatabaseDetailWidget:
 
         initial = {"test": ([src], [], [])}
         changed = widget.commit(initial)
-        assert changed == []
+        assert changed == {}
 
     def test_buffer_preserved_across_db_switch(self, qtbot, tmp_path, monkeypatch):
         sdb_path_a = str(tmp_path / "db_a.db")

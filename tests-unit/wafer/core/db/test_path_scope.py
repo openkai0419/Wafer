@@ -59,9 +59,9 @@ def test_compile_ignore_patterns_empty_returns_none():
 
 def make_setting_db(tmp_path, name, roots, ignore_folders=(), ignore_patterns=()):
     db = SettingDB(str(tmp_path / f"{name}.db"))
-    db.sync_parent_folders(roots)
-    db.sync_ignore_folders(ignore_folders)
-    db.sync_ignore_patterns(ignore_patterns)
+    db.sync_parent_folders([], roots)
+    db.sync_ignore_folders([], ignore_folders)
+    db.sync_ignore_patterns([], ignore_patterns)
 
 
 @pytest.fixture

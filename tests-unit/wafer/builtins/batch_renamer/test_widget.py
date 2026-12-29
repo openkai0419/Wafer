@@ -448,6 +448,24 @@ class TestRenameStaysOpen:
 
     @patch.object(BatchRenameWidget, "_load_metadata")
     @patch(RENAME)
+    def test_the_selected_files_stay_selected_after_they_are_renamed(self, mock_rename, mock_init, qtbot, tmp_files):
+        dlg = BatchRenameWidget()
+        qtbot.addWidget(dlg)
+        dlg.set_files(tmp_files)
+        qtbot.waitUntil(lambda: len(dlg._results) == 3, timeout=5000)
+        dlg._select_rows([0, 1], 0)
+        pairs = [(old, old.parent / name) for old, name in zip(tmp_files[:2], ("z.jpg", "y.jpg"), strict=True)]
+        mock_rename.return_value = [_ok_result(old, new) for old, new in pairs]
+
+        dlg._do_rename(pairs)
+
+        qtbot.waitUntil(lambda: [p.name for p in dlg._row_paths] == ["z.jpg", "y.jpg", "c.jpg"], timeout=5000)
+        assert dlg._selected_rows(dlg._orig_view) == [0, 1]
+        assert dlg._selected_row == 0
+        dlg.close()
+
+    @patch.object(BatchRenameWidget, "_load_metadata")
+    @patch(RENAME)
     def test_reset_preserves_source_defaults(self, mock_rename, mock_init, qtbot, tmp_files):
         from wafer.builtins.rename_sources import RandomSource
 

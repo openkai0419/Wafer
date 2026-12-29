@@ -1,6 +1,6 @@
 import pytest
 
-from wafer.app.webui import instance
+from wafer.app.webui import instance, state
 from wafer.app.webui.instance import WebUILock, activate_webui_window, claim_webui, replace_webui, restore_webui
 from wafer.core.platform import window_lock
 from wafer.core.store.workspace import WorkspaceStore
@@ -8,7 +8,8 @@ from wafer.core.store.workspace import WorkspaceStore
 
 @pytest.fixture(autouse=True)
 def lock_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(instance, "resolve_temp_path", lambda name: str(tmp_path / name))
+    for module in (instance, state):
+        monkeypatch.setattr(module, "resolve_temp_path", lambda name: str(tmp_path / name))
     monkeypatch.setattr(window_lock, "sleep", lambda seconds: None)
 
 
@@ -52,6 +53,25 @@ def test_claim_webui_takes_a_free_lock(activated):
         assert activated == []
     finally:
         lock.release()
+
+
+def test_claim_webui_forgets_the_url_of_the_last_run(activated):
+    state.write_state("http://127.0.0.1:8787")
+    lock = claim_webui()
+    try:
+        assert state.read_url() == ""
+    finally:
+        lock.release()
+
+
+def test_claim_webui_keeps_the_url_of_the_running_webui(activated):
+    held = WebUILock.acquire()
+    state.write_state("http://127.0.0.1:8787")
+    try:
+        assert claim_webui() is None
+        assert state.read_url() == "http://127.0.0.1:8787"
+    finally:
+        held.release()
 
 
 def test_claim_webui_brings_the_running_window_forward(activated):

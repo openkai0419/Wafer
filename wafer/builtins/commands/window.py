@@ -149,11 +149,13 @@ def start_webui(ctx=None):
 def open_webui_browser(ctx=None):
     from ...app.webui.state import read_url
 
-    url = read_url() if WebUILock.is_open() else ""
-    if not url:
-        Notifier.info(t("WebUI is not running"))
+    is_open = WebUILock.is_open()
+    url = read_url() if is_open else ""
+    if url:
+        webbrowser.open(url)
         return
-    webbrowser.open(url)
+    starting = is_open or bool(AppProcess.get_by_args_subset("--webui"))
+    Notifier.info(t("WebUI is starting") if starting else t("WebUI is not running"))
 
 
 def _debug_tooling_available():

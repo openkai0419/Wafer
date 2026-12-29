@@ -12,11 +12,11 @@ from ...core.common.paths import (
 )
 from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
-from ...core.db.setting_db import SettingDB
+from ...core.db.setting_db import SettingDB, read_folder_settings
 from ...core.db.db_utils import delete_database_files
 from ..commands.database import create_database, database_name_problem, delete_database
 from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
-from ...qt.common.dispatcher import Dispatcher
+from ...qt.common.dispatcher import CancelSlot, Dispatcher
 from ...qt.common.icon_engine import themed_icon
 from ...qt.common.thread import utility_pool
 from ...plugin.panel.base import BasePanelPlugin
@@ -115,7 +115,8 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         super().__init__(parent)
         self.setStyleSheet(_build_stylesheet())
 
-        self._dispatcher = Dispatcher(utility_pool)
+        self._dispatcher = Dispatcher(utility_pool, parent=self)
+        self._reread_slot = CancelSlot()
         self._initial_paths: dict[str, tuple[list[str], list[str], list[str]]] = {}
         self._did_auto_select_current_db = False
         self._deleted_db_names: set[str] = set()
@@ -206,17 +207,25 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if not self._did_auto_select_current_db:
             self._did_auto_select_current_db = True
             self._select_current_db()
-        elif not self.has_changes():  # closed, the panel lives on: the Folder Tree may have added or ignored folders since
-            self._refresh_db_list()
-            self._reread()
+        self._reread()  # hidden, the panel lives on: the Folder Tree may have added or ignored folders since
 
     def _reread(self):
-        """The lists as the databases hold them now."""
-        self._snapshot_all()
-        self._detail_widget.reset(self._initial_paths)
-        current = self._db_list.currentItem()
-        if current:
-            self._detail_widget.load(current.text())
+        """Reads the databases in the background, then shows what changed; edits not saved stay as they are."""
+        cancel = self._reread_slot.renew()
+
+        def task():
+            paths = {name: read_folder_settings(setting_db_path(name)) for name in list_setting_db_names()}
+            self._dispatcher.invoke(lambda: cancel.is_cancelled() or self._show_reread(paths))
+
+        self._dispatcher.post(task, cancel=cancel)
+
+    def _show_reread(self, paths: dict[str, tuple[list[str], list[str], list[str]]]):
+        paths = {name: lists for name, lists in paths.items() if name not in self._deleted_db_names}
+        if self.has_changes() or paths == self._initial_paths:
+            return
+        self._initial_paths = paths
+        self._detail_widget.reset(paths)
+        self._fill_db_list(list(paths))
 
     def _select_current_db(self):
         name = getattr(InstanceRegistry.instance().get_host_window(), "database_name", None)
@@ -250,18 +259,15 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         self._initial_paths.clear()
         for i in range(self._db_list.count()):
             name = self._db_list.item(i).text()
-            sdb = SettingDB(setting_db_path(name))
-            self._initial_paths[name] = (
-                list(sdb.get_all_parent_folders()),
-                list(sdb.get_all_ignore_folders()),
-                list(sdb.get_all_ignore_patterns()),
-            )
+            self._initial_paths[name] = SettingDB(setting_db_path(name)).get_all_folder_settings()
 
     def _refresh_db_list(self):
+        self._fill_db_list([name for name in list_setting_db_names() if name not in self._deleted_db_names])
+
+    def _fill_db_list(self, names: list[str]):
         current = self._db_list.currentItem()
         current_name = current.text() if current else None
         self._db_list.clear()
-        names = [name for name in list_setting_db_names() if name not in self._deleted_db_names]
         for name in names:
             self._db_list.addItem(name)
         if current_name and current_name in names:
@@ -302,6 +308,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
                 items = self._db_list.findItems(text, QtCore.Qt.MatchExactly)
                 if items:
                     self._db_list.setCurrentItem(items[0])
+                self._reread()  # one begun before the database was made does not know it
 
             self._dispatcher.invoke(_on_done)
 
@@ -358,6 +365,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             Notifier.info(t("No changes to save"))
             return
         changed = self._detail_widget.commit(self._initial_paths)
+        self._initial_paths.update(changed)
         from ...qt.commands.binding.instance_registry import InstanceRegistry
 
         node = InstanceRegistry.instance().resolve_node()
@@ -522,10 +530,11 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
                 return True
         return False
 
-    def commit(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]) -> list[str]:
+    def commit(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]) -> dict[str, tuple[list[str], list[str], list[str]]]:
+        """Writes what was changed since `initial_paths`; returns the lists of each database written."""
         self._save_current_to_buffer()
         existing = set(list_setting_db_names())
-        changed = []
+        changed = {}
         for name, (buf_src, buf_ign, buf_ign_patterns) in self._buffers.items():
             initial = initial_paths.get(name, ([], [], []))
             if name not in existing:
@@ -535,12 +544,12 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
                 continue
             sdb = SettingDB(setting_db_path(name))
             if buf_src != initial[0]:
-                sdb.sync_parent_folders(buf_src)
+                sdb.sync_parent_folders(initial[0], buf_src)
             if buf_ign != initial[1]:
-                sdb.sync_ignore_folders(buf_ign)
+                sdb.sync_ignore_folders(initial[1], buf_ign)
             if buf_ign_patterns != initial[2]:
-                sdb.sync_ignore_patterns(buf_ign_patterns)
-            changed.append(name)
+                sdb.sync_ignore_patterns(initial[2], buf_ign_patterns)
+            changed[name] = (list(buf_src), list(buf_ign), list(buf_ign_patterns))
         return changed
 
     def revert(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]):

@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
 from wafer.app.lifecycle import CloseReason
 from wafer.builtins.commands import window as window_commands
 from wafer.qt.commands.command.core import CommandVisibility
@@ -257,11 +258,24 @@ class TestWebUI:
         monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "http://127.0.0.1:8787")
         monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
         monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: []))
         notices = self._notices(monkeypatch)
 
         window_commands.open_webui_browser()
 
-        assert len(notices) == 1
+        assert notices == ["WebUI is not running"]
+
+    @pytest.mark.parametrize(("locked", "processes"), [(True, []), (False, [object()])])
+    def test_open_webui_browser_tells_that_the_webui_is_starting(self, monkeypatch, locked, processes):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: locked))
+        monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "")
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: processes))
+        notices = self._notices(monkeypatch)
+
+        window_commands.open_webui_browser()
+
+        assert notices == ["WebUI is starting"]
 
 
 class TestWindowRestartCommands:

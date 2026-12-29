@@ -32,7 +32,7 @@ BUILTIN_MODULES = (
     "commands.grid",
     "commands.content_viewer",
     "image_viewer.commands",
-    "commands.backend",
+    "commands.webui",
     "commands.tray_system",
     "folder_manager.commands",
     "database_manager.widget",

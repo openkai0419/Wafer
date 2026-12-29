@@ -2,8 +2,8 @@ import pytest
 from PySide6 import QtCore, QtWidgets
 
 from wafer.app.webui.settings import HOST_ALL, HOST_LOCAL, LOOPBACK_HOST_NAMES, WebUISettings
-from wafer.builtins.commands import backend
-from wafer.builtins.commands.backend import BUILTIN_ROLE, AllowedHostsEditor, builtin_host_labels
+from wafer.builtins.commands import webui
+from wafer.builtins.commands.webui import BUILTIN_ROLE, AllowedHostsEditor, builtin_host_labels
 
 
 class NoWindowCtx:
@@ -42,7 +42,7 @@ def run_dialog(monkeypatch, edit):
         return dialog.result()
 
     monkeypatch.setattr(QtWidgets.QDialog, "exec", fake_exec)
-    backend.open_settings(NoWindowCtx())
+    webui.open_settings(NoWindowCtx())
     return shown
 
 

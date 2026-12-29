@@ -5,6 +5,7 @@ from ...core.platform.foreground import activate_window
 from ...core.platform.process import AppProcess
 from ...core.platform.window_lock import WindowLock, claim_window
 from ...core.store.workspace import WorkspaceStore
+from .state import clear_state
 
 SESSION_ID = "webui"
 LOCK_FILENAME = "webui_window.lock"
@@ -47,7 +48,10 @@ def activate_webui_window() -> bool:
 
 
 def claim_webui() -> WebUILock | None:
-    return claim_window(WebUILock.acquire, activate_webui_window)
+    lock = claim_window(WebUILock.acquire, activate_webui_window)
+    if lock is not None:
+        clear_state()
+    return lock
 
 
 def restore_webui() -> None:

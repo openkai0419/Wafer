@@ -1,4 +1,4 @@
 {
- "reason": "Open WebUI が Start WebUI と Open WebUI Browser に分かれた。webui-start・structure・process.toml は新しい名前で書いてある",
- "blob": "c970fa975d9d532db1544724f0de50f53cd6f659"
+ "reason": "Open WebUI Browser は、起動の途中なら WebUI is starting と知らせる",
+ "blob": "47ed75caced85a76dda96ff067480beaa9529054"
 }

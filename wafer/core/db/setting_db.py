@@ -84,18 +84,13 @@ class SettingDB:
     def _normalize_entry(self, column, value):
         return normalize_path(value) if column == "path" else value.strip().replace("\\", "/")
 
-    def _sync_entries(self, table, new_values):
+    def _sync_entries(self, table, old_values, new_values):
+        """Writes only what changed from `old_values` to `new_values`: an entry added elsewhere since `old_values` was read stays."""
         column = self._validate_table(table)
-        norm_values = {self._normalize_entry(column, v) for v in new_values if v and v.strip()}
+        old, new = ({self._normalize_entry(column, v) for v in values if v and v.strip()} for values in (old_values, new_values))
         with self._conn() as con:
-            current = {row[0] for row in con.execute(f"SELECT {column} FROM {table}")}
-            to_add = norm_values - current
-            to_remove = current - norm_values
-            if to_add:
-                con.executemany(f"INSERT OR IGNORE INTO {table}({column}) VALUES (?)", ((v,) for v in to_add))
-            if to_remove:
-                con.executemany(f"DELETE FROM {table} WHERE {column} = ?", ((v,) for v in to_remove))
-        return {"added": list(to_add), "removed": list(to_remove)}
+            con.executemany(f"INSERT OR IGNORE INTO {table}({column}) VALUES (?)", [(v,) for v in new - old])
+            con.executemany(f"DELETE FROM {table} WHERE {column} = ?", [(v,) for v in old - new])
 
     def _add_entry(self, table, value):
         column = self._validate_table(table)
@@ -126,8 +121,8 @@ class SettingDB:
             return [row[0] for row in cur.fetchall()]
 
     @profiler.profile
-    def sync_parent_folders(self, new_paths):
-        return self._sync_entries("parent_folders", new_paths)
+    def sync_parent_folders(self, old_paths, new_paths):
+        self._sync_entries("parent_folders", old_paths, new_paths)
 
     @profiler.profile
     def add_parent_folder(self, path):
@@ -145,8 +140,8 @@ class SettingDB:
         return self._get_all_entries("parent_folders")
 
     @profiler.profile
-    def sync_ignore_folders(self, new_paths):
-        return self._sync_entries("ignore_folders", new_paths)
+    def sync_ignore_folders(self, old_paths, new_paths):
+        self._sync_entries("ignore_folders", old_paths, new_paths)
 
     @profiler.profile
     def add_ignore_folder(self, path):
@@ -161,8 +156,8 @@ class SettingDB:
         return self._get_all_entries("ignore_folders")
 
     @profiler.profile
-    def sync_ignore_patterns(self, new_patterns):
-        return self._sync_entries("ignore_patterns", new_patterns)
+    def sync_ignore_patterns(self, old_patterns, new_patterns):
+        self._sync_entries("ignore_patterns", old_patterns, new_patterns)
 
     @profiler.profile
     def add_ignore_pattern(self, pattern):

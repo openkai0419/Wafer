@@ -6,7 +6,7 @@ from ..core.logs import AppLogger
 from ..core.profiling import profiler
 from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
-# Between the menus of a menu path on the screens (Widgets › Video), as the wiki writes menu paths; NAME keeps "/"
+# Between the menus of a menu path on the screens (Widgets › Video); NAME keeps "/"
 MENU_PATH_DISPLAY_SEPARATOR = " › "  # noqa: RUF001
 
 
@@ -14,9 +14,8 @@ class PluginBase:
     NAME: str = ""
     # The name the screens show (display_name); empty shows NAME
     DISPLAY_NAME: str = ""
-    # What tells the plugin's Plugin Manager row from another of its kind in its extension under the same NAME (two menu groups
-    # filling one menu, TITLE "Grid" and "Viewer"), shown in brackets after the name (plugin_title); only that row and the
-    # wiki's frame of the plugin show it, and the wiki takes it off again to find the menu (wikitools.lists.plugin_menu)
+    # Shown in brackets after the name in the Plugin Manager (plugin_title); set it when two plugins of one kind in your
+    # extension share a NAME (two menu groups that fill one menu: TITLE "Grid" and "Viewer")
     TITLE: str = ""
     PRIORITY: int = 0
     SCOPE: str = "viewer"

@@ -9,7 +9,7 @@ lead: WebUI を起動すると、ブラウザでソースフォルダのファ�
 
 2. メニューの [**Process › Open WebUI Browser**](commands-process.md#webui.open_browser) を選択する
 
-    ※ WebUI を起動していないときは、ブラウザは開きません。Viewer のメニューから選んだときは、**WebUI is not running** と表示されます。
+    ※ WebUI を起動していないときは、ブラウザは開きません。Viewer のメニューから選んだときは、**WebUI is not running** と表示されます。**WebUI is starting** と表示されたときは、少し待ってからもう一度選択してください。
 
 ブラウザに WebUI の画面が表示されます。
 

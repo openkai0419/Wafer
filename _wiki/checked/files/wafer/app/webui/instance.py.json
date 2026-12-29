@@ -1,4 +1,4 @@
 {
- "reason": "起動でブラウザを開かなくなった。webui-start はこの動きで書いてある",
- "blob": "e22f55667f47390ce4555a3b2f6d2de8074e8a47"
+ "reason": "ロックを取ったときに、前のアドレスを消す",
+ "blob": "ea2f752609c27e144eefc681dc68a9ada7d14c9f"
 }

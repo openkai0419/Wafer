@@ -946,8 +946,9 @@ class BatchRenameWidget(QtWidgets.QWidget):
     def _apply_refresh_done(self, results, paths, regex_errors, auto_size=True):
         keys = [file_key(p) for p in paths]
         same_rows = keys == self._row_keys
-        selected = {self._row_keys[r] for r in self._selected_rows(self._orig_view)}
-        anchor = self._row_keys[self._selected_row] if 0 <= self._selected_row < len(self._row_keys) else None
+        current_keys = [self._row_renames.get(key, key) for key in self._row_keys]
+        selected = {current_keys[r] for r in self._selected_rows(self._orig_view)}
+        anchor = current_keys[self._selected_row] if 0 <= self._selected_row < len(current_keys) else None
         self._applying = True
         try:
             self._row_renames = {}

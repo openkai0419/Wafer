@@ -1,6 +1,6 @@
 {
- "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "reason": "変わったのは Open WebUI Browser だけで、このページのコマンドは変わらない",
  "files": {
-  "wafer/builtins/commands/window.py": "c970fa975d9d532db1544724f0de50f53cd6f659"
+  "wafer/builtins/commands/window.py": "47ed75caced85a76dda96ff067480beaa9529054"
  }
 }

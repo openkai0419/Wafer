@@ -7,8 +7,9 @@ from ..profiling import profiler
 from ..logs import AppLogger
 from .db_utils import connect_with_retry, open_readonly
 
+SOURCE_FOLDERS_TABLE = "parent_folders"
 _ENTRY_TABLE_COLUMNS = {
-    "parent_folders": "path",
+    SOURCE_FOLDERS_TABLE: "path",
     "ignore_folders": "path",
     "ignore_patterns": "pattern",
 }
@@ -56,8 +57,8 @@ class SettingDB:
     @profiler.profile
     def _ensure_schema(self):
         with self._conn() as con:
-            con.execute("""
-                CREATE TABLE IF NOT EXISTS parent_folders (
+            con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {SOURCE_FOLDERS_TABLE} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     path TEXT NOT NULL UNIQUE
                 );
@@ -129,22 +130,22 @@ class SettingDB:
 
     @profiler.profile
     def apply_source_folder_changes(self, old_paths, new_paths):
-        self._apply_entry_changes("parent_folders", old_paths, new_paths)
+        self._apply_entry_changes(SOURCE_FOLDERS_TABLE, old_paths, new_paths)
 
     @profiler.profile
     def add_source_folder(self, path):
         if not profile_allows_folder(path):
             AppLogger.warning(f"Source folder refused outside the debug profile sample data: {path}")
             return False
-        return self._add_entry("parent_folders", path)
+        return self._add_entry(SOURCE_FOLDERS_TABLE, path)
 
     @profiler.profile
     def remove_source_folder(self, path):
-        return self._remove_entry("parent_folders", path)
+        return self._remove_entry(SOURCE_FOLDERS_TABLE, path)
 
     @profiler.profile
     def get_all_source_folders(self):
-        return self._get_all_entries("parent_folders")
+        return self._get_all_entries(SOURCE_FOLDERS_TABLE)
 
     @profiler.profile
     def apply_ignore_folder_changes(self, old_paths, new_paths):
@@ -222,7 +223,7 @@ class SettingDB:
 def read_folder_settings(db_path) -> FolderLists:
     con = open_readonly(db_path)
     try:
-        source_folders = [row[0] for row in con.execute("SELECT path FROM parent_folders ORDER BY id ASC")]
+        source_folders = [row[0] for row in con.execute(f"SELECT path FROM {SOURCE_FOLDERS_TABLE} ORDER BY id ASC")]
         ignore_folders = [row[0] for row in con.execute("SELECT path FROM ignore_folders ORDER BY id ASC")]
         ignore_patterns = [row[0] for row in con.execute("SELECT pattern FROM ignore_patterns ORDER BY id ASC")]
     finally:

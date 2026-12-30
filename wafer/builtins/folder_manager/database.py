@@ -15,8 +15,8 @@ class FolderSettings:
     ignore_pattern_re: re.Pattern[str] | None
 
 
-def read_folder_settings(name: str) -> FolderSettings:
-    path = setting_db_path(name)
+def load_folder_settings(db_name: str) -> FolderSettings:
+    path = setting_db_path(db_name)
     if not os.path.exists(path):
         return FolderSettings([], set(), None)
     source_folders, ignores, patterns = setting_db.read_folder_settings(path)

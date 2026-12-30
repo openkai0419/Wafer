@@ -230,7 +230,7 @@ def test_context_menu_separates_disk_files_from_each_rule_with_a_query(qtbot, tm
     assert items[items.index(":FolderTree") + 1] == "Files in Folder/:All files on disk"
     disk = items.index("Files in Folder/:All files on disk")
     assert items[disk + 1 : disk + 5] == DISK_ROWS
-    assert not any("ignore" in str(i) or "remove_from_view" in str(i) for i in items)
+    assert not any("ignore" in str(i) or "remove_source_folder" in str(i) for i in items)
     header, *rows = [i for i in items if not isinstance(i, str)]
     assert items[items.index(header) - 1] == "Files in Folder/-"
     assert items.index(header) > disk + 4

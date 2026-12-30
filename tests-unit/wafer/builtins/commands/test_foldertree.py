@@ -20,7 +20,7 @@ from wafer.builtins.commands.foldertree import (
     _ctx_normalized_paths,
     next_folder,
     parent_folder,
-    remove_from_view,
+    remove_source_folder,
     ignore_folder,
     show_context_menu,
 )
@@ -92,7 +92,7 @@ class _FakeTree(QtWidgets.QWidget):
         return self._root
 
 
-def test_remove_from_view_nonexistent_root(tmp_path, qtbot, monkeypatch):
+def test_remove_source_folder_nonexistent_root(tmp_path, qtbot, monkeypatch):
     missing = normalize_path(str(tmp_path / "gone"))
     tree = _FakeTree(roots={missing})
     qtbot.addWidget(tree)
@@ -101,7 +101,7 @@ def test_remove_from_view_nonexistent_root(tmp_path, qtbot, monkeypatch):
         staticmethod(lambda *a, **kw: "Remove"),
     )
     ctx = _ctx(path=str(tmp_path / "gone"), widget=tree)
-    remove_from_view(ctx)
+    remove_source_folder(ctx)
     assert missing in tree._removed
     assert missing in tree._root.setting_db.removed
 
@@ -398,7 +398,7 @@ def test_folder_menu_sections_follow_the_viewer_menu(tmp_path):
     assert list(sections) == ["File", "Selection", "FolderTree"]
     assert "file.cut" in sections["File"] and "file.select_path" in sections["Selection"]
     assert sections["FolderTree"] == ["Files in Folder/:All files on disk", *[f"Files in Folder/ft.files.{key}" for key in ("cut_direct", "copy_direct", "cut_all", "copy_all")]]
-    assert all("ignore" not in str(i) and "remove_from_view" not in str(i) for items in sections.values() for i in items)
+    assert all("ignore" not in str(i) and "remove_source_folder" not in str(i) for items in sections.values() for i in items)
 
 
 def test_folder_menu_sections_offer_only_copy_path_for_a_missing_folder(tmp_path):
@@ -431,11 +431,11 @@ def test_context_menu_puts_folder_tree_items_last_and_exclude_apart(qtbot, tmp_p
     assert [getattr(i, "path", i) for i in items[exclude + 1 :]] == ["inline.folder.ignore"]
 
 
-def test_context_menu_on_a_root_offers_remove_from_view_under_exclude(qtbot, tmp_path, monkeypatch):
+def test_context_menu_on_a_root_offers_remove_source_folder_under_exclude(qtbot, tmp_path, monkeypatch):
     path = normalize_path(str(tmp_path))
     items = capture_folder_menu(qtbot, monkeypatch, path, roots={path})
     assert items[-3:-1] == ["-", ":Exclude"]
-    assert items[-1].path == "inline.folder.remove_from_view"
+    assert items[-1].path == "inline.folder.remove_source_folder"
     assert not any(getattr(i, "path", "") == "inline.folder.ignore" for i in items)
 
 

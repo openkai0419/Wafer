@@ -1017,8 +1017,8 @@ class BatchRenameWidget(QtWidgets.QWidget):
             self._set_status(f"✓ {len(self._results)} files ready", p.success)
         self._rename_btn.setEnabled(not parts and bool(self._results))
 
-    def _show_reordered(self, old_rows: list[int], select_rows: list[int] | None = None):
-        """Shows the rows in the order `old_rows` (their numbers now); `select_rows` are places in it."""
+    def _show_reordered(self, old_rows: list[int], selected_old_rows: list[int] | None = None):
+        """Shows the rows in the order `old_rows` and selects `selected_old_rows`, both by the row numbers now."""
         files = {file_key(p): p for p in self._files}
         current_keys = self._current_keys_of_shown_rows()
         remaining_old_rows = [i for i in old_rows if current_keys[i] in files]
@@ -1026,7 +1026,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         paths = [files[current_keys[i]] for i in remaining_old_rows]
         self._files = paths + [p for p in self._files if file_key(p) not in placed]
         new_row_of = {old_row: new_row for new_row, old_row in enumerate(remaining_old_rows)}
-        self._pending_select_rows = None if select_rows is None else [new_row_of[old_rows[r]] for r in select_rows if old_rows[r] in new_row_of]
+        self._pending_select_rows = None if selected_old_rows is None else [new_row_of[r] for r in selected_old_rows if r in new_row_of]
         self._reset_thumb_requests()
         self._apply_refresh_done([self._results[i] for i in remaining_old_rows], paths, self._regex_errors, auto_size=False)
         self._refresh(auto_size=False)
@@ -1043,7 +1043,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         order = rest[:insert_at] + moving + rest[insert_at:]
         if order == list(range(len(self._row_paths))):
             return
-        self._show_reordered(order, list(range(insert_at, insert_at + len(moving))))
+        self._show_reordered(order, moving)
 
     def _apply_sort(self, section_text, ascending):
         if not self._results or self._is_segment_editing():

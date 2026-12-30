@@ -1,10 +1,10 @@
 from wafer.builtins.folder_manager import database
-from wafer.builtins.folder_manager.database import initial_database, read_folder_settings
+from wafer.builtins.folder_manager.database import initial_database, load_folder_settings
 from wafer.core.common.paths import normalize_path
 from wafer.core.db.setting_db import SettingDB
 
 
-def test_read_folder_settings_normalises_roots_and_compiles_patterns(tmp_path, monkeypatch):
+def test_load_folder_settings_normalises_roots_and_compiles_patterns(tmp_path, monkeypatch):
     db_file = tmp_path / "main.db"
     monkeypatch.setattr(database, "setting_db_path", lambda name: str(db_file))
     setting = SettingDB(str(db_file))
@@ -14,7 +14,7 @@ def test_read_folder_settings_normalises_roots_and_compiles_patterns(tmp_path, m
     setting.add_ignore_folder(skipped)
     setting.add_ignore_pattern("*.tmp")
 
-    result = read_folder_settings("main")
+    result = load_folder_settings("main")
 
     assert result.roots == [normalize_path(root)]
     assert result.excluded == {normalize_path(skipped)}
@@ -27,7 +27,7 @@ def test_database_without_folder_settings_gives_no_roots(tmp_path, monkeypatch):
     db_file = tmp_path / "missing.db"
     monkeypatch.setattr(database, "setting_db_path", lambda name: str(db_file))
 
-    result = read_folder_settings("missing")
+    result = load_folder_settings("missing")
 
     assert result.roots == []
     assert result.excluded == set()

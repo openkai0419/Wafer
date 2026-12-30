@@ -77,7 +77,7 @@ def served_folders(monkeypatch):
         reads.append((name, threading.current_thread()))
         return SERVED.get(name, FolderSettings([], set(), None))
 
-    monkeypatch.setattr(widget_module, "read_folder_settings", read)
+    monkeypatch.setattr(widget_module, "load_folder_settings", read)
     yield reads
     SERVED.clear()
 

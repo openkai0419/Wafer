@@ -26,7 +26,7 @@ from wafer.qt.common.thread import utility_pool
 from wafer.qt.widgets.database_box import DatabaseBox
 from wafer.qt.widgets.flow_layout import FlowLayout
 
-from .database import FolderSettings, initial_database, read_folder_settings
+from .database import FolderSettings, initial_database, load_folder_settings
 from .rule_editor import METRIC_LABELS, RuleList, tool_button
 from .rules import METRICS, HighlightRule, new_rule
 from .shared_settings import (
@@ -418,7 +418,7 @@ class FolderManagerWidget(QtWidgets.QWidget):
             return
 
         def task():
-            settings = read_folder_settings(name)
+            settings = load_folder_settings(name)
             if not token.is_cancelled():
                 self.dispatcher.invoke(lambda: self.apply_loaded_settings(token, settings))
 

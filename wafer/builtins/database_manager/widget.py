@@ -113,6 +113,14 @@ def _build_stylesheet() -> str:
     """
 
 
+def _file_id(path: str) -> int | None:
+    """Tells a file from another made later under the same name; None when there is no file to read."""
+    try:
+        return os.stat(path).st_ino
+    except OSError:
+        return None
+
+
 class DatabaseManagerWidget(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -122,7 +130,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         self._reread_slot = CancelSlot()
         self._saved_lists: dict[str, FolderLists] = {}
         self._did_auto_select_current_db = False
-        self._names_deleted_here: set[str] = set()
+        self._deleted_file_ids: dict[str, int | None] = {}  # by database deleted here; the file may not be gone yet
 
         self._db_list = QtWidgets.QListWidget()
         self._db_list.setMinimumHeight(dpix(60))
@@ -262,9 +270,8 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         self._saved_lists = {name: SettingDB(setting_db_path(name)).get_all_folder_settings() for name in list_setting_db_names()}
 
     def _names_to_show(self, db_names: Iterable[str]) -> list[str]:
-        """`db_names`, those whose files exist now, but the ones deleted here whose files are not gone yet."""
-        self._names_deleted_here.intersection_update(db_names)
-        return [name for name in db_names if name not in self._names_deleted_here]
+        """`db_names` but the ones deleted here, unless a new file was made under the name."""
+        return [n for n in db_names if n not in self._deleted_file_ids or _file_id(setting_db_path(n)) not in (None, self._deleted_file_ids[n])]
 
     def _refresh_db_list(self):
         self._fill_db_list(self._names_to_show(list_setting_db_names()))
@@ -313,7 +320,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             create_database(text)
 
             def _on_done():
-                self._names_deleted_here.discard(text)
+                self._deleted_file_ids.pop(text, None)
                 self._refresh_db_list()
                 self._saved_lists[text] = _EMPTY
                 items = self._db_list.findItems(text, QtCore.Qt.MatchExactly)
@@ -363,7 +370,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         self._refresh_db_list()
 
     def _on_deleted_here(self, db_name: str):
-        self._names_deleted_here.add(db_name)
+        self._deleted_file_ids[db_name] = _file_id(setting_db_path(db_name))
         self._drop_databases([db_name])
 
     def _drop_databases(self, db_names: list[str]):

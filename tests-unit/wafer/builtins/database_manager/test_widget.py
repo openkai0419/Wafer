@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from PySide6 import QtWidgets
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.setting_db import SettingDB
+from wafer.core.db.setting_db import SettingDB, read_folder_settings
 
 
 @pytest.fixture(autouse=True)
@@ -312,13 +312,21 @@ class TestDatabaseManagerWidget:
         assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]  # its file is still being deleted
 
         (tmp_path / "del_me.db").unlink()
-        dlg.hide()
-        dlg.show()
         SettingDB(str(tmp_path / "del_me.db")).add_source_folder("/src/again")
         dlg.hide()
         dlg.show()
 
         assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep", "del_me"]
+
+    def test_a_reread_begun_before_a_delete_does_not_list_the_database_again(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
+        read_before = {name: read_folder_settings(str(tmp_path / f"{name}.db")) for name in ("keep", "del_me")}
+        dlg._delete_database()
+        assert not (tmp_path / "del_me.db").exists()
+
+        dlg._show_reread(read_before)
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]
 
     def test_selecting_a_database_deleted_elsewhere_drops_it(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)

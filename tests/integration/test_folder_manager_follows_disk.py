@@ -49,7 +49,7 @@ def watched_panel(qtbot, tmp_path, monkeypatch):
     norm_root = normalize_path(str(root))
     node = LoopbackNode("tray")
     bridge = ViewerIpcBridge.for_updates(node)
-    monkeypatch.setattr(widget_module, "read_folder_settings", lambda name: FolderSettings([norm_root], set(), None))
+    monkeypatch.setattr(widget_module, "load_folder_settings", lambda name: FolderSettings([norm_root], set(), None))
     monkeypatch.setattr(widget_module, "query_sources", lambda db_path, entries: [])
     progress = ProgressAggregator("test", node)
     db_path = tmp_path / "test.db"

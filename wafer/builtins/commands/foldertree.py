@@ -41,7 +41,7 @@ def _ctx_root(tree):
     return w() if callable(w) else None
 
 
-def remove_from_view(ctx):
+def remove_source_folder(ctx):
     tree = _ctx_tree(ctx)
     if tree is None:
         return
@@ -230,7 +230,7 @@ def show_context_menu(ctx):
             AppLogger.warning("[FolderTree] folder_selected handler failed", exc=e)
     sections = folder_menu_sections(path)
     if hasattr(tree, "roots") and path in tree.roots:
-        sections["Exclude"] = [ActionKit.Action(path="inline.folder.remove_from_view", display="Remove from view", func=remove_from_view)]
+        sections["Exclude"] = [ActionKit.Action(path="inline.folder.remove_source_folder", display="Remove from view", func=remove_source_folder)]
     else:
         sections["Exclude"] = [ActionKit.Action(path="inline.folder.ignore", display="Ignore this folder", func=ignore_folder)]
     s = Menu.from_context(ctx)

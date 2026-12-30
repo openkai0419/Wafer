@@ -34,7 +34,7 @@ Search Panel のいちばん下の行の右の ＋ をクリックすると、�
 |---|---|---|---|
 | Text | 組み込み | いつもオン | 文字による検索。Search Panel に初めからある行 |
 | Mark | 組み込み | いつもオン | [マーク](commands-selection.md#mark)を付けたファイルの絞り込み |
-| [Datetime](extension-additional_filters.md#filter-datetime) | [additional_filters](extension-additional_filters.md) | オン | 更新日時・作成日時などの範囲による絞り込み |
+| [Datetime](extension-additional_filters.md#filter-date-range) | [additional_filters](extension-additional_filters.md) | オン | 更新日時・作成日時などの範囲による絞り込み |
 | [Regex](extension-additional_filters.md#filter-regex) | [additional_filters](extension-additional_filters.md) | オン | 正規表現による検索 |
 | [Color](extension-color.md#filter-color) | [color](extension-color.md) | オン | 使われている色による絞り込み |
 

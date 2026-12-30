@@ -10,19 +10,19 @@ additional_filters には、次の 2 つのプラグインが含まれていま�
 
 | 種類 | 名前 |
 |---|---|
-| [FilterPlugin](kind-filter.md) | [Datetime](#filter-datetime)<br>[Regex](#filter-regex) |
+| [FilterPlugin](kind-filter.md) | [Datetime](#filter-date-range)<br>[Regex](#filter-regex) |
 
 ## FilterPlugin {#filter data-alias="絞り込み 検索 条件"}
 
-### Datetime {#filter-datetime data-default="オン" data-alias="日付 日時 期間 範囲 Last Between Today modified created collected 最近 今日 今週 先月 カレンダー"}
+### Datetime {#filter-date-range data-default="オン" data-alias="日付 日時 期間 範囲 Last Between Today modified created collected 最近 今日 今週 先月 カレンダー"}
 
-#### 概要 {#filter-datetime-summary}
+#### 概要 {#filter-date-range-summary}
 
 [Search Panel](panel-search.md) に、日時で絞り込む Datetime の行を追加できるようにします。「直近 7 日」のような今日までの期間か、「2024 年 1 月 1 日から 12 月 31 日」のような日付の範囲を指定できます。
 
 ![Search Panel の ＋ から Datetime を選択し、Last を Between に変更して 2024/01/01 から 2024/12/31 を指定すると、2024 年に更新したファイルに絞り込まれるところ。最後に × で条件を消している](ext_filters_datetime)
 
-#### 追加されるもの {#filter-datetime-adds}
+#### 追加されるもの {#filter-date-range-adds}
 
 [Search Panel](panel-search.md) の ＋ のメニューに **Datetime** が加わります。選択すると Datetime の行が加わり、次の部品が左から並びます。
 
@@ -36,7 +36,7 @@ additional_filters には、次の 2 つのプラグインが含まれていま�
 
 ※ 上に Datetime の行があるときは、その行と同じ項目で始まります。
 
-#### できること {#filter-datetime-actions}
+#### できること {#filter-date-range-actions}
 
 ある期間のファイルに絞り込むときは、次のように操作します。
 

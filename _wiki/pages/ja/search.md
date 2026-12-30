@@ -62,7 +62,7 @@ lead: 収集したファイルの情報から、ファイルを検索して絞�
 1. いちばん下の行の右の ＋ をクリックする
 2. 条件の種類を選択する
 
-    ※ **Text** は文字、**Mark** は[マーク](commands-selection.md#mark)を付けたファイル、**Color** は[色](extension-color.md#filter-color)、**Datetime** は[日時](extension-additional_filters.md#filter-datetime)、**Regex** は[正規表現](extension-additional_filters.md#filter-regex)で絞り込みます。どれも、インストールしなくても使えます。
+    ※ **Text** は文字、**Mark** は[マーク](commands-selection.md#mark)を付けたファイル、**Color** は[色](extension-color.md#filter-color)、**Datetime** は[日時](extension-additional_filters.md#filter-date-range)、**Regex** は[正規表現](extension-additional_filters.md#filter-regex)で絞り込みます。どれも、インストールしなくても使えます。
 
 3. 加わった行に条件を入力する
 4. 行の左で、上の条件とのつなぎ方（**AND**・**OR**・**NOT**）を選択する

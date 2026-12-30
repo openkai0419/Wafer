@@ -75,7 +75,7 @@ lead: 条件を入力して、選択しているフォルダのファイルを�
 | **Text** | **Filter** で選択した項目（初期設定は **path**）に、入力した文字を含むファイル |
 | **Mark** | 選択した[マーク](commands-selection.md#mark)を付けたファイル |
 | [**Color**](extension-color.md#filter-color) | 指定した色に近い色が使われているファイル |
-| [**Datetime**](extension-additional_filters.md#filter-datetime) | 更新日時などが、指定した期間に入るファイル |
+| [**Datetime**](extension-additional_filters.md#filter-date-range) | 更新日時などが、指定した期間に入るファイル |
 | [**Regex**](extension-additional_filters.md#filter-regex) | 名前などが、正規表現（文字の並びを記号で表す書き方）に合うファイル |
 
 ※ 足した行は、**Filter** のチェックや歯車の設定を、上の行から引き継ぎます。入力した文字・マーク・色・期間は引き継ぎません。

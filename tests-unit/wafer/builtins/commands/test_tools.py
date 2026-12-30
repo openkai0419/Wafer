@@ -57,5 +57,6 @@ def test_wiki_opens_the_published_site_in_the_browser(monkeypatch):
     opened = []
     monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toString())))
     (command,) = [row for row in tools.HelpCommands.commands() if getattr(row, "path", None) == "help.wiki"]
+    assert command.display == "Open Wiki"
     command.func(None)
     assert opened == ["https://openkai0419.github.io/Wafer/"]

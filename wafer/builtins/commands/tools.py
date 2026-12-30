@@ -9,9 +9,8 @@ from ...qt.widgets.dialogs import BaseDialog
 from ...core.common.paths import get_resource_path, get_app_root_dir
 from ..._version import __version__
 from ...core.lang.manager import t
+from ...plugin.wiki import WIKI_URL
 from .panel import open_panel
-
-WIKI_URL = "https://openkai0419.github.io/Wafer/"
 
 
 def runtime_versions() -> list[tuple[str, str]]:
@@ -123,7 +122,7 @@ class HelpCommands(ActionKit.MenuBase):
             ":Help",
             ActionKit.Command(
                 path="help.wiki",
-                display="Wiki",
+                display="Open Wiki",
                 func=open_wiki,
             ),
             ActionKit.Command(

@@ -23,6 +23,7 @@ from ...plugin.installer import (
 )
 from ...plugin import failed_installs, installer_queue
 from ...plugin.badges import ExtensionBadge, resolve_badge, badge_sort_key
+from ...plugin.wiki import extension_wiki_url, plugin_wiki_url
 from ...qt.common.icon_engine import themed_icon
 from ...qt.common.dispatcher import Dispatcher
 from .badge_texts import badge_tooltip_text, heavy_install_confirm_text, heavy_install_title
@@ -66,8 +67,22 @@ class _InstantTooltipLabel(QtWidgets.QLabel):
         super().enterEvent(event)
 
 
+class _WikiButton(QtWidgets.QToolButton):
+    def __init__(self, url: str, parent=None):
+        super().__init__(parent)
+        self.url = url
+        icon_size = dpix(13)
+        self.setIcon(themed_icon("help", color=ThemeManager.instance().palette.text_muted))
+        self.setIconSize(QtCore.QSize(icon_size, icon_size))
+        self.setFixedSize(dpix(18), dpix(18))
+        self.setAutoRaise(True)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setToolTip(t("Open Wiki"))
+        self.clicked.connect(lambda: QtGui.QDesktopServices.openUrl(QtCore.QUrl(self.url)))
+
+
 class _PluginRow(QtWidgets.QWidget):
-    def __init__(self, registry_key: str, plugin_cls: type, checked: bool, parent=None):
+    def __init__(self, registry_key: str, plugin_cls: type, checked: bool, wiki_url: str | None = None, parent=None):
         super().__init__(parent)
         self.checkbox = QtWidgets.QCheckBox()
         self.checkbox.setChecked(checked)
@@ -106,6 +121,8 @@ class _PluginRow(QtWidgets.QWidget):
         row_layout.addWidget(tag)
         row_layout.addWidget(self.checkbox)
         row_layout.addWidget(name_label)
+        if wiki_url:
+            row_layout.addWidget(_WikiButton(wiki_url))
         row_layout.addWidget(ext_label)
 
         if registry_key == PLUGIN_KIND_PANEL:
@@ -228,6 +245,8 @@ class _ExtensionCard(QtWidgets.QFrame):
             header.addWidget(badge_label, 0, QtCore.Qt.AlignVCenter)
             self._name_label.setStyleSheet(f"font-weight: bold; font-size: {dpix(13)}px; color: {badge_color.name()};")
         header.addWidget(self._name_label, 0, QtCore.Qt.AlignVCenter)
+        if wiki_url := extension_wiki_url(folder_name):
+            header.addWidget(_WikiButton(wiki_url), 0, QtCore.Qt.AlignVCenter)
         header.addStretch()
         header.addWidget(self._install_cancel_btn)
         header.addWidget(self._status_btn)
@@ -362,7 +381,7 @@ class _ExtensionCard(QtWidgets.QFrame):
         for registry_key, plugin_cls in self._plugins:
             qualified = qualify_plugin_name(registry_key, plugin_cls)
             checked = PluginSettings.resolve_enabled(qualified, plugin_cls, enabled_overrides)
-            row = _PluginRow(registry_key, plugin_cls, checked)
+            row = _PluginRow(registry_key, plugin_cls, checked, plugin_wiki_url(self.folder_name, registry_key, plugin_cls))
             row.checkbox.stateChanged.connect(self._on_checkbox_changed)
             self._rows.append((row, qualified, plugin_cls))
             self._plugin_area.addWidget(row)

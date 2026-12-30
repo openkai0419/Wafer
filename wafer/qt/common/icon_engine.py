@@ -633,6 +633,27 @@ def _draw_layout_edit(p: QPainter, r: QRectF, color: QColor):
     p.drawLine(QPointF(vx, hy), QPointF(ir.right(), hy))
 
 
+@_register("help", padding=0.06)
+def _draw_help(p: QPainter, r: QRectF, color: QColor):
+    s = min(r.width(), r.height())
+    center = r.center()
+    pen = QPen(color, max(1.2, s * 0.09))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(center, s * 0.44, s * 0.44)
+    bowl = QRectF(center.x() - s * 0.14, center.y() - s * 0.25, s * 0.28, s * 0.28)
+    mark = QPainterPath()
+    mark.arcMoveTo(bowl, 180)
+    mark.arcTo(bowl, 180, -225)
+    mark.lineTo(QPointF(center.x(), center.y() + s * 0.09))
+    p.drawPath(mark)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+    p.drawEllipse(QPointF(center.x(), center.y() + s * 0.24), s * 0.06, s * 0.06)
+
+
 @_register("refresh", padding=0.12)
 def _draw_refresh(p: QPainter, r: QRectF, color: QColor):
     lw = max(1.5, min(r.width(), r.height()) * 0.12)

@@ -11,7 +11,7 @@ from functools import cache
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
-from wikitools.shoot.compose import MEDIA, SHOTS, THEMES, load, record
+from wikitools.shoot.compose import MEDIA, THEMES, load, record, shots
 
 LINE = 'fill="none" stroke="currentColor" stroke-width="1"'
 CAPTION = (
@@ -156,14 +156,14 @@ def explorer(name: str, path: tuple[str, ...], folders: list[str]) -> None:
     """An Explorer window at `path` (under PICKER_PLACE) showing `folders`, drawn in both themes as folder_picker draws,
     all but its list under a mosaic: it only shows that the folders are still on the PC, and nothing of a real one is drawn."""
     draw_window(name, path[-1], (*PICKER_PLACE, *path), folders, None, "", EXPLORER_SIZE)
-    x, y, w, h, _ = json.loads((SHOTS / f"{name}.json").read_text("utf-8"))["list"]
+    x, y, w, h, _ = json.loads((shots() / f"{name}.json").read_text("utf-8"))["list"]
     for theme in THEMES:
-        image = Image.open(SHOTS / f"{name}{theme}.png")
+        image = Image.open(shots() / f"{name}{theme}.png")
         keep = image.crop(box := tuple(round(v * 2) for v in (x, y, x + w, y + h)))
         blocks = image.resize((image.width // (MOSAIC * 2), image.height // (MOSAIC * 2)), Image.BOX)
         image = blocks.resize(image.size, Image.NEAREST)
         image.paste(keep, box[:2])
-        image.save(SHOTS / f"{name}{theme}.png")
+        image.save(shots() / f"{name}{theme}.png")
 
 
 def draw_window(name: str, title: str, place: tuple[str, ...], folders: list[str], chosen: str | None, foot: str, size: tuple[int, int]) -> None:
@@ -195,8 +195,8 @@ def draw_window(name: str, title: str, place: tuple[str, ...], folders: list[str
         bg, lb, line, text, faint, field, selected, accent, accent_text = PICKER_INK[theme]
         ink = f":root{{--bg:{bg};--lb:{lb};--l:{line};--t:{text};--d:{faint};--f:{field};--s:{selected};--a:{accent};--at:{accent_text}}}.cap,svg{{color:{text}}}"
         image, measured = render(f"<style>{PICKER_CSS}{ink}</style>{body}", *size, PICKER_MEASURE)
-        image.save(SHOTS / f"{name}{theme}.png")
-    (SHOTS / f"{name}.json").write_text(json.dumps(measured), "utf-8")
+        image.save(shots() / f"{name}{theme}.png")
+    (shots() / f"{name}.json").write_text(json.dumps(measured), "utf-8")
 
 
 def viewer(name: str, width_css: int, height: int | None = None) -> Image.Image:

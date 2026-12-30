@@ -7,7 +7,7 @@ from PIL import Image
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App
-from wikitools.shoot.compose import COLUMN, G, SHOTS as SHOT_DIR, Layers, Script, annotate, load, mouse_film, record
+from wikitools.shoot.compose import COLUMN, G, Layers, Script, annotate, load, mouse_film, record, shots
 from wikitools.shoot.frame import framed
 from wikitools.shoot.photos import photo
 from wikitools.shoot.webfilm import WINDOW, opened, readdress, ring, snap, webui_window
@@ -56,7 +56,7 @@ def compose() -> None:
 
 def laid(name: str, picture: Image.Image) -> str:
     """Keeps a picture to lay over the film as shots/<name>.png."""
-    picture.save(SHOT_DIR / f"{name}.png")
+    picture.save(shots() / f"{name}.png")
     return name
 
 

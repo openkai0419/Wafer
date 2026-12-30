@@ -106,6 +106,16 @@ def test_a_themed_name_with_capitals_digits_and_hyphens_has_light_variants(tmp_p
     assert found == ["media/layout_2x2-Wide-light.webp", "media/layout_2x2-Wide-light@2x.webp"]
 
 
+def test_an_empty_media_file_is_found(tmp_path):
+    picture(tmp_path / "media" / "shot.webp")
+    (tmp_path / "media" / "shot@2x.webp").write_bytes(b"")
+    assert check.check_empty_media(tmp_path) == [Finding("media", "空の画像・動画", "shot@2x.webp")]
+
+
+def test_no_media_file_is_empty():
+    assert check.check_empty_media(REPO / "_wiki") == []
+
+
 def test_the_theme_switch_renames_media_as_the_check_does():
     script = (REPO / "_wiki" / "theme" / "wiki.js").read_text("utf-8")
     assert f"/{check.LIGHT_NAME.pattern}/g" in script

@@ -33,6 +33,7 @@ JAPANESE_SUFFIX = re.compile(r"[A-Za-z)]パネル|(?<=[A-Za-z])(?<!Plugin) の�
 RULE_MENU_NAME = "アプリのメニューに無いメニュー名"
 RULE_ONE_TO_ONE = "画像が等倍でない"
 RULE_UNKNOWN_MEDIA = "載せた画像・動画が media にない"
+RULE_EMPTY_MEDIA = "空の画像・動画"
 RULE_MISSING = "一覧にあるのに目次にない"
 RULE_PRIVATE = "個人の情報が含まれている"
 RULE_BROKEN_IMAGE = "壊れた画像"
@@ -254,6 +255,11 @@ def check_media(site: Site, root: Path) -> list[Finding]:
     return found
 
 
+def check_empty_media(root: Path) -> list[Finding]:
+    """No file of media is empty: the browser opens the pages in one theme and size, so it does not meet the others."""
+    return [Finding("media", RULE_EMPTY_MEDIA, path.name) for path in sorted((root / "media").glob("*")) if not path.stat().st_size]
+
+
 def menu_paths(app: lists.AppLists) -> set[tuple[str, ...]]:
     """Every submenu and command of the app's menus, the other programs' (lists.OTHER_MENUS) included, as the path of names
     the app shows: ("Widgets", "GridViewer", "Layout")."""
@@ -355,7 +361,7 @@ def check_private(root: Path) -> list[Finding]:
         patterns.append(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])")
     found: list[Finding] = []
     lists = [path for path in sorted((root / "lists").rglob("*")) if path.suffix in (".toml", ".json")]
-    sources = [*sorted((root / "shots").glob("*.json")), *sorted((root / "pages" / "ja").glob("*.md")), *lists]
+    sources = [*sorted((root / "shots").rglob("*.json")), *sorted((root / "pages" / "ja").glob("*.md")), *lists]
     for path in sources:
         text = path.read_text("utf-8")
         for pattern in patterns:

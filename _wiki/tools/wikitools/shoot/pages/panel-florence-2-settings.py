@@ -40,7 +40,7 @@ def steps() -> None:
     widget._more_detailed_cb.setChecked(False)
     shot("fl_off")
     widget.preview_btn.click()
-    panel.window.grab().save(str(collector_panel.SHOTS / "fl_wait.png"))
+    panel.window.grab().save(str(collector_panel.shots() / "fl_wait.png"))
     panel.answered()
     shot("fl_short")
 

@@ -11,8 +11,7 @@ from itertools import pairwise
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import CALL_TIMEOUT, App, print_window, split, window_rect
-from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, video
-from wikitools.shoot.compose import SHOTS as SHOTS_DIR
+from wikitools.shoot.compose import COLUMN, G, KEY_INK, THEMES, around, click_ring, clip_frames, cursor, key_cap, load, mat, poster, record, shots, video
 from wikitools.shoot.photos import PHOTOS, VIDEO_TYPES
 
 SHOTS = ["ext_video_grid", "ext_video_viewer"]
@@ -106,7 +105,7 @@ def viewer_shots(app: App) -> None:
     time.sleep(1)
     app.shot("vview", settle=False)  # the window round the player; the film lays the clip's frames over mpv's black
     print_bar(app, "vbar_play")
-    for old in SHOTS_DIR.glob("vbar_[0-9]*"):
+    for old in shots().glob("vbar_[0-9]*"):
         old.unlink()
     app.go("vview.toggle_pause")
     app.go("vview.seek_backward")
@@ -163,7 +162,7 @@ def print_bar(app: App, name: str, **extra) -> None:
     button = min((b for b in geo["_MediaButton"] if y <= b[1] < y + h), key=lambda b: b[0])
     s = 2
     dx, dy = ox - left, oy - top
-    print_window(hwnd).crop((x * s + dx, y * s + dy, (x + w) * s + dx, (y + h) * s + dy)).save(SHOTS_DIR / f"{name}.png")
+    print_window(hwnd).crop((x * s + dx, y * s + dy, (x + w) * s + dx, (y + h) * s + dy)).save(shots() / f"{name}.png")
     app.record(name, {"bar": [x - px, y - py, w, h], "button": [button[0] - x, button[1] - y, button[2], button[3]], **extra})
     app.taken.add(name)
 
@@ -192,7 +191,7 @@ def viewer_film() -> None:
     w, h = (v * 2 for v in box[2:])
     at = (round((box[0] - ox) * 2), round((box[1] - oy) * 2))  # the player's top left in the picture, 2x px
     bars = []
-    while (SHOTS_DIR / f"vbar_{len(bars):02d}.png").is_file():
+    while (shots() / f"vbar_{len(bars):02d}.png").is_file():
         bars.append(load(f"vbar_{len(bars):02d}"))
     playing = load("vbar_play")
     bx, by = (v * 2 for v in record("vbar_play")["bar"][:2])

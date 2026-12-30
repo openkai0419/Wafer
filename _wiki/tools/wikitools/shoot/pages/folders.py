@@ -9,7 +9,7 @@ from wafer.core.common.paths import profile_data_root
 from wafer.core.db.setting_db import SettingDB
 from wikitools.shoot import photos, scenes
 from wikitools.shoot.app import CALL_TIMEOUT, DATABASE, PROFILE, App, split, windows_named
-from wikitools.shoot.compose import SHOTS as SHOT_DIR, THEMES, Dialogs, Layers, Script, annotate, around, drawn, list_row, load, mouse_film, popup_over, record
+from wikitools.shoot.compose import THEMES, Dialogs, Layers, Script, annotate, around, drawn, list_row, load, mouse_film, popup_over, record, shots
 from wikitools.shoot.frame import PICKER_WORDS, explorer, folder_picker
 
 SHOTS = ["folder_add", "collecting", "folder_out", "db_manager", "folder_db"]
@@ -367,7 +367,7 @@ def with_explorer(shot: str, x: float, y: float) -> str:
     for theme in THEMES:
         im = load(shot)
         popup_over(im, drawn("explorer", theme), round((x + EXPLORER_AT[0]) * 2), round((y + EXPLORER_AT[1]) * 2))
-        im.save(SHOT_DIR / f"{shot}_explorer{theme}.png")
+        im.save(shots() / f"{shot}_explorer{theme}.png")
     return f"{shot}_explorer"
 
 

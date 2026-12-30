@@ -14,7 +14,7 @@ from playwright.sync_api import Page, sync_playwright
 
 from wikitools.shoot import scenes
 from wikitools.shoot.app import App, top_windows
-from wikitools.shoot.compose import G, PATH_FONT, PATH_SIZE, SHOTS, THEMES, Move, click_ring, font, load, mat, poster, record, video
+from wikitools.shoot.compose import G, PATH_FONT, PATH_SIZE, THEMES, Move, click_ring, font, load, mat, poster, record, shots, video
 from wikitools.shoot.frame import TALL, phone
 
 PC = (678, 420)  # CSS px of the desktop viewport of a film: the widest the text column takes, mat included
@@ -55,16 +55,16 @@ def ring(*parts, side: float = 6) -> tuple[float, float, float, float]:
 def snap(app: App, page: Page, name: str, **parts: str) -> None:
     """shots/<name>.png of the whole viewport and shots/<name>.json: what scenes.web_record keeps, plus the boxes of `parts`
     (key: CSS selector, the first shown)."""
-    page.screenshot(path=str(SHOTS / f"{name}.png"))
+    page.screenshot(path=str(shots() / f"{name}.png"))
     data = scenes.web_record(page, page.viewport_size["width"])
     data["boxes"] = {key: box(page, selector) for key, selector in parts.items()}
-    (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+    (shots() / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
     app.taken.add(name)
 
 
 def add_box(name: str, key: str, b: dict) -> None:
     """Adds to shots/<name>.json the box of a part measured apart from snap (a row before the click selects it, a fingertip)."""
-    path = SHOTS / f"{name}.json"
+    path = shots() / f"{name}.json"
     data = json.loads(path.read_text("utf-8"))
     data["boxes"][key] = [b["x"], b["y"], b["width"], b["height"]]
     path.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
@@ -166,7 +166,7 @@ def repaint(name: str, box: tuple[float, float, float, float], text: str) -> Non
     """Writes `text` over what the part `box` (CSS px) of shots/<name>.png shows, in the part's own ground and ink."""
     s = record(name)["scale"]
     x, y, w, h = box
-    image = Image.open(SHOTS / f"{name}.png").convert("RGB")
+    image = Image.open(shots() / f"{name}.png").convert("RGB")
     inner = (round(x * s), round(y * s), round((x + w) * s), round((y + h) * s))
     colors = Counter(image.crop(inner).getdata())
     ground = colors.most_common(1)[0][0]
@@ -174,7 +174,7 @@ def repaint(name: str, box: tuple[float, float, float, float], text: str) -> Non
     draw = ImageDraw.Draw(image)
     draw.rectangle((inner[0], inner[1], inner[2] - 1, inner[3] - 1), fill=ground)
     draw.text(((x + 3) * s, (y + h / 2) * s), text, font=font(PATH_FONT, PATH_SIZE * s), fill=ink, anchor="lm")
-    image.save(SHOTS / f"{name}.png")
+    image.save(shots() / f"{name}.png")
 
 
 def readdress(name: str) -> None:

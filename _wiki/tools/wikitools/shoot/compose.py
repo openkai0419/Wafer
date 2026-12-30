@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from wikitools.shoot import pen
 
 WIKI = Path(__file__).resolve().parents[3]
-SHOTS = WIKI / "shots"
+SHOTS = WIKI / "shots"  # a folder for each page: see shots()
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
 COLUMN = 790  # CSS px: the widest film of the text column, mat included
@@ -68,10 +68,30 @@ def wrap(text: str, width: float, face: ImageFont.FreeTypeFont) -> str:
     return "\n".join(lines)
 
 
+_page = ""
+
+
+@contextmanager
+def page_shots(name: str) -> Iterator[None]:
+    """The shots written and read inside are those of the page `name`."""
+    global _page
+    before, _page = _page, name
+    shots().mkdir(parents=True, exist_ok=True)
+    try:
+        yield
+    finally:
+        _page = before
+
+
+def shots() -> Path:
+    """The folder of the page being shot or composed: pages name their shots freely, and never see each other's."""
+    return SHOTS / _page
+
+
 def load(name: str) -> Image.Image:
     """A shot with every path it recorded painted over by its neutral form, which the record holds."""
-    image = Image.open(SHOTS / f"{name}.png").convert("RGB")
-    record = SHOTS / f"{name}.json"
+    image = Image.open(shots() / f"{name}.png").convert("RGB")
+    record = shots() / f"{name}.json"
     if not record.is_file():
         return image
     data = json.loads(record.read_text("utf-8"))
@@ -88,11 +108,11 @@ def load(name: str) -> Image.Image:
 
 def drawn(name: str, theme: str) -> Image.Image:
     """A window laid over a film: a shot, or the picture of `theme` of a window drawn in both (frame.folder_picker)."""
-    return load(name + theme) if theme and (SHOTS / f"{name}{theme}.png").is_file() else load(name)
+    return load(name + theme) if theme and (shots() / f"{name}{theme}.png").is_file() else load(name)
 
 
 def record(name: str) -> dict:
-    return json.loads((SHOTS / f"{name}.json").read_text("utf-8"))
+    return json.loads((shots() / f"{name}.json").read_text("utf-8"))
 
 
 def list_row(shot: str, rows: tuple[str, ...], text: str) -> tuple:

@@ -19,7 +19,7 @@ from wafer.plugin.loader import load_plugins, shared_packages
 from wafer.qt.common.image import load_image_plugins
 
 from wikitools.shoot.app import PROFILE, REPO, SCALE_ENV, App, widgets
-from wikitools.shoot.compose import SHOTS
+from wikitools.shoot.compose import page_shots, shots
 
 SCALE = 2
 PREVIEW_TIMEOUT = 600.0  # s for the model to load and to answer for one file
@@ -31,7 +31,7 @@ OFFLINE = {"HF_HUB_OFFLINE": "1"}  # a model that is not there stops the shoot; 
 
 
 def take(app: App, page: str, last: str) -> None:
-    """Runs `steps` of the page, whose last shot is `last`, unless it ran in this shoot."""
+    """Runs `steps` of the page, whose last shot is `last`, unless it ran for this page."""
     if last in app.taken:
         return
     path = os.pathsep.join([str(REPO), str(REPO / "_wiki" / "tools"), os.environ.get("PYTHONPATH", "")])
@@ -103,11 +103,10 @@ class Panel:
 
     def shot(self, name: str, **extra) -> None:
         """shots/<name>.png and its record, as App.shot writes them."""
-        SHOTS.mkdir(parents=True, exist_ok=True)
         self.rest()
-        self.window.grab().save(str(SHOTS / f"{name}.png"))
+        self.window.grab().save(str(shots() / f"{name}.png"))
         found = widgets(qt_inspect._tree_node(self.window, DEPTH))
-        (SHOTS / f"{name}.json").write_text(json.dumps({**found, "scale": self.window.devicePixelRatioF(), **extra}, ensure_ascii=False), "utf-8")
+        (shots() / f"{name}.json").write_text(json.dumps({**found, "scale": self.window.devicePixelRatioF(), **extra}, ensure_ascii=False), "utf-8")
         AppLogger.info(f"[wiki] {name}")
 
     def box(self, widget: QtWidgets.QWidget) -> list:
@@ -122,7 +121,7 @@ def main() -> None:
     app = QtWidgets.QApplication(sys.argv)
     load_image_plugins()
     load_plugins()  # the images to preview open through the image extensions, as in Wafer
-    with shared_packages(str(REPO / "extensions")):
+    with shared_packages(str(REPO / "extensions")), page_shots(sys.argv[1]):
         importlib.import_module(f"wikitools.shoot.pages.{sys.argv[1]}").steps()
     app.processEvents()
     sys.stdout.flush()

@@ -361,6 +361,30 @@ def test_run_reports_only_changed_media(tmp_path, monkeypatch):
     assert shoot.run(["page"], capture=False) == ["changed"]
 
 
+def test_pages_that_name_their_shots_alike_do_not_see_each_others(calls, tmp_path, monkeypatch):
+    """Every page is shot before any is composed again alone: its shots are still its own."""
+    monkeypatch.setattr(compose, "SHOTS", tmp_path / "shots")
+    monkeypatch.setattr(compose, "MEDIA", tmp_path / "media")
+    monkeypatch.setattr(shoot, "prepare", lambda: None)
+    monkeypatch.setattr(App, "idle", lambda self, timeout=0: {"idle": True})
+    composed = []
+
+    def page(text: str) -> SimpleNamespace:
+        def capture(app: App) -> None:
+            if "step" in app.taken:
+                return
+            app.record("step", {"text": text})
+            app.taken.add("step")
+
+        return SimpleNamespace(SHOTS=[], capture=capture, compose=lambda: composed.append(compose.record("step")["text"]))
+
+    pages = {"search": page("search"), "metadata": page("metadata")}
+    monkeypatch.setattr(shoot, "load_page", pages.__getitem__)
+    shoot.run(["search", "metadata"])
+    shoot.run(["search"], capture=False)
+    assert composed == ["search", "metadata", "search"]
+
+
 def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
     """A button label changing in a full window is a few hundred pixels of 2 million: it still counts as a change."""
     monkeypatch.setattr(compose, "MEDIA", tmp_path)
@@ -489,7 +513,7 @@ def test_clip_frames_fit_the_player_and_start_again_after_the_last(tmp_path, mon
 
 def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkeypatch, tmp_path):
     """A submenu opens right of its menu; the Z order of the two windows changes from run to run."""
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
     rects = {1: (10, 10, 200, 400), 2: (210, 40, 500, 900), 3: (0, 0, 2000, 1300)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], 4)))
@@ -613,7 +637,7 @@ def test_widgets_records_the_paths_of_a_window_in_their_neutral_form():
 
 
 def fake_app(monkeypatch, tmp_path, tree, picture_size):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
     monkeypatch.setattr(shoot_app, "SETTLE_EVERY", 0)
     out = io.BytesIO()
     Image.new("RGB", picture_size, "gray").save(out, "PNG")
@@ -669,7 +693,7 @@ def test_shot_stops_when_two_windows_bear_its_name(calls, monkeypatch, tmp_path)
 
 
 def popups(monkeypatch, tmp_path, rects, tree):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))
     monkeypatch.setattr(shoot_app, "top_windows", lambda pid: [(h, "") for h in rects])
@@ -704,7 +728,7 @@ def test_print_popups_takes_for_each_new_window_the_menu_standing_where_it_does(
 
 
 def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_path):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS", tmp_path)
     rects = {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))

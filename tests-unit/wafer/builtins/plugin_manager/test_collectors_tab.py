@@ -58,6 +58,23 @@ class TestCollectorsTab:
         sdb = SettingDB(paths["db1"])
         assert set(sdb.get_enabled_collectors()) == {"exif", "wd14"}
 
+    def test_save_does_not_make_a_deleted_database_again(self, qtbot, tmp_path, monkeypatch):
+        monkeypatch.setattr("wafer.builtins.plugin_manager.collectors_tab.setting_db_path", lambda name: str(tmp_path / f"{name}.db"))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.collectors_tab.list_setting_db_names", lambda: sorted(p.stem for p in tmp_path.glob("*.db")))
+        _make_dbs(tmp_path, {"keep": [], "deleted": []})
+
+        from wafer.builtins.plugin_manager.collectors_tab import CollectorsTab
+
+        tab = CollectorsTab(collector_names=["exif"], parser_names=[])
+        qtbot.addWidget(tab)
+        (tmp_path / "deleted.db").unlink()
+        tab._matrix[("exif", "keep")].setChecked(True)
+
+        tab.save_to_dbs()
+
+        assert not (tmp_path / "deleted.db").exists()
+        assert SettingDB(str(tmp_path / "keep.db")).get_enabled_collectors() == ["exif"]
+
     def test_incremental_discover_preserves_state(self, qtbot, _patch_paths):
         setup, _ = _patch_paths
         setup(

@@ -313,10 +313,10 @@ class CollectorsTab(QtWidgets.QWidget):
         return [name for name in self._all_names if (cb := self._default_checks.get(name)) and cb.isChecked()]
 
     def save_to_dbs(self):
-        per_db = self.get_per_db_collectors()
-        for db, collectors in per_db.items():
-            sdb = SettingDB(setting_db_path(db))
-            sdb.set_enabled_collectors(collectors)
+        existing = set(list_setting_db_names())  # SettingDB would make a deleted database again, empty
+        for db, collectors in self.get_per_db_collectors().items():
+            if db in existing:
+                SettingDB(setting_db_path(db)).set_enabled_collectors(collectors)
 
     def save_defaults(self):
         from ...plugin.settings import PluginSettings

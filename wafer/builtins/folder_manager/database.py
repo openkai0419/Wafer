@@ -19,9 +19,9 @@ def read_folder_settings(name: str) -> FolderSettings:
     path = setting_db_path(name)
     if not os.path.exists(path):
         return FolderSettings([], set(), None)
-    parents, ignores, patterns = setting_db.read_folder_settings(path)
+    source_folders, ignores, patterns = setting_db.read_folder_settings(path)
     return FolderSettings(
-        roots=[normalize_path(p) for p in parents],
+        roots=[normalize_path(p) for p in source_folders],
         excluded={normalize_path(p) for p in ignores},
         ignore_pattern_re=compile_ignore_patterns(patterns),
     )

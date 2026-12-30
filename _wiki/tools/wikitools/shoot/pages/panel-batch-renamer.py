@@ -65,8 +65,8 @@ def capture(app: App) -> None:
         return
     app.stop()
     files()
-    settings().remove_parent_folder(str(TRIP))  # left by a shoot that was stopped
-    if not settings().add_parent_folder(str(TRIP)):
+    settings().remove_source_folder(str(TRIP))  # left by a shoot that was stopped
+    if not settings().add_source_folder(str(TRIP)):
         raise RuntimeError(f"could not add {TRIP}")
     try:
         app.start(app.scale)
@@ -80,7 +80,7 @@ def capture(app: App) -> None:
         ordering(app)
         running(app)  # last: it renames the files
     finally:  # the Viewer last: the shots may have stopped because it hangs
-        settings().remove_parent_folder(str(TRIP))
+        settings().remove_source_folder(str(TRIP))
         shutil.rmtree(TRIP, ignore_errors=True)
         app.close_menus()
         scenes.shut_window(app, TITLE, "setting.batch_renamer")

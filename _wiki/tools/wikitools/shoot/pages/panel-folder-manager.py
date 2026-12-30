@@ -72,8 +72,8 @@ def capture(app: App) -> None:
     app.stop()
     files()
     first_use()
-    settings().remove_parent_folder(str(ARCHIVE))  # left by a shoot that was stopped
-    if not settings().add_parent_folder(str(ARCHIVE)):
+    settings().remove_source_folder(str(ARCHIVE))  # left by a shoot that was stopped
+    if not settings().add_source_folder(str(ARCHIVE)):
         raise RuntimeError(f"could not add {ARCHIVE}")
     try:
         app.start(app.scale)
@@ -85,7 +85,7 @@ def capture(app: App) -> None:
         syncing(app)
         scenes.shut_window(app, TITLE, COMMAND)
     finally:  # the Viewer is asked for nothing before its restart: the shots may have stopped because it hangs
-        settings().remove_parent_folder(str(ARCHIVE))
+        settings().remove_source_folder(str(ARCHIVE))
         app.stop()
         first_use()
         shutil.rmtree(ARCHIVE, ignore_errors=True)

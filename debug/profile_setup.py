@@ -149,9 +149,9 @@ def _data_db_path(profile: str, database: str = SAMPLE_DB_NAME) -> Path:
     return profile_data_root(profile) / "data" / f"{database}.db"
 
 
-def _add_parent_folder(settings: SettingDB, folder: Path) -> None:
-    if not settings.add_parent_folder(str(folder)):
-        raise RuntimeError(f"Could not register {folder} as a parent folder of {settings.db_name}")
+def _add_source_folder(settings: SettingDB, folder: Path) -> None:
+    if not settings.add_source_folder(str(folder)):
+        raise RuntimeError(f"Could not register {folder} as a source folder of {settings.db_name}")
 
 
 def _sample_scope_rules(sample: Path) -> tuple[list[Path], list[str], list[str]]:
@@ -202,7 +202,7 @@ def sample_db_setup(root: Path) -> None:
     roots, ignored_folders, ignored_patterns = _sample_scope_rules(sample)
     settings = SettingDB(str(db_path))
     for folder in roots:
-        _add_parent_folder(settings, folder)
+        _add_source_folder(settings, folder)
     for folder in ignored_folders:
         settings.add_ignore_folder(folder)
     for pattern in ignored_patterns:
@@ -417,7 +417,7 @@ def _prepare_scratch(profile: str, staging: Path) -> None:
     images = scratch_images(sample)
     for image in images:
         shutil.copy2(image, staged_scratch / image.name)
-    _add_parent_folder(SettingDB(str(settings_db_path(staging))), scratch)
+    _add_source_folder(SettingDB(str(settings_db_path(staging))), scratch)
     if images:
         AppLogger.info(f"{profile}: copied {len(images)} sample images into {scratch}")
     else:

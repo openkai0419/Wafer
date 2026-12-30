@@ -34,15 +34,15 @@ FPS, FIRST, MOVE, RING, OPENED, STEP, PER_KEY, LAST = 30, 1.2, 0.6, 0.18, 0.5, 1
 def source(app: App, folder: Path) -> Iterator[None]:
     """`folder`, which the caller filled, as a source folder beside the photos while Wafer runs; then taken off and deleted."""
     app.stop()
-    settings().remove_parent_folder(str(folder))  # left by a shoot that was stopped
-    if not settings().add_parent_folder(str(folder)):
+    settings().remove_source_folder(str(folder))  # left by a shoot that was stopped
+    if not settings().add_source_folder(str(folder)):
         raise RuntimeError(f"could not add {folder}")
     try:
         app.start(app.scale)
         app.idle()
         yield
     finally:  # the Viewer last: the shots may have stopped because it hangs
-        settings().remove_parent_folder(str(folder))
+        settings().remove_source_folder(str(folder))
         shutil.rmtree(folder, ignore_errors=True)
         app.close_menus()
 

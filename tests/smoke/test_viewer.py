@@ -114,7 +114,7 @@ def smoke_env(tmp_path):
     setting_db_path = str(tmp_path / "dirs" / "smoketest.db")
     (tmp_path / "dirs").mkdir(parents=True, exist_ok=True)
     sdb = SettingDB(setting_db_path)
-    sdb.add_parent_folder(img_dir)
+    sdb.add_source_folder(img_dir)
 
     return db_path, setting_db_path, img_dir
 
@@ -161,7 +161,7 @@ class TestSmokeViewer:
                     win.database_name = "smoketest"
                     win.setting_db = SettingDB(setting_db_path)
                     win.folder_view.set_folders(
-                        win.setting_db.get_all_parent_folders(),
+                        win.setting_db.get_all_source_folders(),
                         win.setting_db.get_all_ignore_folders(),
                     )
 

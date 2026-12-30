@@ -7,13 +7,13 @@ from .observer import Observer
 
 class SettingWatcher(FileSystemEventHandler):
     def __init__(self, setting_db):
-        self.parent_folders_changed = Signal()
+        self.source_folders_changed = Signal()
         self.ignore_changed = Signal()
         self._db = setting_db
         self._db_path = os.path.abspath(setting_db.db_name)
         self._last_mtime = os.path.getmtime(self._db_path) if os.path.exists(self._db_path) else None
-        parents, ignores, ignore_patterns = self._db.get_all_folder_settings()
-        self._parent_cache = set(parents)
+        source_folders, ignores, ignore_patterns = self._db.get_all_folder_settings()
+        self._source_cache = set(source_folders)
         self._ignore_cache = set(ignores)
         self._ignore_patterns_cache = set(ignore_patterns)
         self._observer = Observer()
@@ -33,12 +33,12 @@ class SettingWatcher(FileSystemEventHandler):
             AppLogger.warning(f"SettingWatcher error: {e}", exc=e)
 
     def _check_changes(self):
-        parents, ignores_raw, ignore_patterns_raw = self._db.get_all_folder_settings()
-        parents = set(parents)
-        if parents != self._parent_cache:
-            AppLogger.debug(f"setting changed: parent folders ({len(parents)})")
-            self._parent_cache = parents
-            self.parent_folders_changed.emit(list(parents))
+        source_folders, ignores_raw, ignore_patterns_raw = self._db.get_all_folder_settings()
+        source_folders = set(source_folders)
+        if source_folders != self._source_cache:
+            AppLogger.debug(f"setting changed: source folders ({len(source_folders)})")
+            self._source_cache = source_folders
+            self.source_folders_changed.emit(list(source_folders))
         ignores = set(ignores_raw)
         ignore_patterns = set(ignore_patterns_raw)
         if ignores != self._ignore_cache or ignore_patterns != self._ignore_patterns_cache:

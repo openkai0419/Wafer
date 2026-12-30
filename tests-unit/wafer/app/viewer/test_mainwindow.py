@@ -478,7 +478,7 @@ def make_callout_host(qtbot, folders=()):
     host._folder_callout = None
     host._add_folder_btn = QtWidgets.QPushButton("Add", shell)
     host.setting_db = MagicMock()
-    host.setting_db.get_all_parent_folders.return_value = list(folders)
+    host.setting_db.get_all_source_folders.return_value = list(folders)
     host.folder_view = SimpleNamespace(roots=tuple(folders))
     host.show()
     shell.show()
@@ -535,7 +535,7 @@ class TestFolderCallout:
     def test_a_callout_lost_with_its_window_stays_gone_once_folders_exist(self, qtbot):
         host, shell = make_callout_host(qtbot)
         show_callout(qtbot, host)
-        host.setting_db.get_all_parent_folders.return_value = ["/root"]
+        host.setting_db.get_all_source_folders.return_value = ["/root"]
         host.folder_view.roots = ("/root",)
         checks = []
         host._check_folder_callout = lambda roots: checks.append(roots)

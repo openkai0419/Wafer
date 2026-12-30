@@ -62,7 +62,7 @@ def remove_from_view(ctx):
     if result != "Remove":
         return
     tree.remove_root(path)
-    root.setting_db.remove_parent_folder(path)
+    root.setting_db.remove_source_folder(path)
 
 
 def _ctx_normalized_paths(ctx) -> list[str]:
@@ -253,7 +253,7 @@ def add_folder(ctx):
         return
     folder_path = QtWidgets.QFileDialog.getExistingDirectory(w, t.tr("Select folder"))
     if folder_path:
-        w.setting_db.add_parent_folder(folder_path)
+        w.setting_db.add_source_folder(folder_path)
         w.folder_view.add_root(folder_path)
 
 

@@ -55,7 +55,7 @@ class _FakeSettingDB:
         self.removed = []
         self.ignored = []
 
-    def remove_parent_folder(self, path):
+    def remove_source_folder(self, path):
         self.removed.append(path)
 
     def add_ignore_folder(self, path):

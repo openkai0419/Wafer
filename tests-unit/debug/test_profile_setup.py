@@ -159,13 +159,13 @@ def test_sample_db_setup_registers_only_sample(tmp_path, sample):
     root = tmp_path / "profile"
     sample_db_setup(root)
 
-    parents, ignores, patterns = SettingDB(str(root / "dirs" / "sample.db")).get_all_folder_settings()
-    assert parents == [normalize_path(sample)]
+    source_folders, ignores, patterns = SettingDB(str(root / "dirs" / "sample.db")).get_all_folder_settings()
+    assert source_folders == [normalize_path(sample)]
     assert ignores == [normalize_path(sample / "coco" / "train2017"), normalize_path(sample / "coco" / "unlabeled2017"), normalize_path(sample / "audio" / "real" / "librispeech")]
     pattern_re = compile_ignore_patterns(patterns)
 
     def in_scope(path):
-        return path_in_scope(normalize_path(path), parents, ignores, pattern_re)
+        return path_in_scope(normalize_path(path), source_folders, ignores, pattern_re)
 
     assert in_scope(sample / "coco" / "val2017" / "000000000000.jpg")
     assert in_scope(sample / "elephant.gif")
@@ -208,8 +208,8 @@ def test_ensure_profile_copies_template_and_prepares_scratch(tmp_path, monkeypat
     scratch = scratch_root("debug-t1")
     expected = sorted(p.name for p in (sample / "coco" / "val2017").iterdir())[:24]
     assert sorted(p.name for p in scratch.iterdir()) == expected
-    parents = SettingDB(str(root / "dirs" / "sample.db")).get_all_parent_folders()
-    assert parents == [normalize_path(sample), normalize_path(scratch)]
+    source_folders = SettingDB(str(root / "dirs" / "sample.db")).get_all_source_folders()
+    assert source_folders == [normalize_path(sample), normalize_path(scratch)]
     assert len(builds) == 1 and progress
 
     (root / "settings.ini").write_text("changed", encoding="utf-8")
@@ -220,7 +220,7 @@ def test_ensure_profile_copies_template_and_prepares_scratch(tmp_path, monkeypat
     assert ensure_profile(wt, fresh=True, on_progress=progress.append) == "debug-t1"
     assert (root / "settings.ini").read_text(encoding="utf-8") == "from-template"
     assert len(list(scratch.iterdir())) == 24
-    assert SettingDB(str(root / "dirs" / "sample.db")).get_all_parent_folders() == [normalize_path(sample), normalize_path(scratch)]
+    assert SettingDB(str(root / "dirs" / "sample.db")).get_all_source_folders() == [normalize_path(sample), normalize_path(scratch)]
     assert len(builds) == 1
     assert stops == ["debug-t1"]
 
@@ -290,7 +290,7 @@ def test_build_template_copies_the_indexed_profile_without_runtime_state(tmp_pat
     def fake_launch(checkout_arg, profile):
         calls.append(("launch", profile))
         root = profile_data_root(profile)
-        assert SettingDB(str(root / "dirs" / "sample.db")).get_all_parent_folders() == [normalize_path(sample)]
+        assert SettingDB(str(root / "dirs" / "sample.db")).get_all_source_folders() == [normalize_path(sample)]
         for rel in (".temp/x.lock", ".log/1.log", "ipc/broker.json", "data/sample.db", ".cache/thumb.bin"):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(rel, encoding="utf-8")
@@ -460,7 +460,7 @@ def test_expected_source_count_follows_the_sample_scope(app_data, sample, build_
     scratch.mkdir(parents=True)
     for i in range(3):
         Image.new("RGB", (8, 8)).save(scratch / f"{i}.png")
-    SettingDB(str(settings)).add_parent_folder(str(scratch))
+    SettingDB(str(settings)).add_source_folder(str(scratch))
     assert profile_setup.expected_source_count(settings) == SAMPLE_IN_SCOPE + 3
 
 
@@ -469,10 +469,10 @@ def test_expected_source_count_agrees_with_the_scanner(app_data, sample, build_p
 
     settings = profile_data_root(PROFILE) / "dirs" / "sample.db"
     SettingDB(str(settings)).add_ignore_folder(str(sample / "COCO" / "VAL2017"))
-    parents, ignores, patterns = SettingDB(str(settings)).get_all_folder_settings()
+    source_folders, ignores, patterns = SettingDB(str(settings)).get_all_folder_settings()
     scanner = DirectoryScanner(app_data / "unused.db", MagicMock(), MagicMock(), MagicMock(), None)
     scanner.set_exclusions(ignores, patterns)
-    scanned = {path for parent in parents for path, _ in scanner._scan_directory(parent)}
+    scanned = {path for folder in source_folders for path, _ in scanner._scan_directory(folder)}
 
     assert profile_setup.expected_source_count(settings) == len(scanned)
 
@@ -771,8 +771,8 @@ def test_ensure_profile_works_from_the_tooling_profile(tmp_path, monkeypatch, ap
         assert ensure_profile(checkout, fresh=False, on_progress=lambda text: None) == "debug-main"
     finally:
         current_profile.cache_clear()
-    parents = SettingDB(str(profile_data_root("debug-main") / "dirs" / "sample.db")).get_all_parent_folders()
-    assert normalize_path(scratch_root("debug-main")) in parents
+    source_folders = SettingDB(str(profile_data_root("debug-main") / "dirs" / "sample.db")).get_all_source_folders()
+    assert normalize_path(scratch_root("debug-main")) in source_folders
 
 
 def test_cli_reports_an_invalid_checkout(tmp_path):
@@ -795,7 +795,7 @@ def test_sample_db_setup_prunes_ignored_folders_from_the_scan(tmp_path, monkeypa
 
     root = tmp_path / "profile"
     sample_db_setup(root)
-    parents, ignores, patterns = SettingDB(str(root / "dirs" / "sample.db")).get_all_folder_settings()
+    source_folders, ignores, patterns = SettingDB(str(root / "dirs" / "sample.db")).get_all_folder_settings()
     db_path = tmp_path / "file.db"
     db = FileDB(db_path)
     db.start()
@@ -811,7 +811,7 @@ def test_sample_db_setup_prunes_ignored_folders_from_the_scan(tmp_path, monkeypa
         return real_scandir(path)
 
     monkeypatch.setattr(scanner_module.os, "scandir", recording_scandir)
-    found = {path for path, _ in scanner._scan_directory(parents[0])}
+    found = {path for path, _ in scanner._scan_directory(source_folders[0])}
 
     assert normalize_path(sample / "coco") in scanned
     assert not any("/coco/train2017" in path or "/coco/unlabeled2017" in path for path in scanned)
@@ -843,7 +843,7 @@ def test_interrupted_ensure_profile_is_rebuilt_by_the_next_launch(tmp_path, monk
     root = profile_data_root("debug-main")
     scratch = scratch_root("debug-main")
     assert len(list(scratch.iterdir())) == 24
-    assert SettingDB(str(root / "dirs" / "sample.db")).get_all_parent_folders() == [normalize_path(sample), normalize_path(scratch)]
+    assert SettingDB(str(root / "dirs" / "sample.db")).get_all_source_folders() == [normalize_path(sample), normalize_path(scratch)]
 
 
 def test_interrupted_fresh_ensure_profile_keeps_the_previous_profile(tmp_path, monkeypatch, app_data, sample):

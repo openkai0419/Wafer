@@ -138,13 +138,13 @@ class IndexerProcess:
         self.scanner.backfill_pending()
 
         self.folder_watcher = FolderWatcher(self.scheduler, self.writer, self.scanner, progress)
-        parents, ignores, ignore_patterns = self.setting_db.get_all_folder_settings()
+        source_folders, ignores, ignore_patterns = self.setting_db.get_all_folder_settings()
         self.folder_watcher.set_ignore(ignores, ignore_patterns)
-        self.folder_watcher.start(parents)
+        self.folder_watcher.start(source_folders)
         self.setting_watcher = SettingWatcher(self.setting_db)
-        self.setting_watcher.parent_folders_changed.connect(self.folder_watcher.start)
+        self.setting_watcher.source_folders_changed.connect(self.folder_watcher.start)
         self.setting_watcher.ignore_changed.connect(self.folder_watcher.set_ignore)
-        self.setting_watcher.parent_folders_changed.connect(lambda _: progress.send_event("folderchanged"))
+        self.setting_watcher.source_folders_changed.connect(lambda _: progress.send_event("folderchanged"))
         self.setting_watcher.ignore_changed.connect(lambda _folders, _patterns: progress.send_event("folderchanged"))
         self.setting_watcher.start()
 

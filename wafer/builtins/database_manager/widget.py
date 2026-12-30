@@ -559,7 +559,7 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
             if shown == before:
                 continue
             sdb = SettingDB(setting_db_path(name))
-            sdb.apply_parent_folder_changes(before.source_folders, shown.source_folders)
+            sdb.apply_source_folder_changes(before.source_folders, shown.source_folders)
             sdb.apply_ignore_folder_changes(before.ignore_folders, shown.ignore_folders)
             sdb.apply_ignore_pattern_changes(before.ignore_patterns, shown.ignore_patterns)
             changed[name] = shown

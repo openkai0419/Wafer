@@ -63,7 +63,7 @@ def build_webui_dataset(root: Path) -> dict:
     db.close()
 
     setting = SettingDB(str(root / "dirs" / f"{DB_NAME}.db"))
-    setting.add_parent_folder(normalize_path(images))
+    setting.add_source_folder(normalize_path(images))
     setting.add_ignore_folder(normalize_path(images / "ignored"))
 
     return {"root": root, "images": normalize_path(images), "files": files, "virtual": virtual, "zip_source": zip_source}

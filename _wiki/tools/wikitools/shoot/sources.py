@@ -222,14 +222,14 @@ def section_box(data: dict) -> tuple:
 def source_folder(app: App, folder: Path) -> Iterator[None]:
     """`folder` a source folder beside the photos, its files collected; at the end the profile knows the photos alone again."""
     app.stop()
-    if not settings().add_parent_folder(str(folder)):
+    if not settings().add_source_folder(str(folder)):
         raise RuntimeError(f"could not add {folder}")
     try:
         app.start(app.scale)
         app.idle()
         yield
     finally:  # the settings first: they need no Viewer, which a stopped film may have left hung
-        settings().remove_parent_folder(str(folder))
+        settings().remove_source_folder(str(folder))
         app.stop()
         app.start(app.scale)
         app.idle()

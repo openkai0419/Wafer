@@ -27,8 +27,8 @@ def capture(app: App) -> None:
     app.stop()
     files()
     db = settings()
-    db.remove_parent_folder(str(TRIPS))  # left by a shoot that was stopped
-    if not db.add_parent_folder(str(TRIPS)):
+    db.remove_source_folder(str(TRIPS))  # left by a shoot that was stopped
+    if not db.add_source_folder(str(TRIPS)):
         raise RuntimeError(f"could not add {TRIPS}")
     try:
         app.start(app.scale)
@@ -41,7 +41,7 @@ def capture(app: App) -> None:
         renaming(app)
         menu(app)
     finally:  # the Viewer last: the shots may have stopped because it hangs
-        settings().remove_parent_folder(str(TRIPS))
+        settings().remove_source_folder(str(TRIPS))
         shutil.rmtree(TRIPS, ignore_errors=True)
         app.close_menus()
 

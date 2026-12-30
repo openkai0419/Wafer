@@ -56,9 +56,9 @@ def change(folder: Path | None, plugins: Sequence[str], collectors: Sequence[str
     kept.switch_plugins(dict.fromkeys(plugins, True))
     settings = SettingDB(str(profile_setup.settings_db_path(profile_data_root(PROFILE), DATABASE)))
     if folder:
-        for root in settings.get_all_parent_folders():
-            settings.remove_parent_folder(root)
-        if not settings.add_parent_folder(str(folder)):
+        for root in settings.get_all_source_folders():
+            settings.remove_source_folder(root)
+        if not settings.add_source_folder(str(folder)):
             raise RuntimeError(f"could not add {folder}")
     settings.set_setting(scenes.COLLECTORS, sorted({*(settings.get_setting(scenes.COLLECTORS) or ()), *collectors}))
 

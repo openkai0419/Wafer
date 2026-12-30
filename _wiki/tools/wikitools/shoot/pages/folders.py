@@ -289,7 +289,7 @@ def settings() -> SettingDB:
 def make_extra() -> None:
     """EXTRA (extra_files), known to the profile."""
     extra_files()
-    if not settings().add_parent_folder(str(EXTRA)):
+    if not settings().add_source_folder(str(EXTRA)):
         raise RuntimeError(f"could not add {EXTRA}")
 
 
@@ -356,7 +356,7 @@ def taking_out(app: App) -> None:
         db = settings()
         for path in db.get_all_ignore_folders():
             db.remove_ignore_folder(path)
-        db.remove_parent_folder(str(EXTRA))
+        db.remove_source_folder(str(EXTRA))
         app.close_menus()
 
 

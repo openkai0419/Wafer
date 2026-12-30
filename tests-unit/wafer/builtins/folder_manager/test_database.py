@@ -10,7 +10,7 @@ def test_read_folder_settings_normalises_roots_and_compiles_patterns(tmp_path, m
     setting = SettingDB(str(db_file))
     root = str(tmp_path / "root")
     skipped = str(tmp_path / "root" / "skip")
-    setting.add_parent_folder(root)
+    setting.add_source_folder(root)
     setting.add_ignore_folder(skipped)
     setting.add_ignore_pattern("*.tmp")
 

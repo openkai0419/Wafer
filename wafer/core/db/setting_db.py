@@ -128,22 +128,22 @@ class SettingDB:
             return [row[0] for row in cur.fetchall()]
 
     @profiler.profile
-    def apply_parent_folder_changes(self, old_paths, new_paths):
+    def apply_source_folder_changes(self, old_paths, new_paths):
         self._apply_entry_changes("parent_folders", old_paths, new_paths)
 
     @profiler.profile
-    def add_parent_folder(self, path):
+    def add_source_folder(self, path):
         if not profile_allows_folder(path):
-            AppLogger.warning(f"Parent folder refused outside the debug profile sample data: {path}")
+            AppLogger.warning(f"Source folder refused outside the debug profile sample data: {path}")
             return False
         return self._add_entry("parent_folders", path)
 
     @profiler.profile
-    def remove_parent_folder(self, path):
+    def remove_source_folder(self, path):
         return self._remove_entry("parent_folders", path)
 
     @profiler.profile
-    def get_all_parent_folders(self):
+    def get_all_source_folders(self):
         return self._get_all_entries("parent_folders")
 
     @profiler.profile

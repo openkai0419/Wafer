@@ -70,7 +70,7 @@ class TestDatabaseManagerWidget:
     def test_select_db_loads_detail(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "mydb.db")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder("/src/photos")
+        sdb.add_source_folder("/src/photos")
         sdb.add_ignore_folder("/src/photos/.cache")
 
         monkeypatch.setattr(
@@ -239,7 +239,7 @@ class TestDatabaseManagerWidget:
 
         monkeypatch.setattr(InstanceRegistry.instance(), "resolve_node", lambda: node)
         for name in names:
-            SettingDB(str(tmp_path / f"{name}.db")).add_parent_folder(f"/src/{name}")
+            SettingDB(str(tmp_path / f"{name}.db")).add_source_folder(f"/src/{name}")
         from wafer.builtins.database_manager.widget import DatabaseManagerWidget
 
         dlg = DatabaseManagerWidget()
@@ -288,7 +288,7 @@ class TestDatabaseManagerWidget:
         assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]
         assert not (tmp_path / "del_me.db").exists()
         assert not dlg.has_changes()
-        kept_folders = SettingDB(str(tmp_path / "keep.db")).get_all_parent_folders()
+        kept_folders = SettingDB(str(tmp_path / "keep.db")).get_all_source_folders()
         assert (normalize_path("/src/more") in kept_folders) == keep_changed
         assert notices == [("warning", "del_me")] + ([("info", "keep")] if keep_changed else [])
 
@@ -297,7 +297,7 @@ class TestDatabaseManagerWidget:
         dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/lost")
         (tmp_path / "del_me.db").unlink()
         dlg._on_save()
-        SettingDB(str(tmp_path / "del_me.db")).add_parent_folder("/src/again")
+        SettingDB(str(tmp_path / "del_me.db")).add_source_folder("/src/again")
 
         dlg.show()
 
@@ -314,7 +314,7 @@ class TestDatabaseManagerWidget:
         (tmp_path / "del_me.db").unlink()
         dlg.hide()
         dlg.show()
-        SettingDB(str(tmp_path / "del_me.db")).add_parent_folder("/src/again")
+        SettingDB(str(tmp_path / "del_me.db")).add_source_folder("/src/again")
         dlg.hide()
         dlg.show()
 
@@ -375,15 +375,15 @@ class TestDatabaseManagerWidget:
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
         dlg.show()
         db = SettingDB(str(tmp_path / "del_me.db"))
-        before = db.get_all_parent_folders()
-        db.add_parent_folder("/src/there")
+        before = db.get_all_source_folders()
+        db.add_source_folder("/src/there")
         dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/here")
 
         dlg._on_save()
 
         saved = {*before, normalize_path("/src/there"), normalize_path("/src/here")}
         sources = dlg._detail_widget._source_list
-        assert set(db.get_all_parent_folders()) == saved
+        assert set(db.get_all_source_folders()) == saved
         assert {sources.item(i).text() for i in range(sources.count())} == saved
         assert not dlg.has_changes()
 
@@ -392,8 +392,8 @@ class TestDatabaseManagerWidget:
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
         dlg.show()
         db = SettingDB(str(tmp_path / "del_me.db"))
-        before = db.get_all_parent_folders()
-        db.add_parent_folder("/src/there")
+        before = db.get_all_source_folders()
+        db.add_source_folder("/src/there")
 
         dlg._db_list.setCurrentRow(1)
         assert not dlg.has_changes()
@@ -404,7 +404,7 @@ class TestDatabaseManagerWidget:
             dlg._detail_widget._add_unique_item(sources, path)
         dlg._on_save()
 
-        assert set(db.get_all_parent_folders()) == {*before, *map(normalize_path, added)}
+        assert set(db.get_all_source_folders()) == {*before, *map(normalize_path, added)}
 
     def test_what_is_edited_while_it_reads_again_is_kept(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
@@ -495,7 +495,7 @@ class TestDatabaseDetailWidget:
         sdb_path = str(tmp_path / "test.db")
         folder = str(tmp_path / "my_folder")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(folder)
+        sdb.add_source_folder(folder)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -511,14 +511,14 @@ class TestDatabaseDetailWidget:
         widget._source_list.setCurrentRow(0)
         widget._remove_source()
         assert widget._source_list.count() == 0
-        assert sdb.get_all_parent_folders() == [folder.replace("\\", "/")]
+        assert sdb.get_all_source_folders() == [folder.replace("\\", "/")]
 
     def test_edit_source_folder(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         old_folder = str(tmp_path / "old")
         new_folder = str(tmp_path / "new")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(old_folder)
+        sdb.add_source_folder(old_folder)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -544,8 +544,8 @@ class TestDatabaseDetailWidget:
         folder_a = str(tmp_path / "a")
         folder_b = str(tmp_path / "b")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(folder_a)
-        sdb.add_parent_folder(folder_b)
+        sdb.add_source_folder(folder_a)
+        sdb.add_source_folder(folder_b)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -724,7 +724,7 @@ class TestDatabaseDetailWidget:
         src = str(tmp_path / "src_a").replace("\\", "/")
         ign = str(tmp_path / "ign_b").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
         sdb.add_ignore_folder(ign)
 
         monkeypatch.setattr(
@@ -744,7 +744,7 @@ class TestDatabaseDetailWidget:
         sdb_path = str(tmp_path / "test.db")
         src = str(tmp_path / "src_a").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -787,13 +787,13 @@ class TestDatabaseDetailWidget:
 
         changed = widget.commit({})
         assert list(changed) == ["test"]
-        assert len(sdb.get_all_parent_folders()) == 1
+        assert len(sdb.get_all_source_folders()) == 1
 
     def test_commit_skips_unchanged(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         src = str(tmp_path / "src_a").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -895,7 +895,7 @@ class TestDatabaseManagerSaveCancel:
     def test_has_changes_false_when_no_edit(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test_db.db")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder("/src/a")
+        sdb.add_source_folder("/src/a")
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.list_setting_db_names",
@@ -940,7 +940,7 @@ class TestDatabaseManagerSaveCancel:
         dlg._on_save()
 
         sdb = SettingDB(sdb_path)
-        assert len(sdb.get_all_parent_folders()) == 1
+        assert len(sdb.get_all_source_folders()) == 1
         assert not dlg.has_changes()
 
     def test_on_revert_restores_state(self, qtbot, tmp_path, monkeypatch):
@@ -972,7 +972,7 @@ class TestDatabaseManagerSaveCancel:
         assert not dlg.has_changes()
 
         sdb = SettingDB(sdb_path)
-        assert sdb.get_all_parent_folders() == []
+        assert sdb.get_all_source_folders() == []
 
     def test_close_does_not_write(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test_db.db")
@@ -1001,7 +1001,7 @@ class TestDatabaseManagerSaveCancel:
         dlg.close()
 
         sdb = SettingDB(sdb_path)
-        assert sdb.get_all_parent_folders() == []
+        assert sdb.get_all_source_folders() == []
 
 
 class TestDatabaseDetailBulkOperations:
@@ -1174,7 +1174,7 @@ class TestDatabaseDetailBulkOperations:
         dlg._on_save()
 
         sdb = SettingDB(sdb_path)
-        assert len(sdb.get_all_parent_folders()) == 1
+        assert len(sdb.get_all_source_folders()) == 1
 
 
 class TestDatabaseManagerTabs:

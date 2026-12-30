@@ -14,14 +14,14 @@ def setting_db(tmp_path):
     return SettingDB(str(tmp_path / "settings.db"))
 
 
-def test_parent_folder_crud(setting_db):
-    assert setting_db.add_parent_folder("C:/photos") is True
-    assert setting_db.add_parent_folder("C:/photos") is False
-    folders = setting_db.get_all_parent_folders()
+def test_source_folder_crud(setting_db):
+    assert setting_db.add_source_folder("C:/photos") is True
+    assert setting_db.add_source_folder("C:/photos") is False
+    folders = setting_db.get_all_source_folders()
     assert len(folders) == 1
-    assert setting_db.remove_parent_folder("C:/photos") is True
-    assert setting_db.remove_parent_folder("C:/photos") is False
-    assert setting_db.get_all_parent_folders() == []
+    assert setting_db.remove_source_folder("C:/photos") is True
+    assert setting_db.remove_source_folder("C:/photos") is False
+    assert setting_db.get_all_source_folders() == []
 
 
 def test_ignore_folder_crud(setting_db):
@@ -57,30 +57,30 @@ def test_apply_ignore_pattern_changes(setting_db):
     assert set(patterns) == {"*new1*", "*new2*"}
 
 
-def test_apply_parent_folder_changes(setting_db):
-    setting_db.add_parent_folder("C:/old")
-    setting_db.apply_parent_folder_changes(["C:/old"], ["C:/new1", "C:/new2"])
-    assert "C:/old" not in setting_db.get_all_parent_folders()
-    assert len(setting_db.get_all_parent_folders()) == 2
+def test_apply_source_folder_changes(setting_db):
+    setting_db.add_source_folder("C:/old")
+    setting_db.apply_source_folder_changes(["C:/old"], ["C:/new1", "C:/new2"])
+    assert "C:/old" not in setting_db.get_all_source_folders()
+    assert len(setting_db.get_all_source_folders()) == 2
 
 
 def test_sync_leaves_what_changed_elsewhere_since_the_list_was_read(setting_db):
     for path in ("C:/kept", "C:/gone_here", "C:/gone_there"):
-        setting_db.add_parent_folder(path)
-    read = setting_db.get_all_parent_folders()
-    setting_db.add_parent_folder("C:/added_there")
-    setting_db.remove_parent_folder("C:/gone_there")
+        setting_db.add_source_folder(path)
+    read = setting_db.get_all_source_folders()
+    setting_db.add_source_folder("C:/added_there")
+    setting_db.remove_source_folder("C:/gone_there")
 
-    setting_db.apply_parent_folder_changes(read, [path for path in read if "gone_here" not in path] + ["C:/added_here"])
+    setting_db.apply_source_folder_changes(read, [path for path in read if "gone_here" not in path] + ["C:/added_here"])
 
-    assert set(setting_db.get_all_parent_folders()) == {normalize_path(f"C:/{name}") for name in ("kept", "added_there", "added_here")}
+    assert set(setting_db.get_all_source_folders()) == {normalize_path(f"C:/{name}") for name in ("kept", "added_there", "added_here")}
 
 
 def test_sync_keeps_a_folder_removed_and_added_again_in_another_spelling(setting_db):
-    setting_db.add_parent_folder("C:/photos")
-    read = setting_db.get_all_parent_folders()
-    setting_db.apply_parent_folder_changes(read, ["C:\\photos\\"])
-    assert setting_db.get_all_parent_folders() == read
+    setting_db.add_source_folder("C:/photos")
+    read = setting_db.get_all_source_folders()
+    setting_db.apply_source_folder_changes(read, ["C:\\photos\\"])
+    assert setting_db.get_all_source_folders() == read
 
 
 def test_kv_store(setting_db):
@@ -109,12 +109,12 @@ def test_invalid_table_raises(setting_db):
 
 
 def test_get_all_folder_settings(setting_db):
-    setting_db.add_parent_folder("C:/photos")
+    setting_db.add_source_folder("C:/photos")
     setting_db.add_ignore_folder("C:/photos/temp")
     setting_db.add_ignore_pattern("*cache*")
 
-    parents, ignores, patterns = setting_db.get_all_folder_settings()
-    assert parents == setting_db.get_all_parent_folders()
+    source_folders, ignores, patterns = setting_db.get_all_folder_settings()
+    assert source_folders == setting_db.get_all_source_folders()
     assert ignores == setting_db.get_all_ignore_folders()
     assert patterns == setting_db.get_all_ignore_patterns()
 
@@ -129,7 +129,7 @@ def test_reading_folder_settings_never_creates_a_missing_database(tmp_path):
 def test_reading_folder_settings_leaves_the_database_unchanged(tmp_path):
     path = tmp_path / "settings.db"
     db = SettingDB(str(path))
-    db.add_parent_folder("C:/photos")
+    db.add_source_folder("C:/photos")
     before = path.read_bytes()
 
     assert read_folder_settings(path) == (["C:/photos"], [], [])
@@ -153,9 +153,9 @@ def test_enabled_collectors_invalid_type(setting_db):
 @pytest.mark.parametrize("name", ["Photos #1.db", "a%41b.db"])
 def test_reads_a_database_whose_name_has_uri_characters(tmp_path, name):
     db = SettingDB(str(tmp_path / name))
-    db.add_parent_folder("C:/photos")
+    db.add_source_folder("C:/photos")
 
-    assert db.get_all_parent_folders() == ["C:/photos"]
+    assert db.get_all_source_folders() == ["C:/photos"]
     assert sorted(p.name for p in tmp_path.iterdir() if p.suffix == ".db") == [name]
 
 
@@ -176,15 +176,15 @@ def _profile_cache_reset():
     current_profile.cache_clear()
 
 
-def test_add_parent_folder_refuses_outside_sample_in_profile(setting_db, monkeypatch, tmp_path, _profile_cache_reset):
+def test_add_source_folder_refuses_outside_sample_in_profile(setting_db, monkeypatch, tmp_path, _profile_cache_reset):
     sample = tmp_path / "s"
     monkeypatch.setenv("WAFER_DEBUG_SAMPLE_ROOT", str(sample))
     _use_profile(monkeypatch, "debug-sdb")
-    assert setting_db.add_parent_folder(str(tmp_path / "real")) is False
-    assert setting_db.add_parent_folder(str(sample / "a")) is True
-    assert len(setting_db.get_all_parent_folders()) == 1
+    assert setting_db.add_source_folder(str(tmp_path / "real")) is False
+    assert setting_db.add_source_folder(str(sample / "a")) is True
+    assert len(setting_db.get_all_source_folders()) == 1
 
 
-def test_add_parent_folder_unchanged_without_profile(setting_db, monkeypatch, tmp_path, _profile_cache_reset):
+def test_add_source_folder_unchanged_without_profile(setting_db, monkeypatch, tmp_path, _profile_cache_reset):
     _use_profile(monkeypatch, None)
-    assert setting_db.add_parent_folder(str(tmp_path / "real")) is True
+    assert setting_db.add_source_folder(str(tmp_path / "real")) is True

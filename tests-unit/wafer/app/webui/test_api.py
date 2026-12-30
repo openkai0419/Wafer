@@ -213,7 +213,7 @@ def folder_settings(monkeypatch, tmp_path, roots, ignore_folders=(), ignore_patt
 
     setting = SettingDB(str(tmp_path / "setting.db"))
     for root in roots:
-        setting.add_parent_folder(normalize_path(str(root)))
+        setting.add_source_folder(normalize_path(str(root)))
     for folder in ignore_folders:
         setting.add_ignore_folder(normalize_path(str(folder)))
     for pattern in ignore_patterns:

@@ -264,7 +264,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _show_folder_callout(self):
         if self._folder_callout is None:
             return
-        if self.setting_db and self.setting_db.get_all_parent_folders():
+        if self.setting_db and self.setting_db.get_all_source_folders():
             self._dismiss_folder_callout()
             return
         self._folder_callout.show()

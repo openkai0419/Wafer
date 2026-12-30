@@ -59,7 +59,7 @@ def test_compile_ignore_patterns_empty_returns_none():
 
 def make_setting_db(tmp_path, name, roots, ignore_folders=(), ignore_patterns=()):
     db = SettingDB(str(tmp_path / f"{name}.db"))
-    db.apply_parent_folder_changes([], roots)
+    db.apply_source_folder_changes([], roots)
     db.apply_ignore_folder_changes([], ignore_folders)
     db.apply_ignore_pattern_changes([], ignore_patterns)
 

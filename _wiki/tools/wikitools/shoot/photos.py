@@ -149,8 +149,8 @@ def register() -> None:
     roots = settings.get_all_folder_settings().source_folders
     for root in roots:
         if normalize_path(root) != normalize_path(PHOTOS):
-            settings.remove_parent_folder(root)
-    if normalize_path(PHOTOS) not in map(normalize_path, roots) and not settings.add_parent_folder(str(PHOTOS)):
+            settings.remove_source_folder(root)
+    if normalize_path(PHOTOS) not in map(normalize_path, roots) and not settings.add_source_folder(str(PHOTOS)):
         raise RuntimeError(f"could not register {PHOTOS} in {path}")
 
 

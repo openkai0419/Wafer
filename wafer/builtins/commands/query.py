@@ -222,7 +222,7 @@ class QueryCommands(ActionKit.MenuBase):
                 checked=lambda: _svc().get("auto_execute_on_meta_update", True) if _svc() else True,
             ),
             "-",
-            ":Search Options",
+            ":Folder",
             ActionKit.Command(
                 path="qry.toggle_include_subfolders",
                 display="Include Subfolders",

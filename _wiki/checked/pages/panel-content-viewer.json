@@ -1,0 +1,22 @@
+{
+ "code": [
+  "wafer/app/viewer/preview/content_viewer.py",
+  "wafer/app/viewer/preview/file_viewer.py",
+  "wafer/app/viewer/preview/file_list_provider.py",
+  "wafer/app/viewer/preview/file_model.py",
+  "wafer/builtins/image_viewer/",
+  "wafer/builtins/commands/content_viewer.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/app/viewer/preview/content_viewer.py": "237f9f17b9745b6193afa14bb45446116edf4ffa",
+  "wafer/app/viewer/preview/file_list_provider.py": "9891b9118fe1b6570814ea27c4b19167144e6489",
+  "wafer/app/viewer/preview/file_model.py": "eed9b77be214af8aafd048ac5012b69c8b579b7f",
+  "wafer/app/viewer/preview/file_viewer.py": "05f484f01345074e3f63b454c60160971ca76b3b",
+  "wafer/builtins/commands/content_viewer.py": "76b7680045fec26b18479d96295190a2f52aafa1",
+  "wafer/builtins/image_viewer/__init__.py": "ea9b783548589ee99d3a115c3844eb4db913c676",
+  "wafer/builtins/image_viewer/commands.py": "0020cde9ed73c678e181351c08e6a09dc3ee7926",
+  "wafer/builtins/image_viewer/viewer.py": "4b79b031a380ab3bcce7d7924045524f63b6cc8c",
+  "wafer/builtins/image_viewer/widget.py": "2e74065d33af961fc0e31e4fa1e47eb3044a2f0f"
+ }
+}

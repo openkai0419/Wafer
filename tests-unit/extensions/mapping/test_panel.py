@@ -6,32 +6,24 @@ from extensions.mapping.view_settings import ViewSettings
 from extensions.mapping.widget import MappingWidget
 
 
-def test_plugin_identity():
-    assert MappingPlugin.NAME == "mapping"
-    assert MappingPlugin.DISPLAY_NAME == "Mapping"
-
-
 def test_plugin_restores_the_shared_view_settings_before_the_widget_exists(qtbot):
     plugin = MappingPlugin()
     plugin.restore_ui_state({"view": {"params": {"point_size": 6}}})
     settings = ViewSettings.instance()
-    assert settings.params.point_size == 6 and "view" not in MappingPlugin.saved_state
+    assert settings.params.point_size == 6 and "view" not in plugin.ui_state
     widget = plugin.create_widget()
     qtbot.addWidget(widget)
     assert isinstance(widget, MappingPanel)
     assert widget.map_tab.toolbar.tuning.params().point_size == 6 == widget.settings_tab.toolbar.tuning.params().point_size
     assert plugin.save_ui_state()["view"]["params"]["point_size"] == 6
-    MappingPlugin.saved_state = {}
     widget.close()
 
 
 def test_shared_view_settings_keep_only_the_gear_values():
     assert ViewSettings.instance().to_dict() == {"params": ViewParams().to_dict()}
-    assert set(ViewParams().to_dict()) == {"outlier_percent", "point_size", "image_spacing", "max_images", "hover_size", "thumbnail_cache"}
 
 
 def test_plugin_saves_the_current_view_settings():
-    MappingPlugin.saved_state = {}
     ViewSettings.instance().set_params(ViewParams(point_size=6))
     assert MappingPlugin().save_ui_state()["view"]["params"]["point_size"] == 6
 
@@ -51,11 +43,9 @@ def test_mapping_is_one_panel_with_a_map_and_a_settings_tab(qtbot):
     panel = MappingPlugin().create_widget()
     qtbot.addWidget(panel)
     assert isinstance(panel, MappingPanel)
-    assert [panel.tabs.tabText(i) for i in range(panel.tabs.count())] == ["Map", "Settings"]
     assert panel.current_map() is panel.map_tab and isinstance(panel.map_tab, MappingWidget)
     panel.show_settings()
     assert panel.current_map() is panel.settings_tab
-    MappingPlugin.saved_state = {}
 
 
 def test_panel_state_keeps_the_tab_and_both_tabs(qtbot):

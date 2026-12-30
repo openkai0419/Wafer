@@ -79,6 +79,21 @@ def test_nothing_is_sent_while_waiting_to_finish(monkeypatch):
     assert _wait_until(lambda: _last_progress(node) == {"done": 3, "total": 3})
 
 
+@pytest.mark.parametrize(("totals", "lines"), [((3, 2), 1), ((0,), 0)])
+def test_a_finished_run_logs_one_line_only_when_it_had_work(fast_finish, monkeypatch, totals, lines):
+    infos = []
+    monkeypatch.setattr(progress_aggregator.AppLogger, "info", lambda msg, *a, **k: infos.append(msg))
+    node = _StubNode()
+    p = ProgressAggregator("db", node)
+    for ticket in [p.open(f"t{i}", total) for i, total in enumerate(totals)]:
+        ticket.close()
+
+    assert _wait_until(lambda: p._timer is None and not p._open)
+    assert _wait_until(lambda: len(infos) >= lines)
+    assert len(infos) == lines
+    assert all(f"{sum(totals)} items" in line for line in infos)
+
+
 def test_advance_never_passes_the_ticket_total():
     p = ProgressAggregator("db", _StubNode())
     t = p.open("x", 2)

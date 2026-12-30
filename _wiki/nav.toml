@@ -1,0 +1,48 @@
+# Contents. A group holds pages ({ page, ja, en }) and folders ({ ja, en, items }
+# or { ja, en, from = "lists:<name>" }; `from` folders are filled from lists/app.json).
+
+[[group]]
+ja = "使い方"
+en = "Guide"
+items = [
+  { page = "intro", ja = "はじめに", en = "Getting started" },
+  { page = "structure", ja = "Wafer の構成", en = "How Wafer works" },
+  { page = "menu", ja = "メニューの使い方", en = "Use the menu" },
+  { page = "extensions", ja = "拡張機能のインストール", en = "Choose extensions" },
+  { page = "folders", ja = "フォルダの追加", en = "Open folders" },
+  { page = "view", ja = "ファイルの表示", en = "Browse" },
+  { page = "search", ja = "検索・絞り込み", en = "Search and filter" },
+  { page = "metadata", ja = "ファイル情報の収集", en = "Collect details" },
+  { page = "layout", ja = "画面レイアウトの変更", en = "Arrange the window" },
+  { page = "bindings", ja = "操作の割り当て", en = "Change the controls" },
+]
+
+[[group]]
+ja = "一覧"
+en = "Reference"
+items = [
+  { ja = "プラグインの種類", en = "Plugin types", from = "lists:kinds" },
+  { ja = "拡張機能", en = "Extensions", from = "lists:extensions" },
+  { ja = "パネル", en = "Panels", from = "lists:panels" },
+  { ja = "コマンド", en = "Commands", from = "lists:commands" },
+]
+
+[[group]]
+ja = "WebUI"
+en = "WebUI"
+items = [
+  { page = "webui-start", ja = "WebUI の起動", en = "Start the WebUI" },
+  { page = "webui-mobile", ja = "ほかの機器からの表示", en = "Use on other devices" },
+  { page = "webui-browse", ja = "ファイルの表示・検索", en = "Browse and search" },
+  { page = "webui-menu", ja = "WebUI のメニュー", en = "Menus" },
+  { page = "webui-vs-viewer", ja = "Viewer との違い", en = "Differences from the Viewer" },
+]
+
+[[group]]
+ja = "開発者向け"
+en = "For developers"
+items = [
+  { page = "dev-plugin", ja = "プラグインの作成", en = "Write a plugin" },
+  { page = "dev-debug", ja = "開発環境とデバッグ", en = "Development setup" },
+  { page = "feedback", ja = "フィードバック・不具合の報告", en = "Feedback and bug reports" },
+]

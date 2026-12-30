@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from wafer.core.db.file_db import FileDB
+from wafer.core.platform.process import AppProcess
 from wafer.app.indexer.dispatch.collector_dispatcher import CollectorDispatcher
 from wafer.app.indexer.runtime import progress_aggregator
 from wafer.app.indexer.runtime.progress_aggregator import ProgressAggregator
@@ -62,6 +63,14 @@ def _sent_paths(dispatcher):
 
 def _sent_ids(dispatcher):
     return [call.args[1]["batch"] for call in dispatcher._node.send_reliable.call_args_list]
+
+
+def test_a_database_without_collectors_starts_no_worker(tmp_path):
+    writer = FileDB(tmp_path / "test.db")
+    with patch.object(collector_resolver, "names", return_value=["exif", "wd14"]), patch.object(AppProcess, "new_main") as launch:
+        dispatcher = CollectorDispatcher("testdb", tmp_path / "test.db", _BusyLane(), writer, ProgressAggregator("testdb", MagicMock()), plugins=[])
+        dispatcher._start_workers()
+    launch.assert_not_called()
 
 
 def test_source_set_pending_again_is_not_taken_back_by_a_late_mark(real_db_dispatcher):

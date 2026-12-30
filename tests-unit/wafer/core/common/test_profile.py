@@ -17,7 +17,6 @@ from wafer.core.common.paths import (
 )
 from wafer.core.common.profile import (
     PROFILE_ARG,
-    PROFILE_PREFIX,
     TOOLS_PROFILE,
     app_user_model_id,
     current_profile,
@@ -93,7 +92,6 @@ def test_invalid_profile_names_are_rejected(name):
 
 def test_valid_profile_name_is_returned_unchanged():
     assert validate_profile_name("debug-A_b-1") == "debug-A_b-1"
-    assert PROFILE_PREFIX == "debug-"
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,11 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/text_generation/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/text_generation/_common.py": "a71b570fb79bef54f319300b143ce11d7500025e",
+  "extensions/text_generation/comfyui_panel.py": "04cbb3e5b05278b3a264bdf221f7716b85276438",
+  "extensions/text_generation/comfyui_parser.py": "9d92a3819605a02fd56c9a6fa277621f5ed5e500",
+  "extensions/text_generation/novelai_parser.py": "e68f369a14e4d5ec128fdcdf6b6142e312391a71",
+  "extensions/text_generation/webui_parser.py": "b33f0296be8b8a1567c89bd7fc4b61800606af2e"
+ }
+}

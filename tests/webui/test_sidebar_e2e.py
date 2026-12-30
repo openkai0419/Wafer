@@ -20,30 +20,22 @@ def test_search_persists_across_reload(ready_page):
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('2 ')")
 
 
-def test_settings_thumb_size_persists_across_reload(ready_page):
+def test_thumb_size_persists_across_reload(ready_page):
     page = ready_page
     before = page.eval_on_selector("#grid-canvas .cell", "el => el.offsetHeight")
-    page.click("#settings-btn")
-    page.wait_for_selector("#settings-modal:not(.hidden)")
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
 
     page.select_option("#thumb-size", "512")
     page.wait_for_function("h => document.querySelector('#grid-canvas .cell').offsetHeight > h", arg=before)
 
     page.keyboard.press("Escape")
-    page.wait_for_selector("#settings-modal", state="hidden")
+    page.wait_for_selector("#toolbar-menu-popup.hidden", state="attached")
 
     page.reload()
     page.wait_for_function("h => (document.querySelector('#grid-canvas .cell')?.offsetHeight || 0) > h", arg=before)
-    page.click("#settings-btn")
+    page.click("#toolbar-menu")
     assert page.input_value("#thumb-size") == "512"
-
-
-def test_settings_button_shows_a_gear(ready_page):
-    page = ready_page
-    assert page.locator("#settings-btn svg line").count() == 0
-    box = page.eval_on_selector("#settings-btn svg path", "p => { const b = p.getBBox(); return [b.width, b.height]; }")
-    assert all(19 < side <= 20 for side in box)
-    assert page.get_attribute("#settings-btn svg path", "fill-rule") == "evenodd"
 
 
 def test_sidebar_toggle_tip_follows_its_state(ready_page):

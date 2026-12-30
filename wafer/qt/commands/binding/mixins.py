@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Any
 from ....core.profiling import profiler
 from ..command.context import CommandContext
+from ..command.failure import report_command_failure
 from ..command.payload import CommandPayload
 from ....core.logs import AppLogger
 from .mouse.types import MouseActionKey
@@ -64,7 +65,10 @@ class CommandBindingMixin(KeyBindingTarget):
         if not isinstance(cmd, CommandPayload):
             raise TypeError("Command payload must be CommandPayload")
         ctx = self._build_execution_context(cmd, event, key, source, extra)
-        Command.invoke(str(cmd.id), ctx=ctx, **(cmd.args or {}))
+        try:
+            Command.invoke(str(cmd.id), ctx=ctx, **(cmd.args or {}))
+        except Exception as e:
+            report_command_failure(str(cmd.id), e, source=self)
 
     def _build_execution_context(self, cmd: CommandPayload, event=None, key: MouseActionKey | None = None, source: str | None = None, extra: dict[str, Any] | None = None) -> CommandContext:
         ctx = CommandContext.create(self, self.binding_scope(), source=str(source or ""), event=event)

@@ -1,6 +1,6 @@
-from unittest.mock import MagicMock, patch, PropertyMock
+from unittest.mock import MagicMock
 from PySide6 import QtGui
-from wafer.app.viewer.preview.file_viewer import _format_meta, FileViewerController, ViewerBatch
+from wafer.app.viewer.preview.file_viewer import _format_meta, FileViewerController
 from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
 from wafer.plugin.viewer.base import ViewerContext, WidgetViewerPlugin
 from wafer.builtins.image_viewer.viewer import ImageViewer
@@ -398,7 +398,7 @@ class TestViewerBatchNavigation:
         _image_viewer(w).set_image_spread(pages=3)
 
         assert _image_viewer(w).display_count(0, model.paths) == 3
-        assert len(w._resolve_viewer_batch(0).contexts) == 3
+        assert len(w._resolve_viewer_batch(model.paths, 0, str(first)).contexts) == 3
 
     def test_single_widget_viewer_does_not_expand_display_count(self, qtbot):
         class GreedySingleViewer(WidgetViewerPlugin):
@@ -415,7 +415,7 @@ class TestViewerBatchNavigation:
         w, model = self._make_controller(qtbot)
         model.set_items(["a.singleview", "b.singleview", "c.singleview"], None)
 
-        assert w._display_count(GreedySingleViewer.NAME, 0) == 1
+        assert w._display_count(GreedySingleViewer.NAME, 0, model.paths) == 1
 
 
 def test_format_meta_no_collectors_omits_key():
@@ -462,311 +462,61 @@ class TestPathChangedClear:
         assert len(closed) == 1
 
 
-class _StubWidgetPlugin(WidgetViewerPlugin):
-    NAME = "stub_widget"
-    EXTENSIONS = (".mp4",)
-    PRIORITY = 100
-    WIDGET_CLASS = MagicMock
+class TestReloadShownFiles:
+    FIRST = _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png")
+    SECOND = _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png")
 
+    def _showing(self, qtbot, monkeypatch, current, contexts):
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
 
-def _make_viewer_stub():
-    content_viewer = MagicMock(spec=ContentViewerWidget)
-    image_widget = MagicMock()
-    placeholder = MagicMock()
-    content_viewer._placeholder = placeholder
-    content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
-    content_viewer._stack = MagicMock()
-    content_viewer._widget_map = {
-        _IMAGE_VIEWER_NAME: image_widget,
-        "stub_widget": MagicMock(),
-    }
+        model = FileViewModel()
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv)
+        monkeypatch.setattr(controller._dispatcher, "post", lambda *args, **kwargs: None)
+        monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: None)
+        paths = list(dict.fromkeys([current, *(c.path for c in contexts)]))
+        model.set_items(paths, paths)
+        model.set_path(current)
+        controller._set_target_contexts(contexts)
+        reloaded = []
+        monkeypatch.setattr(controller, "_on_path_changed", reloaded.append)
+        return controller, model, reloaded
 
-    def switch_to(name):
-        content_viewer._current_plugin_name = name
+    def test_settings_change_reloads_from_the_first_shown_file(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.SECOND.path, (self.FIRST, self.SECOND))
 
-    content_viewer.switch_to = switch_to
+        controller._on_viewer_settings_changed()
 
-    meta_viewer = MagicMock()
+        assert model.path() == self.FIRST.path
 
-    viewer = MagicMock(spec=FileViewerController)
-    viewer._pending_meta = None
-    viewer._pending_content = None
-    viewer._loading_path = None
-    viewer._target_plugin = None
-    viewer._target_contexts = ()
-    viewer._target_paths = ()
-    viewer._target_render_path = None
-    viewer._target_render_paths = ()
-    viewer.content_viewer = content_viewer
-    viewer.meta_viewer = meta_viewer
-    viewer.image_cache = MagicMock()
-    viewer.image_cache.get.return_value = None
+    def test_settings_change_reloads_in_place_when_the_first_shown_file_is_current(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.FIRST.path, (self.FIRST, self.SECOND))
 
-    viewer._flush = lambda: FileViewerController._flush(viewer)
-    viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-    viewer._on_path_changed = lambda path: FileViewerController._on_path_changed(viewer, path)
-    viewer._load_content = lambda path: FileViewerController._load_content(viewer, path)
-    viewer._set_target_contexts = lambda contexts: FileViewerController._set_target_contexts(viewer, contexts)
-    viewer.current_viewer_contexts = lambda: FileViewerController.current_viewer_contexts(viewer)
-    viewer.current_paths = lambda: FileViewerController.current_paths(viewer)
-    viewer._update_meta = MagicMock()
-    return viewer
+        controller._on_viewer_settings_changed()
 
+        assert model.path() == self.FIRST.path
+        assert reloaded == [self.FIRST.path]
 
-def test_flush_does_not_switch_when_content_missing():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
-    viewer._pending_content = None
-    viewer._flush()
-    assert viewer._pending_meta is not None
+    def test_a_changed_shown_file_rerenders(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, "/a.png", (_context("/a.png"), _context("/b.png")))
 
+        assert controller.reload_paths(["/b.png"]) is True
+        assert reloaded == ["/a.png"]
 
-def test_flush_does_not_switch_when_meta_missing():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    viewer._pending_content = (ViewerBatch(_IMAGE_VIEWER_NAME, "/a.png", (_context("/a.png"),)), MagicMock())
-    viewer._pending_meta = None
-    viewer._flush()
-    assert viewer._pending_content is not None
+    def test_a_changed_render_path_rerenders(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, self.FIRST.path, (self.FIRST,))
 
+        assert controller.reload_paths([self.FIRST.render_path]) is True
+        assert reloaded == [self.FIRST.path]
 
-def test_flush_shows_image_for_default():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = _IMAGE_VIEWER_NAME
-    batch = ViewerBatch(_IMAGE_VIEWER_NAME, "/a.png", (_context("/a.png"),))
-    viewer._pending_content = (batch, None)
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
+    def test_other_files_do_not_rerender(self, qtbot, monkeypatch):
+        controller, model, reloaded = self._showing(qtbot, monkeypatch, "/a.png", (_context("/a.png"),))
 
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        viewer._flush()
-
-    assert viewer.content_viewer._current_plugin_name == _IMAGE_VIEWER_NAME
-    mock_resolver.render.assert_called_once_with(batch.contexts, plugin_name=_IMAGE_VIEWER_NAME)
-    viewer.meta_viewer.set_data.assert_called_once()
-    assert viewer._pending_content is None
-    assert viewer._pending_meta is None
-
-
-def test_flush_renders_widget_plugin():
-    viewer = _make_viewer_stub()
-    viewer._target_plugin = "stub_widget"
-    context = ViewerContext(path="/archive.zip::a.mp4", source="/archive.zip", render_path="/cache/a.mp4")
-    viewer._pending_content = (ViewerBatch("stub_widget", "/archive.zip::a.mp4", (context,)), None)
-    viewer._pending_meta = [{"size": "0"}, {}, {}, {}]
-
-    call_order = []
-    rendered = {}
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-
-        def render(contexts, plugin_name=None):
-            rendered["contexts"] = contexts
-            rendered["plugin_name"] = plugin_name
-            call_order.append("render")
-
-        mock_resolver.render = render
-        mock_resolver.deactivate = MagicMock()
-        mock_resolver.activate = MagicMock()
-
-        def tracking_switch(name):
-            call_order.append("switch")
-            viewer.content_viewer._current_plugin_name = name
-
-        viewer.content_viewer.switch_to = tracking_switch
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._flush = lambda: FileViewerController._flush(viewer)
-
-        viewer._flush()
-
-    assert call_order == ["switch", "render"]
-    assert rendered["contexts"] == (context,)
-    assert rendered["plugin_name"] == "stub_widget"
-    assert viewer.content_viewer._current_plugin_name == "stub_widget"
-
-
-def test_on_path_changed_dispatches_both_pipelines():
-    viewer = _make_viewer_stub()
-    viewer._dispatcher = MagicMock()
-    viewer._meta_cancel = MagicMock()
-    viewer._content_cancel = MagicMock()
-    viewer.image_cache = MagicMock()
-    viewer.image_cache.get.return_value = None
-    viewer.model = MagicMock()
-    viewer.model.dbpath = None
-    viewer.model.current_index.return_value = 0
-    viewer.model.path_at.return_value = "/test.mp4"
-    viewer.model.paths = ["/test.mp4"]
-    viewer.model.count.return_value = 1
-
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        mock_resolver.resolve.return_value = None
-        viewer._on_path_changed("/test.png")
-
-    viewer._update_meta.assert_called_once_with("/test.png")
-    assert viewer._target_plugin is None
-
-
-def test_on_path_changed_widget_sets_target():
-    viewer = _make_viewer_stub()
-
-    class _SyncDispatcher:
-        def post(self, task, cancel=None, priority=None):
-            task()
-
-        def invoke(self, callback):
-            callback()
-
-    viewer._dispatcher = _SyncDispatcher()
-    viewer._meta_cancel = MagicMock()
-    cancel_token = MagicMock()
-    cancel_token.is_cancelled.return_value = False
-    viewer._content_cancel = MagicMock()
-    viewer._content_cancel.renew.return_value = cancel_token
-    viewer.model = MagicMock()
-    viewer.model.dbpath = None
-    viewer.model.current_index.return_value = 0
-    viewer.model.path_at.return_value = "/test.mp4"
-    viewer.model.paths = ["/test.mp4"]
-    viewer.model.count.return_value = 1
-    viewer._resolve_viewer_batch = lambda index, cancel=None: ViewerBatch("stub_widget", "/test.mp4", (_context("/test.mp4"),))
-    viewer._on_content_ready = lambda cancel, batch: FileViewerController._on_content_ready(viewer, cancel, batch)
-
-    initial_plugin = viewer.content_viewer._current_plugin_name
-    with patch("wafer.app.viewer.preview.file_viewer.viewer_resolver") as mock_resolver:
-        viewer._on_path_changed("/test.mp4")
-
-    assert viewer.content_viewer._current_plugin_name == initial_plugin
-    assert viewer._target_plugin == "stub_widget"
-
-
-def test_switch_to_activates_new_widget_plugin():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = _IMAGE_VIEWER_NAME
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("stub_widget")
-
-        mock_resolver.activate.assert_called_once_with("stub_widget")
-    assert viewer.content_viewer._current_plugin_name == "stub_widget"
-
-
-def test_switch_to_deactivates_and_activates_between_plugins():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._widget_map["other_plugin"] = MagicMock()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("other_plugin")
-
-        mock_resolver.deactivate.assert_called_once_with("stub_widget")
-        mock_resolver.activate.assert_called_once_with("other_plugin")
-
-
-def test_switch_to_image_plugin_activates_image():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to(_IMAGE_VIEWER_NAME)
-
-        mock_resolver.deactivate.assert_called_once_with("stub_widget")
-        mock_resolver.activate.assert_called_once_with(_IMAGE_VIEWER_NAME)
-    assert viewer.content_viewer._current_plugin_name == _IMAGE_VIEWER_NAME
-
-
-def test_switch_to_unknown_plugin_uses_placeholder():
-    viewer = _make_viewer_stub()
-    viewer.content_viewer._current_plugin_name = "stub_widget"
-
-    with patch("wafer.app.viewer.preview.content_viewer.viewer_resolver") as mock_resolver:
-        from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
-
-        viewer.content_viewer.switch_to = lambda name: ContentViewerWidget.switch_to(viewer.content_viewer, name)
-        viewer._switch_to = lambda name: FileViewerController._switch_to(viewer, name)
-        viewer._switch_to("missing_plugin")
-
-        viewer.content_viewer._stack.setCurrentWidget.assert_called_once_with(viewer.content_viewer._placeholder)
-        mock_resolver.activate.assert_not_called()
-
-
-def test_image_viewer_settings_change_reloads_from_current_batch_anchor():
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = "/archive.zip::second.png"
-    viewer._set_target_contexts(
-        (
-            _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png"),
-            _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png"),
-        )
-    )
-    viewer._on_viewer_settings_changed = lambda: FileViewerController._on_viewer_settings_changed(viewer)
-
-    viewer._on_viewer_settings_changed()
-
-    viewer.model.set_path.assert_called_once_with("/archive.zip::first.png")
-
-
-def test_image_viewer_settings_change_forces_reload_when_anchor_matches_current_path():
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = "/archive.zip::first.png"
-    viewer._set_target_contexts(
-        (
-            _context("/archive.zip::first.png", source="/archive.zip", render_path="/cache/first.png"),
-            _context("/archive.zip::second.png", source="/archive.zip", render_path="/cache/second.png"),
-        )
-    )
-    viewer._on_path_changed = MagicMock()
-    viewer._on_viewer_settings_changed = lambda: FileViewerController._on_viewer_settings_changed(viewer)
-
-    viewer._on_viewer_settings_changed()
-
-    viewer.model.set_path.assert_not_called()
-    viewer._on_path_changed.assert_called_once_with("/archive.zip::first.png")
-
-
-def _reload_stub(current: str, contexts):
-    viewer = _make_viewer_stub()
-    viewer.model = MagicMock()
-    viewer.model.path.return_value = current
-    viewer._set_target_contexts(contexts)
-    viewer.current_render_paths = lambda: FileViewerController.current_render_paths(viewer)
-    viewer._on_path_changed = MagicMock()
-    return viewer
-
-
-def test_reload_paths_rerenders_when_a_shown_file_changed():
-    viewer = _reload_stub("/a.png", (_context("/a.png"), _context("/b.png")))
-
-    assert FileViewerController.reload_paths(viewer, ["/b.png"]) is True
-
-    viewer._on_path_changed.assert_called_once_with("/a.png")
-
-
-def test_reload_paths_matches_render_paths():
-    viewer = _reload_stub("/x.zip::a.png", (_context("/x.zip::a.png", source="/x.zip", render_path="/cache/a.png"),))
-
-    assert FileViewerController.reload_paths(viewer, ["/cache/a.png"]) is True
-
-
-def test_reload_paths_ignores_other_files():
-    viewer = _reload_stub("/a.png", (_context("/a.png"),))
-
-    assert FileViewerController.reload_paths(viewer, ["/c.png"]) is False
-
-    viewer._on_path_changed.assert_not_called()
+        assert controller.reload_paths(["/c.png"]) is False
+        assert reloaded == []
 
 
 def test_image_viewer_reads_the_new_image_after_its_paths_are_discarded(qtbot, tmp_path):
@@ -779,3 +529,274 @@ def test_image_viewer_reads_the_new_image_after_its_paths_are_discarded(qtbot, t
     viewer._image_cache.discard_paths([str(path)])
 
     assert viewer.load_images([str(path)])[0][1].size().toTuple() == (80, 60)
+
+
+class TestSpreadFollowsTheGatheredList:
+    ARCHIVE = "C:/a/z.zip"
+    M1, M2, M3 = (f"C:/a/z.zip::{name}" for name in ("1.png", "2.png", "3.png"))
+    P, Q, R = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png"
+
+    def _setup(self, qtbot, monkeypatch, viewer_inline: bool, grid_paths=None):
+        from types import SimpleNamespace
+        from wafer.app.viewer.grid.items import GridItemModel
+        from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
+        from wafer.builtins.filters import SourceChildrenFilter
+        from wafer.core.common.virtual_paths import source_path
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        members = [self.M1, self.M2, self.M3]
+        model = FileViewModel()
+        model._dbpath_getter = lambda: ":memory:"
+        grid = GridItemModel()
+        provider = FileListProvider(model, grid)
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv, provider)
+        _image_viewer(controller).set_image_spread(pages=2)
+        provider_queue, viewer_queue, rendered = [], [], []
+        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, cancel=None, **k: provider_queue.append((fn, cancel)))
+        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: provider_queue.append((fn, None)))
+        monkeypatch.setattr(
+            provider._composer,
+            "execute",
+            lambda engine, entries, *a: (members, [source_path(p) for p in members], [1.0] * 3) if entries[0][0] is SourceChildrenFilter else ([], [], []),
+        )
+        monkeypatch.setattr("wafer.app.viewer.preview.file_viewer._format_meta", lambda engine, path, dbpath: {"_path": path})
+        monkeypatch.setattr(mv, "set_data", lambda data: None)
+        if viewer_inline:
+            monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: fn())
+            monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: fn())
+        else:
+            monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: viewer_queue.append((fn, cancel)))
+            monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: viewer_queue.append((fn, None)))
+        monkeypatch.setattr(viewer_resolver, "render", lambda contexts, plugin_name=None: rendered.append(tuple(c.path for c in contexts)))
+
+        def drain(queue):
+            while queue:
+                fn, cancel = queue.pop(0)
+                if cancel is None or not cancel.is_cancelled():
+                    fn()
+
+        paths = grid_paths or [self.P, self.M3, self.Q, self.M1, self.R]
+        grid.set_items(paths, [source_path(p) for p in paths], [1.0] * len(paths))
+        provider.set_mode(ListMode.SYNC)
+        provider.set_open_contained_files_as_list(True)
+        return SimpleNamespace(
+            model=model,
+            controller=controller,
+            provider=provider,
+            provider_queue=provider_queue,
+            viewer_queue=viewer_queue,
+            drain=drain,
+            rendered=rendered,
+        )
+
+    def teardown_method(self):
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        viewer_resolver.registry.instance(_IMAGE_VIEWER_NAME).set_image_spread(pages=1)
+
+    def test_a_spread_shows_the_gathered_neighbour(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1, self.R)
+
+        s.drain(s.provider_queue)
+
+        assert s.model.paths == [self.P, self.Q, self.M1, self.M2, self.M3, self.R]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+        assert s.rendered[-1] == (self.M1, self.M2)
+        assert s.controller.navigate_next(by_display_count=True) == self.M3
+
+    def test_a_spread_step_pressed_while_gathering_moves_through_the_gathered_list(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1, self.R)
+
+        assert s.controller.navigate_next(by_display_count=True) is None
+        s.drain(s.provider_queue)
+
+        assert s.model.path() == self.M3
+        assert s.controller.current_paths() == (self.M3, self.R)
+        assert s.rendered[-1] == (self.M3, self.R)
+
+    def test_a_member_at_the_end_of_the_list_shows_the_gathered_neighbour(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True, grid_paths=[self.P, self.Q, self.M1])
+        s.provider.on_file_set(self.M1)
+        assert s.controller.current_paths() == (self.M1,)
+
+        s.drain(s.provider_queue)
+
+        assert s.model.paths == [self.P, self.Q, self.M1, self.M2, self.M3]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+        assert s.rendered[-1] == (self.M1, self.M2)
+
+    def test_a_resolve_waiting_for_meta_does_not_draw_the_pre_gather_spread(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.on_file_set(self.M1)
+        meta_task, resolve_task = s.viewer_queue.pop(0), s.viewer_queue.pop(0)
+        resolve_task[0]()
+        s.viewer_queue.pop(0)[0]()
+
+        s.drain(s.provider_queue)
+        meta_task[0]()
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == [(self.M1, self.M2)]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+
+    def test_an_equal_list_does_not_render_again(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=True)
+        s.provider.on_file_set(self.M1)
+        s.drain(s.provider_queue)
+        rendered = len(s.rendered)
+
+        s.model.set_items(list(s.model.paths), list(s.model.sources))
+
+        assert len(s.rendered) == rendered
+        assert s.controller.current_paths() == (self.M1, self.M2)
+
+    def test_a_gather_that_lands_before_the_viewer_resolves_still_renders(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.on_file_set(self.M1)
+
+        s.drain(s.provider_queue)
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == [(self.M1, self.M2)]
+        assert s.controller.current_paths() == (self.M1, self.M2)
+
+    def test_a_resolve_against_a_replaced_list_is_dropped(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, viewer_inline=False)
+        s.provider.set_open_contained_files_as_list(False)
+        s.provider.on_file_set(self.M1)
+        s.model.itemsChanged.disconnect()
+
+        s.model.set_items([self.P, self.M1, self.Q], [self.P, self.ARCHIVE, self.Q])
+        s.drain(s.viewer_queue)
+
+        assert s.rendered == []
+
+
+class TestShownFileOutsideTheList:
+    ARCHIVE = "C:/a/z.foo"
+    M1, M2, M3 = (f"C:/a/z.foo::{name}" for name in ("1.png", "2.png", "3.png"))
+    P, Q, R, X = "C:/a/p.png", "C:/a/q.png", "C:/a/r.png", "C:/b/x.png"
+
+    def _setup(self, qtbot, monkeypatch, grid_paths):
+        from types import SimpleNamespace
+        from wafer.app.viewer.grid.items import GridItemModel
+        from wafer.app.viewer.preview.file_list_provider import FileListProvider, ListMode
+        from wafer.app.viewer.preview.file_model import FileViewModel
+        from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
+        from wafer.builtins.filters import SourceChildrenFilter
+        from wafer.core.common.virtual_paths import source_path
+        from wafer.plugin.viewer.handler import viewer_resolver
+
+        members = [self.M1, self.M2, self.M3]
+        model = FileViewModel(dbpath_getter=lambda: ":memory:")
+        grid = GridItemModel()
+        provider = FileListProvider(model, grid)
+        cv, mv = ContentViewerWidget(), MetaViewerWidget()
+        qtbot.addWidget(cv)
+        qtbot.addWidget(mv)
+        controller = FileViewerController(model, cv, mv, provider)
+        _image_viewer(controller).set_image_spread(pages=1)
+        provider_queue, viewer_queue, rendered, meta = [], [], [], []
+        monkeypatch.setattr(provider._dispatcher, "post", lambda fn, cancel=None, **k: provider_queue.append((fn, cancel)))
+        monkeypatch.setattr(provider._dispatcher, "invoke", lambda fn: provider_queue.append((fn, None)))
+        monkeypatch.setattr(
+            provider._composer,
+            "execute",
+            lambda engine, entries, *a: (members, [source_path(p) for p in members], [1.0] * 3) if entries[0][0] is SourceChildrenFilter and entries[0][1]["source"] == self.ARCHIVE else ([], [], []),
+        )
+        monkeypatch.setattr("wafer.app.viewer.preview.file_viewer._format_meta", lambda engine, path, dbpath: {"_path": path})
+        monkeypatch.setattr(mv, "set_data", lambda data: meta.append(data["_path"]))
+        monkeypatch.setattr(controller._dispatcher, "post", lambda fn, cancel=None, **k: viewer_queue.append((fn, cancel)))
+        monkeypatch.setattr(controller._dispatcher, "invoke", lambda fn: viewer_queue.append((fn, None)))
+        monkeypatch.setattr(viewer_resolver, "render", lambda contexts, plugin_name=None: rendered.append(tuple(c.path for c in contexts)))
+
+        def drain(*queues):
+            for queue in queues or (provider_queue, viewer_queue):
+                while queue:
+                    fn, cancel = queue.pop(0)
+                    if cancel is None or not cancel.is_cancelled():
+                        fn()
+
+        def search(paths):
+            provider.on_search_results(paths, [source_path(p) for p in paths])
+
+        grid.set_items(grid_paths, [source_path(p) for p in grid_paths], [1.0] * len(grid_paths))
+        provider.set_mode(ListMode.SYNC)
+        return SimpleNamespace(model=model, controller=controller, provider=provider, provider_queue=provider_queue, viewer_queue=viewer_queue, drain=drain, search=search, rendered=rendered, meta=meta)
+
+    def _start_slideshow(self, s):
+        s.controller._restore_state({"autoplay_interval": 1, "autoplay_loop": True})
+        s.controller.start_autoplay()
+
+    def _wait_for(self, qtbot, s, condition, *queues):
+        def ready():
+            s.drain(*queues)
+            return condition()
+
+        qtbot.waitUntil(ready, timeout=1000)
+
+    def test_a_file_opened_outside_the_new_list_is_drawn(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.P)
+        s.drain()
+
+        s.provider.on_file_set(self.X)
+        s.search([self.P, self.Q])
+        s.drain()
+
+        assert s.model.path() == self.X
+        assert s.rendered[-1] == (self.X,)
+        assert s.meta[-1] == self.X
+
+    def test_the_slideshow_goes_on_when_its_file_leaves_the_list(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.P)
+        s.drain()
+        self._start_slideshow(s)
+        qtbot.waitUntil(lambda: s.model.path() == self.Q, timeout=1000)
+
+        s.search([self.P, self.R])
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.Q,))
+        self._wait_for(qtbot, s, lambda: s.model.path() == self.P)
+
+        s.controller.stop_autoplay()
+
+    def test_reloading_a_file_outside_the_list_draws_that_file(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.Q, self.R])
+        s.provider.on_file_set(self.X)
+        s.drain()
+        s.search([self.Q, self.R])
+        s.drain()
+        assert s.model.current_index() is None
+
+        assert s.controller.reload_paths([self.X]) is True
+        s.drain()
+
+        assert s.rendered[-1] == (self.X,)
+        assert s.meta[-1] == self.X
+
+    def test_a_slideshow_step_held_over_new_search_results_goes_on(self, qtbot, monkeypatch):
+        s = self._setup(qtbot, monkeypatch, [self.P, self.M1, self.Q, self.R])
+        s.provider.set_open_contained_files_as_list(True)
+        s.provider.on_file_set(self.P)
+        s.drain()
+        self._start_slideshow(s)
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.M1,), s.viewer_queue)
+        assert s.provider.is_gathering
+        qtbot.waitUntil(lambda: not s.controller._autoplay_timer.isActive(), timeout=1000)
+        assert s.model.path() == self.M1
+
+        s.search([self.P, self.M1, self.Q, self.R, self.X])
+        self._wait_for(qtbot, s, lambda: s.rendered[-1] == (self.M2,))
+        self._wait_for(qtbot, s, lambda: s.model.path() == self.M3)
+
+        s.controller.stop_autoplay()

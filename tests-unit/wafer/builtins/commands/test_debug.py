@@ -1,11 +1,11 @@
-from unittest.mock import patch
+from wafer.builtins.commands import debug
+from wafer.qt.commands.command.core import CommandRegistry
 
 
-class TestDebugCommands:
-    @patch("wafer.builtins.commands.debug.DEV_MODE", False)
-    def test_skip_register_in_normal_mode(self):
-        from wafer.builtins.commands.debug import DebugCommands
+def test_debug_commands_stay_out_of_a_normal_build(monkeypatch):
+    monkeypatch.setattr(debug, "DEV_MODE", False)
+    monkeypatch.setattr(CommandRegistry, "_instance", None)
 
-        with patch.object(DebugCommands, "commands", wraps=DebugCommands.commands) as mock_cmds:
-            DebugCommands.register()
-            mock_cmds.assert_not_called()
+    debug.DebugCommands.register()
+
+    assert CommandRegistry.instance().get_all_commands() == {}

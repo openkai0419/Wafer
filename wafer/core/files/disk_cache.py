@@ -79,7 +79,7 @@ class DiskCache:
                     total -= size
                     removed += 1
         if removed:
-            AppLogger.debug(f"[disk_cache] {self.root.name}: swept {removed} entries")
+            AppLogger.info(f"[disk_cache] {self.root.name}: swept {removed} entries (over the size limit)")
         return removed
 
     def _cached_files(self):

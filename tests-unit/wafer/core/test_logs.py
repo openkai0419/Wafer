@@ -1,10 +1,10 @@
 import logging
 import os
+import threading
 from unittest.mock import patch, MagicMock
 
 import pytest
 
-import wafer.constants
 from wafer.core.logs import AppLogger
 
 
@@ -65,6 +65,24 @@ class TestAppLogger:
             AppLogger.error("wrapped", exc=exc)
             mock_logger.error.assert_called_once_with("wrapped", exc_info=exc)
 
+    @pytest.mark.parametrize("level", ["error", "warning"])
+    def test_exception_type_and_message_reach_the_signal(self, level):
+        received = []
+        getattr(AppLogger, f"on_{level}").connect(received.append)
+        try:
+            raise ValueError("boom")
+        except ValueError as e:
+            getattr(AppLogger, level)("caught", exc=e)
+        assert "caught" in received[-1]
+        assert "ValueError" in received[-1]
+        assert "boom" in received[-1]
+
+    def test_error_without_exception_has_no_traceback(self):
+        received = []
+        AppLogger.on_error.connect(received.append)
+        AppLogger.error("plain error")
+        assert received == ["plain error"]
+
     def test_set_node_forwards_log(self):
         node = MagicMock()
         AppLogger.set_node(node, role="test")
@@ -103,11 +121,12 @@ class TestAppLogger:
         AppLogger.warning("should not raise")
 
     def test_set_node_without_role_keeps_role(self):
-        AppLogger._role = "original"
+        with patch("wafer.core.logs._LoggerFactory.get"):
+            AppLogger.set_role("viewer")
         node = MagicMock()
         AppLogger.set_node(node)
-        assert AppLogger._node is node
-        assert AppLogger._role == "original"
+        AppLogger.info("hello")
+        assert {c.kwargs["dst"] for c in node.send.call_args_list} == {"webui"}
 
     def test_forward_skips_when_node_not_registered(self):
         node = MagicMock()
@@ -142,6 +161,26 @@ class TestAppLogger:
         AppLogger.on_uncaught_exception.connect(fail)
         with patch("wafer.core.logs._logger"), pytest.raises(SystemExit):
             _create_exception_hook()(ValueError, ValueError("boom"), None)
+
+    def test_uncaught_exception_in_a_worker_is_logged_without_the_dialog_or_the_exit(self):
+        """Qt's pool threads report through sys.excepthook too, and a dialog there crashes Qt."""
+        from wafer.core.logs import _create_exception_hook
+
+        notified, critical, returned = [], [], []
+        AppLogger.on_uncaught_exception.connect(lambda: notified.append(True))
+        AppLogger.on_critical.connect(critical.append)
+
+        def fail():
+            _create_exception_hook()(MemoryError, MemoryError(), None)
+            returned.append(True)
+
+        with patch("wafer.core.logs._logger"):
+            worker = threading.Thread(target=fail, name="pool-1")
+            worker.start()
+            worker.join()
+        assert returned == [True]
+        assert notified == []
+        assert critical == ["Uncaught exception in thread pool-1"]
 
 
 class TestDbTag:
@@ -259,64 +298,49 @@ class TestLoggerFactory:
         _LoggerFactory._file_handler = saved[1]
         _LoggerFactory._log_id = saved[2]
 
-    def test_set_role_renames_file_handler(self, tmp_path):
-        import os
-        import logging
-        from wafer.core.logs import _LoggerFactory, _make_log_id
+    @staticmethod
+    def _fresh_logger(role):
+        from wafer.core.logs import _LoggerFactory
 
         _LoggerFactory._instance = None
         _LoggerFactory._file_handler = None
         _LoggerFactory._log_id = None
-
-        pid = os.getpid()
-        cached_logger = logging.getLogger(f"AppLog-{pid}")
+        cached_logger = logging.getLogger(f"AppLog-{os.getpid()}")
         for h in list(cached_logger.handlers):
             cached_logger.removeHandler(h)
+        with patch("sys.stderr", None):
+            return _LoggerFactory.get(role)
 
-        with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
-            with patch("sys.stderr", None):
-                logger = _LoggerFactory.get("")
-            assert _LoggerFactory._file_handler is not None
-            assert _LoggerFactory._log_id == str(pid)
+    @staticmethod
+    def _close(logger):
+        for h in list(logger.handlers):
+            logger.removeHandler(h)
+            h.close()
 
-            logger = _LoggerFactory.get("viewer")
-            expected_id = f"viewer_{pid}"
-            assert _LoggerFactory._log_id == expected_id
-            assert _LoggerFactory._file_handler.baseFilename.endswith(f"{expected_id}.log")
-
-    @pytest.mark.parametrize("enabled,level", [(False, logging.INFO), (True, logging.DEBUG)])
-    def test_handler_level_follows_debug_enabled(self, tmp_path, monkeypatch, enabled, level):
+    def test_set_role_renames_the_log_file(self, tmp_path):
         from wafer.core.logs import _LoggerFactory
 
+        pid = os.getpid()
+        with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
+            logger = self._fresh_logger("")
+            logger.info("before")
+            _LoggerFactory.get("viewer").info("after")
+        self._close(logger)
+        assert [p.name for p in tmp_path.iterdir()] == [f"viewer_{pid}.log"]
+        text = (tmp_path / f"viewer_{pid}.log").read_text(encoding="utf-8")
+        assert "before" in text and "after" in text
+
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_debug_lines_reach_the_file_only_when_enabled(self, tmp_path, monkeypatch, enabled):
         monkeypatch.setattr(AppLogger, "debug_enabled", enabled)
-        _LoggerFactory._instance = None
-        _LoggerFactory._file_handler = None
-        _LoggerFactory._log_id = None
         with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
-            _LoggerFactory.get("")
-        assert _LoggerFactory._file_handler.level == level
-
-    def test_set_role_does_not_recreate_on_same_role(self, tmp_path):
-        import os
-        import logging
-        from wafer.core.logs import _LoggerFactory
-
-        _LoggerFactory._instance = None
-        _LoggerFactory._file_handler = None
-        _LoggerFactory._log_id = None
-
-        pid = os.getpid()
-        cached_logger = logging.getLogger(f"AppLog-{pid}")
-        for h in list(cached_logger.handlers):
-            cached_logger.removeHandler(h)
-
-        with patch("wafer.core.logs._LOG_PATH", str(tmp_path)):
-            with patch("sys.stderr", None):
-                _LoggerFactory.get("")
-            _LoggerFactory.get("viewer")
-            handler_before = _LoggerFactory._file_handler
-            _LoggerFactory.get("viewer")
-            assert _LoggerFactory._file_handler is handler_before
+            logger = self._fresh_logger("")
+            logger.debug("detail")
+            logger.info("summary")
+        self._close(logger)
+        text = (tmp_path / f"{os.getpid()}.log").read_text(encoding="utf-8")
+        assert "summary" in text
+        assert ("detail" in text) is enabled
 
 
 def _write_crash_logs(crash_dir, entries):

@@ -13,7 +13,7 @@ from ...core.logs import AppLogger
 
 class ActionKit:
     from .binding.mixins import CommandBindingMixin as UIMixin
-    from .command.core import COMMAND_MENU_MARKER as MENU_MARKER, CommandMeta as Command, CommandParam as Param
+    from .command.core import COMMAND_MENU_MARKER as MENU_MARKER, CommandMeta as Command, CommandParam as Param, CommandVisibility as Visibility
     from .command.core import MenuAction as Action
     from .command.menu import MenuGroup as MenuBase
     from .command.menu import DragMenuGroup as DragMenuBase
@@ -101,7 +101,6 @@ class Command:
         reg = Command._registry()
         command = reg.get_command(str(command_id))
         if command is None:
-            AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         validated = dict(args or {})
@@ -116,7 +115,6 @@ class Command:
         reg = Command._registry()
         command = reg.get_command(str(command_id))
         if command is None:
-            AppLogger.warning(f"Command not found: {command_id}")
             Notifier.warning(f"Command not found: {command_id}")
             return None
         store = CommandOptionStore.instance()
@@ -144,7 +142,7 @@ class Command:
         saved = (store.get(str(command_id)).args or {}) if command.meta.params else {}
         stale = [p.name for p in (command.meta.params or []) if p.required and p.name in saved and not p.is_value_satisfied(saved.get(p.name))]
         if stale:
-            AppLogger.debug(f"[{command_id}] stale stored values cleared: {stale}")
+            AppLogger.info(f"[{command_id}] Cleared stale saved options: {', '.join(stale)}")
             store.set(str(command_id), {k: v for k, v in saved.items() if k not in stale})
             store.commit()
 

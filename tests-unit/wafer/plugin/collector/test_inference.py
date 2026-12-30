@@ -71,12 +71,6 @@ def resolver():
         yield mock
 
 
-def test_base_has_no_name_and_is_abstract():
-    assert BaseInferenceCollector.NAME == ""
-    with pytest.raises(TypeError):
-        BaseInferenceCollector()
-
-
 def test_process_caches_by_file_hash_and_pixels(collector, resolver):
     first = collector.process("/a.png", (0.0, 1, "h1"))
     assert first.status and first.tags == {"label": "a:0.5"}
@@ -320,10 +314,6 @@ def test_hook_failure_is_logged_and_unload_continues(hooked, monkeypatch):
     hooked.unload_engines()
     assert hooked._engines == {}
     assert len(warnings) == 1
-
-
-def test_base_hook_does_nothing(collector):
-    assert collector.after_engines_unloaded() is None
 
 
 def test_engine_removed_while_in_use_calls_hook_after_caller_lets_go(hooked, gc_calls, monkeypatch):

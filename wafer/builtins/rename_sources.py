@@ -4,25 +4,13 @@ import random
 import string
 from datetime import datetime
 
-from PySide6 import QtCore, QtWidgets
-
-from ..plugin.rename.base import (
-    BaseRenameSourcePlugin,
-    RenameConfigWidget,
-    DropdownButton,
-    style_input,
-    style_dropdown,
-    style_action,
-    style_spinbox,
-)
-from ..qt.common.dpi import dpix
+from ..plugin.rename.base import BaseRenameSourcePlugin, RenameConfigWidget
 from ..core.lang.manager import t
-from ..qt.theme import ThemeManager
 
 
 class NameSource(BaseRenameSourcePlugin):
     NAME = "name"
-    DISPLAY = "Name"
+    DISPLAY_NAME = "Name"
 
     def evaluate(self, segment):
         return segment.stem
@@ -30,38 +18,30 @@ class NameSource(BaseRenameSourcePlugin):
 
 class FixedSource(BaseRenameSourcePlugin):
     NAME = "fixed"
-    DISPLAY = "Fixed"
+    DISPLAY_NAME = "Fixed"
 
     def __init__(self, text: str = "_"):
         self.text = text
-        self.overrides: dict[str, str] = {}
 
     def evaluate(self, segment):
-        return self.overrides.get(str(segment.original_path), self.text)
+        return self.text
 
-    def serialise(self):
-        return {"type": self.NAME, "text": self.text, "overrides": self.overrides}
+    def settings(self):
+        return {"text": self.text}
 
-    def _apply(self, data):
-        self.text = data.get("text", "_")
-        self.overrides = data.get("overrides", {})
+    def load_settings(self, settings):
+        self.text = settings.get("text", "_")
 
     def create_config_widget(self, parent=None, **context):
         w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        p = ThemeManager.instance().palette
-        ed = QtWidgets.QLineEdit(self.text, w)
-        ed.setPlaceholderText(t("text"))
-        ed.setStyleSheet(style_input(p))
-        ed.textChanged.connect(lambda t: (setattr(self, "text", t), w.changed.emit()))
-        lay.addWidget(ed)
+        w.add_text(self, "text", t("text"))
         return w
 
 
 class SequentialSource(BaseRenameSourcePlugin):
     NAME = "seq"
-    DISPLAY = "Sequential"
+    DISPLAY_NAME = "Sequential"
+    FOLLOWS_ROW_ORDER = True
 
     def __init__(self, start: int = 1, step: int = 1, padding: int = 3):
         self.start = start
@@ -69,58 +49,27 @@ class SequentialSource(BaseRenameSourcePlugin):
         self.padding = padding
 
     def evaluate(self, segment):
-        num = self.start + segment.index * self.step
-        return str(num).zfill(self.padding)
+        return str(self.start + segment.index * self.step).zfill(self.padding)
 
-    def serialise(self):
-        return {
-            "type": self.NAME,
-            "start": self.start,
-            "step": self.step,
-            "padding": self.padding,
-        }
+    def settings(self):
+        return {"start": self.start, "step": self.step, "padding": self.padding}
 
-    def _apply(self, data):
-        self.start = data.get("start", 1)
-        self.step = data.get("step", 1)
-        self.padding = data.get("padding", 3)
+    def load_settings(self, settings):
+        self.start = settings.get("start", 1)
+        self.step = settings.get("step", 1)
+        self.padding = settings.get("padding", 3)
 
     def create_config_widget(self, parent=None, **context):
-        w = _SequentialConfigWidget(self, parent)
+        w = RenameConfigWidget(parent)
+        w.add_number("Start: ", self, "start", 0, 9999)
+        w.add_number("Step: ", self, "step", 0, 9999)
+        w.add_number("Pad: ", self, "padding", 0, 9999)
         return w
-
-
-class _SequentialConfigWidget(RenameConfigWidget):
-    resequence_requested = QtCore.Signal()
-
-    def __init__(self, source, parent=None):
-        super().__init__(parent)
-        lay = QtWidgets.QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(dpix(2))
-        p = ThemeManager.instance().palette
-        si = style_spinbox(p)
-        for lbl, attr in [("Start", "start"), ("Step", "step"), ("Pad", "padding")]:
-            sp = QtWidgets.QSpinBox(self)
-            sp.setRange(0, 9999)
-            sp.setValue(getattr(source, attr))
-            sp.setPrefix(f"{lbl}: ")
-            sp.setStyleSheet(si)
-            sp.valueChanged.connect(lambda v, a=attr: (setattr(source, a, v), self.changed.emit()))
-            lay.addWidget(sp)
-        reseq = QtWidgets.QPushButton("↻ Re-sequence (current order)", self)
-        reseq.setStyleSheet(style_action(p))
-        reseq.clicked.connect(self.resequence_requested)
-        lay.addWidget(reseq)
-
-    def connect_extra(self, target):
-        self.resequence_requested.connect(target.resequence_requested)
 
 
 class DateSource(BaseRenameSourcePlugin):
     NAME = "datetime"
-    DISPLAY = "Datetime"
-
+    DISPLAY_NAME = "Datetime"
     DEFAULT_FMT = "%Y%m%d_%H%M%S"
 
     def __init__(self, source: str = "modified", fmt: str = ""):
@@ -128,15 +77,11 @@ class DateSource(BaseRenameSourcePlugin):
         self.fmt = fmt or self.DEFAULT_FMT
 
     def evaluate(self, segment):
-        ts = None
-        if self.source == "modified":
-            raw = segment.metadata.get("modified")
-            ts = float(raw) if raw else None
-        elif self.source == "created":
-            raw = segment.metadata.get("created")
-            ts = float(raw) if raw else None
-        elif self.source == "now":
+        if self.source == "now":
             ts = datetime.now().timestamp()
+        else:
+            raw = segment.metadata.get(self.source)
+            ts = float(raw) if raw else None
         if not ts:
             return ""
         try:
@@ -144,34 +89,23 @@ class DateSource(BaseRenameSourcePlugin):
         except (ValueError, OSError):
             return "?"
 
-    def serialise(self):
-        return {"type": self.NAME, "source": self.source, "fmt": self.fmt}
+    def settings(self):
+        return {"source": self.source, "fmt": self.fmt}
 
-    def _apply(self, data):
-        self.source = data.get("source", "modified")
-        self.fmt = data.get("fmt", "") or self.DEFAULT_FMT
+    def load_settings(self, settings):
+        self.source = settings.get("source", "modified")
+        self.fmt = settings.get("fmt", "") or self.DEFAULT_FMT
 
     def create_config_widget(self, parent=None, **context):
         w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(dpix(2))
-        p = ThemeManager.instance().palette
-        sb = DropdownButton("Source", ["modified", "created", "now"], self.source, w)
-        sb.setStyleSheet(style_dropdown(p))
-        sb.value_changed.connect(lambda v: (setattr(self, "source", v), w.changed.emit()))
-        lay.addWidget(sb)
-        fe = QtWidgets.QLineEdit(self.fmt, w)
-        fe.setPlaceholderText(t("format e.g. %Y%m%d"))
-        fe.setStyleSheet(style_input(p))
-        fe.textChanged.connect(lambda t: (setattr(self, "fmt", t), w.changed.emit()))
-        lay.addWidget(fe)
+        w.add_choice("Source", ["modified", "created", "now"], self, "source")
+        w.add_text(self, "fmt", t("format e.g. %Y%m%d"))
         return w
 
 
 class MetaSource(BaseRenameSourcePlugin):
     NAME = "meta"
-    DISPLAY = "Meta (Raw)"
+    DISPLAY_NAME = "Meta (Raw)"
 
     def __init__(self, key: str = ""):
         self.key = key
@@ -179,33 +113,26 @@ class MetaSource(BaseRenameSourcePlugin):
     def evaluate(self, segment):
         return segment.metadata.get(self.key, "")
 
-    def serialise(self):
-        return {"type": self.NAME, "key": self.key}
+    def settings(self):
+        return {"key": self.key}
 
-    def _apply(self, data):
-        self.key = data.get("key", "")
+    def load_settings(self, settings):
+        self.key = settings.get("key", "")
 
     def create_config_widget(self, parent=None, **context):
         meta_keys = context.get("meta_keys") or ["width", "height", "dpi", "name", "size"]
-        initial = self.key or (meta_keys[0] if meta_keys else "")
-        if not self.key and initial:
-            self.key = initial
+        if not self.key:
+            self.key = meta_keys[0]
         w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        p = ThemeManager.instance().palette
-        kb = DropdownButton("Key", meta_keys, initial, w)
-        kb.setStyleSheet(style_dropdown(p))
-        kb.value_changed.connect(lambda v: (setattr(self, "key", v), w.changed.emit()))
-        lay.addWidget(kb)
+        w.add_choice("Key", meta_keys, self, "key")
         return w
 
 
 class RandomSource(BaseRenameSourcePlugin):
     NAME = "random"
-    DISPLAY = "Random"
+    DISPLAY_NAME = "Random"
 
-    _POOLS = {
+    POOLS = {
         "alphanum": string.ascii_lowercase + string.digits,
         "hex": string.hexdigits[:16],
         "digits": string.digits,
@@ -215,95 +142,25 @@ class RandomSource(BaseRenameSourcePlugin):
     def __init__(self, chars: str = "alphanum", length: int = 6):
         self.chars = chars
         self.length = length
-        self._cache: dict[str, str] = {}
+        self.drawn: dict[str, str] = {}
 
     def evaluate(self, segment):
         key = str(segment.original_path)
-        if key not in self._cache:
-            pool = self._POOLS.get(self.chars, self._POOLS["alphanum"])
-            self._cache[key] = "".join(random.choices(pool, k=self.length))
-        return self._cache[key]
+        if key not in self.drawn:
+            pool = self.POOLS.get(self.chars, self.POOLS["alphanum"])
+            self.drawn[key] = "".join(random.choices(pool, k=self.length))
+        return self.drawn[key]
 
-    def serialise(self):
-        return {"type": self.NAME, "chars": self.chars, "length": self.length}
+    def settings(self):
+        return {"chars": self.chars, "length": self.length}
 
-    def _apply(self, data):
-        self.chars = data.get("chars", "alphanum")
-        self.length = data.get("length", 6)
-
-    def create_config_widget(self, parent=None, **context):
-        w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(dpix(2))
-        p = ThemeManager.instance().palette
-        cb = DropdownButton(
-            "Chars",
-            ["alphanum", "hex", "digits", "alpha"],
-            self.chars,
-            w,
-        )
-        cb.setStyleSheet(style_dropdown(p))
-        cb.value_changed.connect(
-            lambda v: (
-                setattr(self, "chars", v),
-                self._cache.clear(),
-                w.changed.emit(),
-            )
-        )
-        lay.addWidget(cb)
-        ls = QtWidgets.QSpinBox(w)
-        ls.setRange(1, 32)
-        ls.setValue(self.length)
-        ls.setPrefix("Len: ")
-        ls.setStyleSheet(style_spinbox(p))
-        ls.valueChanged.connect(
-            lambda v: (
-                setattr(self, "length", v),
-                self._cache.clear(),
-                w.changed.emit(),
-            )
-        )
-        lay.addWidget(ls)
-        return w
-
-
-class ExtSource(BaseRenameSourcePlugin):
-    NAME = "ext"
-    DISPLAY = ".ext"
-
-    def __init__(self, mode: str = "keep", custom: str = ""):
-        self.mode = mode
-        self.custom = custom
-
-    def evaluate(self, segment):
-        if self.mode == "keep":
-            return f".{segment.ext}" if segment.ext else ""
-        if self.mode == "remove":
-            return ""
-        ext = self.custom.lstrip(".")
-        return f".{ext}" if ext else ""
-
-    def serialise(self):
-        return {"type": self.NAME, "mode": self.mode, "custom": self.custom}
-
-    def _apply(self, data):
-        self.mode = data.get("mode", "keep")
-        self.custom = data.get("custom", "")
+    def load_settings(self, settings):
+        self.chars = settings.get("chars", "alphanum")
+        self.length = settings.get("length", 6)
+        self.drawn.clear()
 
     def create_config_widget(self, parent=None, **context):
         w = RenameConfigWidget(parent)
-        lay = QtWidgets.QVBoxLayout(w)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(dpix(2))
-        p = ThemeManager.instance().palette
-        mb = DropdownButton("Mode", ["keep", "custom", "remove"], self.mode, w)
-        mb.setStyleSheet(style_dropdown(p))
-        mb.value_changed.connect(lambda v: (setattr(self, "mode", v), w.changed.emit()))
-        lay.addWidget(mb)
-        ce = QtWidgets.QLineEdit(self.custom, w)
-        ce.setPlaceholderText(t("ext (no dot)"))
-        ce.setStyleSheet(style_input(p))
-        ce.textChanged.connect(lambda t: (setattr(self, "custom", t), w.changed.emit()))
-        lay.addWidget(ce)
+        w.add_choice("Chars", list(self.POOLS), self, "chars", then=self.drawn.clear)
+        w.add_number("Len: ", self, "length", 1, 32, then=self.drawn.clear)
         return w

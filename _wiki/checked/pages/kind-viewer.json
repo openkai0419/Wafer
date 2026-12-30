@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-22 に書いた時点）",
+ "files": {
+  "wafer/plugin/viewer/__init__.py": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+  "wafer/plugin/viewer/base.py": "14779fec13bd54849a44f214d9b888b2188ae1f5",
+  "wafer/plugin/viewer/handler.py": "029afdd1128bf75b4dd79333531fce3d38f5b933"
+ }
+}

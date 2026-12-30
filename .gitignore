@@ -5,6 +5,8 @@ venv/
 .log/
 .ruff_cache/
 .temp/
+.labs/
+.logs/
 .superpowers/
 .packages/
 .pending/
@@ -26,7 +28,7 @@ tests/test_summary.txt
 code.bat
 .claude/
 CLAUDE.md
-docs/
+.work/
 
 # Build artifacts
 build/
@@ -42,3 +44,5 @@ __pycache__/
 *.ini
 *.-workspace
 .worktrees/
+_wiki/shots/
+_wiki/site/

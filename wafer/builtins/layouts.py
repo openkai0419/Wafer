@@ -3,7 +3,6 @@ import heapq
 from PySide6 import QtCore
 from ..plugin.layout import BaseLayoutPlugin, BaseLayoutCalculator, SCROLLBAR_INT_MAX
 from ..core.profiling import profiler
-from ..core.logs import AppLogger
 
 
 class JustifiedLayoutCalculator(BaseLayoutCalculator):
@@ -36,7 +35,6 @@ class JustifiedLayoutCalculator(BaseLayoutCalculator):
                 line_count = 0
                 line_extent = 0.0
                 if offset > SCROLLBAR_INT_MAX:
-                    AppLogger.debug(f"[JustifiedLayout] truncated offset={offset} max={SCROLLBAR_INT_MAX} items={len(aspects)} processed={i}")
                     break
             else:
                 line_count += 1
@@ -95,7 +93,6 @@ class MasonryLayoutCalculator(BaseLayoutCalculator):
             heapq.heapreplace(shortest_lanes, (lane_offsets[lane], lane))
             if lane_offsets[lane] > SCROLLBAR_INT_MAX:
                 final_count = i + 1
-                AppLogger.debug(f"[MasonryLayout] truncated at item {i}")
                 break
 
         total_extent = max(lane_offsets) if lane_offsets else 0

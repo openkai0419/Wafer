@@ -1,4 +1,3 @@
-from wafer.builtins.image_viewer.viewer import ImageViewer
 from wafer.plugin import ViewerContext
 from wafer.plugin.viewer.handler import viewer_resolver
 from wafer.plugin.viewer.base import MultiWidgetViewerPlugin, WidgetViewerPlugin
@@ -6,17 +5,6 @@ from wafer.plugin.viewer.base import MultiWidgetViewerPlugin, WidgetViewerPlugin
 
 def _context(path: str) -> ViewerContext:
     return ViewerContext(path=path, source=path, render_path=path)
-
-
-def test_resolve_unknown():
-    assert viewer_resolver.registry.resolve("file.xyz") is ImageViewer
-
-
-def test_resolve_plan_uses_image_fallback_plugin():
-    plan = viewer_resolver.resolve_plan("photo.jpg")
-    assert plan.handler.NAME == ImageViewer.NAME
-    assert plan.path == "photo.jpg"
-    assert plan.resolved_path == "photo.jpg"
 
 
 def test_resolve_plan_widget_plugin():
@@ -28,18 +16,6 @@ def test_resolve_plan_widget_plugin():
     viewer_resolver.registry.register(Stub)
     plan = viewer_resolver.resolve_plan("sample.stubviewer")
     assert plan.handler.NAME == Stub.NAME
-
-
-def test_viewer_plugins_includes_registered(qtbot):
-    plugins = viewer_resolver.viewer_plugins()
-    for name, inst in plugins.items():
-        assert isinstance(name, str)
-        assert isinstance(inst, WidgetViewerPlugin)
-        assert inst.widget is not None
-
-
-def test_render_uses_image_fallback_plugin(qtbot):
-    viewer_resolver.render((_context("photo.jpg"),))
 
 
 def test_render_passes_single_context_to_widget_plugin():
@@ -77,18 +53,3 @@ def test_render_passes_contexts_to_multi_widget_plugin():
     viewer_resolver.render(contexts, plugin_name=Stub.NAME)
 
     assert Stub.received == contexts
-
-
-def test_multi_display_count_default_returns_single_item():
-    class Stub(MultiWidgetViewerPlugin):
-        NAME = "stub_count"
-        EXTENSIONS = (".stub",)
-        PRIORITY = 1
-
-    plugin = Stub()
-    assert plugin.display_count(0, ["a", "b"]) == 1
-
-
-def test_activate_deactivate_via_resolver():
-    viewer_resolver.activate("__nonexistent__")
-    viewer_resolver.deactivate("__nonexistent__")

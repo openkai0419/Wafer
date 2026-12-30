@@ -1,6 +1,5 @@
 from wafer.plugin.layout import BaseLayoutPlugin, BaseLayoutCalculator, SCROLLBAR_INT_MAX
 from wafer.core.profiling import profiler
-from wafer.core.logs import AppLogger
 
 _DP_CHUNK_SIZE = 3000
 
@@ -100,7 +99,6 @@ class OptimizedJustifiedLayoutCalculator(BaseLayoutCalculator):
             groups.append((si, cnt, offset, scale))
             offset += int(base * scale) + spacing
             if offset > SCROLLBAR_INT_MAX:
-                AppLogger.debug(f"[OptimizedJustifiedLayout] truncated offset={offset} max={SCROLLBAR_INT_MAX} items={n}")
                 break
 
         if not groups or self._cancelled:

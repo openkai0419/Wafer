@@ -17,7 +17,7 @@ from aiohttp import web
 from wafer.builtins.filters import ContainedFilesFilter, DirectoryFilter, SourceChildrenFilter, TextFilter
 from wafer.builtins.sorts import CollectedSort, CreatedSort, ModifiedSort, NaturalNameSort, NaturalPathSort, NoSort, RandomSort, SizeSort
 from wafer.core.db.query import FileSearchEngine
-from wafer.plugin.query.composer import SearchComposer
+from wafer.plugin.query.composer import CONTAINED_SEPARATE, SearchComposer
 from wafer.plugin.query.handler import filter_registry, sort_registry
 from wafer.core.logs import AppLogger
 from wafer.core.common.paths import data_db_path, list_data_db_names
@@ -159,7 +159,7 @@ class QueryService:
             for name in set(self._key_cache) | set(self._key_tasks):
                 self._key_version[name] = self._key_version.get(name, 0) + 1
 
-    async def execute(self, db_name: str, filters: list[dict], sort: str, ascending: bool, previous: Sequence[str] = ()) -> QuerySession:
+    async def execute(self, db_name: str, filters: list[dict], sort: str, ascending: bool, previous: Sequence[str] = (), contained_order: str = CONTAINED_SEPARATE) -> QuerySession:
         service = self.db(db_name)
         entries = []
         for item in filters:
@@ -174,16 +174,16 @@ class QueryService:
             entries.append((cls, item.get("params") or {}, item.get("op") or "AND"))
         sort_plugin = sort_registry.get(sort) or NoSort
         started = time.perf_counter()
-        paths, sources, aspects = await service.run(self.run_query, service.engine, entries, sort_plugin, ascending)
+        paths, sources, aspects = await service.run(self.run_query, service.engine, entries, sort_plugin, ascending, contained_order)
         for query_id in previous:
             self._sessions.pop(query_id, None)
         session = QuerySession(uuid.uuid4().hex, db_name, paths, sources, aspects)
         self._store(session)
-        AppLogger.debug(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total} items in {time.perf_counter() - started:.3f}s")
+        AppLogger.info(f"WebUI query db={db_name} filters={len(entries)} sort={sort} -> {session.total:,} items in {time.perf_counter() - started:.2f}s")
         return session
 
-    def run_query(self, engine, entries, sort_plugin, ascending) -> tuple[list[str], list[str], array]:
-        paths, sources, aspects = self.composer.execute(engine, entries, sort_plugin, ascending)
+    def run_query(self, engine, entries, sort_plugin, ascending, contained_order) -> tuple[list[str], list[str], array]:
+        paths, sources, aspects = self.composer.execute(engine, entries, sort_plugin, ascending, contained_order)
         return paths, sources, array("f", aspects)
 
     def _store(self, session: QuerySession):

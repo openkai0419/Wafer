@@ -1,0 +1,6 @@
+{
+ "reason": "Help の Wiki を足した変更だけで、このページの Manager と Tools のコマンドは変わっていない",
+ "files": {
+  "wafer/builtins/commands/tools.py": "95c560cfea1d5369a357a8963728b2e8e51df359"
+ }
+}

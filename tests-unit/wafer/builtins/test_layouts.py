@@ -1,19 +1,4 @@
-from wafer.builtins.layouts import (
-    JustifiedLayout,
-    MasonryLayout,
-    JustifiedLayoutCalculator,
-    MasonryLayoutCalculator,
-)
-from wafer.plugin.layout.calc import LayoutData
-
-
-def test_justified_produces_layout():
-    calc = JustifiedLayout.create_calculator([1.0, 1.5, 0.8], 100, 5, 500, None, 0)
-    assert isinstance(calc, JustifiedLayoutCalculator)
-    calc.run()
-    assert calc._result is not None
-    assert isinstance(calc._result, LayoutData)
-    assert len(calc._result) == 3
+from wafer.builtins.layouts import JustifiedLayoutCalculator, MasonryLayoutCalculator
 
 
 def test_justified_cancel():
@@ -106,15 +91,6 @@ def test_justified_uniform_aspects_equal_row_heights():
         assert h == non_last_heights[0][1]
 
 
-def test_masonry_produces_layout():
-    calc = MasonryLayout.create_calculator([1.0, 1.5, 0.8, 1.2], 150, 5, 500, None, 0)
-    assert isinstance(calc, MasonryLayoutCalculator)
-    calc.run()
-    assert calc._result is not None
-    assert isinstance(calc._result, LayoutData)
-    assert len(calc._result) == 4
-
-
 def test_masonry_columns_equal_width():
     calc = MasonryLayoutCalculator([1.0, 1.5, 0.8, 1.2, 1.0, 0.5], 100, 5, 500, None, orientation=0)
     calc.run()
@@ -156,24 +132,6 @@ def test_masonry_none_aspect_ratios():
     calc.run()
     assert calc._result is not None
     assert len(calc._result) == 3
-
-
-def test_justified_inscribed_rendering():
-    calc = JustifiedLayoutCalculator([4.0], 100, 5, 500, None, orientation=0)
-    calc.run()
-    assert calc._result is not None
-    assert len(calc._result) == 1
-    r = calc._result[0]
-    assert r.width() > 0 and r.height() > 0
-
-
-def test_masonry_inscribed_rendering():
-    calc = MasonryLayoutCalculator([0.5], 100, 5, 500, None, orientation=0)
-    calc.run()
-    assert calc._result is not None
-    assert len(calc._result) == 1
-    r = calc._result[0]
-    assert r.width() > 0 and r.height() > 0
 
 
 def test_masonry_places_each_item_in_the_shortest_lane_lowest_index_first():

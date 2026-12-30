@@ -5,6 +5,7 @@ from ...core.platform.foreground import activate_window
 from ...core.platform.process import AppProcess
 from ...core.platform.window_lock import WindowLock, claim_window
 from ...core.store.workspace import WorkspaceStore
+from .state import clear_state
 
 SESSION_ID = "webui"
 LOCK_FILENAME = "webui_window.lock"
@@ -47,13 +48,16 @@ def activate_webui_window() -> bool:
 
 
 def claim_webui() -> WebUILock | None:
-    return claim_window(WebUILock.acquire, activate_webui_window)
+    lock = claim_window(WebUILock.acquire, activate_webui_window)
+    if lock is not None:
+        clear_state()
+    return lock
 
 
 def restore_webui() -> None:
     if WorkspaceStore.instance().get_restore_webui() and not WebUILock.is_open():
-        AppProcess.new_main("--webui", "--no-browser")
+        AppProcess.new_main("--webui")
 
 
 def replace_webui() -> None:
-    AppProcess.new_main("--webui", "--no-browser", extra_env={"WAFER_REPLACE_WEBUI": "1"})
+    AppProcess.new_main("--webui", extra_env={"WAFER_REPLACE_WEBUI": "1"})

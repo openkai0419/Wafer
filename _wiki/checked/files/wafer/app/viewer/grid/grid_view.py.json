@@ -1,0 +1,4 @@
+{
+ "reason": "Sync with FileViewer が操作の直後 3 秒とドラッグ選択の間は追わない。panel-grid 114 行と gridviewer の説明に書いてある",
+ "blob": "79a04f19a7ec1d04e3f63f9674fdb981dc8935d3"
+}

@@ -7,6 +7,9 @@ class FakeParserA(BaseParserPlugin):
     NAME = "fake_a"
     TRIGGER_KEYS = ("exif.parameters", "exif.Comment")
     DEFAULT_ENABLED = True
+    BATCH_SIZE = 7
+    MAX_WORKERS = 3
+    MAX_TIMEOUT = 9
 
     def process(self, path, file_info, metadata):
         return ParserResult(source=path, status=True)
@@ -25,6 +28,7 @@ class FakeParserC(BaseParserPlugin):
     NAME = "fake_c"
     TRIGGER_KEYS = ("other.key",)
     DEFAULT_ENABLED = True
+    MAX_WORKERS = 0
 
     def process(self, path, file_info, metadata):
         return ParserResult(source=path, status=True)
@@ -50,10 +54,19 @@ def test_singleton_names(resolver):
     assert resolver.singleton_names() == ["fake_b"]
 
 
-def test_batch_size(resolver):
-    assert resolver.batch_size("fake_a") == 1200
-    assert resolver.batch_size("fake_b") == 300
-    assert resolver.batch_size("nonexistent") == 1200
+def test_batch_settings_come_from_the_plugin_class(resolver):
+    assert (resolver.batch_size("fake_a"), resolver.max_workers("fake_a"), resolver.batch_timeout("fake_a")) == (7, 3, 9.0)
+
+
+def test_unknown_name_uses_the_default_class(resolver):
+    default = resolver.DEFAULT_CLASS
+    assert resolver.batch_size("nonexistent") == default.BATCH_SIZE
+    assert resolver.max_workers("nonexistent") == max(1, default.MAX_WORKERS)
+    assert resolver.batch_timeout("nonexistent") == default.MAX_TIMEOUT
+
+
+def test_max_workers_is_at_least_one(resolver):
+    assert resolver.max_workers("fake_c") == 1
 
 
 def test_trigger_keys(resolver):

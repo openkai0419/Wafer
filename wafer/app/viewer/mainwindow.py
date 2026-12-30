@@ -18,6 +18,7 @@ from ...qt.common.rate_limit import qt_debounce
 from ...core.ipc.node import Node
 from .ipc_bridge import ViewerIpcBridge
 from .grid.grid_view import GridView
+from .grid.viewer_follow import ViewerFollower
 from .grid.items import GridItemModel
 from .preview.file_model import FileViewModel
 from .preview.file_viewer import FileViewerController
@@ -41,6 +42,7 @@ from .widgets.workspace_toolbar import WorkspaceToolbarWidget
 from ...builtins.commands.menu import AppMenuRegistrar
 from ..lifecycle import CloseReason
 from .search import SearchService
+from ...plugin.query.composer import CONTAINED_SEPARATE
 from ...core.store.workspace import WorkspaceStore, WindowSlot
 from ...qt.commands.bridge import UI, Command, Menu
 from ...qt.commands.command.menu import MenuPath
@@ -140,6 +142,10 @@ class MainWindow(QtWidgets.QMainWindow):
         if request is not None:
             self.open_path_request(request.path, request.database_name)
         prompt()
+
+    @property
+    def layout_manager(self) -> LayoutManager:
+        return self._layout_manager
 
     def open_path_request(self, path: str, database_name: str) -> None:
         if not self._slot_restored:
@@ -258,7 +264,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _show_folder_callout(self):
         if self._folder_callout is None:
             return
-        if self.setting_db and self.setting_db.get_all_parent_folders():
+        if self.setting_db and self.setting_db.get_all_source_folders():
             self._dismiss_folder_callout()
             return
         self._folder_callout.show()
@@ -423,8 +429,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.file_model = FileViewModel(dbpath_getter=lambda: self.database_path, parent=self)
         self.content_viewer = ContentViewerWidget()
         self.meta_viewer_widget = MetaViewerWidget()
-        self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self)
+        self.file_list_provider = FileListProvider(self.file_model, self.grid_items, self, contained_order=lambda: self.search_service.get("contained_order", CONTAINED_SEPARATE))
         self.file_viewer = FileViewerController(self.file_model, self.content_viewer, self.meta_viewer_widget, self.file_list_provider, self)
+        self.viewer_follower = ViewerFollower(self.grid_view, self.file_model, self)
         self.path_revealer = PathRevealer(self)
         self.meta_viewer_widget.reload_requested.connect(self.file_viewer.reload_meta)
         UI.register_instance("FileViewerController", self.file_viewer)
@@ -432,13 +439,14 @@ class MainWindow(QtWidgets.QMainWindow):
         UI.register_instance("ContentViewerWidget", self.content_viewer)
         UI.register_instance("FileViewModel", self.file_model)
         UI.register_instance("GridItemModel", self.grid_items)
+        UI.register_instance("ViewerFollower", self.viewer_follower)
 
         self._layout_manager.register("Toolbar", self._create_toolbar_panel, closable=False, shows_notices=False)
         self._layout_manager.register("Folder Tree", self._create_folder_panel)
         self._layout_manager.register("Search", lambda: self.search_row_widget, shows_notices=False)
-        self._layout_manager.register("Grid View", lambda: self.grid_view)
-        self._layout_manager.register("Content Viewer", lambda: self.content_viewer)
-        self._layout_manager.register("Meta Viewer", lambda: self.meta_viewer_widget)
+        self._layout_manager.register("GridViewer", lambda: self.grid_view, command_id="panel.toggle_grid_view")
+        self._layout_manager.register("FileViewer", lambda: self.content_viewer, command_id="panel.toggle_content_viewer")
+        self._layout_manager.register("MetaViewer", lambda: self.meta_viewer_widget, command_id="panel.toggle_meta_viewer")
         self._register_panel_plugins()
 
         default_layout = self._load_default_layout()
@@ -540,6 +548,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "scroll_index": self.grid_view.get_center_image_index(),
             "scroll_anchor": self.grid_view.scroll_anchor,
             "keep_mode": self.grid_view.keep_mode,
+            "follow_viewer": self.viewer_follower.enabled,
         }
 
     def _restore_grid(self, state):
@@ -561,6 +570,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.grid_view.set_scroll_anchor("center")
         if "keep_mode" in state:
             self.grid_view.set_keep_mode(state["keep_mode"])
+        if "follow_viewer" in state:
+            self.viewer_follower.set_enabled(bool(state["follow_viewer"]))
 
     def sync_service_from_ui(self):
         dirs = self.folder_view.get_selected_paths()
@@ -876,17 +887,19 @@ class MainWindow(QtWidgets.QMainWindow):
                 if scope != RestartScope.NONE:
                     ps.clear_restart_scope()
                     if RestartScope.TRAY in scope:
+                        AppLogger.info("Closing restarts Tray (plugins changed)")
                         self._perform_system_restart()
                     elif RestartScope.VIEWER in scope:
+                        AppLogger.info("Closing restarts the other Viewers (plugins changed)")
                         self._restart_other_viewers()
         except Exception as e:
             AppLogger.warning(f"on_close restart failed: {e}", exc=e)
         try:
             if hasattr(self, "_bridge"):
-                AppLogger.info("on_close [STOPPING]")
                 self._bridge.stop()
         except Exception as e:
             AppLogger.warning(f"on_close bridge.stop failed, the IPC thread may stay alive: {e}", exc=e)
+        AppLogger.info(f"Window closed (slot={self.slot_id})")
         self.release_workspace()
 
     def release_workspace(self):
@@ -913,7 +926,7 @@ class MainWindow(QtWidgets.QMainWindow):
             plugin = panel_registry.instance(cls.NAME)
             if plugin is None:
                 continue
-            name = plugin.DISPLAY_NAME or plugin.NAME
+            name = plugin.display_name()
             self._layout_manager.register(
                 name,
                 plugin.create_widget,

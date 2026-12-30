@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/imageloader/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/plugin/imageloader/base.py": "40867486470d0960a62d4cf0ffbe22789880d939",
+  "wafer/plugin/imageloader/handler.py": "e7b2307df781cba7b7389d05ba778fee26fdb102"
+ }
+}

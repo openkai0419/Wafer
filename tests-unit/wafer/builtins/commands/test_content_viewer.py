@@ -45,15 +45,30 @@ class _WidgetStub:
         return self._local_pos
 
 
-def test_next_prev_forward_step_and_loop_parameters():
-    viewer = _make_viewer()
-    ctx = DummyCtx(viewer)
+def real_controller(qtbot, items):
+    from wafer.app.viewer.preview.content_viewer import ContentViewerWidget
+    from wafer.app.viewer.preview.file_model import FileViewModel
+    from wafer.app.viewer.preview.file_viewer import FileViewerController
+    from wafer.app.viewer.preview.meta_panel import MetaViewerWidget
 
-    next_file(ctx, step=2, loop=True)
+    model = FileViewModel()
+    content, meta = ContentViewerWidget(), MetaViewerWidget()
+    qtbot.addWidget(content)
+    qtbot.addWidget(meta)
+    model.set_items(items, None)
+    model.set_current_index(0)
+    return FileViewerController(model, content, meta), model
+
+
+def test_next_and_prev_move_by_step_and_loop(qtbot):
+    controller, model = real_controller(qtbot, ["a", "b", "c", "d", "e"])
+    ctx = DummyCtx(controller)
+
+    next_file(ctx, step=2)
+    assert model.current_index() == 2
+
     prev_file(ctx, step=3, loop=True)
-
-    viewer.navigate_next.assert_called_once_with(step=2, loop=True, by_display_count=False, origin="command")
-    viewer.navigate_prev.assert_called_once_with(step=3, loop=True, by_display_count=False, origin="command")
+    assert model.current_index() == 4
 
 
 def test_nav_direction_defaults_to_left_right_axis():

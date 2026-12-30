@@ -37,11 +37,8 @@ def clean_keys():
     clear_keys()
 
 
-def test_keys():
-    assert RULES_KEY == "folder_manager/rules"
-    assert COLUMNS_KEY == "folder_manager/columns"
-    assert DATABASE_KEY == "folder_manager/database"
-    assert AUTO_SELECT_KEY == "folder_manager/auto_select_foldertree"
+def test_settings_keys_keep_their_saved_spelling():
+    assert KEYS == ("folder_manager/rules", "folder_manager/columns", "folder_manager/database", "folder_manager/auto_select_foldertree")
 
 
 def test_missing_rules_give_default_rules():

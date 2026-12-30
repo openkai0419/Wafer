@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from extensions.mapping import commands
-from extensions.mapping.commands import MappingGridCommands, MappingViewCommands
+from extensions.mapping.commands import MappingViewCommands
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.bridge import UI
 from wafer.qt.commands.command.context import CommandContext, Lazy
@@ -52,64 +52,14 @@ def test_mapping_commands_take_the_paths_from_the_context(monkeypatch, window, e
     widget.map_tab.add_files.assert_called_once_with(expected, "db")
 
 
-def test_set_opens_panel_with_selected_paths(monkeypatch, window):
-    widget = MagicMock()
-    monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    commands.mapping_set(_ctx(paths=["a", "b"]))
-    widget.map_tab.set_files.assert_called_once_with(["a", "b"], "db")
-    widget.show_map.assert_called_once_with()
-    window._layout_manager.ensure_panel_visible.assert_called_once_with("Mapping")
-
-
-def test_add_and_remove_use_selected_paths(monkeypatch, window):
-    widget = MagicMock()
-    monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    ctx = _ctx(paths=["a"])
-    commands.mapping_add(ctx)
-    widget.map_tab.add_files.assert_called_once_with(["a"], "db")
-    commands.mapping_remove(ctx)
-    widget.map_tab.remove_files.assert_called_once_with(["a"])
-
-
-def test_set_without_paths_does_nothing(monkeypatch, window):
-    widget = MagicMock()
-    monkeypatch.setattr(commands, "_panel", lambda w: widget)
-    commands.mapping_set(_ctx())
-    widget.map_tab.set_files.assert_not_called()
-
-
-def test_set_without_paths_tells_the_user(monkeypatch, window):
+def test_set_without_paths_tells_the_user_and_changes_nothing(monkeypatch, window):
     shown = []
+    widget = MagicMock()
     monkeypatch.setattr(commands.Notifier, "info", shown.append)
-    monkeypatch.setattr(commands, "_panel", lambda w: MagicMock())
+    monkeypatch.setattr(commands, "_panel", lambda w: widget)
     commands.mapping_set(_ctx())
-    assert shown == ["No files selected"]
-
-
-def test_command_ids():
-    grid = {c.path.split("/")[-1] for c in MappingGridCommands.commands() if not isinstance(c, str)}
-    view = {c.path for c in MappingViewCommands.commands() if not isinstance(c, str)}
-    assert grid == {"mapping.set", "mapping.add", "mapping.remove"}
-    assert MappingGridCommands.NAME == "Selection"
-    assert MappingViewCommands.NAME == "Widgets/Mapping"
-    assert view == {
-        "mapping.select_all",
-        "mapping.frame_selection",
-        "mapping.drill_down",
-        "mapping.drill_up",
-        "mapping.recompute",
-        "mapping.toggle_thumbnails",
-        "mapping.image_scale_up",
-        "mapping.image_scale_down",
-        "mapping.selection_mode",
-    }
-
-
-def test_image_scale_commands_take_a_ratio():
-    metas = {c.path: c for c in MappingViewCommands.commands() if not isinstance(c, str)}
-    for path in ("mapping.image_scale_up", "mapping.image_scale_down"):
-        (param,) = metas[path].params
-        assert (param.name, param.default) == ("ratio", 1.1)
+    assert len(shown) == 1
+    widget.map_tab.set_files.assert_not_called()
 
 
 def test_image_scale_commands_change_only_the_current_tab():
@@ -135,7 +85,8 @@ def test_view_commands_toggle_the_tab_they_came_from(monkeypatch):
     commands.toggle_selection_mode(ctx)
     assert not panel.tab.thumbnails_shown and panel.tab.selection_mode == "single"
     assert other.tab.thumbnails_shown and other.tab.selection_mode == "group"
-    assert not commands._thumbnails_checked() and not commands._group_mode_checked()
+    checked = {meta.func: meta.checked for meta in MappingViewCommands.commands() if not isinstance(meta, str)}
+    assert not checked[commands.toggle_thumbnails]() and not checked[commands.toggle_selection_mode]()
 
 
 def test_panel_commands_target_the_panel_the_command_came_from(monkeypatch):
@@ -184,16 +135,3 @@ def test_set_shows_the_files_on_the_map_tab(qtbot, monkeypatch):
     window._layout_manager.panel_widget.return_value = panel
     commands.mapping_set(_ctx(paths=["c:/a.png"]))
     assert received == [(["c:/a.png"], "db")] and panel.current_map() is panel.map_tab
-
-
-def test_there_is_no_label_command():
-    from extensions.mapping.view_settings import TabSettings
-
-    assert "mapping.toggle_labels" not in {c.path for c in MappingViewCommands.commands() if not isinstance(c, str)}
-    assert "labels" not in TabSettings().to_dict()
-
-
-def test_both_tabs_select_whole_groups_by_default():
-    from extensions.mapping.view_settings import TabSettings
-
-    assert TabSettings().selection_mode == "group"

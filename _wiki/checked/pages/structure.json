@@ -1,0 +1,21 @@
+{
+ "code": [
+  "main.py",
+  "wafer/app/tray/main_tray.py",
+  "wafer/builtins/commands/tray.py",
+  "wafer/builtins/commands/window.py",
+  "wafer/app/webui/settings.py",
+  "wafer/app/indexer/main_indexer.py",
+  "wafer/app/indexer/watch/folder_watcher.py"
+ ],
+ "reason": "Open WebUI Browser は、起動の途中なら WebUI is starting と知らせる。このページはコマンドへの案内だけで、直すところは無い",
+ "files": {
+  "main.py": "1080edd90cc0653632d13dbd6ec33b23094dd415",
+  "wafer/app/indexer/main_indexer.py": "de09b745d7f8830e91b6e7a7ffd76579a77f4455",
+  "wafer/app/indexer/watch/folder_watcher.py": "014bf1cc2114a979778f86c54b7464eede93f522",
+  "wafer/app/tray/main_tray.py": "f3dec2b400c31dc4f8cb3a75d0c2a0f8356a205f",
+  "wafer/app/webui/settings.py": "a82422d657456f6f5078a8accc43fed247b08fc3",
+  "wafer/builtins/commands/tray.py": "270e8a30f4cd178b1c7c687c5727d63df1912801",
+  "wafer/builtins/commands/window.py": "47ed75caced85a76dda96ff067480beaa9529054"
+ }
+}

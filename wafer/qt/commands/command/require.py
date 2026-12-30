@@ -18,6 +18,7 @@ def require(**instances: str) -> Callable:
                 kwargs[param_name] = val
             return func(ctx, *args, **kwargs)
 
+        wrapper.required_instances = (*getattr(func, "required_instances", ()), *instances.values())
         return wrapper
 
     return decorator

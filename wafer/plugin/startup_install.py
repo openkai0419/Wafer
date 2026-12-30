@@ -34,7 +34,6 @@ def run_pending_installs(extensions_dir: str) -> bool:
     for name, reason in failed:
         failed_installs.mark_failed(extensions_dir, name, reason)
     elapsed = time.monotonic() - started_at
-    AppLogger.debug(f"[StartupInstall] Completed in {elapsed:.1f}s (ok={len(processed)}, failed={len(failed)}, cancelled={len(cancelled)})")
     error = None
     if cancelled:
         error = f"Cancelled: {', '.join(cancelled)}"
@@ -47,6 +46,7 @@ def run_pending_installs(extensions_dir: str) -> bool:
         [name for name, _ in processed],
         [name for name, _ in failed],
         cancelled,
+        elapsed,
     )
     return True
 
@@ -130,16 +130,13 @@ def _install_one_phase_b(extensions_dir: str, entry, on_log=None):
         return False, False, f"post_install error: {e}"
 
 
-def _notify_result(processed: list, failed: list, cancelled: list) -> None:
+def _notify_result(processed: list, failed: list, cancelled: list, elapsed: float) -> None:
     if processed:
-        msg = f"Extensions installed: {', '.join(processed)}"
-        AppLogger.info(f"[StartupInstall] {msg}")
+        AppLogger.info(f"[StartupInstall] Extensions installed: {', '.join(processed)} ({elapsed:.1f}s)")
     if failed:
-        msg = f"Extension install failed: {', '.join(failed)}"
-        AppLogger.warning(f"[StartupInstall] {msg}")
+        AppLogger.warning(f"[StartupInstall] Extension install failed: {', '.join(failed)} ({elapsed:.1f}s)")
     if cancelled:
-        msg = f"Extension install cancelled: {', '.join(cancelled)} (will retry on next start)"
-        AppLogger.info(f"[StartupInstall] {msg}")
+        AppLogger.info(f"[StartupInstall] Extension install cancelled: {', '.join(cancelled)} ({elapsed:.1f}s; will retry on next start)")
 
 
 def _terminate_conflicting_processes(extensions_dir: str) -> None:
@@ -152,5 +149,5 @@ def _terminate_conflicting_processes(extensions_dir: str) -> None:
     if not targets:
         return
     names = ", ".join(f"pid={p.pid}" for p in targets)
-    AppLogger.debug(f"[StartupInstall] terminating {len(targets)} app process(es) ({len(debug_targets)} debug) before install (waiter={waiter_pid}): {names}")
+    AppLogger.info(f"[StartupInstall] Terminating {len(targets)} app process(es) ({len(debug_targets)} debug) before install (waiter={waiter_pid}): {names}")
     AppProcess.terminate_and_wait(targets)

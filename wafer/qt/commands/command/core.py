@@ -3,6 +3,7 @@ from typing import Any
 from collections.abc import Callable, Sequence, Mapping
 import inspect
 from dataclasses import dataclass, field
+from enum import Enum
 from ....core.profiling import profiler
 from ....core.logs import AppLogger
 
@@ -74,12 +75,18 @@ class CommandParam:
         return True
 
 
+class CommandVisibility(Enum):
+    NORMAL = "normal"
+    HIDDEN = "hidden"
+    PRIVATE = "private"
+
+
 @dataclass
 class CommandMeta:
     path: str = ""
     id: str = ""
     display: str = ""
-    hidden: bool = False
+    visibility: CommandVisibility = CommandVisibility.NORMAL
     params: list[CommandParam] = field(default_factory=list)
     icon: str = ""
     checked: Callable[[], bool] | None = None
@@ -182,7 +189,7 @@ class CommandRegistry:
         if not meta.id:
             raise ValueError("Command id is required")
         if meta.id in self._commands:
-            AppLogger.debug(f"Command '{meta.id}' overridden")
+            AppLogger.info(f"Command '{meta.id}' overridden")
         self._commands[meta.id] = RegisteredCommand.from_meta(meta)
 
     @profiler.profile
@@ -211,7 +218,7 @@ class CommandRegistry:
         result = {}
         for cid, command in self._commands.items():
             meta = command.meta
-            if meta.category == category:
+            if meta.category == category and meta.visibility is not CommandVisibility.PRIVATE:
                 if not meta.target_widgets or (widget_scope and widget_scope in meta.target_widgets):
                     result[cid] = command
         return result

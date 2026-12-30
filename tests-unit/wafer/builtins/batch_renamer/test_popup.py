@@ -1,64 +1,9 @@
 from PySide6 import QtWidgets
 
-from wafer.plugin.rename.base import DropdownButton, ToggleButton, RenameConfigWidget
+from wafer.qt.widgets.compact_controls import ToggleButton
 from wafer.builtins.batch_renamer.popup import ColumnSettingsPopup
-from wafer.builtins.batch_renamer.engine import RenameColumn
-from wafer.builtins.rename_sources import (
-    NameSource,
-    FixedSource,
-    ExtSource,
-    SequentialSource,
-)
-
-
-class TestToggleButton:
-    def test_initial_unchecked(self, qtbot):
-        btn = ToggleButton("Trim")
-        qtbot.addWidget(btn)
-        assert not btn.isChecked()
-        assert "\u25b8" in btn.text()
-
-    def test_initial_checked(self, qtbot):
-        btn = ToggleButton("Trim", True)
-        qtbot.addWidget(btn)
-        assert btn.isChecked()
-        assert "\u25be" in btn.text()
-
-    def test_toggle_emits_and_updates(self, qtbot):
-        btn = ToggleButton("Test")
-        qtbot.addWidget(btn)
-        received = []
-        btn.toggled.connect(received.append)
-        btn.setChecked(True)
-        assert received == [True]
-        assert "\u25be" in btn.text()
-
-
-class TestDropdownButton:
-    def test_initial_value(self, qtbot):
-        btn = DropdownButton("Key", ["a", "b", "c"], "b")
-        qtbot.addWidget(btn)
-        assert btn.value() == "b"
-        assert "b" in btn.text()
-
-    def test_default_first_choice(self, qtbot):
-        btn = DropdownButton("Key", ["x", "y"])
-        qtbot.addWidget(btn)
-        assert btn.value() == "x"
-
-    def test_empty_choices(self, qtbot):
-        btn = DropdownButton("Key", [])
-        qtbot.addWidget(btn)
-        assert btn.value() == ""
-
-    def test_pick_emits_signal(self, qtbot):
-        btn = DropdownButton("Key", ["a", "b", "c"], "a")
-        qtbot.addWidget(btn)
-        received = []
-        btn.value_changed.connect(received.append)
-        btn._pick("c")
-        assert received == ["c"]
-        assert btn.value() == "c"
+from wafer.builtins.batch_renamer.engine import ExtSource, RenameColumn
+from wafer.builtins.rename_sources import NameSource, SequentialSource
 
 
 class TestColumnSettingsPopup:
@@ -84,24 +29,16 @@ class TestColumnSettingsPopup:
         enabled_cb[0].setChecked(False)
         assert not col.enabled
 
-    def test_source_config_widget_embedded(self, qtbot):
-        src = FixedSource("hello")
-        col = RenameColumn(src)
-        popup = ColumnSettingsPopup(col)
-        qtbot.addWidget(popup)
-        config_widgets = popup.findChildren(RenameConfigWidget)
-        assert len(config_widgets) == 1
-
-    def test_sequential_resequence_signal(self, qtbot):
-        src = SequentialSource()
-        col = RenameColumn(src)
-        popup = ColumnSettingsPopup(col)
-        qtbot.addWidget(popup)
+    def test_only_sources_that_follow_the_row_order_offer_resequence(self, qtbot):
         received = []
-        popup.resequence_requested.connect(lambda: received.append(True))
-        config_w = popup.findChild(RenameConfigWidget)
-        config_w.resequence_requested.emit()
-        assert len(received) == 1
+        for source in (SequentialSource(), NameSource()):
+            popup = ColumnSettingsPopup(RenameColumn(source))
+            qtbot.addWidget(popup)
+            popup.resequence_requested.connect(lambda: received.append(True))
+            for button in popup.findChildren(QtWidgets.QPushButton):
+                if "Re-sequence" in button.text():
+                    button.click()
+        assert received == [True]
 
 
 class TestPostProcessToggles:

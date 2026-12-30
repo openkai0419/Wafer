@@ -59,7 +59,7 @@ def connect_with_retry(path, timeout=3.0, retries=3, delay=1.0, **kwargs):
             return sqlite3.connect(path, timeout=timeout, **kwargs)
         except sqlite3.OperationalError as e:
             last_exception = e
-            AppLogger.warning(f"[connect_with_retry] Attempt {attempt + 1} failed: {e}")
+            AppLogger.info(f"[connect_with_retry] Attempt {attempt + 1} failed: {e}")
             time.sleep(delay)
         except Exception as e:
             AppLogger.error(f"[connect_with_retry] Unexpected error: {e}", exc=e)
@@ -96,7 +96,7 @@ def delete_database_files(dbname, retries=10, delay=1.0, force=False):
             if getattr(e, "errno", None) not in (None, errno.EACCES, errno.EBUSY):
                 AppLogger.error(f"Unexpected error on {path}: {e}", exc=e)
             else:
-                AppLogger.warning(f"Failed to delete {path}: {e}")
+                AppLogger.debug(f"Failed to delete {path}: {e}")
             if force:
                 try:
                     os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)

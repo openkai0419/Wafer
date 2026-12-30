@@ -92,8 +92,9 @@ class MenuPlan:
 
 
 class MenuMaker:
-    def __init__(self):
+    def __init__(self, *, include_hidden: bool = False):
         self._hub = MenuHub.instance()
+        self._include_hidden = include_hidden
 
     @staticmethod
     def _normalize_menu_items(items: Any) -> list[Any]:
@@ -154,7 +155,7 @@ class MenuMaker:
         return PlanItem(token=str(token), kind="cmd", command_id=cid, canonical_path=str(canon))
 
     @staticmethod
-    def _resolve_one(hub: MenuHub, it: str) -> list[PlanItem]:
+    def _resolve_one(hub: MenuHub, it: str, include_hidden: bool = False) -> list[PlanItem]:
         s = str(it or "").strip()
         if not s:
             return []
@@ -170,10 +171,10 @@ class MenuMaker:
                         raise ValueError(f"Unknown folder: {orig_folder}")
                     if len(prefs) > 1:
                         raise ValueError(f"Ambiguous folder: {orig_folder}")
-                    names = hub.collect_items_by_folder(prefs[0], rebase_to=s)
+                    names = hub.collect_items_by_folder(prefs[0], rebase_to=s, include_hidden=include_hidden)
                     return [MenuMaker._item_to_resolved(hub, n) for n in names]
             if hub.has_folder(s):
-                names = hub.collect_items_by_folder(s, rebase_to=s)
+                names = hub.collect_items_by_folder(s, rebase_to=s, include_hidden=include_hidden)
                 return [MenuMaker._item_to_resolved(hub, n) for n in names]
             cid = split_menu_path(s)[-1]
             if not hub.get_path_by_command_id(cid):
@@ -186,10 +187,10 @@ class MenuMaker:
         if len(prefs) > 1:
             raise ValueError(f"Ambiguous folder: {s}")
         if len(prefs) == 1:
-            names = hub.collect_items_by_folder(prefs[0], rebase_to=s)
+            names = hub.collect_items_by_folder(prefs[0], rebase_to=s, include_hidden=include_hidden)
             return [MenuMaker._item_to_resolved(hub, n) for n in names]
         if hub.has_folder(s):
-            names = hub.collect_items_by_folder(s, rebase_to=s)
+            names = hub.collect_items_by_folder(s, rebase_to=s, include_hidden=include_hidden)
             return [MenuMaker._item_to_resolved(hub, n) for n in names]
         return [PlanItem(token=s, kind="unfound", command_id=s, canonical_path="")]
 
@@ -227,7 +228,7 @@ class MenuMaker:
                 resolved.append(self._action_to_resolved(it))
                 has_inline = True
                 continue
-            resolved.extend(self._resolve_one(self._hub, str(it)))
+            resolved.extend(self._resolve_one(self._hub, str(it), self._include_hidden))
         return MenuPlan(self._hub, resolved, has_inline=has_inline)
 
     def from_folder(self, folder: str | list[str]) -> MenuPlan:
@@ -247,7 +248,7 @@ class MenuMaker:
         if "/" in s:
             if not self._hub.has_folder(s):
                 raise ValueError(f"Unknown folder: {s}")
-            names = self._hub.collect_items_by_folder(s, rebase_to=s)
+            names = self._hub.collect_items_by_folder(s, rebase_to=s, include_hidden=self._include_hidden)
         else:
             prefs = self._hub.find_folder_prefixes(s)
             if not self._hub.has_folder(s) and not prefs:
@@ -255,7 +256,7 @@ class MenuMaker:
             if len(prefs) > 1:
                 raise ValueError(f"Ambiguous folder: {s}")
             pref = prefs[0] if prefs else s
-            names = self._hub.collect_items_by_folder(pref, rebase_to=s)
+            names = self._hub.collect_items_by_folder(pref, rebase_to=s, include_hidden=self._include_hidden)
         if not names:
             raise ValueError(f"No items under folder: {s}")
         return [self._flatten_for_use(n, s) for n in names]
@@ -263,7 +264,7 @@ class MenuMaker:
     def all_roots(self) -> MenuPlan:
         found: dict[str, None] = {}
         for cls in self._hub.ordered_menu_classes():
-            for s in self._hub._menu_items[cls]:
+            for s in self._hub.menu_items(cls, include_hidden=self._include_hidden):
                 if not isinstance(s, str) or not s or s.startswith(MENU_SECTION_PREFIX):
                     continue
                 parts = split_menu_path(s)

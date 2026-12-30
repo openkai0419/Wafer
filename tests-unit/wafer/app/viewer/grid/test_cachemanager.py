@@ -1,7 +1,6 @@
 import pytest
 from PySide6 import QtWidgets
 from wafer.app.viewer.grid.cachemanager import AdditionalWidgetPool
-from wafer.plugin.grid.handler import grid_resolver
 from wafer.plugin.grid.base import WidgetGridPlugin
 
 
@@ -9,7 +8,7 @@ class TestFadePixmapItemRendering:
     @pytest.fixture(autouse=True)
     def setup(self, qapp):
         from wafer.app.viewer.grid.cachemanager import FadePixmapItem
-        from PySide6 import QtWidgets, QtCore
+        from PySide6 import QtWidgets
 
         scene = QtWidgets.QGraphicsScene()
         self.item = FadePixmapItem()
@@ -182,8 +181,8 @@ def test_additional_pool_reset(additional_pool, qtbot):
     additional_pool.acquire("test_dummy", parent)
     additional_pool.acquire("test_dummy", parent)
     additional_pool.reset()
-    assert len(additional_pool._in_use) == 0
-    assert all(len(v) == 0 for v in additional_pool._pools.values())
+    assert additional_pool.in_use_count("test_dummy") == 0
+    assert additional_pool.pool_size("test_dummy") == 0
 
 
 def test_additional_pool_reset_calls_cleanup(qtbot):
@@ -218,9 +217,9 @@ def test_additional_pool_warm_up(qtbot):
     pool = AdditionalWidgetPool(resolver)
     parent = QtWidgets.QWidget()
     pool.warm_up(parent)
-    assert "test_dummy" in pool._pools
-    assert len(pool._pools["test_dummy"]) == 1
-    assert isinstance(pool._pools["test_dummy"][0], _DummyWidget)
+    assert pool.pool_size("test_dummy") == 1
+    assert isinstance(pool.acquire("test_dummy", parent), _DummyWidget)
+    assert pool.pool_size("test_dummy") == 0
 
 
 def test_additional_pool_warm_up_skips_non_widget_plugins(qtbot):
@@ -237,7 +236,7 @@ def test_additional_pool_warm_up_skips_non_widget_plugins(qtbot):
     pool = AdditionalWidgetPool(resolver)
     parent = QtWidgets.QWidget()
     pool.warm_up(parent)
-    assert len(pool._pools) == 0
+    assert pool.pool_size("non_widget") == 0
 
 
 def test_additional_pool_warm_up_skips_existing(qtbot):
@@ -250,7 +249,7 @@ def test_additional_pool_warm_up_skips_existing(qtbot):
     parent = QtWidgets.QWidget()
     pool.warm_up(parent)
     pool.warm_up(parent)
-    assert len(pool._pools["test_dummy"]) == 1
+    assert pool.pool_size("test_dummy") == 1
 
 
 def test_additional_pool_size_and_in_use_count(qtbot):

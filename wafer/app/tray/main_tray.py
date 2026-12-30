@@ -28,6 +28,7 @@ def _disarm_child_reaper():
 
 
 class TrayApp(QtWidgets.QSystemTrayIcon):
+    HIDDEN_MENUS = (MenuPath.FILE, MenuPath.SELECTION, MenuPath.FOLDER_TREE)  # the Tray has no selection for them to act on
     _close_all_ready = QtCore.Signal()
 
     @profiler.profile
@@ -62,7 +63,7 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
         spec = session.all_roots()
         if spec is None:
             return QtWidgets.QMenu()
-        return spec.hide([MenuPath.FILE, MenuPath.SELECTION, MenuPath.FOLDER_TREE]).build()
+        return spec.hide(self.HIDDEN_MENUS).build()
 
     def _ctx(self):
         return Context.create_context(None, "Tray", source="tray", extras={"tray": self})
@@ -91,12 +92,12 @@ class TrayApp(QtWidgets.QSystemTrayIcon):
         self._shutdown_all(then_restart=True)
 
     def restart_self(self):
-        AppLogger.debug("tray restarting itself after it exits")
+        AppLogger.info("Restart Tray requested")
         self.restart_requested = True
         QtWidgets.QApplication.quit()
 
     def _shutdown_all(self, *, then_restart):
-        AppLogger.info(f"_shutdown_all: shutting down all viewers, then tray (restart={then_restart})")
+        AppLogger.info(f"{'Restart All' if then_restart else 'Quit All'}: closing all windows, then the tray")
         from ...plugin.settings import PluginSettings
 
         PluginSettings().clear_restart_scope()

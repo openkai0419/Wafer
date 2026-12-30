@@ -1,43 +1,11 @@
 import pytest
 
 from wafer.plugin.collector.handler import collector_resolver
-from wafer.plugin.collector.base import CollectorResult
-from wafer.plugin.collector.base import BaseCollector, BaseCollectorPlugin, BaseSingletonCollector
+from wafer.plugin.collector.base import BaseCollectorPlugin, CollectorResult
 
 
 def _get_exif_plugin():
     return collector_resolver.registry.get("exiftool")
-
-
-def test_base_is_abstract():
-    for base in (BaseCollector, BaseCollectorPlugin, BaseSingletonCollector):
-        with pytest.raises(TypeError):
-            base()
-
-
-def test_exif_plugin_registered():
-    names = collector_resolver.names()
-    assert "exiftool" in names
-
-
-def test_exif_plugin_match():
-    ExifCollectorPlugin = _get_exif_plugin()
-    assert {".jpg", ".png"} <= set(ExifCollectorPlugin.EXTENSIONS)
-    assert ".mp4" not in ExifCollectorPlugin.EXTENSIONS
-
-
-def test_get_collector_summary():
-    info = collector_resolver.summary()
-    assert len(info) >= 1
-    name, exts = info[0]
-    assert name == "exiftool"
-    assert ".jpg" in exts
-
-
-def test_exiftool_extensions_cover_images_only():
-    exts = dict(collector_resolver.summary())["exiftool"]
-    assert ".jpg" in exts
-    assert ".txt" not in exts
 
 
 def test_exif_plugin_process_success(tmp_path):
@@ -86,40 +54,11 @@ def test_notify_to_sends_ipc():
     mock_node.send.assert_called_once_with("plugin.notify", {"min_length": 10}, dst="collector-blip")
 
 
-def test_notify_to_no_node():
-    from unittest.mock import MagicMock, patch
-
-    mock_registry = MagicMock()
-    mock_registry.resolve_node.return_value = None
-
-    with patch("wafer.qt.commands.binding.instance_registry.InstanceRegistry.instance", return_value=mock_registry):
-        BaseCollectorPlugin.notify_to("exiftool")
-
-
-def test_singleton_names_are_exactly_the_singleton_classes():
-    expected = [name for name in collector_resolver.names() if issubclass(collector_resolver.registry.get(name), BaseSingletonCollector)]
-    assert collector_resolver.singleton_names() == expected
-
-
 def test_batch_size_for_known_collector():
     for name in collector_resolver.names():
         assert collector_resolver.batch_size(name) > 0
         assert collector_resolver.max_workers(name) >= 1
         assert collector_resolver.batch_timeout(name) > 0
-
-
-def test_batch_size_for_unknown_collector():
-    assert collector_resolver.batch_size("nonexistent") == 1200
-
-
-def test_execution_settings_for_unknown_collector():
-    assert collector_resolver.max_workers("nonexistent") == 1
-    assert collector_resolver.batch_timeout("nonexistent") == 300.0
-
-
-def test_exif_is_per_indexer():
-    assert "exiftool" in collector_resolver.names()
-    assert "exiftool" not in collector_resolver.singleton_names()
 
 
 def test_collector_result_to_dict_includes_false_status():

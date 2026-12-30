@@ -1,0 +1,31 @@
+{
+ "code": [
+  "wafer/builtins/commands/foldertree.py",
+  "wafer/app/viewer/widgets/foldertree.py",
+  "wafer/app/viewer/mainwindow.py",
+  "wafer/app/viewer/widgets/progress_bar.py",
+  "wafer/app/indexer/runtime/progress_aggregator.py",
+  "wafer/builtins/database_manager/widget.py",
+  "wafer/builtins/commands/database.py",
+  "wafer/app/viewer/widgets/combo_with_buttons.py",
+  "wafer/core/db/setting_db.py",
+  "wafer/core/db/path_scope.py",
+  "wafer/app/indexer/watch/setting_watcher.py",
+  "wafer/app/indexer/scanner.py"
+ ],
+ "reason": "Save は変えた分だけを書き、一覧は裏で読み直すようになった。ページの説明（変更して Save する）はそのまま正しい",
+ "files": {
+  "wafer/app/indexer/runtime/progress_aggregator.py": "1f4fbe334538cee15fbdeb1e4fbb79858579a16d",
+  "wafer/app/indexer/scanner.py": "20c5bb10effbb0f8d7616a6594f3abf15b96d9de",
+  "wafer/app/indexer/watch/setting_watcher.py": "a607148daad52593821f11745a8d08ebc19e3670",
+  "wafer/app/viewer/mainwindow.py": "414c88f2b7da79aa16c45f9e881ebbbe65b65d07",
+  "wafer/app/viewer/widgets/combo_with_buttons.py": "52e5cd293b5dfc120ccc24fb11e41c61a909b53b",
+  "wafer/app/viewer/widgets/foldertree.py": "a23708f77587dd2c2433a1767755398b165dba18",
+  "wafer/app/viewer/widgets/progress_bar.py": "429183ca65109623db5b0a88963c13b729b25e0a",
+  "wafer/builtins/commands/database.py": "8e7619d780e428f6235e14e81e43b66de6881f8b",
+  "wafer/builtins/commands/foldertree.py": "fdd0b7722006861f347cf5bba7f4a7e81444123d",
+  "wafer/builtins/database_manager/widget.py": "558d5dafe74040a15bfec7d60a9f632aaa5b1a82",
+  "wafer/core/db/path_scope.py": "9840bac556db8956316d62518731aaa69ef390b1",
+  "wafer/core/db/setting_db.py": "dd334b59540f25737ccc567b7037b787dbaf1ae1"
+ }
+}

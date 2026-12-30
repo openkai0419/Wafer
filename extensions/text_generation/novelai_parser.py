@@ -28,7 +28,7 @@ class NovelAiImageParser(BaseSingletonParser):
         try:
             parsed = json.loads(raw)
         except json.JSONDecodeError as exc:
-            AppLogger.debug(f"NovelAiImageParser failed to parse JSON in {path}: {exc}")
+            AppLogger.warning(f"[novelai] Cannot parse NovelAI metadata: {path} ({exc})")
             return ParserResult(source=path, status=False)
         meta_info = stringify_meta_info(parsed)
         for caption_key in CHARACTER_CAPTION_KEYS:

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import threading
 import time
-from pathlib import Path
 
 import pytest
 from PySide6 import QtCore, QtWidgets
@@ -182,8 +181,6 @@ class TestExecutePasteItems:
                 is_dir=False,
                 action="cut",
                 dst_default=dst,
-                conflict=False,
-                suggested_dst=None,
             )
         ]
         decisions = {0: PasteDecision(mode="create")}
@@ -207,8 +204,6 @@ class TestExecutePasteItems:
                 is_dir=False,
                 action="copy",
                 dst_default=dst,
-                conflict=False,
-                suggested_dst=None,
             )
         ]
         decisions = {0: PasteDecision(mode="skip")}
@@ -235,8 +230,6 @@ class TestExecutePasteItems:
                     is_dir=False,
                     action="copy",
                     dst_default=dst,
-                    conflict=False,
-                    suggested_dst=None,
                 )
             )
             decisions[i] = PasteDecision(mode="create")
@@ -508,7 +501,7 @@ class TestConflictsAskedDuringTheCopy:
             src = tmp_path / f"f{i}.txt"
             src.write_text(f"new {i}", encoding="utf-8")
             (dst_dir / src.name).write_text(f"old {i}", encoding="utf-8")
-            plans.append(PastePlanItem(index=i, src=src, is_dir=False, action="copy", dst_default=dst_dir / src.name, conflict=True, suggested_dst=None))
+            plans.append(PastePlanItem(index=i, src=src, is_dir=False, action="copy", dst_default=dst_dir / src.name))
         return plans, dst_dir
 
     def test_a_conflict_is_asked_on_the_main_thread_and_its_answer_is_applied(self, qapp, tmp_path):
@@ -559,3 +552,20 @@ class TestConflictsAskedDuringTheCopy:
 
         assert selected == [True]
         assert (tmp_path / "S1" / "img.png").read_text(encoding="utf-8") == "S1"
+
+
+class TestRename:
+    def test_rename_leaves_reporting_the_result_to_the_caller(self, qapp, monkeypatch, tmp_path):
+        from wafer.qt.transfer import paste
+
+        present = tmp_path / "a.txt"
+        present.write_text("x", encoding="utf-8")
+        notices = []
+        monkeypatch.setattr(paste.Notifier, "info", staticmethod(lambda text, **kw: notices.append(text)))
+        monkeypatch.setattr(paste.Notifier, "warning", staticmethod(lambda text, **kw: notices.append(text)))
+
+        results = paste.rename_files_with_ui([(present, tmp_path / "b.txt"), (tmp_path / "gone.txt", tmp_path / "c.txt")])
+
+        assert [r.status for r in results] == ["ok", "error"]
+        assert (tmp_path / "b.txt").exists()
+        assert notices == []

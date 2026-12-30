@@ -21,19 +21,19 @@ class Notifier:
     on_error = Signal()
 
     @staticmethod
-    def info(text: str, source: QtWidgets.QWidget | None = None) -> None:
+    def info(text: str, source: QtWidgets.QWidget | None = None, detail: str = "") -> None:
         Notifier.on_info.emit(text)
-        notify(text, "info", source)
+        notify(text, "info", source, detail)
 
     @staticmethod
-    def warning(text: str, source: QtWidgets.QWidget | None = None) -> None:
+    def warning(text: str, source: QtWidgets.QWidget | None = None, detail: str = "", exc: BaseException | None = None) -> None:
         Notifier.on_warning.emit(text)
-        notify(text, "warning", source)
+        notify(text, "warning", source, detail, exc)
 
     @staticmethod
-    def error(text: str, source: QtWidgets.QWidget | None = None) -> None:
+    def error(text: str, source: QtWidgets.QWidget | None = None, detail: str = "", exc: BaseException | None = None) -> None:
         Notifier.on_error.emit(text)
-        notify(text, "error", source)
+        notify(text, "error", source, detail, exc)
 
 
 def in_popup(widget: QtWidgets.QWidget) -> bool:
@@ -112,10 +112,10 @@ def accepting_panel_in(window: QtWidgets.QWidget) -> QtWidgets.QWidget | None:
     return max(panels, key=lambda panel: panel.width() * panel.height(), default=None)
 
 
-def notify(text: str, level: str, source: QtWidgets.QWidget | None) -> None:
+def notify(text: str, level: str, source: QtWidgets.QWidget | None, detail: str = "", exc: BaseException | None = None) -> None:
+    log_notice(text, level, detail, exc)
     app = QtWidgets.QApplication.instance()
     if not isinstance(app, QtWidgets.QApplication):
-        log_notice(text, level)
         return
     with pending_lock:
         pending.append((text, level, source))
@@ -131,13 +131,9 @@ def show_pending() -> None:
     by_target: dict[QtWidgets.QWidget, list[tuple[str, str]]] = {}
     for text, level, source in notices:
         target = shown_target(source)
-        if target is None:
-            log_notice(text, level)
-        else:
+        if target is not None:
             by_target.setdefault(target, []).append((text, level))
     for target, target_notices in by_target.items():
-        for text, level in target_notices[:-MAX_TOASTS]:
-            log_notice(text, level)
         for text, level in target_notices[-MAX_TOASTS:]:
             show_toast(target, text, level)
 
@@ -159,5 +155,9 @@ def minimized(widget: QtWidgets.QWidget) -> bool:
     return True
 
 
-def log_notice(text: str, level: str) -> None:
-    getattr(AppLogger, level)(text)
+def log_notice(text: str, level: str, detail: str, exc: BaseException | None) -> None:
+    line = f"{text} — {detail}" if detail else text
+    if level == "info":
+        AppLogger.info(line)
+    else:
+        getattr(AppLogger, level)(line, exc=exc)

@@ -227,30 +227,23 @@ def claim_result_file(path: Path) -> str | None:
         claimed.unlink(missing_ok=True)
 
 
-def _run_now(fn) -> None:
-    fn()
-
-
-def process_apply_results(invoke=None) -> None:
-    invoke = invoke or _run_now
+def process_apply_results() -> None:
     root = get_app_root_dir()
     base = update_plan.update_dir(root)
     version = claim_result_file(base / update_plan.APPLIED_FILENAME)
     if version is not None:
-        AppLogger.info(f"[Updater] Update applied successfully: v{version}")
-        invoke(lambda: Notifier.info(f"Updated to v{version}"))
+        Notifier.info(f"Updated to v{version}")
         discard_staged(root)
         return
     detail = claim_result_file(base / update_plan.FAILED_FILENAME)
     if detail is not None:
-        AppLogger.error(f"[Updater] Update apply failed and was rolled back: {detail}. See {base / update_plan.APPLY_LOG_FILENAME} for details")
-        invoke(lambda: Notifier.error("Update failed. Previous version was restored"))
+        Notifier.error("Update failed. Previous version was restored", detail=f"{detail}. See {base / update_plan.APPLY_LOG_FILENAME}")
         discard_staged(root)
         return
     version = staged_version(root)
     if version and not is_newer_version(__version__, version):
-        AppLogger.debug(f"[Updater] Discarding stale staged update v{version} (current v{__version__})")
         discard_staged(root)
+        AppLogger.info(f"[Updater] Discarded stale staged update v{version} (current v{__version__})")
 
 
 def restart_into_launcher(host) -> bool:

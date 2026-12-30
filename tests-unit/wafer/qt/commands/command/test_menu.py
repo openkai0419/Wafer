@@ -1,5 +1,4 @@
 import pytest
-from unittest.mock import MagicMock
 
 from wafer.qt.commands.command.menu import (
     split_menu_path,
@@ -14,7 +13,7 @@ from wafer.qt.commands.command.menu import (
     MenuGroup,
     MenuHub,
 )
-from wafer.qt.commands.command.core import CommandMeta, CommandRegistry, register_command_defs
+from wafer.qt.commands.command.core import CommandMeta, CommandRegistry
 
 
 @pytest.fixture(autouse=True)

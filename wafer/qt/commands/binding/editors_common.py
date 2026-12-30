@@ -89,7 +89,7 @@ def popup_command_picker(
     empty_label: str | None = None,
     allow_options_with_selection: bool = True,
 ):
-    builder = MenuBuilder(MenuMaker(), parent)
+    builder = MenuBuilder(MenuMaker(include_hidden=True), parent)
 
     def _prep(m: QtWidgets.QMenu):
         act_none = QtGui.QAction(t("None (Unset)"), m)

@@ -1,0 +1,39 @@
+# Widgets のページ（commands-widgets）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "管理用のパネルやツールのパネルを表示するコマンドと、パネルごとの機能のサブメニューです。Window・Menus・FolderTree などの名前をクリックすると、そのサブメニューのページが表示されます。" }
+
+["setting.plugin_manager"]
+ja = """
+Plugin Manager Panel を表示します。Viewer のメニューでもう一度選択すると閉じます。
+
+拡張機能のインストールと、拡張機能に含まれているプラグインの有効／無効の切り替えができます。くわしくは「[拡張機能のインストール](extensions.md)」をご覧ください。
+"""
+
+["setting.database_manager"]
+ja = """
+Database Manager Panel を表示します。Viewer のメニューでもう一度選択すると閉じます。
+
+ソースフォルダと、除外するフォルダ・ファイルを、[データベース](folders.md#database)ごとにまとめて変更できます。くわしくは「[フォルダの追加](folders.md#manager)」をご覧ください。
+"""
+
+["setting.metadata_filter"]
+ja = """
+Metadata Filter Panel を表示します。Viewer のメニューでもう一度選択すると閉じます。
+
+自動で収集するファイルの情報から、記録する項目を選択できます。くわしくは「[ファイル情報の収集](metadata.md#filter)」をご覧ください。
+"""
+
+["setting.batch_renamer"]
+ja = """
+Batch Renamer Panel を表示します。Viewer のメニューでもう一度選択すると閉じます。
+
+複数のファイルの名前を、まとめて変更できます。
+"""
+
+["setting.folder_manager"]
+ja = """
+Folder Manager Panel を表示します。Viewer のメニューでもう一度選択すると閉じます。
+
+フォルダごとのファイルの数を確認できます。名前やファイルの数などの条件に合うフォルダに、色の付いた印を付けることもできます。
+"""

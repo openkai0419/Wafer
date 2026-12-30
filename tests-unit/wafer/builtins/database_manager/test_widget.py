@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from PySide6 import QtWidgets
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.setting_db import SettingDB
+from wafer.core.db.setting_db import SettingDB, read_folder_settings
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +13,12 @@ def _isolate_widget(monkeypatch):
         "wafer.builtins.database_manager.data_tab.list_setting_db_names",
         lambda: [],
     )
+
+
+def _load(detail_widget, db_name):
+    from wafer.builtins.database_manager.widget import setting_db_path
+
+    detail_widget.load(db_name, SettingDB(setting_db_path(db_name)).get_all_folder_settings())
 
 
 class TestDatabaseManagerWidget:
@@ -33,10 +39,38 @@ class TestDatabaseManagerWidget:
         items = [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())]
         assert items == names
 
+    def test_floating_panel_selects_the_host_window_database(self, qtbot, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "wafer.builtins.database_manager.widget.list_setting_db_names",
+            lambda: ["alpha", "beta", "gamma"],
+        )
+        monkeypatch.setattr(
+            "wafer.builtins.database_manager.widget.setting_db_path",
+            lambda name: str(tmp_path / f"{name}.db"),
+        )
+        from wafer.builtins.database_manager.widget import DatabaseManagerWidget
+        from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+        from wafer.qt.layout.dock import FloatingWindow
+
+        host = QtWidgets.QWidget()
+        host.database_name = "beta"
+        qtbot.addWidget(host)
+        registry = InstanceRegistry()
+        registry.register("MainWindow", host)
+        monkeypatch.setattr(InstanceRegistry, "_instance", registry)
+        floating = FloatingWindow("Database Manager", DatabaseManagerWidget(), host)
+        qtbot.addWidget(floating)
+        dlg = floating.findChild(DatabaseManagerWidget)
+        floating.show()
+        try:
+            assert dlg._db_list.currentItem().text() == "beta"
+        finally:
+            floating.close()
+
     def test_select_db_loads_detail(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "mydb.db")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder("/src/photos")
+        sdb.add_source_folder("/src/photos")
         sdb.add_ignore_folder("/src/photos/.cache")
 
         monkeypatch.setattr(
@@ -193,7 +227,7 @@ class TestDatabaseManagerWidget:
 
         qtbot.waitUntil(lambda: not db_file.exists() and not setting_file.exists(), timeout=3000)
 
-    def _deletable_widget(self, qtbot, tmp_path, monkeypatch, node):
+    def _deletable_widget(self, qtbot, tmp_path, monkeypatch, node, row=1):
         names = ["keep", "del_me"]
         monkeypatch.setattr("wafer.builtins.database_manager.widget.list_setting_db_names", lambda: [n for n in names if (tmp_path / f"{n}.db").exists()])
         monkeypatch.setattr("wafer.builtins.database_manager.widget.setting_db_path", lambda name: str(tmp_path / f"{name}.db"))
@@ -205,12 +239,12 @@ class TestDatabaseManagerWidget:
 
         monkeypatch.setattr(InstanceRegistry.instance(), "resolve_node", lambda: node)
         for name in names:
-            SettingDB(str(tmp_path / f"{name}.db")).add_parent_folder(f"/src/{name}")
+            SettingDB(str(tmp_path / f"{name}.db")).add_source_folder(f"/src/{name}")
         from wafer.builtins.database_manager.widget import DatabaseManagerWidget
 
         dlg = DatabaseManagerWidget()
         qtbot.addWidget(dlg)
-        dlg._db_list.setCurrentRow(1)
+        dlg._db_list.setCurrentRow(row)
         return dlg
 
     def test_deleted_database_is_not_recreated_on_save(self, qtbot, tmp_path, monkeypatch):
@@ -226,11 +260,197 @@ class TestDatabaseManagerWidget:
         dlg._on_save()
         assert not (tmp_path / "del_me.db").exists()
 
+    def test_save_shows_its_notice_on_the_manager(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        notices = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.info", lambda text, source=None, **kw: notices.append((text, source)))
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+
+        dlg._on_save()
+
+        assert notices == [("Database settings saved (1 changed)", dlg)]
+
+    @pytest.mark.parametrize("keep_changed", [False, True])
+    def test_save_drops_a_database_deleted_elsewhere_and_saves_the_others(self, qtbot, tmp_path, monkeypatch, keep_changed):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
+        notices = []
+        for level in ("info", "warning"):
+            monkeypatch.setattr(f"wafer.builtins.database_manager.widget.Notifier.{level}", lambda text, level=level, detail="", **kw: notices.append((level, detail)))
+        detail = dlg._detail_widget
+        if keep_changed:
+            detail._add_unique_item(detail._source_list, "/src/more")
+        dlg._db_list.setCurrentRow(1)
+        detail._add_unique_item(detail._source_list, "/src/lost")
+        (tmp_path / "del_me.db").unlink()
+
+        dlg._on_save()
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]
+        assert not (tmp_path / "del_me.db").exists()
+        assert not dlg.has_changes()
+        kept_folders = SettingDB(str(tmp_path / "keep.db")).get_all_source_folders()
+        assert (normalize_path("/src/more") in kept_folders) == keep_changed
+        assert notices == [("warning", "del_me")] + ([("info", "keep")] if keep_changed else [])
+
+    def test_a_database_made_again_after_save_dropped_it_is_listed(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/lost")
+        (tmp_path / "del_me.db").unlink()
+        dlg._on_save()
+        SettingDB(str(tmp_path / "del_me.db")).add_source_folder("/src/again")
+
+        dlg.show()
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep", "del_me"]
+
+    def test_a_database_deleted_here_and_made_again_elsewhere_is_listed(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg._delete_database()
+        dlg.hide()
+        dlg.show()
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]  # its file is still being deleted
+
+        (tmp_path / "del_me.db").unlink()
+        SettingDB(str(tmp_path / "del_me.db")).add_source_folder("/src/again")
+        dlg.hide()
+        dlg.show()
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep", "del_me"]
+
+    def test_a_reread_begun_before_a_delete_does_not_list_the_database_again(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
+        read_before = {name: read_folder_settings(str(tmp_path / f"{name}.db")) for name in ("keep", "del_me")}
+        dlg._delete_database()
+        assert not (tmp_path / "del_me.db").exists()
+
+        dlg._show_reread(read_before)
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]
+
+    def test_selecting_a_database_deleted_elsewhere_drops_it(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
+        dlg.show()
+        warnings = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, detail="", **kw: warnings.append((text, detail)))
+        sources = dlg._detail_widget._source_list
+        dlg._detail_widget._add_unique_item(sources, "/src/more")
+        (tmp_path / "del_me.db").unlink()
+
+        dlg._db_list.setCurrentRow(1)
+        qtbot.waitUntil(lambda: dlg._db_list.count() == 1)
+
+        assert not (tmp_path / "del_me.db").exists()
+        assert warnings == [("Database no longer exists", "del_me")]
+        assert dlg._db_list.currentItem().text() == "keep"
+        assert dlg._detail_stack.currentWidget() is dlg._detail_widget
+        assert "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+        assert dlg.has_changes()
+
+    def test_shown_again_it_reads_what_changed_elsewhere(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert [ignored.item(i).text() for i in range(ignored.count())] == [normalize_path("/src/del_me/skip")]
+        assert not dlg.has_changes()
+
+    def test_shown_again_it_keeps_what_is_not_saved(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+        dlg.hide()
+
+        dlg.show()
+
+        sources = dlg._detail_widget._source_list
+        assert "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+
+    def test_first_shown_it_reads_what_changed_since_it_was_made(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert [ignored.item(i).text() for i in range(ignored.count())] == [normalize_path("/src/del_me/skip")]
+
+    def test_save_keeps_a_folder_added_elsewhere_while_the_panel_is_open(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        db = SettingDB(str(tmp_path / "del_me.db"))
+        before = db.get_all_source_folders()
+        db.add_source_folder("/src/there")
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/here")
+
+        dlg._on_save()
+
+        saved = {*before, normalize_path("/src/there"), normalize_path("/src/here")}
+        sources = dlg._detail_widget._source_list
+        assert set(db.get_all_source_folders()) == saved
+        assert {sources.item(i).text() for i in range(sources.count())} == saved
+        assert not dlg.has_changes()
+
+    @pytest.mark.parametrize("added", [[], ["/src/here"]])
+    def test_save_removes_a_folder_added_elsewhere_before_its_database_was_first_selected(self, qtbot, tmp_path, monkeypatch, added):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
+        dlg.show()
+        db = SettingDB(str(tmp_path / "del_me.db"))
+        before = db.get_all_source_folders()
+        db.add_source_folder("/src/there")
+
+        dlg._db_list.setCurrentRow(1)
+        assert not dlg.has_changes()
+        sources = dlg._detail_widget._source_list
+        shown = [sources.item(i).text() for i in range(sources.count())]
+        sources.takeItem(shown.index(normalize_path("/src/there")))
+        for path in added:
+            dlg._detail_widget._add_unique_item(sources, path)
+        dlg._on_save()
+
+        assert set(db.get_all_source_folders()) == {*before, *map(normalize_path, added)}
+
+    def test_what_is_edited_while_it_reads_again_is_kept(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+        landing = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Dispatcher.invoke", lambda self, fn: landing.append(fn))
+        dlg.show()
+        dlg._detail_widget._add_unique_item(dlg._detail_widget._source_list, "/src/more")
+
+        for fn in landing:
+            fn()
+
+        sources = dlg._detail_widget._source_list
+        assert landing and "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+
+    def test_shown_again_it_reads_the_databases_off_the_main_thread(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg.hide()
+        SettingDB(str(tmp_path / "del_me.db")).add_ignore_folder("/src/del_me/skip")
+        waiting = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Dispatcher.post", lambda self, fn, **kw: waiting.append(fn))
+
+        dlg.show()
+
+        ignored = dlg._detail_widget._ignore_list
+        assert ignored.count() == 0
+        for fn in waiting:
+            fn()
+        assert ignored.count() == 1
+
     def test_delete_failure_is_reported(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, None)
         warnings = []
         monkeypatch.setattr("wafer.builtins.database_manager.widget.delete_database_files", lambda path: False)
-        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, source=None: warnings.append(text))
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, source=None, **kw: warnings.append(text))
 
         dlg._delete_database()
 
@@ -253,7 +473,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_source()
         assert widget._source_list.count() == 1
@@ -273,7 +493,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_source()
         widget._add_source()
@@ -283,7 +503,7 @@ class TestDatabaseDetailWidget:
         sdb_path = str(tmp_path / "test.db")
         folder = str(tmp_path / "my_folder")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(folder)
+        sdb.add_source_folder(folder)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -293,20 +513,20 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._source_list.count() == 1
         widget._source_list.setCurrentRow(0)
         widget._remove_source()
         assert widget._source_list.count() == 0
-        assert sdb.get_all_parent_folders() == [folder.replace("\\", "/")]
+        assert sdb.get_all_source_folders() == [folder.replace("\\", "/")]
 
     def test_edit_source_folder(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         old_folder = str(tmp_path / "old")
         new_folder = str(tmp_path / "new")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(old_folder)
+        sdb.add_source_folder(old_folder)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -320,7 +540,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._source_list.item(0)
         widget._edit_source(item)
@@ -332,8 +552,8 @@ class TestDatabaseDetailWidget:
         folder_a = str(tmp_path / "a")
         folder_b = str(tmp_path / "b")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(folder_a)
-        sdb.add_parent_folder(folder_b)
+        sdb.add_source_folder(folder_a)
+        sdb.add_source_folder(folder_b)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -347,7 +567,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._source_list.item(0)
         widget._edit_source(item)
@@ -366,7 +586,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_ignore()
         assert widget._ignore_list.count() == 1
@@ -386,7 +606,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._ignore_list.count() == 1
         widget._ignore_list.setCurrentRow(0)
@@ -413,7 +633,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_list.item(0)
         widget._edit_ignore(item)
@@ -433,7 +653,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_ignore_pattern()
         assert widget._ignore_pattern_list.count() == 1
@@ -456,7 +676,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_pattern_list.item(0)
         widget._edit_ignore_pattern(item)
@@ -480,7 +700,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_pattern_list.item(0)
         widget._edit_ignore_pattern(item)
@@ -499,7 +719,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._ignore_pattern_list.count() == 1
         widget._ignore_pattern_list.setCurrentRow(0)
@@ -512,7 +732,7 @@ class TestDatabaseDetailWidget:
         src = str(tmp_path / "src_a").replace("\\", "/")
         ign = str(tmp_path / "ign_b").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
         sdb.add_ignore_folder(ign)
 
         monkeypatch.setattr(
@@ -523,7 +743,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         initial = {"test": ([src], [ign], [])}
         assert not widget.has_changes(initial)
@@ -532,7 +752,7 @@ class TestDatabaseDetailWidget:
         sdb_path = str(tmp_path / "test.db")
         src = str(tmp_path / "src_a").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -546,7 +766,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
         initial = {"test": ([src], [], [])}
@@ -570,31 +790,18 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
-        initial = {"test": ([], [], [])}
-        changed = widget.commit(initial)
-        assert changed == ["test"]
-        assert len(sdb.get_all_parent_folders()) == 1
-
-    def test_commit_skips_database_that_no_longer_exists(self, qtbot, tmp_path, monkeypatch):
-        monkeypatch.setattr("wafer.builtins.database_manager.widget.setting_db_path", lambda name: str(tmp_path / f"{name}.db"))
-        monkeypatch.setattr("wafer.builtins.database_manager.widget.list_setting_db_names", lambda: [])
-        from wafer.builtins.database_manager.widget import _DatabaseDetailWidget
-
-        widget = _DatabaseDetailWidget()
-        qtbot.addWidget(widget)
-        widget._buffers["gone"] = (["/src"], [], [])
-
-        assert widget.commit({}) == []
-        assert not (tmp_path / "gone.db").exists()
+        changed = widget.commit({})
+        assert list(changed) == ["test"]
+        assert len(sdb.get_all_source_folders()) == 1
 
     def test_commit_skips_unchanged(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         src = str(tmp_path / "src_a").replace("\\", "/")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder(src)
+        sdb.add_source_folder(src)
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.setting_db_path",
@@ -604,11 +811,11 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         initial = {"test": ([src], [], [])}
         changed = widget.commit(initial)
-        assert changed == []
+        assert changed == {}
 
     def test_buffer_preserved_across_db_switch(self, qtbot, tmp_path, monkeypatch):
         sdb_path_a = str(tmp_path / "db_a.db")
@@ -629,17 +836,17 @@ class TestDatabaseDetailWidget:
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
 
-        widget.load("db_a")
+        _load(widget, "db_a")
         widget._add_source()
         assert widget._source_list.count() == 1
 
-        widget.load("db_b")
+        _load(widget, "db_b")
         assert widget._source_list.count() == 0
 
-        widget.load("db_a")
+        _load(widget, "db_a")
         assert widget._source_list.count() == 1
 
-    def test_revert_restores_buffers(self, qtbot, tmp_path, monkeypatch):
+    def test_reset_restores_buffers(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test.db")
         SettingDB(sdb_path)
 
@@ -655,11 +862,11 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
         initial = {"test": ([], [], [])}
-        widget.revert(initial)
+        widget.reset(initial)
         assert widget._buffers["test"] == ([], [], [])
 
 
@@ -696,7 +903,7 @@ class TestDatabaseManagerSaveCancel:
     def test_has_changes_false_when_no_edit(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test_db.db")
         sdb = SettingDB(sdb_path)
-        sdb.add_parent_folder("/src/a")
+        sdb.add_source_folder("/src/a")
 
         monkeypatch.setattr(
             "wafer.builtins.database_manager.widget.list_setting_db_names",
@@ -741,7 +948,7 @@ class TestDatabaseManagerSaveCancel:
         dlg._on_save()
 
         sdb = SettingDB(sdb_path)
-        assert len(sdb.get_all_parent_folders()) == 1
+        assert len(sdb.get_all_source_folders()) == 1
         assert not dlg.has_changes()
 
     def test_on_revert_restores_state(self, qtbot, tmp_path, monkeypatch):
@@ -773,7 +980,7 @@ class TestDatabaseManagerSaveCancel:
         assert not dlg.has_changes()
 
         sdb = SettingDB(sdb_path)
-        assert sdb.get_all_parent_folders() == []
+        assert sdb.get_all_source_folders() == []
 
     def test_close_does_not_write(self, qtbot, tmp_path, monkeypatch):
         sdb_path = str(tmp_path / "test_db.db")
@@ -802,7 +1009,7 @@ class TestDatabaseManagerSaveCancel:
         dlg.close()
 
         sdb = SettingDB(sdb_path)
-        assert sdb.get_all_parent_folders() == []
+        assert sdb.get_all_source_folders() == []
 
 
 class TestDatabaseDetailBulkOperations:
@@ -817,7 +1024,7 @@ class TestDatabaseDetailBulkOperations:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         return widget
 
     def test_multi_select_remove_source(self, qtbot, tmp_path, monkeypatch):
@@ -975,7 +1182,7 @@ class TestDatabaseDetailBulkOperations:
         dlg._on_save()
 
         sdb = SettingDB(sdb_path)
-        assert len(sdb.get_all_parent_folders()) == 1
+        assert len(sdb.get_all_source_folders()) == 1
 
 
 class TestDatabaseManagerTabs:
@@ -1151,7 +1358,7 @@ class TestSplitters:
 
         QApplication.processEvents()
 
-        state = dlg._save_ui_state()
+        state = dlg.save_state()
         assert "paths_splitter" in state
         assert "detail_splitter" in state
         assert isinstance(state["paths_splitter"], list)
@@ -1160,7 +1367,7 @@ class TestSplitters:
 
         dlg._tabs.setCurrentIndex(1)
         QApplication.processEvents()
-        state = dlg._save_ui_state()
+        state = dlg.save_state()
         assert "data_splitter" in state
         assert len(state["data_splitter"]) == 2
 
@@ -1183,15 +1390,15 @@ class TestSplitters:
 
         QApplication.processEvents()
 
-        saved_paths = dlg._save_ui_state()
+        saved_paths = dlg.save_state()
         dlg._tabs.setCurrentIndex(1)
         QApplication.processEvents()
-        saved_data = dlg._save_ui_state()
+        saved_data = dlg.save_state()
 
         dlg._tabs.setCurrentIndex(0)
         dlg._paths_splitter.setSizes([300, 500])
         QApplication.processEvents()
-        dlg._restore_ui_state({**saved_paths, **saved_data})
+        dlg.restore_state({**saved_paths, **saved_data})
         assert dlg._paths_splitter.sizes() == saved_paths["paths_splitter"]
         assert dlg._detail_widget.splitter.sizes() == saved_paths["detail_splitter"]
         assert dlg._data_tab.splitter.sizes() == saved_data["data_splitter"]
@@ -1209,19 +1416,4 @@ class TestSplitters:
 
         dlg = DatabaseManagerWidget()
         qtbot.addWidget(dlg)
-        dlg._restore_ui_state({"paths_splitter": [200, 400]})
-
-
-class TestDatabaseManagerPluginState:
-    def test_plugin_save_state_empty_without_widget(self):
-        from wafer.builtins.database_manager.widget import DatabaseManagerPlugin
-
-        plugin = DatabaseManagerPlugin()
-        assert plugin.save_ui_state() == {}
-
-    def test_plugin_restore_then_save_returns_cached(self):
-        from wafer.builtins.database_manager.widget import DatabaseManagerPlugin
-
-        plugin = DatabaseManagerPlugin()
-        plugin.restore_ui_state({"paths_splitter": [200, 400]})
-        assert plugin.save_ui_state() == {"paths_splitter": [200, 400]}
+        dlg.restore_state({"paths_splitter": [200, 400]})

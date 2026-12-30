@@ -5,6 +5,7 @@ from PySide6 import QtCore, QtGui
 
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.binding.instance_registry import InstanceRegistry
+from ...app.viewer.grid.viewer_follow import following_paused
 from ...core.lang.manager import t
 from ...core.logs import AppLogger
 from ...core.common.paths import normalize_path, containing_dir
@@ -56,9 +57,9 @@ def _get_layout_modes():
     layouts = layout_registry.list_all()
     if not layouts:
         return [], {}, {}, {}, {}
-    labels = [cls.DISPLAY_NAME for cls in layouts]
-    values = {cls.DISPLAY_NAME: cls.NAME for cls in layouts}
-    cmds = {cls.DISPLAY_NAME: f"grid.layout_{cls.NAME}" for cls in layouts}
+    labels = [cls.display_name() for cls in layouts]
+    values = {cls.display_name(): cls.NAME for cls in layouts}
+    cmds = {cls.display_name(): f"grid.layout_{cls.NAME}" for cls in layouts}
     cmd_to_label = {v: k for k, v in cmds.items()}
     value_to_cmd = {v: cmds[k] for k, v in values.items()}
     return labels, values, cmds, cmd_to_label, value_to_cmd
@@ -87,6 +88,15 @@ def _scroll_anchor_checked(anchor: str):
 def _keep_mode_checked(mode: str):
     g = _grid()
     return g is not None and getattr(g, "keep_mode", None) == mode
+
+
+def _follower():
+    return InstanceRegistry.instance().get_one("ViewerFollower")
+
+
+def sync_file_viewer_checked():
+    follower = _follower()
+    return follower is not None and follower.enabled
 
 
 def _autoscroll_checked():
@@ -131,7 +141,8 @@ class GridViewCommands(ActionKit.MenuBase):
         if resolved is None:
             return
         _, path = resolved
-        GridViewCommands.get_file_list_provider(ctx).on_file_set(path)
+        with following_paused(ctx.get_instance("ViewerFollower")):
+            GridViewCommands.get_file_list_provider(ctx).on_file_set(path)
 
     @staticmethod
     def _scroll_to_index(ctx, index: int | None):
@@ -221,6 +232,8 @@ class GridViewCommands(ActionKit.MenuBase):
             return
         if hasattr(scroll, "stop_auto_scroll") and callable(scroll.stop_auto_scroll):
             scroll.stop_auto_scroll()
+        if hasattr(scroll, "stop_scroll_animation"):
+            scroll.stop_scroll_animation()
         bar = scroll._primary_bar()
         steps = max(1, int(ctx.get("wheel_steps") or 1))
         step = int(getattr(bar, "singleStep", lambda: 25)() or 25)
@@ -318,6 +331,12 @@ class GridViewCommands(ActionKit.MenuBase):
         scroll.start_auto_scroll(adjusted, new_base)
 
     @staticmethod
+    def toggle_sync_file_viewer(ctx):
+        follower = ctx.get_instance("ViewerFollower")
+        if follower is not None:
+            follower.set_enabled(not follower.enabled)
+
+    @staticmethod
     def toggle_overlay(ctx):
         host = _overlay_host()
         if host is None:
@@ -387,7 +406,7 @@ class GridViewCommands(ActionKit.MenuBase):
         cmds = []
         for layout_cls in layout_registry.list_all():
             name = layout_cls.NAME
-            display = layout_cls.DISPLAY_NAME
+            display = layout_cls.display_name()
             cmds.append(
                 ActionKit.Command(
                     path=f"Layout/grid.layout_{name}",
@@ -426,13 +445,13 @@ class GridViewCommands(ActionKit.MenuBase):
     @classmethod
     def commands(cls):
         return [
-            ":GridView",
+            ":GridViewer",
             "-",
             ":Selection",
             ActionKit.Command(path="grid.click_select_at_pos", display="Click Select", func=cls.click_select_at_pos),
             ActionKit.Command(path="grid.toggle_at_pos", display="Toggle Select", func=cls.toggle_at_pos),
             ActionKit.Command(path="grid.range_select_at_pos", display="Range Select", func=cls.range_select_at_pos),
-            ActionKit.Command(path="grid.select_at_pos", display="Select", func=cls.select_at_pos, hidden=True),
+            ActionKit.Command(path="grid.select_at_pos", display="Select", func=cls.select_at_pos, visibility=ActionKit.Visibility.PRIVATE),
             ActionKit.Command(path="grid.select_all", display="Select All", func=cls.select_all),
             ActionKit.Command(path="grid.clear_selection", display="Clear Selection", func=cls.clear_selection),
             "-",
@@ -464,6 +483,12 @@ class GridViewCommands(ActionKit.MenuBase):
                 display="Toggle cell overlay",
                 func=cls.toggle_cell_overlay,
                 params=[ActionKit.Param(name="name", value="", required=True)],
+            ),
+            ActionKit.Command(
+                path="grid.sync_file_viewer",
+                display="Sync with FileViewer",
+                func=cls.toggle_sync_file_viewer,
+                checked=sync_file_viewer_checked,
             ),
             "Keep Position/:Keep Position",
             *[
@@ -741,7 +766,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
         return MimeDataParser().can_accept(mime, deny_formats=(INTERNAL_MIME_TYPE.decode(),))
 
     @staticmethod
-    def _extract_items(event):
+    def _extract_items(event, view):
         if event is None or not hasattr(event, "mimeData"):
             return []
         mime = event.mimeData()
@@ -749,7 +774,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
             return []
         if mime.hasFormat(INTERNAL_MIME_TYPE.decode()):
             return []
-        return MimeDataParser().parse(mime)
+        return MimeDataParser().parse(mime, source=view)
 
     @staticmethod
     def _hover_index(ctx, view) -> int | None:
@@ -902,7 +927,7 @@ class GridViewDropCommands(ActionKit.DragMenuBase):
         try:
             view = GridViewCommands.get_view(ctx)
             items = GridViewCommands.get_items(ctx)
-            src_items = GridViewDropCommands._extract_items(event)
+            src_items = GridViewDropCommands._extract_items(event, view)
             if not src_items:
                 return
 

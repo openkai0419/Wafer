@@ -1,0 +1,15 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/additional_layout/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/additional_layout/_bento_frames.py": "840cfecc1ba5de86b233692c47d5154b0b023210",
+  "extensions/additional_layout/_bento_seams.py": "a97fb45f02910a53cec3e677ce4df3e5741de3fc",
+  "extensions/additional_layout/_geometry.py": "07beb33b0a56e8557c26ac79675241f7ed2c9321",
+  "extensions/additional_layout/bento.py": "306e28803625b3c3c8e4a8ccf66d715a875134a4",
+  "extensions/additional_layout/bento_frames.json": "ae8c0951a2ea36b53af5448b877f82ea32dc8397",
+  "extensions/additional_layout/multispan.py": "677082983278f53542b53156bc11e0f6b35f0362",
+  "extensions/additional_layout/optimized_justified.py": "3d42477ec75ea6e5dd90e69e6f105bdff5a0633c",
+  "extensions/additional_layout/partition_organic.py": "d57e7a7d785314eb12eb0b528b9c5ff80898733c",
+  "extensions/additional_layout/spiral.py": "e835c40ce241c89918926d52761bf61b520f7920"
+ }
+}

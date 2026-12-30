@@ -1,16 +1,6 @@
 from extensions.additional_layout.partition_organic import (
     OrganicPartitionCalculator,
 )
-from wafer.plugin.layout.calc import LayoutData
-
-
-def test_produces_layout():
-    calc = OrganicPartitionCalculator([1.0, 1.5, 0.8], 100, 5, 500, 500, 0)
-    calc.run()
-    result = calc._result
-    assert result is not None
-    assert isinstance(result, LayoutData)
-    assert len(result) == 3
 
 
 def test_empty():

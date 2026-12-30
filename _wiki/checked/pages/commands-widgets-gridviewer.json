@@ -1,0 +1,7 @@
+{
+ "reason": "最初の記録（2026-12-22 に書いた時点）",
+ "files": {
+  "wafer/builtins/commands/file.py": "b485e71fb379923976c9b2d40d729948d0ae0bff",
+  "wafer/builtins/commands/grid.py": "c58c903c3d06ed909af2bd4dd634d1de0697cd1c"
+ }
+}

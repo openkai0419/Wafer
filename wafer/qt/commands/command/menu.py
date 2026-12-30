@@ -1,10 +1,11 @@
 from __future__ import annotations
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from typing import Any
 from ....core.profiling import profiler
-from .core import register_command_defs, CommandMeta
+from .core import register_command_defs, CommandMeta, CommandVisibility
 from ....core.logs import AppLogger
-from ....plugin.registry import PluginBase
+from ....plugin.registry import MENU_PATH_DISPLAY_SEPARATOR, PluginBase
 
 MENU_SEPARATOR = "-"
 MENU_SECTION_PREFIX = ":"
@@ -22,7 +23,7 @@ class MenuPath:
     ROOTS = (FILE, SELECTION, QUERY, WIDGETS, PANEL, WORKSPACE, PROCESS, SETTING)
 
     FOLDER_TREE = f"{WIDGETS}/FolderTree"
-    GRID_VIEW = f"{WIDGETS}/GridView"
+    GRID_VIEW = f"{WIDGETS}/GridViewer"
     FILE_VIEWER = f"{WIDGETS}/FileViewer"
     WINDOW = f"{WIDGETS}/Window"
     MENUS = f"{WIDGETS}/Menus"
@@ -103,6 +104,11 @@ class MenuGroup(PluginBase):
     _flags: dict[type, bool] = {}
 
     @classmethod
+    def display_name(cls) -> str:
+        """The menu the group fills, as the wiki writes menu paths (Widgets › Video)."""
+        return cls.DISPLAY_NAME or MENU_PATH_DISPLAY_SEPARATOR.join(split_menu_path(cls.NAME))
+
+    @classmethod
     def commands(cls) -> list:
         return []
 
@@ -126,7 +132,7 @@ class MenuGroup(PluginBase):
             if isinstance(e, CommandMeta):
                 meta = normalize_command_meta(base_parts, e)
                 defs.append(meta)
-                if not meta.hidden:
+                if meta.visibility is not CommandVisibility.PRIVATE:
                     items.append(meta.path)
                 continue
             raise ValueError("commands must be list[str|CommandMeta]")
@@ -154,7 +160,8 @@ class MenuGroup(PluginBase):
         if defs:
             register_command_defs(defs)
         try:
-            MenuHub.instance().register_paths(cls, cmd_paths, items, placed_ids=placed_ids)
+            hidden_paths = {meta.path for meta in defs if meta.visibility is CommandVisibility.HIDDEN}
+            MenuHub.instance().register_paths(cls, cmd_paths, items, placed_ids=placed_ids, hidden_paths=hidden_paths)
         except Exception as e:
             AppLogger.warning(f"MenuHub.register_paths failed: {cls.__name__}", exc=e)
         cls._flags[cls] = True
@@ -191,6 +198,7 @@ class MenuHub:
             inst._all_paths = {}
             inst._by_menu = {}
             inst._menu_items = {}
+            inst._hidden_paths = {}
             inst._folder_blocks = {}
             inst._folder_set = set()
             inst._folder_prefix_map = {}
@@ -210,7 +218,15 @@ class MenuHub:
         return self._block_sort(self._menu_items)
 
     @profiler.profile
-    def register_paths(self, menu_cls: type, cmd_paths: dict[str, str], items: list[str] | None = None, *, placed_ids: set[str] | frozenset[str] = frozenset()):
+    def register_paths(
+        self,
+        menu_cls: type,
+        cmd_paths: dict[str, str],
+        items: list[str] | None = None,
+        *,
+        placed_ids: set[str] | frozenset[str] = frozenset(),
+        hidden_paths: set[str] | frozenset[str] = frozenset(),
+    ):
         if cmd_paths:
             self._by_menu[menu_cls] = dict(cmd_paths)
             for k, v in cmd_paths.items():
@@ -227,7 +243,28 @@ class MenuHub:
                 self._placed_only.discard(k)
         if items is not None:
             self._menu_items[menu_cls] = list(items)
+            self._hidden_paths[menu_cls] = frozenset(hidden_paths)
         self._index_dirty = True
+
+    def menu_items(self, menu_cls: type, *, include_hidden: bool = False) -> list[str]:
+        items = self._menu_items[menu_cls]
+        if include_hidden:
+            return items
+        hidden = self._hidden_paths.get(menu_cls, frozenset())
+        return [s for s in items if s not in hidden]
+
+    @contextmanager
+    def showing(self, command_ids: Iterable[str]) -> Iterator[None]:
+        """Menus built inside show the hidden commands `command_ids` where they are placed, as if they were not hidden."""
+        paths = {self._all_paths[command_id] for command_id in command_ids if command_id in self._all_paths}
+        saved = self._hidden_paths
+        self._hidden_paths = {cls: hidden - paths for cls, hidden in saved.items()}
+        self._index_dirty = True
+        try:
+            yield
+        finally:
+            self._hidden_paths = saved
+            self._index_dirty = True
 
     def ensure_index(self) -> None:
         if not self._index_dirty:
@@ -235,7 +272,8 @@ class MenuHub:
         self._rebuild_folder_caches()
         self._folder_blocks.clear()
         for cls in self.ordered_menu_classes():
-            self._index_folder_blocks(self._menu_items[cls])
+            for include_hidden in (False, True):
+                self._index_folder_blocks(self.menu_items(cls, include_hidden=include_hidden), include_hidden)
         self._index_dirty = False
 
     def get_path_by_command_id(self, command_id: str) -> str:
@@ -269,11 +307,11 @@ class MenuHub:
                     self._folder_prefix_map[folder_name].append(folder_path)
 
     @profiler.profile
-    def collect_items_by_folder(self, folder: str, rebase_to: str | None = None) -> list[str]:
+    def collect_items_by_folder(self, folder: str, rebase_to: str | None = None, *, include_hidden: bool = False) -> list[str]:
         self.ensure_index()
         f = folder.strip("/")
         fparts = split_menu_path(f)
-        filtered: list[list[str]] = self._folder_blocks.get(f, [])
+        filtered: list[list[str]] = self._folder_blocks.get((include_hidden, f), [])
         out: list[str] = []
         pre = rebase_to.strip("/") if rebase_to else f
         prev_submenu: str | None = None
@@ -335,7 +373,7 @@ class MenuHub:
         return submenus.pop() if len(submenus) == 1 else None
 
     @profiler.profile
-    def _index_folder_blocks(self, items: list[str]):
+    def _index_folder_blocks(self, items: list[str], include_hidden: bool):
         cur: list[str] = []
 
         def _flush():
@@ -358,7 +396,7 @@ class MenuHub:
                     if f not in folders:
                         folders[f] = None
             for f in folders:
-                self._folder_blocks.setdefault(f, []).append(list(cur))
+                self._folder_blocks.setdefault((include_hidden, f), []).append(list(cur))
             cur = []
 
         for s in items:

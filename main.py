@@ -109,6 +109,7 @@ def _enable_shared_opengl_contexts():
 def _create_app(*, shared_opengl=True):
     from PySide6 import QtWidgets
     from wafer.qt.common.app_icon import get_icon
+    from wafer.qt.common.image import load_image_plugins
     from wafer.qt.common.notifier import install_notifier
     from wafer.qt.common.tooltip import install_instant_tooltips
     from wafer.qt.widgets.dialogs import show_unexpected_error
@@ -120,6 +121,7 @@ def _create_app(*, shared_opengl=True):
     if current_profile() is not None:
         QtCore.QCoreApplication.setAttribute(QtCore.Qt.AA_DontUseNativeDialogs, True)
     app = QtWidgets.QApplication(sys.argv)
+    load_image_plugins()
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(get_icon())
@@ -194,7 +196,7 @@ def _entry_tray():
             exit_code = app.exec()
             restart = tray_icon.restart_requested
     except FileExistsError:
-        AppLogger.debug('tray already running, this instance exits (single-tray lock held by another process)')
+        AppLogger.info('Tray is already running; exiting')
         return
     if restart:
         AppProcess.new_main('--tray')
@@ -237,23 +239,17 @@ def _entry_indexer(name, parent_pid=None):
             if checker:
                 checker.stop()
     except FileExistsError:
-        AppLogger.debug(f"Indexer '{name}' is already running.")
+        AppLogger.info(f"Indexer '{name}' is already running; exiting")
 
 def _entry_collector(name, plugin, parent_pid=None):
-    try:
-        setproctitle.setproctitle(f'{APP_NAME}-collector-{plugin}')
-        from wafer.app.collector.worker import run_collector as _run
-        _run(name, plugin, parent_pid=parent_pid)
-    except FileExistsError:
-        AppLogger.debug(f"Collector '{plugin}' for '{name}' is already running.")
+    setproctitle.setproctitle(f'{APP_NAME}-collector-{plugin}')
+    from wafer.app.collector.worker import run_collector as _run
+    _run(name, plugin, parent_pid=parent_pid)
 
 def _entry_parser(name, plugin, parent_pid=None):
-    try:
-        setproctitle.setproctitle(f'{APP_NAME}-parser-{plugin}')
-        from wafer.app.parser.worker import run_parser as _run
-        _run(name, plugin, parent_pid=parent_pid)
-    except FileExistsError:
-        AppLogger.debug(f"Parser '{plugin}' for '{name}' is already running.")
+    setproctitle.setproctitle(f'{APP_NAME}-parser-{plugin}')
+    from wafer.app.parser.worker import run_parser as _run
+    _run(name, plugin, parent_pid=parent_pid)
 
 def _entry_webui(args):
     setproctitle.setproctitle(f'{APP_NAME}-webui')
@@ -265,7 +261,7 @@ def _entry_webui(args):
     host, port = WebUISettings().resolve_bind(args.host, args.port)
     lock = claim_webui()
     if lock is None:
-        AppLogger.debug('WebUI is already running.')
+        AppLogger.info('WebUI is already running; exiting')
         return
     if args.no_ui:
         lock.mark_headless()
@@ -278,14 +274,14 @@ def _entry_webui(args):
 
             wait_for_install_headless()
             _load_plugins()
-            run_headless(host, port, open_browser=not args.no_browser)
+            run_headless(host, port)
         else:
             app = _create_app()
             _attach_debug_agent('webui')
             _wait_install_then_load_plugins(app)
             from wafer.plugin.loader import get_command_registry
             get_command_registry().activate('webui')
-            run_ui(app, lock, host, port, open_browser=not args.no_browser)
+            run_ui(app, lock, host, port)
     finally:
         lock.release()
 
@@ -306,7 +302,6 @@ def build_parser():
     parser.add_argument('--seed-slot', type=str, default=None, help='viewer --pick: slot ID that new workspaces copy their layout from')
     parser.add_argument('--host', default=None, help='webui bind host (overrides webui_settings.ini)')
     parser.add_argument('--port', type=int, default=None, help='webui bind port (overrides webui_settings.ini)')
-    parser.add_argument('--no-browser', action='store_true', help='webui: do not open the browser on start')
     parser.add_argument('--no-ui', action='store_true', help='webui: run headless without management window')
     parser.add_argument('--no-tray', action='store_true', help='webui: do not spawn the tray process')
     parser.add_argument('--open-path', default=None, help='viewer --slot: file to open once the workspace is restored')

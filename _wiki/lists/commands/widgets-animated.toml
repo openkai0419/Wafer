@@ -1,0 +1,30 @@
+# Widgets › Animated のページ（commands-widgets-animated）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# complete = true：すべての行に説明が要る。
+complete = true
+lead = { ja = "FileViewer Panel でのアニメーション画像の表示のしかたと、読み込んだアニメーション画像をメモリに残しておく量を変更するコマンドです。" }
+
+["aview.toggle_fit_mode"]
+ja = """
+アニメーション画像の全体を表示するか、FileViewer Panel いっぱいに広げて表示するかを切り替えます。初期設定では全体を表示します。
+
+いっぱいに広げると、はみ出した部分は切れて表示されます。選択した表示は、ほかのアニメーション画像にも使われ、次に起動したときも残ります。
+
+動かない画像は [**Widgets › FileViewer › Toggle Fit Mode**](commands-widgets-fileviewer.md#imgv.toggle_fit_mode)、動画は [**Widgets › Video › Contain/Cover**](commands-widgets-video.md#vview.toggle_fit_mode) で切り替えます。
+"""
+
+["aview.cache_limit"]
+ja = """
+一度読み込んだアニメーション画像を、メモリに残しておく量の上限を変更します。残っているアニメーション画像は、もう一度表示したときに、読み込みを待たずに動きます。
+
+選択すると、**Animated Cache Limit** の画面が表示されます。64〜1048576 MiB の数値を指定でき、初期設定は 2560 MiB です。**OK** をクリックすると、すぐに反映されます。
+
+上限は、GridViewer Panel と FileViewer Panel で別々に数えます。Viewer のウィンドウを複数開いているときは、ウィンドウごとにも別々に数えます。そのため、合計では指定した量を超えることがあります。
+
+上限を超えると、長く表示していないものから順にメモリから消えます。ファイルは消えません。
+
+上限を超えなくても、残るのは、GridViewer Panel では最近表示した 128 ファイル、FileViewer Panel では 8 ファイルまでです。1 つだけで上限を超えるアニメーション画像は、メモリに残りません。
+
+GridViewer Panel でサムネイルサイズを大きくすると、メモリに残っているアニメーション画像も、表示するときに読み込み直します。
+
+動かない画像とサムネイルの上限は、[**Setting › Cache Limits...**](commands-setting.md#setting.cache_limits) で変更します。
+"""

@@ -5,7 +5,7 @@ from wafer.qt.commands.binding.key.sequence import KeySequence
 from wafer.qt.commands.binding.mixins import CommandBindingMixin
 from wafer.qt.commands.bridge import ActionKit, Context, Menu
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry
-from wafer.qt.commands.command.menu import MenuGroup, MenuHub
+from wafer.qt.commands.command.menu import MenuGroup, MenuHub, MenuPath
 from wafer.qt.commands.command.menu_builder import CommandMenuBuilder
 from wafer.qt.commands.command.payload import CommandPayload
 from wafer.qt.commands.command.state import CommandOptionStore
@@ -83,17 +83,18 @@ def rows(menu):
 
 
 def test_all_menu_lists_the_fixed_roots_in_order_then_the_others_and_hide_drops_a_root(runs, widget):
-    _group("Setting", 10, [_cmd(runs, "t1.menu.setting", "Prefs")])
+    first = MenuPath.ROOTS[0]
     _group("T1Extra", 5, [_cmd(runs, "t1.menu.extra", "Extra")])
-    _group("File", 30, [":Files", _cmd(runs, "t1.menu.open", "Open"), "-", _cmd(runs, "t1.menu.close", "Close")])
-    _group("Selection", 20, [_cmd(runs, "t1.menu.pick", "Pick")])
+    for priority, root in enumerate(reversed(MenuPath.ROOTS[1:])):
+        _group(root, priority, [_cmd(runs, f"t1.menu.root{priority}", root)])
+    _group(first, 30, [":Files", _cmd(runs, "t1.menu.open", "Open"), "-", _cmd(runs, "t1.menu.close", "Close")])
 
     menu = Menu.session(widget).all_roots().build()
-    assert describe(menu) == ["File>", "Selection>", "Setting>", "T1Extra>"]
-    assert describe(submenu(menu, "File")) == ["Files", "Open", "-", "Close"]
+    assert describe(menu) == [f"{root}>" for root in MenuPath.ROOTS] + ["T1Extra>"]
+    assert describe(submenu(menu, first)) == ["Files", "Open", "-", "Close"]
 
-    hidden = Menu.session(widget).all_roots().hide(["File"]).build()
-    assert describe(hidden) == ["Selection>", "Setting>", "T1Extra>"]
+    hidden = Menu.session(widget).all_roots().hide([first]).build()
+    assert describe(hidden) == [f"{root}>" for root in MenuPath.ROOTS[1:]] + ["T1Extra>"]
 
 
 def test_hiding_a_nested_folder_also_drops_its_heading_and_separators(runs, widget):
@@ -222,6 +223,19 @@ def test_a_row_shows_the_widget_key_binding(runs, widget):
     menu = Menu.session(widget).from_folder("T1Keys").build()
 
     assert describe(menu) == ["A|Ctrl+K", "B"]
+
+
+def test_showing_the_menu_gives_all_hotkeys_one_width(runs, widget):
+    _group("T1Width", 10, [_cmd(runs, "t1.menu.a", "A"), _cmd(runs, "t1.menu.b", "B")])
+    widget.set_shortcut_bindings({KeySequence(["Control", "K"]): CommandPayload("t1.menu.a"), KeySequence(["Control", "Shift", "Alt", "X"]): CommandPayload("t1.menu.b")})
+
+    menu = Menu.session(widget).from_folder("T1Width").build()
+    hotkeys = [entry.split("|")[1] for entry in describe(menu)]
+    labels = [next(label for label in row.defaultWidget().findChildren(QtWidgets.QLabel) if label.text() == hotkey) for row, hotkey in zip(rows(menu), hotkeys)]
+
+    assert [label.minimumWidth() == label.maximumWidth() for label in labels] == [True, True]
+    assert labels[0].maximumWidth() == labels[1].maximumWidth()
+    assert labels[0].maximumWidth() >= labels[1].fontMetrics().horizontalAdvance(labels[1].text())
 
 
 def test_a_row_click_invokes_the_command_with_a_menu_context(runs, widget):

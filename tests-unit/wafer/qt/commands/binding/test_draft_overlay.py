@@ -1,4 +1,3 @@
-import pytest
 from wafer.qt.commands.binding.editors_common import DraftOverlay
 from wafer.qt.commands.command.payload import CommandPayload
 

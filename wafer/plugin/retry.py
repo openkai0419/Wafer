@@ -29,7 +29,7 @@ class RetryCounter:
         if fail_after is not None:
             AppLogger.warning(f"[{self.name}] Failed {failures} times; not collected again until the file changes: {path}")
             return True
-        AppLogger.warning(f"[{self.name}] Failed {failures} times; paused until ReScan All or Restart All: {path}")
+        AppLogger.warning(f"[{self.name}] Failed {failures} times; paused until Rescan All or Restart All: {path}")
         return False
 
     def reset(self) -> None:
@@ -38,7 +38,7 @@ class RetryCounter:
             self._failures.clear()
             self._paused.clear()
         if paused:
-            AppLogger.debug(f"[{self.name}] Resumed {paused} paused paths")
+            AppLogger.info(f"[{self.name}] Resumed {paused} paused paths")
 
     def is_paused(self, path: str) -> bool:
         return path in self._paused
@@ -79,13 +79,15 @@ class RetryLater:
         try:
             with open(path, "rb"):
                 pass
-        except PermissionError as e:
-            AppLogger.warning(f"[{self.NAME}] File is in use; collected again later: {path}", exc=e)
+        except PermissionError:
+            AppLogger.info(f"[{self.NAME}] File is in use; collected again later: {path}")
             return self.retry_later(path, pause_after=pause_after)
         except FileNotFoundError:
             AppLogger.warning(f"[{self.NAME}] File not found: {path}")
         except OSError as e:
             AppLogger.warning(f"[{self.NAME}] Cannot open the file: {path}", exc=e)
+        else:
+            AppLogger.warning(f"[{self.NAME}] Cannot read metadata, not collected again: {path}")
         return self.RESULT_TYPE(source=path, status=False)
 
     def on_error(self, path: str, error: Exception):

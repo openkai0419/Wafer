@@ -6,7 +6,6 @@ from ..registry import PluginBase
 
 
 class BaseLayoutPlugin(PluginBase, ABC):
-    DISPLAY_NAME: str = ""
 
     @classmethod
     @abstractmethod

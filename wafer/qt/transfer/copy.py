@@ -23,7 +23,7 @@ class ClipboardFileTransfer:
         if not unique_paths:
             return
         if len(unique_paths) != len(physical):
-            AppLogger.warning(f"[clipboard] duplicate sources dropped: {len(physical)} -> {len(unique_paths)}")
+            AppLogger.debug(f"[clipboard] duplicate sources dropped: {len(physical)} -> {len(unique_paths)}")
         mime_data = QMimeData()
         urls = [QUrl.fromLocalFile(p) for p in unique_paths]
         mime_data.setUrls(urls)

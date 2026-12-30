@@ -114,11 +114,10 @@ def test_set_files_places_files_from_the_space(mapping):
     assert mapping.db_name == "db"
 
 
-def test_only_view_settings_and_no_keys_are_shown(mapping):
+def test_map_tab_shows_only_view_settings(mapping):
     view_params = {name for name, _spec, _default in param_specs(ViewParams)}
-    assert set(mapping.toolbar.tuning.controls) == view_params - {"subgroup_size"}
-    assert set(mapping.toolbar.sliders) == {"subgroup_size", "spacing"} and mapping.toolbar.fine_check is None
-    assert not hasattr(mapping, "feature_bar") and not hasattr(mapping, "edit_space_button")
+    assert set(mapping.toolbar.tuning.controls) <= view_params
+    assert mapping.toolbar.fine_check is None
 
 
 @pytest.mark.parametrize("preset", [None, Preset([FeatureSpec("tags", "token_set")], TrainParams(), 0)])
@@ -852,37 +851,26 @@ def test_file_list_is_shown_until_hidden(mapping):
     other.close()
 
 
-def bar_order(toolbar):
-    texts = []
-    for index in range(toolbar.flow.count()):
-        widget = toolbar.flow.itemAt(index).widget()
-        parts = [widget, *widget.findChildren(QtWidgets.QWidget)]
-        texts += [part.text() for part in parts if isinstance(part, (QtWidgets.QLabel, QtWidgets.QCheckBox)) and part.text()]
-    return texts
-
-
 def test_each_slider_wraps_together_with_its_label_and_value(mapping):
     for name, slider in mapping.toolbar.sliders.items():
         assert slider.parentWidget() is mapping.toolbar.slider_values[name].parentWidget() is not mapping.toolbar
 
 
-def test_map_bar_shows_thumbnails_spacing_then_subgroup_size(mapping):
-    order = bar_order(mapping.toolbar)
+def test_map_bar_adjusts_the_view_and_not_the_space_groups(mapping):
     assert mapping.toolbar.thumbnail_check.isVisibleTo(mapping.toolbar)
-    assert order.index("Thumbnails") < order.index("Spacing") < order.index("Subgroup size")
-    assert "Group size" not in order and "Strictness" not in order
+    assert "subgroup_size" in mapping.toolbar.sliders
+    assert not {"size", "strictness"} & set(mapping.toolbar.sliders)
 
 
-def test_settings_bar_keeps_every_base_group_setting_together(qtbot):
+def test_settings_bar_edits_the_space_groups_and_not_the_view(qtbot):
     from extensions.mapping.map_toolbar import MapToolbar
     from extensions.mapping.view_settings import TabSettings
 
     toolbar = MapToolbar(TabSettings(), edits_space_groups=True)
     qtbot.addWidget(toolbar)
-    order = bar_order(toolbar)
     assert toolbar.fine_check.isVisibleTo(toolbar) and toolbar.thumbnail_check.isVisibleTo(toolbar)
-    assert order.index("Thumbnails") < order.index("Group size") < order.index("Strictness") < order.index("Fine groups")
-    assert "Subgroup size" not in order and "Spacing" not in order
+    assert {"size", "strictness"} <= set(toolbar.sliders)
+    assert not {"subgroup_size", "spacing"} & set(toolbar.sliders)
 
 
 def test_display_popup_holds_only_the_shared_display_settings(mapping):

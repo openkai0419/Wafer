@@ -26,7 +26,14 @@ class _ClickableLabel(QtWidgets.QLabel):
 class CollectorsTab(QtWidgets.QWidget):
     delete_requested = QtCore.Signal(list, bool)
 
-    def __init__(self, collector_names: list[str] | None = None, parser_names: list[str] | None = None, heavy_collectors: dict[str, str] | None = None, parent=None):
+    def __init__(
+        self,
+        collector_names: list[str] | None = None,
+        parser_names: list[str] | None = None,
+        heavy_collectors: dict[str, str] | None = None,
+        titles: dict[str, str] | None = None,
+        parent=None,
+    ):
         super().__init__(parent)
         if collector_names is None:
             from ...plugin.collector.handler import collector_resolver
@@ -39,6 +46,7 @@ class CollectorsTab(QtWidgets.QWidget):
         self._collector_names: list[str] = list(collector_names)
         self._parser_names: list[str] = list(parser_names)
         self._heavy_collectors: dict[str, str] = heavy_collectors or {}
+        self._titles: dict[str, str] = titles or {}
         self._db_names: list[str] = []
         self._default_checks: dict[str, QtWidgets.QCheckBox] = {}
         self._matrix: dict[tuple[str, str], QtWidgets.QCheckBox] = {}
@@ -123,7 +131,7 @@ class CollectorsTab(QtWidgets.QWidget):
         lbl.setStyleSheet("font-weight: bold;")
         row.addWidget(lbl)
         for name in names:
-            cb = QtWidgets.QCheckBox(name)
+            cb = QtWidgets.QCheckBox(self._titles.get(name, name))
             cb.setChecked(name in self._initial_defaults)
             self._default_checks[name] = cb
             row.addWidget(cb)
@@ -151,7 +159,7 @@ class CollectorsTab(QtWidgets.QWidget):
             grid.addWidget(_vsep(), r, 1)
 
         for row_idx, name in enumerate(names):
-            lbl = _ClickableLabel(name)
+            lbl = _ClickableLabel(self._titles.get(name, name))
             lbl.setToolTip(t("Click to toggle all databases"))
             lbl.clicked.connect(lambda n=name: self._toggle_all(n))
 
@@ -269,7 +277,7 @@ class CollectorsTab(QtWidgets.QWidget):
             if w:
                 w.deleteLater()
 
-    def refresh(self, collector_names: list[str], parser_names: list[str], heavy_collectors: dict[str, str] | None = None):
+    def refresh(self, collector_names: list[str], parser_names: list[str], heavy_collectors: dict[str, str] | None = None, titles: dict[str, str] | None = None):
         shown = set(self._all_names)
         ui_state = self.get_per_db_collectors()
         ui_defaults = set(self.get_default_collectors())
@@ -278,6 +286,8 @@ class CollectorsTab(QtWidgets.QWidget):
         self._parser_names = list(parser_names)
         if heavy_collectors is not None:
             self._heavy_collectors = heavy_collectors
+        if titles is not None:
+            self._titles = titles
         self._load_initial_state()
         self._build_ui()
 

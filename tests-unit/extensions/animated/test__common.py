@@ -202,6 +202,34 @@ class TestDecodeFrames:
             cache.put(path, pixmaps, delays)
             assert cache.get_if_sufficient(path, size) is not None
 
+    def test_decodes_every_frame_when_the_content_does_not_match_the_suffix(self, qapp, tmp_path):
+        from extensions.animated._common import decode_frames
+        from PIL import Image
+
+        path = str(tmp_path / "gif_content.webp")
+        imgs = [Image.new("RGB", (10, 10), c) for c in ["red", "blue", "green"]]
+        imgs[0].save(path, "GIF", save_all=True, append_images=imgs[1:], duration=100, loop=0)
+        pixmaps, delays = decode_frames(path, None, lambda: False)
+        assert len(pixmaps) == 3
+        assert delays == [100, 100, 100]
+
+    def test_a_broken_file_does_not_wait_for_qt_locks_with_the_gil(self, tmp_path):
+        from test_support.qt_signal_locks import run_child
+
+        path = tmp_path / "broken.gif"
+        path.write_bytes(b"\0" * 16)
+        out = run_child(
+            f"""
+            from extensions.animated._common import decode_frames
+            from test_support.qt_signal_locks import call_with_signal_slot_locks_held
+
+            pixmaps, delays = call_with_signal_slot_locks_held(lambda: decode_frames({str(path)!r}, None, lambda: False))
+            print(len(pixmaps))
+            """,
+            tmp_path,
+        )
+        assert out.split() == ["0"]
+
 
 class TestFrameCache:
     def test_put_and_get(self):
@@ -464,11 +492,6 @@ class TestCacheLimitSetting:
         from extensions.animated._common import _grid_cache, _viewer_cache
 
         return _grid_cache.max_bytes, _viewer_cache.max_bytes
-
-    def test_default_keeps_the_largest_measured_gifs(self):
-        from extensions.animated.settings import CACHE_LIMIT_DEFAULT_MB
-
-        assert CACHE_LIMIT_DEFAULT_MB == 2560
 
     def test_changing_the_setting_applies_to_grid_and_viewer_alike(self, qapp):
         from extensions.animated._common import _grid_cache, _viewer_cache

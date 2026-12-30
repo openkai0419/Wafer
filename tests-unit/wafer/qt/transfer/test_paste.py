@@ -86,8 +86,6 @@ def test_execute_paste_plans_with_ui_rejects_virtual_plan(monkeypatch, tmp_path)
         is_dir=False,
         action="copy",
         dst_default=tmp_path / "image.png",
-        conflict=False,
-        suggested_dst=None,
     )
 
     results = paste.execute_paste_plans_with_ui([plan])
@@ -99,7 +97,7 @@ def test_execute_paste_plans_with_ui_rejects_virtual_plan(monkeypatch, tmp_path)
 
 def test_execute_paste_plans_with_ui_preserves_result_order_with_virtual_plan(monkeypatch, tmp_path):
     from wafer.qt.transfer import paste
-    from wafer.core.platform.file_operations import OperationResult, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import OperationResult, PastePlanItem
 
     called = {}
 
@@ -107,7 +105,7 @@ def test_execute_paste_plans_with_ui_preserves_result_order_with_virtual_plan(mo
         called["resolve_indices"] = [plan.index for plan in plans]
         return {}
 
-    def fake_execute_paste_items(plans, decisions, parent, op, ask_conflict=None):
+    def fake_execute_paste_items(plans, decisions, parent, op, ask_conflict=None, summarize=True):
         called["execute_indices"] = [plan.index for plan in plans]
         called["op"] = op
         return [OperationResult(action="copy", src=str(plan.src), dst=str(plan.dst_default), status="ok") for plan in plans]
@@ -119,9 +117,9 @@ def test_execute_paste_plans_with_ui_preserves_result_order_with_virtual_plan(mo
     valid_b = tmp_path / "b.txt"
     virtual_src = build_virtual_path(str(tmp_path / "archive.zip"), "image.png")
     plans = [
-        PastePlanItem(index=10, src=valid_a, is_dir=False, action="copy", dst_default=tmp_path / "out-a.txt", conflict=False, suggested_dst=None),
-        PastePlanItem(index=20, src=Path(virtual_src), is_dir=False, action="copy", dst_default=tmp_path / "out-virtual.txt", conflict=False, suggested_dst=None),
-        PastePlanItem(index=30, src=valid_b, is_dir=False, action="copy", dst_default=tmp_path / "out-b.txt", conflict=False, suggested_dst=None),
+        PastePlanItem(index=10, src=valid_a, is_dir=False, action="copy", dst_default=tmp_path / "out-a.txt"),
+        PastePlanItem(index=20, src=Path(virtual_src), is_dir=False, action="copy", dst_default=tmp_path / "out-virtual.txt"),
+        PastePlanItem(index=30, src=valid_b, is_dir=False, action="copy", dst_default=tmp_path / "out-b.txt"),
     ]
 
     results = paste.execute_paste_plans_with_ui(plans)

@@ -9,13 +9,14 @@ from ...qt.commands.bridge import ActionKit
 from ...qt.commands.command.require import require
 from ...qt.widgets.dialogs import ThumbnailConfirmDialog
 from ...qt.transfer.copy import ClipboardFileTransfer
-from ...qt.transfer.paste import paste_clipboard_files, execute_paste_plans_with_ui
+from ...qt.transfer.paste import paste_clipboard_files, rename_files_with_ui
 from ...core.platform.path_utils import unique_path, get_os_new_folder_name, validate_filename
-from ...core.platform.file_operations import PastePlanItem, delete_to_trash
+from ...core.platform.file_operations import delete_to_trash
 from ...core.platform.folders import show_in_explorer as reveal_in_explorer, open_with as platform_open_with, make_directory
 from ...core.logs import AppLogger
 from ...qt.common.notifier import Notifier, notification_target
 from ...core.common.paths import containing_dir, normalize_path
+from ...app.viewer.grid.viewer_follow import following_paused
 from ...app.viewer.path_reveal import scroll_grid_to_path
 from ...core.common.virtual_paths import is_virtual_path
 from ...qt.common.dispatcher import CancelToken, Dispatcher
@@ -180,8 +181,7 @@ def _confirm_delete(ctx, paths) -> bool:
 def _delete_and_report(paths: list[str], source) -> None:
     for r in delete_to_trash(paths):
         if r.status == "error":
-            AppLogger.warning(f"Delete failed: {r.src} ({r.error})")
-            _file_cmd_dispatcher.invoke(lambda name=os.path.basename(r.src): Notifier.warning(f"Delete failed: {name}", source=source))
+            Notifier.warning(f"Delete failed: {os.path.basename(r.src)}", source=source, detail=f"{r.src} ({r.error})")
 
 
 def delete_files(ctx):
@@ -224,7 +224,10 @@ def show_file(ctx, provider):
     path = _ctx_path(ctx)
     if not path:
         return
-    provider.on_file_set(path)
+    widget = ctx._widget
+    opened_from_grid = widget is not None and widget is ctx.get_instance("GridView")
+    with following_paused(ctx.get_instance("ViewerFollower") if opened_from_grid else None):
+        provider.on_file_set(path)
 
 
 @require(w="MainWindow")
@@ -267,89 +270,44 @@ def rename_file(ctx):
     if issues:
         Notifier.warning(f"Invalid filename: {', '.join(issues)}")
         return
-    src = Path(path)
-    dst = src.parent / new_name
-    conflict = dst.exists() and not _is_same_file(src, dst)
-    plan = [
-        PastePlanItem(
-            index=0,
-            src=src,
-            is_dir=False,
-            action="cut",
-            dst_default=dst,
-            conflict=conflict,
-            suggested_dst=Path(unique_path(dst.parent, new_name)) if conflict else None,
-        )
-    ]
-    results = execute_paste_plans_with_ui(plans=plan, overwrite_mode="ask", parent=parent)
+    results = rename_files_with_ui([(Path(path), Path(path).parent / new_name)], parent=parent)
     if not results or results[0].status == "skipped":
         return
     if results[0].status == "ok":
         final = Path(results[0].dst).name if results[0].dst else new_name
         Notifier.info(f"Renamed: {old_name} → {final}")
     else:
-        AppLogger.warning(f"Rename failed: {path} ({results[0].error})")
-        Notifier.warning(f"Rename failed: {results[0].error}")
+        Notifier.warning(f"Rename failed: {results[0].error}", detail=path)
 
 
-def _is_same_file(a: Path, b: Path) -> bool:
-    try:
-        return a.resolve() == b.resolve()
-    except OSError:
-        return False
+def _send_to_batch_renamer(ctx, w, send, *, show=True):
+    sources = _ctx_sources(ctx)
+    if not sources:
+        Notifier.info("No files selected")
+        return
+    from ..batch_renamer.widget import BatchRenamerPlugin, BatchRenameWidget
 
-
-def _batch_rename_widget(w):
-    from wafer.builtins.batch_renamer import BatchRenameWidget
-
-    panel = w._layout_manager.panel_widget("Batch Renamer")
-    if isinstance(panel, BatchRenameWidget):
-        return panel
-    return None
+    widget = w._layout_manager.panel_widget(BatchRenamerPlugin.display_name())
+    if not isinstance(widget, BatchRenameWidget):
+        return
+    send(widget, [Path(p) for p in sources])
+    if show:
+        w._layout_manager.ensure_panel_visible(BatchRenamerPlugin.display_name())
 
 
 @require(w="MainWindow")
 def batch_rename(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    widget.set_files(file_paths, keys=source_paths, db_path=w.database_path)
-    w._layout_manager.ensure_panel_visible("Batch Renamer")
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.set_files(paths, db_path=w.database_path))
 
 
 @require(w="MainWindow")
 def batch_rename_add(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    if widget._db_path != w.database_path:
-        widget.set_files(file_paths, keys=source_paths, db_path=w.database_path)
-    else:
-        widget.add_files(file_paths, keys=source_paths)
-    w._layout_manager.ensure_panel_visible("Batch Renamer")
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.add_files(paths, db_path=w.database_path))
 
 
 @require(w="MainWindow")
 def batch_rename_remove(ctx, w):
-    source_paths = _ctx_sources(ctx)
-    if not source_paths:
-        Notifier.info("No files selected")
-        return
-    file_paths = [Path(p) for p in source_paths]
-    widget = _batch_rename_widget(w)
-    if widget is None:
-        return
-    widget.remove_files(file_paths)
+    _send_to_batch_renamer(ctx, w, lambda widget, paths: widget.remove_files(paths), show=False)
 
 
 def shell_context_menu(ctx):
@@ -417,8 +375,8 @@ class FileCommands(ActionKit.MenuBase):
                 params=[
                     ActionKit.Param(name="path", value="", description="File path", required=True, persist=False),
                     ActionKit.Param(name="select_folder", value=False, description="Select its folder"),
-                    ActionKit.Param(name="scroll_grid", value=False, description="Scroll the grid to it"),
-                    ActionKit.Param(name="show_viewer", value=True, description="Show in the viewer"),
+                    ActionKit.Param(name="scroll_grid", value=False, description="Scroll GridViewer to it"),
+                    ActionKit.Param(name="show_viewer", value=True, description="Show in FileViewer"),
                 ],
                 func=open_path,
             ),
@@ -471,8 +429,8 @@ class FileNavigationCommands(ActionKit.MenuBase):
         return [
             ":Selection",
             ActionKit.Command(path="file.select_path", display="Select FolderTree", func=select_path),
-            ActionKit.Command(path="file.scroll_to_file", display="Scroll to GridView", func=scroll_to_file),
-            ActionKit.Command(path="file.show_file", display="Show at ContentViewer", func=show_file),
+            ActionKit.Command(path="file.scroll_to_file", display="Scroll to GridViewer", func=scroll_to_file),
+            ActionKit.Command(path="file.show_file", display="Show at FileViewer", func=show_file),
             "-",
             "Batch Renamer/:Batch Renamer",
             ActionKit.Command(path="Batch Renamer/file.batch_rename_add", display="Add", func=batch_rename_add),

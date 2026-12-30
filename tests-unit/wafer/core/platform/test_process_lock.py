@@ -2,7 +2,6 @@ import json
 import os
 
 import psutil
-import pytest
 
 
 def test_acquire_removes_stale_lock_when_pid_reused(tmp_path, monkeypatch):
@@ -221,3 +220,28 @@ class TestIsHeld:
         lock_path = tmp_path / "tray.lock"
         lock_path.write_text("not json {", encoding="utf-8")
         assert self.lock_class(monkeypatch, lock_path).is_held("tray") is False
+
+
+def test_a_held_lock_blocks_the_next_until_released(tmp_path, monkeypatch):
+    from wafer.core.platform import process_lock as process_lock_mod
+
+    monkeypatch.setattr(process_lock_mod, "resolve_data_path", lambda _: str(tmp_path / "app.lock"))
+    first = process_lock_mod.SafeProcessLock("app")
+    assert first.acquire() is True
+    assert process_lock_mod.SafeProcessLock("app").acquire() is False
+
+    first.release()
+    second = process_lock_mod.SafeProcessLock("app")
+    assert second.acquire() is True
+    second.release()
+
+
+def test_acquire_replaces_a_corrupt_lock_file(tmp_path, monkeypatch):
+    from wafer.core.platform import process_lock as process_lock_mod
+
+    lock_path = tmp_path / "app.lock"
+    lock_path.write_text("corrupt data that is not json and not a pid")
+    monkeypatch.setattr(process_lock_mod, "resolve_data_path", lambda _: str(lock_path))
+    lock = process_lock_mod.SafeProcessLock("app")
+    assert lock.acquire() is True
+    lock.release()

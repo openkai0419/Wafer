@@ -49,7 +49,7 @@ class TestSmokeIndexer:
         s_path = str(setting_dir / f"{db_name}.db")
 
         sdb = SettingDB(s_path)
-        sdb.add_parent_folder(normalize_path(str(img_dir)))
+        sdb.add_source_folder(normalize_path(str(img_dir)))
 
         broker = Broker()
         broker.start()

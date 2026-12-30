@@ -1,0 +1,169 @@
+# Widgets › Video のページ（commands-widgets-video）の説明。キーはコマンドの id。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "GridViewer Panel と FileViewer Panel で再生する動画の、音量や再生のしかたを変更するコマンドです。" }
+
+["vgrid.volume_up"]
+ja = """
+GridViewer Panel で再生する動画の音量を上げます。
+
+音量は 0〜100 で、初期設定は 20 です。FileViewer Panel の動画の音量とは別の設定です。
+"""
+
+["vgrid.volume_up".options]
+step = { ja = "1 回で上げる量です。1〜50 の数値を指定できます。" }
+
+["vgrid.volume_down"]
+ja = """
+GridViewer Panel で再生する動画の音量を下げます。音量が 0 になると、それ以上は下がりません。
+"""
+
+["vgrid.volume_down".options]
+step = { ja = "1 回で下げる量です。1〜50 の数値を指定できます。" }
+
+["vgrid.set_max_playback_slots"]
+ja = """
+GridViewer Panel で同時に再生する動画の数に上限を設けます。初期設定の上限は 3 です。
+
+上限は、選択して再生する動画と、**Autoplay on Appear** で再生する動画に別々にかかります。上限を超えると、先に再生を始めた動画から止まります。カーソルを合わせて再生する動画は、上限とは別に 1 つです。
+"""
+
+["vgrid.set_max_playback_slots".options]
+max_slots = { ja = "上限の数です。1〜50 の数値を指定できます。" }
+
+["vgrid.toggle_select_autoplay"]
+ja = """
+オンにすると、GridViewer Panel で選択した動画を再生します。初期設定ではオンです。
+
+選択している間は、カーソルを外しても再生を続けます。オフにしても、再生中の動画は選択を解除するまで止まりません。
+"""
+
+["vgrid.toggle_hover_autoplay"]
+ja = """
+オンにすると、GridViewer Panel でカーソルを合わせた動画を再生し、カーソルを外すと止めます。初期設定ではオンです。
+
+オフにすると、カーソルを合わせて再生していた動画もすぐに止まります。
+"""
+
+["vgrid.toggle_appear_autoplay"]
+ja = """
+オンにすると、GridViewer Panel に表示されている動画を再生します。初期設定ではオフです。
+
+再生する数の上限は **Max Playback Slots** で、あとから表示された動画が先に再生されます。表示されなくなった動画は止まります。オフにしても、再生中の動画は止まりません。
+"""
+
+["vgrid.toggle_pause_in_background"]
+ja = """
+オンにすると、Wafer 以外のアプリを操作している間は、GridViewer Panel で再生している動画をすべて一時停止します。Wafer に戻ると再開します。初期設定ではオフです。
+
+FileViewer Panel の **Pause in Background** とは別の設定です。
+"""
+
+["vview.toggle_pause"]
+ja = """
+FileViewer Panel で表示している動画を再生／一時停止します。
+
+一時停止は、次のファイルを表示すると解除されます。
+"""
+
+["vview.seek_forward"]
+ja = """
+FileViewer Panel で表示している動画を先へ進めます。
+
+進む量は、指定した秒数ぴったりにならないことがあります。最後を越えると、**Loop** がオンなら先頭に戻り、オフなら最後のコマで一時停止します。
+"""
+
+["vview.seek_forward".options]
+seconds = { ja = "進める秒数です。" }
+
+["vview.seek_backward"]
+ja = """
+FileViewer Panel で表示している動画を前へ戻します。
+
+戻る量は、指定した秒数ぴったりにならないことがあります。先頭より前には戻りません。
+"""
+
+["vview.seek_backward".options]
+seconds = { ja = "戻す秒数です。" }
+
+["vview.frame_step"]
+ja = """
+FileViewer Panel で表示している動画を 1 コマ進め、一時停止します。
+"""
+
+["vview.frame_back_step"]
+ja = """
+FileViewer Panel で表示している動画を 1 コマ戻し、一時停止します。
+"""
+
+["vview.volume_up"]
+ja = """
+FileViewer Panel で表示している動画の音量を上げます。
+
+音量は 0〜100 で、初期設定は 50 です。消音は解除されません。
+"""
+
+["vview.volume_up".options]
+step = { ja = "1 回で上げる量です。1〜50 の数値を指定できます。" }
+
+["vview.volume_down"]
+ja = """
+FileViewer Panel で表示している動画の音量を下げます。音量が 0 になると、それ以上は下がりません。
+"""
+
+["vview.volume_down".options]
+step = { ja = "1 回で下げる量です。1〜50 の数値を指定できます。" }
+
+["vview.toggle_mute"]
+ja = """
+オンにすると、FileViewer Panel の動画の音を消します。初期設定ではオフです。
+
+動画の操作バーの音量ボタンでも切り替えられます。
+"""
+
+["vview.toggle_fit_mode"]
+ja = """
+オンにすると、FileViewer Panel の動画をパネルいっぱいに広げて表示します。はみ出した部分は切れて表示されます。
+
+オフでは動画の全体を表示します。初期設定ではオフです。
+"""
+
+["vview.speed_up"]
+ja = """
+FileViewer Panel の動画の再生速度を上げます。
+
+再生速度は 0.25〜3 倍で、ファイルを切り替えても変わりません。
+"""
+
+["vview.speed_up".options]
+step = { ja = "1 回で上げる倍率です。" }
+
+["vview.speed_down"]
+ja = """
+FileViewer Panel の動画の再生速度を下げます。0.25 倍より遅くはなりません。
+"""
+
+["vview.speed_down".options]
+step = { ja = "1 回で下げる倍率です。" }
+
+["vview.set_speed"]
+ja = """
+FileViewer Panel の動画の再生速度を、指定した倍率にします。
+"""
+
+["vview.set_speed".options]
+speed = { ja = "再生速度の倍率です。0.25〜3 の数値が効き、範囲の外の値は 0.25 か 3 になります。" }
+
+["vview.toggle_loop"]
+ja = """
+オンにすると、FileViewer Panel の動画を繰り返し再生します。初期設定ではオンです。
+
+オフでは最後のコマで一時停止します。スライドショー中は、どちらでも 1 回再生し終えると次のファイルへ進みます。
+"""
+
+["vview.toggle_pause_in_background"]
+ja = """
+オンにすると、Wafer 以外のアプリを操作している間は、FileViewer Panel の動画を一時停止します。Wafer に戻ると再開します。初期設定ではオフです。
+
+**Play/Pause** などで一時停止していた動画は、戻っても止まったままです。GridViewer Panel の **Pause in Background** とは別の設定です。
+"""

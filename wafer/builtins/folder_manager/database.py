@@ -15,13 +15,13 @@ class FolderSettings:
     ignore_pattern_re: re.Pattern[str] | None
 
 
-def read_folder_settings(name: str) -> FolderSettings:
-    path = setting_db_path(name)
+def load_folder_settings(db_name: str) -> FolderSettings:
+    path = setting_db_path(db_name)
     if not os.path.exists(path):
         return FolderSettings([], set(), None)
-    parents, ignores, patterns = setting_db.read_folder_settings(path)
+    source_folders, ignores, patterns = setting_db.read_folder_settings(path)
     return FolderSettings(
-        roots=[normalize_path(p) for p in parents],
+        roots=[normalize_path(p) for p in source_folders],
         excluded={normalize_path(p) for p in ignores},
         ignore_pattern_re=compile_ignore_patterns(patterns),
     )

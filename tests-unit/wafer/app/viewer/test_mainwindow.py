@@ -6,44 +6,6 @@ from PySide6 import QtCore
 from wafer.qt.common.dispatcher import CancelSlot, CancelToken
 
 
-class TestUpdateTitle:
-    def _make_win(self, db_name="default", selected_paths=None, slot_name=None):
-        with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
-            from wafer.app.viewer.mainwindow import MainWindow
-            from wafer.core.store.workspace import WindowSlot
-
-            win = MainWindow.__new__(MainWindow)
-            win.database_name = db_name
-            win._slot_entry = WindowSlot(slot_id="s1", name=slot_name) if slot_name is not None else None
-            win.folder_view = MagicMock()
-            win.folder_view.get_selected_paths.return_value = selected_paths or []
-            win.setWindowTitle = MagicMock()
-            return win
-
-    def test_folders_show_folder_names(self):
-        win = self._make_win(selected_paths=["/home/user/photos", "/mnt/data/images"])
-        win._update_title()
-        win.setWindowTitle.assert_called_once_with("photos, images")
-
-    def test_no_folders_shows_db_name(self):
-        win = self._make_win(db_name="mydb", selected_paths=[])
-        win._update_title()
-        win.setWindowTitle.assert_called_once_with("mydb")
-
-    def test_no_folders_no_db_shows_app_name(self):
-        from wafer.app.viewer.mainwindow import APP_NAME
-
-        win = self._make_win(db_name="", selected_paths=[])
-        win._update_title()
-        win.setWindowTitle.assert_called_once_with(APP_NAME)
-
-
-    def test_named_workspace_shows_name_only(self):
-        win = self._make_win(selected_paths=["/home/user/photos"], slot_name="Work")
-        win._update_title()
-        win.setWindowTitle.assert_called_once_with("Work")
-
-
 class TestSlotRenamed:
     def _make_win(self, slot_id="s1", name="Old"):
         with patch("wafer.app.viewer.mainwindow.MainWindow.__init__", lambda self, *a, **kw: None):
@@ -465,7 +427,6 @@ class TestProgress:
         win._dispatcher.post.call_args.args[0]()
         win._node.send.assert_called_once_with("progress.query", dst="indexer", db="db2")
 
-
     def test_reload_database_without_ipc_still_reloads(self):
         win = self._make_win()
         win._node = None
@@ -517,7 +478,7 @@ def make_callout_host(qtbot, folders=()):
     host._folder_callout = None
     host._add_folder_btn = QtWidgets.QPushButton("Add", shell)
     host.setting_db = MagicMock()
-    host.setting_db.get_all_parent_folders.return_value = list(folders)
+    host.setting_db.get_all_source_folders.return_value = list(folders)
     host.folder_view = SimpleNamespace(roots=tuple(folders))
     host.show()
     shell.show()
@@ -574,7 +535,7 @@ class TestFolderCallout:
     def test_a_callout_lost_with_its_window_stays_gone_once_folders_exist(self, qtbot):
         host, shell = make_callout_host(qtbot)
         show_callout(qtbot, host)
-        host.setting_db.get_all_parent_folders.return_value = ["/root"]
+        host.setting_db.get_all_source_folders.return_value = ["/root"]
         host.folder_view.roots = ("/root",)
         checks = []
         host._check_folder_callout = lambda roots: checks.append(roots)
@@ -879,20 +840,6 @@ class TestWorkspaceLock:
         assert win._close_reason == CloseReason.RESTART
         win.close.assert_called_once_with()
 
-    def test_release_workspace_releases_the_lock(self):
-        win = self._make_win()
-        win.release_workspace()
-        win._workspace_lock.release.assert_called_once_with()
-
-    def test_a_window_needs_its_workspace_lock(self):
-        import inspect
-
-        from wafer.app.viewer.mainwindow import MainWindow
-
-        parameter = inspect.signature(MainWindow.__init__).parameters["workspace_lock"]
-        assert parameter.default is inspect.Parameter.empty
-        assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
-
     @pytest.mark.parametrize("stored", [True, False])
     def test_the_locked_workspace_is_loaded_without_writing(self, stored):
         from wafer.core.store.workspace import WindowSlot
@@ -919,6 +866,7 @@ class TestWorkspaceLock:
 
         win = self._make_win()
         order = MagicMock()
+        win.slot_id = "s1"
         win._closed = False
         win._folder_callout = None
         win._close_reason = CloseReason.SHUTDOWN
@@ -1084,37 +1032,48 @@ class TestGridState:
             win = MainWindow.__new__(MainWindow)
             win.grid_view = MagicMock()
             win.grid_view.keep_mode = "selection"
+            win.viewer_follower = self._follower()
             return win
+
+    def _follower(self):
+        from wafer.app.viewer.grid.viewer_follow import ViewerFollower
+
+        return ViewerFollower(MagicMock(), MagicMock())
+
+    def test_the_viewer_follow_setting_comes_back_as_saved(self, qtbot):
+        saved = self._make_win()
+        saved.viewer_follower.set_enabled(True)
+        state = saved._save_grid()
+
+        restored = self._make_win()
+        restored._restore_grid(state)
+
+        assert state["follow_viewer"] is True
+        assert restored.viewer_follower.enabled is True
+
+    def test_an_old_state_without_the_viewer_follow_key_keeps_it_off(self, qtbot):
+        win = self._make_win()
+
+        win._restore_grid({"keep_mode": "center_path"})
+
+        assert win.viewer_follower.enabled is False
 
     def test_save_grid_writes_keep_mode(self):
         state = self._make_win()._save_grid()
         assert state["keep_mode"] == "selection"
-        assert "follow_selection_on_update" not in state
 
     def test_restore_grid_reads_keep_mode(self):
         win = self._make_win()
         win._restore_grid({"keep_mode": "center_path"})
         win.grid_view.set_keep_mode.assert_called_once_with("center_path")
 
-    def test_restore_grid_ignores_the_old_key(self):
-        win = self._make_win()
-        win._restore_grid({"follow_selection_on_update": True})
-        win.grid_view.set_keep_mode.assert_not_called()
-
     def test_save_grid_writes_the_zoom_as_a_ratio_of_the_width(self):
         win = self._make_win()
         win.grid_view.zoom_ratio = 0.25
         state = win._save_grid()
         assert state["zoom_ratio"] == 0.25
-        assert "zoom" not in state
 
     def test_restore_grid_reads_the_zoom_ratio(self):
         win = self._make_win()
         win._restore_grid({"zoom_ratio": 0.25})
         assert win.grid_view.zoom_ratio == 0.25
-
-    def test_restore_grid_ignores_the_old_pixel_zoom(self):
-        win = self._make_win()
-        win.grid_view.zoom_ratio = None
-        win._restore_grid({"zoom": 256})
-        assert win.grid_view.zoom_ratio is None

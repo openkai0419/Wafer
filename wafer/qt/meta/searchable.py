@@ -693,7 +693,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
         if new_key != old_key:
             old_full = self._to_full(old_key)
             new_full = self._to_full(new_key)
-            rid = TagEditService.instance().submit(
+            TagEditService.instance().submit(
                 [self._context.path],
                 [],
                 [],
@@ -704,9 +704,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
                 target_id=self._context.path if self._context.scope == "meta_info" else None,
             )
         else:
-            rid = self._submit_upsert(new_key, value, locked)
-        if rid:
-            AppLogger.debug(f"[SearchKV] save submitted scope={self._context.scope} key={self._to_full(new_key)}")
+            self._submit_upsert(new_key, value, locked)
 
     def _submit_upsert(self, key: str, value: str, locked: bool, *, lock_only: bool = False) -> str | None:
         if not self._can_submit():
@@ -726,7 +724,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
         if not self._can_submit():
             AppLogger.warning(f"[SearchKV] delete aborted: missing context scope={self._context.scope}")
             return
-        rid = TagEditService.instance().submit(
+        TagEditService.instance().submit(
             [self._context.path],
             [],
             [self._to_full(key)],
@@ -735,8 +733,6 @@ class SearchableMetaWidget(QtWidgets.QWidget):
             file_hash=self._context.file_hash if self._context.scope == "tag" else None,
             target_id=self._context.path if self._context.scope == "meta_info" else None,
         )
-        if rid:
-            AppLogger.debug(f"[SearchKV] delete submitted scope={self._context.scope} key={self._to_full(key)}")
 
     def _current_displayed_keys(self) -> set[str]:
         return set(self._data)

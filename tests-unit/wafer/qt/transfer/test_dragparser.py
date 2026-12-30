@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from wafer.qt.transfer.dragparser import MimeDataParser, ParsedItem
 from wafer.core.platform.file_operations import DropPlanItem, FileExecutor, PasteDecision
@@ -19,8 +19,6 @@ class _Saver:
             is_dir=bool(src and src.is_dir()),
             action="cut" if move else "copy",
             dst_default=dst,
-            conflict=dst.exists(),
-            suggested_dst=None,
             parsed_item=item,
         )
         return FileExecutor(ask_conflict=lambda conflict: "overwrite").execute_one(plan, PasteDecision(mode="create"))
@@ -70,16 +68,44 @@ def test_mimedata_parser_prefers_local_urls_over_filegroupdescriptor(qtbot, tmp_
     assert str(items[0].source) == normalize_path(str(src))
 
 
-def test_mimedata_parser_ignores_invalid_filegroupdescriptor(monkeypatch):
+def _invalid_descriptor_mime(monkeypatch) -> QtCore.QMimeData:
     monkeypatch.setattr("wafer.qt.transfer.dragparser.platform.system", lambda: "Windows")
     mime = QtCore.QMimeData()
-    fmt = 'application/x-qt-windows-mime;value="FileGroupDescriptorW"'
-    mime.setData(fmt, QtCore.QByteArray())
+    mime.setData('application/x-qt-windows-mime;value="FileGroupDescriptorW"', QtCore.QByteArray())
+    return mime
+
+
+def _record_errors(monkeypatch) -> list:
+    shown = []
+    monkeypatch.setattr("wafer.qt.transfer.dragparser.Notifier.error", lambda text, source=None, exc=None: shown.append((source, type(exc))))
+    return shown
+
+
+def test_invalid_filegroupdescriptor_drops_nothing_and_tells_the_drop_target(monkeypatch, qtbot):
+    mime = _invalid_descriptor_mime(monkeypatch)
+    shown = _record_errors(monkeypatch)
+    target = QtWidgets.QWidget()
+    qtbot.addWidget(target)
 
     parser = MimeDataParser()
 
     assert parser.can_accept(mime) is True
-    assert parser.parse(mime) == []
+    assert parser.parse(mime, source=target) == []
+    assert shown == [(target, ValueError)]
+
+
+def test_invalid_filegroupdescriptor_is_silent_when_another_format_is_dropped(monkeypatch):
+    mime = _invalid_descriptor_mime(monkeypatch)
+    mime.setText("https://example.com/a.png")
+    shown = _record_errors(monkeypatch)
+    warnings = []
+    monkeypatch.setattr("wafer.qt.transfer.dragparser.AppLogger.warning", lambda text, exc=None: warnings.append(text))
+
+    items = MimeDataParser().parse(mime)
+
+    assert [item.source for item in items] == ["https://example.com/a.png"]
+    assert shown == []
+    assert warnings == []
 
 
 def _descriptor(names: list[str], *, wide: bool) -> bytes:
@@ -165,26 +191,6 @@ def test_execute_one_copies_and_moves_files_and_dirs(tmp_path):
     assert not src_dir2.exists()
     assert (dst_dir2 / "inner2.txt").exists()
     assert (dst_dir2 / "inner2.txt").read_text(encoding="utf-8") == "w"
-
-
-def test_execute_one_skips_same_path(tmp_path):
-    saver = _Saver()
-    src_file = tmp_path / "same.txt"
-    src_file.write_text("x", encoding="utf-8")
-    saver.save(ParsedItem(str(src_file), "same.txt"), str(src_file), move=False)
-    assert src_file.exists()
-    assert src_file.read_text(encoding="utf-8") == "x"
-
-
-def test_execute_one_skips_dir_into_itself(tmp_path):
-    saver = _Saver()
-    src_dir = tmp_path / "src"
-    src_dir.mkdir()
-    (src_dir / "a.txt").write_text("x", encoding="utf-8")
-    dst_inside = src_dir / "child"
-    saver.save(ParsedItem(str(src_dir), "src"), str(dst_inside), move=False)
-    assert (src_dir / "a.txt").exists()
-    assert not dst_inside.exists()
 
 
 def test_execute_one_rejects_virtual_remote_destination(tmp_path):

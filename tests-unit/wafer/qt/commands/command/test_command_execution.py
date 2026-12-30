@@ -1,8 +1,8 @@
 import pytest
-from PySide6 import QtCore, QtGui
+from PySide6 import QtCore, QtGui, QtWidgets
 
 from wafer.qt.commands.bridge import Command, Context, UI
-from wafer.qt.commands.command import option_dialog
+from wafer.qt.commands.command import menu_builder, option_dialog
 from wafer.qt.commands.command.core import CommandMeta, CommandParam, CommandRegistry, register_command_defs
 from wafer.qt.commands.command.require import require, require_v
 from wafer.qt.commands.command.state import CommandOptionStore
@@ -86,6 +86,10 @@ def test_a_value_from_the_required_dialog_runs_once_and_only_persisted_params_ar
 
     assert got == [("F:/a.png", True)]
     assert Command.get_args("t1.exec.ask") == {"target": "", "remember": True}
+
+    Command.invoke("t1.exec.ask")
+
+    assert dialog.opened == ["t1.exec.ask", "t1.exec.ask"]
 
 
 def test_invoke_runs_without_a_dialog_when_kwargs_satisfy_the_required_param(dialog):
@@ -251,3 +255,94 @@ def test_drag_and_drop_commands_without_an_event_raise(cid):
 
     with pytest.raises(ValueError):
         CommandRegistry.instance().execute(cid, ctx=Context.create_context(None, "*", extras={"phase": "start"}))
+
+
+def test_the_args_of_an_unknown_command_cannot_be_read_or_set():
+    with pytest.raises(ValueError, match="Command not found"):
+        Command.get_args("t1.exec.missing")
+    with pytest.raises(ValueError, match="Command not found"):
+        Command.set_args("t1.exec.missing", {"x": 1})
+
+
+@pytest.mark.parametrize(("args", "error"), [({"n": "5"}, TypeError), ({"zzz": 1}, ValueError)])
+def test_set_args_validates_and_keeps_the_saved_args_on_error(args, error):
+    _register("t1.exec.set", lambda n: None, CommandParam(name="n", value=5))
+    Command.set_args("t1.exec.set", {"n": 7})
+
+    with pytest.raises(error):
+        Command.set_args("t1.exec.set", args)
+
+    assert Command.get_args("t1.exec.set") == {"n": 7}
+
+
+def test_set_args_drops_saved_keys_the_command_no_longer_declares():
+    _register("t1.exec.stale_keys", lambda a: None, CommandParam(name="a", value=0))
+    store = CommandOptionStore.instance()
+    store.set("t1.exec.stale_keys", {"a": 1, "old_removed": 99})
+    store.commit()
+
+    Command.set_args("t1.exec.stale_keys", {"a": 5})
+
+    assert Command.get_args("t1.exec.stale_keys") == {"a": 5}
+
+
+def test_set_args_does_not_save_params_that_do_not_persist():
+    _register("t1.exec.transient", lambda target, remember: None, CommandParam(name="target", value="", required=True, persist=False), CommandParam(name="remember", value=False))
+
+    Command.set_args("t1.exec.transient", {"target": "F:/a.png", "remember": True})
+
+    assert CommandOptionStore.instance().get("t1.exec.transient").args == {"remember": True}
+    assert Command.get_args("t1.exec.transient") == {"target": "", "remember": True}
+
+
+def test_run_passes_extras_to_the_ctx():
+    got = []
+    _register("t1.exec.extras", lambda ctx: got.append(ctx.get("foo")))
+
+    Command.run("t1.exec.extras", extras={"foo": "bar"})
+
+    assert got == ["bar"]
+
+
+def test_a_saved_value_that_is_no_longer_offered_is_cleared_and_asked_again(dialog):
+    got = []
+    _register("t1.exec.offered", lambda name: got.append(name), CommandParam(name="name", value=lambda: ["A", "B"], required=True))
+    Command.set_args("t1.exec.offered", {"name": "GHOST"})
+
+    assert Command.invoke("t1.exec.offered") is None
+    assert dialog.opened == ["t1.exec.offered"]
+    assert Command.get_args("t1.exec.offered") == {"name": ""}
+
+    Command.set_args("t1.exec.offered", {"name": "A"})
+    Command.invoke("t1.exec.offered")
+
+    assert got == ["A"]
+    assert dialog.opened == ["t1.exec.offered"]
+
+
+def test_the_menu_options_dialog_runs_with_its_values_and_saves_only_persisted_params(qtbot, monkeypatch):
+    got = []
+    _register("t1.exec.menu", lambda target, remember: got.append((target, remember)), CommandParam(name="target", value="", required=True, persist=False), CommandParam(name="remember", value=False))
+
+    class MenuDialog:
+        def __init__(self, cls, parent, execute_callback=None, **kw):
+            self.execute_callback = execute_callback
+
+        def exec(self):
+            self.execute_callback(self.get_values())
+            return QtWidgets.QDialog.Accepted
+
+        def did_save(self):
+            return True
+
+        def get_values(self):
+            return {"target": "F:/a.png", "remember": True}
+
+    monkeypatch.setattr(menu_builder, "CommandOptionsDialog", MenuDialog)
+    parent = QtWidgets.QWidget()
+    qtbot.addWidget(parent)
+
+    menu_builder.CommandMenuBuilder.instance()._show_options("t1.exec.menu", parent)
+
+    assert got == [("F:/a.png", True)]
+    assert CommandOptionStore.instance().get("t1.exec.menu").args == {"remember": True}

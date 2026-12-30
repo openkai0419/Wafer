@@ -1,0 +1,23 @@
+{
+ "code": [
+  "wafer/app/webui/backend/api.py",
+  "wafer/app/webui/backend/session.py",
+  "wafer/app/webui/frontend/index.html",
+  "wafer/app/webui/frontend/js/app.js",
+  "wafer/app/webui/frontend/js/viewer.js",
+  "wafer/app/webui/frontend/js/foldertree.js",
+  "wafer/app/webui/frontend/js/layouts.js",
+  "wafer/web/media.py"
+ ],
+ "reason": "名前の変更だけで、justified・masonry の表示は同じ",
+ "files": {
+  "wafer/app/webui/backend/api.py": "895b01a0c24d468dd998de7c64b44df2dd253a7c",
+  "wafer/app/webui/backend/session.py": "339ab71141206f3f144b988210b2abab11e3e2e2",
+  "wafer/app/webui/frontend/index.html": "c0e1d3994b44644b131acb477454867b29ec20c0",
+  "wafer/app/webui/frontend/js/app.js": "257f43b8ee7c5e13a0e325f9e4b761e98c00bfce",
+  "wafer/app/webui/frontend/js/foldertree.js": "31fec395953e45bfe1c6b64d92082617c443ed7b",
+  "wafer/app/webui/frontend/js/layouts.js": "67cf06ffe26c968cfbc7f7fee159ce007d9a5907",
+  "wafer/app/webui/frontend/js/viewer.js": "99bdd6468dbeb583f8e485636c2b287d7d1d171a",
+  "wafer/web/media.py": "afa102bb1e0f9e0aaa5f375acb2bc6d76f711397"
+ }
+}

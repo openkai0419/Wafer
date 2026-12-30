@@ -6,8 +6,8 @@ Core extension for static image browsing.
 JPEG, PNG, WebP, BMP, GIF (static only)
 
 ### Features
-- **Grid View** — Thumbnail display
-- **Content Viewer** — Full-size display with zoom and pan
+- **GridViewer** — Thumbnail display
+- **FileViewer** — Full-size display with zoom and pan
 
 For animated GIF/WebP/APNG support, see the `animated` extension.
 For metadata extraction, see the `exiftool` extension.

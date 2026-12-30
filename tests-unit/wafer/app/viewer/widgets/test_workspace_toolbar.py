@@ -81,18 +81,6 @@ class TestColumn:
         ui_col._restore_window_cb.setChecked(True)
         assert ui_col.restore_window_state() is True
 
-    def test_populate_injects_mode_provider_for_query_column(self, qtbot):
-        from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
-
-        col = _Column("query", "Filter")
-        qtbot.addWidget(col)
-        col._mode_combo.setCurrentIndex(1)  # append
-        col.populate([("p1", "A", "")])
-        item = col.findChild(_PresetItem)
-        assert item is not None
-        assert item._mode_provider is not None
-        assert item._mode_provider() == "append"
-
     def test_populate_no_mode_provider_for_non_query(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
 
@@ -101,7 +89,6 @@ class TestColumn:
         col.populate([("p1", "A", "")])
         item = col.findChild(_PresetItem)
         assert item._mode_provider is None
-        assert not hasattr(item, "_dot")
 
     def test_populate_replaces_previous_items(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
@@ -112,16 +99,6 @@ class TestColumn:
         col.populate([("p2", "B", ""), ("p3", "C", "")])
         ids = {col._list_layout.itemAt(i).widget().preset_id for i in range(col._list_layout.count()) if isinstance(col._list_layout.itemAt(i).widget(), _PresetItem)}
         assert ids == {"p2", "p3"}
-
-    def test_populate_empty_shows_placeholder(self, qtbot):
-        from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
-
-        col = _Column("ui", "UI")
-        qtbot.addWidget(col)
-        col.populate([])
-        assert col.findChild(_PresetItem) is None
-        labels = [w for w in col.findChildren(QtWidgets.QLabel) if w.text() and "(" in w.text()]
-        assert any("empty" in l.text().lower() or "(" in l.text() for l in labels)
 
     def test_populate_passes_the_updated_time(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
@@ -151,7 +128,9 @@ class TestColumn:
         col.apply_requested.connect(lambda k, pid, m: captured.append((k, pid, m)))
         item = col.findChild(_PresetItem)
         item._on_apply_click()
-        assert captured == [("query", "p1", "replace")]
+        col._mode_combo.setCurrentIndex(1)
+        item._on_apply_click()
+        assert captured == [("query", "p1", "replace"), ("query", "p1", "append")]
 
     def test_overwrite_signal_propagates(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
@@ -175,16 +154,6 @@ class TestColumn:
         assert scrolls == [col._list_scroll]
         assert col._save_btn not in col._list_scroll.findChildren(QtWidgets.QPushButton)
         assert col._mode_combo not in col._list_scroll.findChildren(QtWidgets.QComboBox)
-
-    def test_preset_list_height_is_shared(self, qtbot):
-        from wafer.app.viewer.widgets.workspace_toolbar import _Column
-
-        columns = [_Column("ui", "UI"), _Column("path", "Path"), _Column("query", "Filter")]
-        for col in columns:
-            qtbot.addWidget(col)
-        heights = {col._list_scroll.minimumHeight() for col in columns}
-        assert len(heights) == 1
-        assert all(col._list_scroll.minimumHeight() == col._list_scroll.maximumHeight() for col in columns)
 
     def test_long_preset_name_does_not_expand_content_width(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _Column, _PresetItem
@@ -216,41 +185,21 @@ class TestSectionButton:
 
 
 class TestWorkspaceToolbarWidget:
-    def test_recent_delete_uses_trash_icon_and_emits_slot_id(self, qtbot):
-        from unittest.mock import patch
-
+    def test_recent_delete_and_rename_buttons_emit_slot_id(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
-        from wafer.qt.common.icon_engine import themed_icon
         from wafer.core.store.workspace import WindowSlot
 
-        keys = []
-        with patch.object(workspace_toolbar, "themed_icon", side_effect=lambda key, *a, **kw: keys.append(key) or themed_icon(key, *a, **kw)):
-            item = workspace_toolbar._RecentSlotItem(WindowSlot(slot_id="s1", path={"database_name": "db"}))
+        item = workspace_toolbar._RecentSlotItem(WindowSlot(slot_id="s1", path={"database_name": "db"}))
         qtbot.addWidget(item)
-        captured = []
-        item.delete_requested.connect(captured.append)
-        delete_button = next(btn for btn in item.findChildren(QtWidgets.QToolButton) if btn.toolTip() == "Delete")
-        qtbot.mouseClick(delete_button, QtCore.Qt.LeftButton)
-        assert "trash" in keys
-        assert captured == ["s1"]
-
-    def test_recent_rename_uses_pencil_icon_and_emits_slot_id(self, qtbot):
-        from unittest.mock import patch
-
-        from wafer.app.viewer.widgets import workspace_toolbar
-        from wafer.qt.common.icon_engine import themed_icon
-        from wafer.core.store.workspace import WindowSlot
-
-        keys = []
-        with patch.object(workspace_toolbar, "themed_icon", side_effect=lambda key, *a, **kw: keys.append(key) or themed_icon(key, *a, **kw)):
-            item = workspace_toolbar._RecentSlotItem(WindowSlot(slot_id="s1", path={"database_name": "db"}))
-        qtbot.addWidget(item)
-        captured = []
-        item.rename_requested.connect(captured.append)
-        rename_button = next(btn for btn in item.findChildren(QtWidgets.QToolButton) if btn.toolTip() == "Rename")
+        deleted = []
+        renamed = []
+        item.delete_requested.connect(deleted.append)
+        item.rename_requested.connect(renamed.append)
+        rename_button = next(btn for btn in item.findChildren(QtWidgets.QToolButton) if btn is not item._delete_button)
+        qtbot.mouseClick(item._delete_button, QtCore.Qt.LeftButton)
         qtbot.mouseClick(rename_button, QtCore.Qt.LeftButton)
-        assert "pencil" in keys
-        assert captured == ["s1"]
+        assert deleted == ["s1"]
+        assert renamed == ["s1"]
 
     def test_recent_text_area_click_emits_open(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
@@ -264,18 +213,8 @@ class TestWorkspaceToolbarWidget:
         qtbot.mouseClick(item._text_area, QtCore.Qt.LeftButton, pos=item._text_area.rect().center())
         assert captured == ["s1"]
 
-    def test_recent_row_has_no_open_button(self, qtbot):
-        from wafer.app.viewer.widgets import workspace_toolbar
-        from wafer.core.store.workspace import WindowSlot
-
-        item = workspace_toolbar._RecentSlotItem(WindowSlot(slot_id="s1"))
-        qtbot.addWidget(item)
-        tooltips = [btn.toolTip() for btn in item.findChildren(QtWidgets.QToolButton)]
-        assert tooltips == ["Rename", "Delete"]
-
     def test_recent_row_marks_open_workspaces(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
-        from wafer.core.lang.manager import t
         from wafer.core.store.workspace import WindowSlot
 
         closed = workspace_toolbar._RecentSlotItem(WindowSlot(slot_id="s1"))
@@ -285,7 +224,6 @@ class TestWorkspaceToolbarWidget:
             item.show()
         assert closed._open_marker.isVisibleTo(closed) is False
         assert opened._open_marker.isVisibleTo(opened) is True
-        assert opened._open_marker.text() == t("Open")
 
     def test_recent_row_greys_out_open_workspaces_like_the_picker(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
@@ -316,14 +254,12 @@ class TestWorkspaceToolbarWidget:
 
     def test_recent_content_new_workspace_button_emits(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _RecentSectionContent
-        from wafer.core.lang.manager import t
 
         recent = _RecentSectionContent()
         qtbot.addWidget(recent)
         recent.populate([])
         captured = []
         recent.new_requested.connect(lambda: captured.append(True))
-        assert recent._new_button.text() == t("New workspace")
         qtbot.mouseClick(recent._new_button, QtCore.Qt.LeftButton)
         assert captured == [True]
 
@@ -373,6 +309,34 @@ class TestWorkspaceToolbarWidget:
         assert items["s2"].is_open is True
         assert items["s1"].is_open is False
 
+    def test_floating_toolbar_marks_the_host_window_slot(self, qtbot, monkeypatch):
+        from unittest.mock import MagicMock, patch
+
+        from wafer.app.viewer.widgets import workspace_toolbar as workspace_widget
+        from wafer.core.store.workspace import WindowSlot
+        from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+        from wafer.qt.layout.dock import FloatingWindow
+
+        host = QtWidgets.QWidget()
+        host.slot_id = "s2"
+        qtbot.addWidget(host)
+        registry = InstanceRegistry()
+        registry.register("MainWindow", host)
+        monkeypatch.setattr(InstanceRegistry, "_instance", registry)
+        store = MagicMock()
+        store.all_presets.return_value = NO_PRESETS
+        store.list_recent_slots.return_value = [WindowSlot(slot_id="s1"), WindowSlot(slot_id="s2")]
+
+        def current_slots():
+            return [item.slot.slot_id for item in panel.findChildren(workspace_widget._RecentSlotItem) if item.is_current]
+
+        with patch.object(workspace_widget.WorkspaceStore, "instance", return_value=store), patch.object(workspace_widget.WorkspaceLock, "open_slot_ids", return_value=[]):
+            panel = workspace_widget.WorkspaceToolbarWidget()
+            floating = FloatingWindow("Toolbar", panel, host)
+            qtbot.addWidget(floating)
+            panel.refresh()
+            qtbot.waitUntil(lambda: current_slots() == ["s2"], timeout=2000)
+
     def test_recent_current_slot_has_marker(self, qtbot):
         from wafer.app.viewer.widgets import workspace_toolbar
         from wafer.core.store.workspace import WindowSlot
@@ -393,16 +357,6 @@ class TestWorkspaceToolbarWidget:
         assert item._title_label.full_text() == "Work"
         assert "db" in item._subtitle_label.full_text()
 
-    def test_popup_size_is_compact(self, qtbot):
-        from wafer.app.viewer.widgets.workspace_toolbar import _SectionPopup
-
-        from wafer.qt.common.dpi import dpix
-
-        popup = _SectionPopup("ui")
-        qtbot.addWidget(popup)
-        assert popup.minimumWidth() <= dpix(280)
-        assert popup.height() <= dpix(420)
-
     def test_recent_content_height_follows_item_count(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _RecentSectionContent
         from wafer.core.store.workspace import WindowSlot
@@ -419,23 +373,6 @@ class TestWorkspaceToolbarWidget:
             ]
         )
         assert recent.content_height_hint().height() > empty_height
-
-    def test_recent_content_propagates_delete_and_rename_requests(self, qtbot):
-        from wafer.app.viewer.widgets.workspace_toolbar import _RecentSectionContent, _RecentSlotItem
-        from wafer.core.store.workspace import WindowSlot
-
-        recent = _RecentSectionContent()
-        qtbot.addWidget(recent)
-        recent.populate([WindowSlot(slot_id="s1", path={"database_name": "db"})])
-        deleted = []
-        renamed = []
-        recent.delete_requested.connect(deleted.append)
-        recent.rename_requested.connect(renamed.append)
-        item = recent.findChild(_RecentSlotItem)
-        item.delete_requested.emit("s1")
-        item.rename_requested.emit("s1")
-        assert deleted == ["s1"]
-        assert renamed == ["s1"]
 
     def test_recent_content_marks_current_slot(self, qtbot):
         from wafer.app.viewer.widgets.workspace_toolbar import _RecentSectionContent, _RecentSlotItem

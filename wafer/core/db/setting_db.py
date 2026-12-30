@@ -1,16 +1,24 @@
 import contextlib
 import json
+from typing import NamedTuple
 from ..common.paths import normalize_path, profile_allows_folder
 from ..common.helpers import try_json_loads
 from ..profiling import profiler
 from ..logs import AppLogger
 from .db_utils import connect_with_retry, open_readonly
 
+SOURCE_FOLDERS_TABLE = "parent_folders"
 _ENTRY_TABLE_COLUMNS = {
-    "parent_folders": "path",
+    SOURCE_FOLDERS_TABLE: "path",
     "ignore_folders": "path",
     "ignore_patterns": "pattern",
 }
+
+
+class FolderLists(NamedTuple):
+    source_folders: list[str]
+    ignore_folders: list[str]
+    ignore_patterns: list[str]
 
 
 class SettingDB:
@@ -49,8 +57,8 @@ class SettingDB:
     @profiler.profile
     def _ensure_schema(self):
         with self._conn() as con:
-            con.execute("""
-                CREATE TABLE IF NOT EXISTS parent_folders (
+            con.execute(f"""
+                CREATE TABLE IF NOT EXISTS {SOURCE_FOLDERS_TABLE} (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     path TEXT NOT NULL UNIQUE
                 );
@@ -84,18 +92,13 @@ class SettingDB:
     def _normalize_entry(self, column, value):
         return normalize_path(value) if column == "path" else value.strip().replace("\\", "/")
 
-    def _sync_entries(self, table, new_values):
+    def _apply_entry_changes(self, table, old_values, new_values):
+        """Writes only what changed from `old_values` to `new_values`: an entry added elsewhere since `old_values` was read stays."""
         column = self._validate_table(table)
-        norm_values = {self._normalize_entry(column, v) for v in new_values if v and v.strip()}
+        old, new = ({self._normalize_entry(column, v) for v in values if v and v.strip()} for values in (old_values, new_values))
         with self._conn() as con:
-            current = {row[0] for row in con.execute(f"SELECT {column} FROM {table}")}
-            to_add = norm_values - current
-            to_remove = current - norm_values
-            if to_add:
-                con.executemany(f"INSERT OR IGNORE INTO {table}({column}) VALUES (?)", ((v,) for v in to_add))
-            if to_remove:
-                con.executemany(f"DELETE FROM {table} WHERE {column} = ?", ((v,) for v in to_remove))
-        return {"added": list(to_add), "removed": list(to_remove)}
+            con.executemany(f"INSERT OR IGNORE INTO {table}({column}) VALUES (?)", [(v,) for v in new - old])
+            con.executemany(f"DELETE FROM {table} WHERE {column} = ?", [(v,) for v in old - new])
 
     def _add_entry(self, table, value):
         column = self._validate_table(table)
@@ -126,27 +129,27 @@ class SettingDB:
             return [row[0] for row in cur.fetchall()]
 
     @profiler.profile
-    def sync_parent_folders(self, new_paths):
-        return self._sync_entries("parent_folders", new_paths)
+    def apply_source_folder_changes(self, old_paths, new_paths):
+        self._apply_entry_changes(SOURCE_FOLDERS_TABLE, old_paths, new_paths)
 
     @profiler.profile
-    def add_parent_folder(self, path):
+    def add_source_folder(self, path):
         if not profile_allows_folder(path):
-            AppLogger.warning(f"Parent folder refused outside the debug profile sample data: {path}")
+            AppLogger.warning(f"Source folder refused outside the debug profile sample data: {path}")
             return False
-        return self._add_entry("parent_folders", path)
+        return self._add_entry(SOURCE_FOLDERS_TABLE, path)
 
     @profiler.profile
-    def remove_parent_folder(self, path):
-        return self._remove_entry("parent_folders", path)
+    def remove_source_folder(self, path):
+        return self._remove_entry(SOURCE_FOLDERS_TABLE, path)
 
     @profiler.profile
-    def get_all_parent_folders(self):
-        return self._get_all_entries("parent_folders")
+    def get_all_source_folders(self):
+        return self._get_all_entries(SOURCE_FOLDERS_TABLE)
 
     @profiler.profile
-    def sync_ignore_folders(self, new_paths):
-        return self._sync_entries("ignore_folders", new_paths)
+    def apply_ignore_folder_changes(self, old_paths, new_paths):
+        self._apply_entry_changes("ignore_folders", old_paths, new_paths)
 
     @profiler.profile
     def add_ignore_folder(self, path):
@@ -161,8 +164,8 @@ class SettingDB:
         return self._get_all_entries("ignore_folders")
 
     @profiler.profile
-    def sync_ignore_patterns(self, new_patterns):
-        return self._sync_entries("ignore_patterns", new_patterns)
+    def apply_ignore_pattern_changes(self, old_patterns, new_patterns):
+        self._apply_entry_changes("ignore_patterns", old_patterns, new_patterns)
 
     @profiler.profile
     def add_ignore_pattern(self, pattern):
@@ -177,7 +180,7 @@ class SettingDB:
         return self._get_all_entries("ignore_patterns")
 
     @profiler.profile
-    def get_all_folder_settings(self) -> tuple[list[str], list[str], list[str]]:
+    def get_all_folder_settings(self) -> FolderLists:
         return read_folder_settings(self.db_name)
 
     @profiler.profile
@@ -217,12 +220,12 @@ class SettingDB:
 
 
 @profiler.profile
-def read_folder_settings(db_path) -> tuple[list[str], list[str], list[str]]:
+def read_folder_settings(db_path) -> FolderLists:
     con = open_readonly(db_path)
     try:
-        parents = [row[0] for row in con.execute("SELECT path FROM parent_folders ORDER BY id ASC")]
-        ignores = [row[0] for row in con.execute("SELECT path FROM ignore_folders ORDER BY id ASC")]
-        patterns = [row[0] for row in con.execute("SELECT pattern FROM ignore_patterns ORDER BY id ASC")]
+        source_folders = [row[0] for row in con.execute(f"SELECT path FROM {SOURCE_FOLDERS_TABLE} ORDER BY id ASC")]
+        ignore_folders = [row[0] for row in con.execute("SELECT path FROM ignore_folders ORDER BY id ASC")]
+        ignore_patterns = [row[0] for row in con.execute("SELECT pattern FROM ignore_patterns ORDER BY id ASC")]
     finally:
         con.close()
-    return parents, ignores, patterns
+    return FolderLists(source_folders, ignore_folders, ignore_patterns)

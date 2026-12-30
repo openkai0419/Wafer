@@ -141,17 +141,17 @@ def _template_lock(digest: str) -> str:
     return str(debug_profiles_dir() / TEMPLATE_DIR_NAME / f"{digest}.lock")
 
 
-def _sample_settings_db(root: Path) -> Path:
-    return Path(root) / "dirs" / f"{SAMPLE_DB_NAME}.db"
+def settings_db_path(root: Path, database: str = SAMPLE_DB_NAME) -> Path:
+    return Path(root) / "dirs" / f"{database}.db"
 
 
-def _sample_data_db(profile: str) -> Path:
-    return profile_data_root(profile) / "data" / f"{SAMPLE_DB_NAME}.db"
+def _data_db_path(profile: str, database: str = SAMPLE_DB_NAME) -> Path:
+    return profile_data_root(profile) / "data" / f"{database}.db"
 
 
-def _add_parent_folder(settings: SettingDB, folder: Path) -> None:
-    if not settings.add_parent_folder(str(folder)):
-        raise RuntimeError(f"Could not register {folder} as a parent folder of {settings.db_name}")
+def _add_source_folder(settings: SettingDB, folder: Path) -> None:
+    if not settings.add_source_folder(str(folder)):
+        raise RuntimeError(f"Could not register {folder} as a source folder of {settings.db_name}")
 
 
 def _sample_scope_rules(sample: Path) -> tuple[list[Path], list[str], list[str]]:
@@ -197,12 +197,12 @@ def scratch_images(sample: Path) -> list[Path]:
 
 def sample_db_setup(root: Path) -> None:
     sample = require_sample_root()
-    db_path = _sample_settings_db(root)
+    db_path = settings_db_path(root)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     roots, ignored_folders, ignored_patterns = _sample_scope_rules(sample)
     settings = SettingDB(str(db_path))
     for folder in roots:
-        _add_parent_folder(settings, folder)
+        _add_source_folder(settings, folder)
     for folder in ignored_folders:
         settings.add_ignore_folder(folder)
     for pattern in ignored_patterns:
@@ -254,8 +254,8 @@ def expected_source_count(settings_db: Path) -> int:
     return len(files_in_scope(roots, ignore_folders, ignore_patterns))
 
 
-def sample_scope_count(profile: str) -> int:
-    settings_db = _sample_settings_db(profile_data_root(validate_profile_name(profile)))
+def sample_scope_count(profile: str, database: str = SAMPLE_DB_NAME) -> int:
+    settings_db = settings_db_path(profile_data_root(validate_profile_name(profile)), database)
     sample = require_sample_root()
     count = expected_source_count(settings_db)
     if not count:
@@ -263,12 +263,12 @@ def sample_scope_count(profile: str) -> int:
     return count
 
 
-def sample_index_state(profile: str) -> IndexState:
-    return _index_state(_sample_data_db(validate_profile_name(profile)))
+def sample_index_state(profile: str, database: str = SAMPLE_DB_NAME) -> IndexState:
+    return _index_state(_data_db_path(validate_profile_name(profile), database))
 
 
 def wait_indexed(profile: str, timeout: float) -> None:
-    db_path = _sample_data_db(validate_profile_name(profile))
+    db_path = _data_db_path(validate_profile_name(profile))
     expected = sample_scope_count(profile)
     AppLogger.info(f"{profile}: waiting until {expected} sources are indexed and collected")
     deadline = time.monotonic() + timeout
@@ -417,15 +417,16 @@ def _prepare_scratch(profile: str, staging: Path) -> None:
     images = scratch_images(sample)
     for image in images:
         shutil.copy2(image, staged_scratch / image.name)
-    _add_parent_folder(SettingDB(str(_sample_settings_db(staging))), scratch)
+    _add_source_folder(SettingDB(str(settings_db_path(staging))), scratch)
     if images:
         AppLogger.info(f"{profile}: copied {len(images)} sample images into {scratch}")
     else:
         AppLogger.warning(f"{profile}: {sample} has no images in scope to copy, so {scratch} starts empty")
 
 
-def ensure_profile(checkout: Path, *, fresh: bool, on_progress: Progress) -> str:
-    profile = profile_name_for(checkout)
+def ensure_profile(checkout: Path, *, fresh: bool, on_progress: Progress, profile: str | None = None) -> str:
+    """Makes the profile of `checkout` (or `profile`) from the sample template when it is not there yet, or always with `fresh`."""
+    profile = profile or profile_name_for(checkout)
     require_sample()
     template = template_dir(schema_hash(checkout))
     if not template.is_dir():

@@ -194,9 +194,9 @@ class PluginManagerWidget(QtWidgets.QWidget):
 
         from .collectors_tab import CollectorsTab
 
-        collector_names, parser_names = self._collect_worker_names()
+        collector_names, parser_names, titles = self._collect_worker_names()
         heavy = self._ext_tab.heavy_collector_map()
-        self._collectors_tab = CollectorsTab(collector_names, parser_names, heavy_collectors=heavy)
+        self._collectors_tab = CollectorsTab(collector_names, parser_names, heavy_collectors=heavy, titles=titles)
         self._collectors_tab.delete_requested.connect(self._send_delete)
         self._collectors_scroll = self._scrollable(self._collectors_tab)
         self._tabs.addTab(self._collectors_scroll, "Collectors")
@@ -342,9 +342,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         registry_data = {key: self._ext_tab.collect_registration_order_plugins(key) for key in REGISTRY_KEYS}
         self._order_tab.revert(registry_data)
         self._collectors_tab.revert()
-        c_names, d_names = self._collect_worker_names()
-        heavy = self._ext_tab.heavy_collector_map()
-        self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy))
+        self._refresh_collectors_tab()
         self._update_restart_label()
 
     def _sync_tabs(self):
@@ -355,14 +353,18 @@ class PluginManagerWidget(QtWidgets.QWidget):
             self._order_scroll,
             lambda: self._order_tab.refresh(registry_data),
         )
-        c_names, d_names = self._collect_worker_names()
-        heavy = self._ext_tab.heavy_collector_map()
-        self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy))
+        self._refresh_collectors_tab()
 
-    def _collect_worker_names(self) -> tuple[list[str], list[str]]:
-        collectors = [cls.NAME for cls in self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_COLLECTOR)]
-        parsers = [cls.NAME for cls in self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_PARSER)]
-        return collectors, parsers
+    def _refresh_collectors_tab(self):
+        c_names, d_names, titles = self._collect_worker_names()
+        heavy = self._ext_tab.heavy_collector_map()
+        self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy, titles=titles))
+
+    def _collect_worker_names(self) -> tuple[list[str], list[str], dict[str, str]]:
+        collectors = self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_COLLECTOR)
+        parsers = self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_PARSER)
+        titles = {cls.NAME: cls.display_name() for cls in collectors + parsers}
+        return [cls.NAME for cls in collectors], [cls.NAME for cls in parsers], titles
 
     def _send_delete(self, pairs: list[tuple[str, str]], re_collect: bool):
         from ...core.db.recollect import Recollect
@@ -382,9 +384,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         super().showEvent(event)
         if self._collectors_dirty:
             self._collectors_dirty = False
-            c_names, d_names = self._collect_worker_names()
-            heavy = self._ext_tab.heavy_collector_map()
-            self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy))
+            self._refresh_collectors_tab()
 
     def _connect_bridge(self):
         from ...app.viewer.ipc_bridge import ViewerIpcBridge

@@ -8,16 +8,20 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 BASE_BRANCH = "main_develop"
 BRANCH_PREFIX = "wt/"
 WORKTREES_DIR = ".claude/worktrees"
-SHARED_DIRS = [".venv", ".claude/commands", "docs", ".sample", "extensions/.packages"]
+SHARED_DIRS = [".venv", ".claude/skills", ".work", ".sample", "extensions/.packages"]
 SHARED_GLOBS = ["extensions/*/lib"]
-READ_ONLY_COPIES = [".claude/rules", ".claude/structure.md"]
+READ_ONLY_COPIES = [".claude/settings.json"]
 RUNTIME_WRITTEN = ["_resources/translations.json"]
 REMOVING_SUFFIX = ".removing"
+DISCARD_SUFFIX = ".removing-dir"
+PROBE_SUFFIX = ".probe"
+DELETE_ATTEMPTS = 10
 DEBUG_PROFILE_SUFFIX = re.compile(r"[A-Za-z0-9_-]+")
 RESERVED_DEBUG_NAMES = {"main", "template-build", "tools"}
 
@@ -27,7 +31,7 @@ class GitError(Exception):
 
 
 def git(*args: str, cwd: Path) -> str:
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise GitError(f"git {' '.join(args)} failed:\n{(result.stderr or result.stdout).strip()}")
     return result.stdout.strip()
@@ -50,6 +54,78 @@ def is_junction(path: Path) -> bool:
         return bool(os.lstat(path).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
     except FileNotFoundError:
         return False
+
+
+def long_path(path: Path) -> Path:
+    return Path("\\\\?\\" + os.path.abspath(path))
+
+
+def links_inside(tree: Path) -> list[Path]:
+    base = long_path(tree)
+    found, pending = [], [base]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                path = Path(entry.path)
+                if is_junction(path):
+                    found.append(tree / path.relative_to(base))
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+    return sorted(found)
+
+
+def remove_links(tree: Path):
+    for link in links_inside(tree):
+        try:
+            os.rmdir(link)
+        except OSError:
+            os.unlink(link)
+
+
+def delete_tree(path: Path):
+    def make_writable_and_retry(function, target, _):
+        for attempt in range(DELETE_ATTEMPTS):
+            try:
+                os.chmod(target, stat.S_IWRITE)
+                return function(target)
+            except PermissionError:
+                if attempt == DELETE_ATTEMPTS - 1:
+                    raise
+                time.sleep(0.3)
+
+    shutil.rmtree(long_path(path), onerror=make_writable_and_retry)
+
+
+def discard_path(root: Path, name: str) -> Path:
+    return root / WORKTREES_DIR / (name + DISCARD_SUFFIX)
+
+
+def delete_discard(folder: Path) -> str | None:
+    if links := links_inside(folder):
+        listed = "\n    ".join(str(link) for link in links)
+        return f"{folder.name}: not deleted, it still holds links that could reach other folders. Delete each link itself (cmd /c rmdir), then run again.\n    {listed}"
+    delete_tree(folder)
+    return None
+
+
+def delete_discards(root: Path) -> list[str]:
+    problems = []
+    for folder in sorted((root / WORKTREES_DIR).glob("*" + DISCARD_SUFFIX)):
+        try:
+            problem = delete_discard(folder)
+        except OSError as error:
+            name = folder.name.removesuffix(DISCARD_SUFFIX)
+            problem = f"{folder.name}: could not delete it ({error}). If no other task is removing it, close what uses it, then run `worktree.py remove {name}`." if folder.exists() else None
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def refuse_foreign_links(root: Path, tree: Path):
+    shared = {tree / source.relative_to(root) for source in shared_dirs(root)}
+    if foreign := [link for link in links_inside(tree) if link not in shared]:
+        listed = "\n    ".join(str(link) for link in foreign)
+        sys.exit(f"refusing to remove {tree}: removing it could follow these links. Delete each link itself (cmd /c rmdir), then run again. Nothing was removed.\n    {listed}")
 
 
 def files_under(path: Path) -> list[Path]:
@@ -102,13 +178,30 @@ def missing_links(root: Path, tree: Path) -> list[str]:
     return [path.as_posix() for path in links + copies]
 
 
+def probe_path(tree: Path) -> Path:
+    return tree.with_name(tree.name + PROBE_SUFFIX)
+
+
+def rename_retrying(source: Path, target: Path):
+    for attempt in range(DELETE_ATTEMPTS):
+        try:
+            return source.rename(target)
+        except PermissionError:
+            if attempt == DELETE_ATTEMPTS - 1:
+                raise
+            time.sleep(0.3)
+
+
 def ensure_unused(tree: Path):
-    probe = tree.with_name(tree.name + ".probe")
+    probe = probe_path(tree)
     try:
         tree.rename(probe)
     except OSError as error:
         sys.exit(f"{tree} is in use ({error.strerror}). Close the apps, terminals and editors that use it, then run again. Nothing was removed.")
-    probe.rename(tree)
+    try:
+        rename_retrying(probe, tree)
+    except OSError as error:
+        sys.exit(f'Could not rename {probe} back to {tree.name} ({error.strerror}). Nothing was removed. Close what uses it, rename it back (Rename-Item "{probe}" {tree.name}), then run again.')
 
 
 def ensure_clean(tree: Path):
@@ -130,7 +223,7 @@ def forget_debug_profile(root: Path, name: str):
 
 
 def worktree_entries(root: Path) -> list[dict[str, str]]:
-    entries = (dict(line.split(" ", 1) for line in entry.splitlines() if " " in line) for entry in git("worktree", "list", "--porcelain", cwd=root).split("\n\n"))
+    entries = (dict(line.partition(" ")[::2] for line in entry.splitlines()) for entry in git("worktree", "list", "--porcelain", cwd=root).split("\n\n"))
     return [fields for fields in entries if "worktree" in fields]
 
 
@@ -149,6 +242,13 @@ def existing_worktree(root: Path, name: str) -> Path:
     return tree
 
 
+def refuse_locked(root: Path, name: str, tree: Path):
+    fields = next((fields for fields in worktree_entries(root) if Path(fields["worktree"]) == tree), {})
+    if "locked" in fields:
+        reason = fields["locked"] or "no reason given"
+        sys.exit(f'{tree} is locked ({reason}). Nothing was removed. If no other task is using it, run `git worktree unlock "{tree}"` first, or `worktree.py remove {name} --force`.')
+
+
 def removing_marker(root: Path, name: str) -> Path:
     return root / WORKTREES_DIR / (name + REMOVING_SUFFIX)
 
@@ -163,19 +263,21 @@ def leftovers(root: Path) -> list[str]:
             continue
         if tree in creating:
             problems.append(f"{name}: creation stopped partway. Make sure no other task is still creating it, then run `worktree.py remove {name} --force`.")
+        elif probe_path(tree).exists():
+            problems.append(f"{name}: the folder was left at {probe_path(tree)}. Close what uses it, then rename it back to {tree.name}.")
         elif not tree.exists():
             problems.append(f"{name}: the folder is gone. Run `worktree.py remove {name}`.")
         elif missing := missing_links(root, tree):
             problems.append(f"{name}: missing {', '.join(missing)}. Run `worktree.py repair {name}`.")
-    registered = {tree.resolve() for tree, _ in worktrees(root)}
+    registered = {path.resolve() for tree, _ in worktrees(root) for path in (tree, probe_path(tree))}
     if base.is_dir():
-        for folder in sorted(path for path in base.iterdir() if path.is_dir() and path.name not in unfinished and path.resolve() not in registered):
-            problems.append(f"{folder.name}: the folder is no longer a git worktree. Check it and delete it by hand.")
+        for folder in sorted(path for path in base.iterdir() if path.is_dir() and not path.name.endswith(DISCARD_SUFFIX) and path.name not in unfinished and path.resolve() not in registered):
+            problems.append(f"{folder.name}: the folder is no longer a git worktree. It may still hold links into the main checkout: remove each link with `cmd /c rmdir` first, then delete the folder.")
     return problems
 
 
 def new(root: Path, name: str) -> Path:
-    for problem in leftovers(root):
+    for problem in delete_discards(root) + leftovers(root):
         print(f"WARNING: {problem}")
     tree = root / WORKTREES_DIR / name
     git("worktree", "add", "-b", BRANCH_PREFIX + name, str(tree), BASE_BRANCH, cwd=root)
@@ -190,35 +292,55 @@ def repair(root: Path, name: str):
     print(f"Repaired {tree}")
 
 
+def unlock(root: Path, tree: Path, force: bool):
+    if force:
+        try:
+            git("worktree", "unlock", str(tree), cwd=root)
+        except GitError:
+            pass
+
+
 def remove(root: Path, name: str, force: bool = False):
-    tree, branch, marker = task_worktrees(root).get(name), BRANCH_PREFIX + name, removing_marker(root, name)
+    tree, branch, marker, discard = task_worktrees(root).get(name), BRANCH_PREFIX + name, removing_marker(root, name), discard_path(root, name)
+    if tree is not None and not force:
+        refuse_locked(root, name, tree)
     if tree is not None and tree.exists():
-        if not force:
-            ensure_clean(tree)
+        refuse_foreign_links(root, tree)
         forget_debug_profile(root, name)
         ensure_unused(tree)
-        marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(f"worktree.py remove {name}\n", encoding="utf-8")
+        if not force:
+            ensure_clean(tree)
         unlink_shared(tree)
         try:
-            git("worktree", "remove", *(["--force", "--force"] if force else []), str(tree), cwd=root)
-        except GitError as error:
-            if tree.exists():
-                link_shared(root, tree)
-            sys.exit(f"{error}\nThe links were put back. Close what uses {tree}, then run `worktree.py remove {name}` again (--force if it reports changes).")
-    elif tree is not None and force:
-        git("worktree", "remove", "--force", "--force", str(tree), cwd=root)
+            if links_inside(tree):
+                raise OSError("links remain inside")
+            unlock(root, tree, force)
+            discard.parent.mkdir(parents=True, exist_ok=True)
+            rename_retrying(tree, discard)
+        except OSError as error:
+            link_shared(root, tree)
+            sys.exit(f"Could not move {tree} aside ({error}). The links were put back. Close what uses it, then run `worktree.py remove {name}` again (--force if it reports changes).")
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(f"worktree.py remove {name}\n", encoding="utf-8")
     elif tree is not None:
-        git("worktree", "prune", cwd=root)
-    elif not marker.exists():
+        unlock(root, tree, force)
+    elif not marker.exists() and not discard.exists() and not git("branch", "--list", branch, cwd=root):
         sys.exit(f"No worktree is on {branch}.")
-    git("branch", "-D" if force else "-d", branch, cwd=root)
+    git("worktree", "prune", cwd=root)
+    if discard.exists() and (problem := delete_discard(discard)):
+        sys.exit(problem)
+    if git("branch", "--list", branch, cwd=root):
+        git("branch", "-D" if force else "-d", branch, cwd=root)
     marker.unlink(missing_ok=True)
     print(f"Removed {tree or name}")
 
 
 def finish(root: Path, name: str):
     tree = existing_worktree(root, name)
+    refuse_locked(root, name, tree)
+    refuse_foreign_links(root, tree)
+    forget_debug_profile(root, name)
+    ensure_unused(tree)
     ensure_clean(tree)
     current = git("symbolic-ref", "--short", "HEAD", cwd=root)
     if current != BASE_BRANCH:

@@ -2,6 +2,7 @@ import { getJson, THUMB_SIZE_DEFAULT, THUMB_STEPS } from './api.js';
 import { QueryClient } from './query.js';
 import { FolderTree } from './foldertree.js';
 import { Grid } from './grid.js';
+import { layoutOrDefault } from './layouts.js';
 import { KeyPicker } from './keypicker.js';
 import { SearchOptions, KEYWORD_MODE_DEFAULT, KEYWORD_SEPARATOR_DEFAULT } from './searchoptions.js';
 import { MetaPanel } from './meta.js';
@@ -9,11 +10,13 @@ import { Viewer } from './viewer.js';
 import { connectEvents } from './ws.js';
 import { debounce } from './ratelimit.js';
 import { PullRefresh } from './pullrefresh.js';
-import { AutoScroll, SPEED_STEPS, SPEED_DEFAULT, nearestSpeedIndex } from './autoscroll.js';
+import { AutoScroll } from './autoscroll.js';
+import { ToolbarMenu } from './toolbarmenu.js';
 import { load, save } from './store.js';
 import { setIcon, setTip } from './icons.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
+const CONTAINED_ORDERS = ['separate', 'grouped', 'grouped_reversed'];
 
 const state = {
   db: load('db', ''),
@@ -23,9 +26,13 @@ const state = {
   keywordMode: load('keywordMode', KEYWORD_MODE_DEFAULT),
   separator: load('keywordSeparator', KEYWORD_SEPARATOR_DEFAULT),
   directOnly: load('directOnly', false),
+  includeContained: load('includeContained', true),
+  containedOrder: load('containedOrder', 'separate'),
   sort: load('sort', 'name'),
   ascending: load('ascending', true),
 };
+
+if (!CONTAINED_ORDERS.includes(state.containedOrder)) state.containedOrder = 'separate';
 
 const status = document.getElementById('status');
 const loadBar = document.getElementById('load-bar');
@@ -51,11 +58,8 @@ const grid = new Grid(
   (index) => viewer.open(index, grid.item(index)),
 );
 viewer.knownItem = (i) => grid.item(i);
-const autoScroll = new AutoScroll(document.getElementById('grid-scroll'), document.getElementById('grid-canvas'), (running) => {
-  const toggle = document.getElementById('auto-scroll-toggle');
-  toggle.classList.toggle('active', running);
-  toggle.textContent = running ? 'on' : 'off';
-});
+const autoScroll = new AutoScroll(document.getElementById('grid-scroll'), document.getElementById('grid-canvas'), (running) => toolbarMenu.showRunning(running));
+const toolbarMenu = new ToolbarMenu(document.getElementById('toolbar-menu'), document.getElementById('toolbar-menu-popup'), autoScroll);
 new PullRefresh(document.getElementById('grid-scroll'), () => runQuery(true));
 const tree = new FolderTree(document.getElementById('folder-tree'), (path) => {
   state.folder = path;
@@ -85,6 +89,7 @@ function buildFilters() {
   if (state.folder) {
     filters.push({ name: 'directory', params: { directories: [state.folder], include_subfolders: !state.directOnly } });
   }
+  if (!state.includeContained) filters.push({ name: 'contained_files', params: { include: false } });
   if (state.keywords || state.keys.length) {
     const params = {
       keywords: state.keywords,
@@ -104,7 +109,7 @@ let unusedQueryIds = [];
 async function runQuery(force = false, expired = null) {
   if (!state.db) return;
   const filters = buildFilters();
-  const snapshot = JSON.stringify([state.db, filters, state.sort, state.ascending]);
+  const snapshot = JSON.stringify([state.db, filters, state.sort, state.ascending, state.containedOrder]);
   if (!force && snapshot === lastSnapshot) return;
   lastSnapshot = snapshot;
   const token = ++queryToken;
@@ -116,7 +121,7 @@ async function runQuery(force = false, expired = null) {
     if (expired === grid.client) runQuery(true, expired);
   });
   try {
-    const result = await client.run(state.db, filters, state.sort, state.ascending, unused);
+    const result = await client.run(state.db, filters, state.sort, state.ascending, state.containedOrder, unused);
     const aspects = token === queryToken ? await client.aspects() : null;
     if (token !== queryToken) {
       unusedQueryIds.push(client.queryId);
@@ -233,7 +238,7 @@ function setOrderIcon() {
 }
 
 setupSidebar();
-setupSettings();
+setupToolbarMenu();
 
 function setupSidebar() {
   const sidebar = document.getElementById('sidebar');
@@ -250,11 +255,14 @@ function setupSidebar() {
   toggle.addEventListener('click', () => setCollapsed(sidebar.classList.contains('collapsed') === false));
 }
 
-function setupSettings() {
-  const button = document.getElementById('settings-btn');
-  const modal = document.getElementById('settings-modal');
+function setupToolbarMenu() {
+  const layoutSelect = document.getElementById('grid-layout');
+  layoutSelect.value = layoutOrDefault(load('layout'));
+  layoutSelect.addEventListener('change', () => {
+    save('layout', layoutSelect.value);
+    grid.relayout();
+  });
   const thumbSelect = document.getElementById('thumb-size');
-  setIcon(button, 'gear');
   for (const px of THUMB_STEPS) {
     const opt = document.createElement('option');
     opt.value = String(px);
@@ -266,37 +274,26 @@ function setupSettings() {
     save('thumbSize', Number(thumbSelect.value));
     grid.relayout();
   });
-  const directOnly = document.getElementById('direct-only');
-  directOnly.checked = state.directOnly;
-  directOnly.addEventListener('change', () => {
-    state.directOnly = directOnly.checked;
+  const folderScope = document.getElementById('folder-scope');
+  folderScope.value = state.directOnly ? 'direct' : 'all';
+  folderScope.addEventListener('change', () => {
+    state.directOnly = folderScope.value === 'direct';
     save('directOnly', state.directOnly);
     runQuery();
   });
-  const scrollToggle = document.getElementById('auto-scroll-toggle');
-  const speedSlider = document.getElementById('auto-scroll-speed');
-  const speedValue = document.getElementById('auto-scroll-speed-value');
-  speedSlider.max = String(SPEED_STEPS.length - 1);
-  const showSpeed = () => {
-    speedSlider.value = String(nearestSpeedIndex(autoScroll.speed));
-    speedValue.value = String(autoScroll.speed);
-  };
-  showSpeed();
-  scrollToggle.addEventListener('click', () => autoScroll.toggle());
-  speedSlider.addEventListener('input', () => {
-    autoScroll.setSpeed(SPEED_STEPS[Number(speedSlider.value)]);
-    showSpeed();
+  const includeContained = document.getElementById('include-contained');
+  includeContained.checked = state.includeContained;
+  includeContained.addEventListener('change', () => {
+    state.includeContained = includeContained.checked;
+    save('includeContained', state.includeContained);
+    runQuery();
   });
-  speedValue.addEventListener('change', () => {
-    autoScroll.setSpeed(Number(speedValue.value) || SPEED_DEFAULT);
-    showSpeed();
-  });
-  button.addEventListener('click', () => modal.classList.remove('hidden'));
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.add('hidden');
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') modal.classList.add('hidden');
+  const containedOrder = document.getElementById('contained-order');
+  containedOrder.value = state.containedOrder;
+  containedOrder.addEventListener('change', () => {
+    state.containedOrder = containedOrder.value;
+    save('containedOrder', state.containedOrder);
+    runQuery();
   });
 }
 

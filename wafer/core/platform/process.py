@@ -321,7 +321,7 @@ class AppProcess:
     def start_indexer(cls, db_name: str):
         tray_pid = cls.tray_pid()
         if tray_pid is None:
-            AppLogger.debug(f"start_indexer: tray is not running; it starts the indexer for '{db_name}' when it starts")
+            AppLogger.info(f"start_indexer: tray is not running; it starts the indexer for '{db_name}' when it starts")
             return None
         return cls.new_main("--indexer", db_name, "--parent-pid", str(tray_pid))
 

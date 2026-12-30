@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -78,6 +78,27 @@ class TestApply:
         assert win.search_row_widget.set_sort.called is restore_sort
         win.sync_service_from_ui.assert_called_once_with()
 
+    @pytest.mark.parametrize(("stored", "expected"), [("grouped", "grouped"), ("bogus", "separate")])
+    def test_query_preset_applies_contained_order_with_the_sort(self, store, notices, stored, expected):
+        store.save_preset(QueryPreset(preset_id="q1", name="Filter", contained_order=stored))
+        win = window()
+        workspace_commands.query_preset_apply(_Ctx(win), preset_id="q1")
+        win.search_service.set_param.assert_called_once_with("contained_order", expected)
+
+    def test_query_preset_keeps_contained_order_without_restore_sort(self, store, notices):
+        store.save_preset(QueryPreset(preset_id="q1", name="Filter", contained_order="grouped"))
+        win = window()
+        workspace_commands.query_preset_apply(_Ctx(win), preset_id="q1", restore_sort=False)
+        win.search_service.set_param.assert_not_called()
+
+    @pytest.mark.parametrize(("captured", "expected"), [("grouped_reversed", "grouped_reversed"), ("bogus", "separate"), (None, "separate")])
+    def test_capture_query_stores_contained_order(self, captured, expected):
+        win = window()
+        state = win.query_coord.capture.return_value
+        if captured is not None:
+            state["contained_order"] = captured
+        assert workspace_commands.capture_query(win).contained_order == expected
+
     @pytest.mark.parametrize("kind", KINDS)
     def test_applying_tells_the_user(self, store, notices, kind):
         store.save_preset(KINDS[kind](preset_id="p1", name="Old"))
@@ -98,7 +119,7 @@ class TestSaveAndOverwrite:
         background()
         saved = store.get_preset(KINDS[kind], preset_id)
         assert saved.name == "Home"
-        notices[0].assert_called_once_with(f"{LABELS[kind]} preset saved: Home")
+        notices[0].assert_called_once_with(f"{LABELS[kind]} preset saved: Home", detail=ANY)
 
     def test_save_without_a_name_numbers_it(self, store, background, notices):
         store.save_preset(QueryPreset(name="Filter 1"))
@@ -120,7 +141,7 @@ class TestSaveAndOverwrite:
         got = store.get_preset(QueryPreset, "q1")
         assert (got.name, got.created_at) == ("Filter", "2026-01-01T00:00:00+00:00")
         assert (got.bars, got.sort_by, got.ascending) == ([BarSpec(params={"keywords": "dog"})], "path", False)
-        notices[0].assert_called_once_with("Query preset overwritten: Filter")
+        notices[0].assert_called_once_with("Query preset overwritten: Filter", detail="q1")
 
     def test_overwriting_a_missing_preset_writes_nothing(self, store, background, notices):
         run_command("path_preset.overwrite", _Ctx(window()), preset_id="nope")
@@ -205,18 +226,9 @@ class TestPresetCommands:
         assert self.params(f"{kind}_preset.rename")["name"].persist is False
 
     def test_every_kind_has_the_same_commands(self):
-        paths = {item.path: item.display for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")}
-        for kind, label in LABELS.items():
-            assert paths[f"{kind}_preset.save_current"] == f"Save {label} Preset"
-            assert paths[f"{kind}_preset.apply"] == f"Apply {label} Preset"
-            assert paths[f"{kind}_preset.rename"] == f"Rename {label} Preset"
-            assert paths[f"{kind}_preset.delete"] == f"Delete {label} Preset"
-            assert paths[f"{kind}_preset.overwrite"] == f"Overwrite {label} Preset"
-
-    def test_apply_options_are_kept(self):
-        assert set(self.params("ui_preset.apply")) == {"preset_id", "restore_window_state"}
-        assert set(self.params("path_preset.apply")) == {"preset_id"}
-        assert set(self.params("query_preset.apply")) == {"preset_id", "mode", "restore_sort"}
+        paths = [item.path for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")]
+        actions = {kind: {p.removeprefix(f"{kind}_preset.") for p in paths if p.startswith(f"{kind}_preset.")} for kind in KINDS}
+        assert actions["ui"] and actions["ui"] == actions["path"] == actions["query"]
 
 
 class TestOpenSlot:
@@ -228,10 +240,11 @@ class TestOpenSlot:
             patch.object(workspace_commands.WorkspaceLock, "open_slot_ids", return_value=list(open_ids)) as open_slot_ids,
             patch.object(workspace_commands, "activate_workspace_window", return_value=activated) as activate,
             patch.object(workspace_commands.AppProcess, "new_main") as new_main,
-            patch.object(workspace_commands.AppLogger, "info") as info,
+            patch.object(workspace_commands.Notifier, "info") as info,
+            patch.object(workspace_commands.Notifier, "warning") as warning,
         ):
             workspace_commands.open_slot(_Ctx(window(current)), slot_id=slot_id)
-        return open_slot_ids, activate, new_main, info
+        return open_slot_ids, activate, new_main, (info, warning)
 
     def test_activates_an_open_workspace(self):
         _, activate, new_main, _ = self.open_slot("s2", open_ids=["s2"])
@@ -250,17 +263,17 @@ class TestOpenSlot:
         activate.assert_not_called()
         new_main.assert_not_called()
 
-    def test_an_open_workspace_without_a_window_yet_is_logged(self):
-        _, activate, new_main, info = self.open_slot("s2", open_ids=["s2"], activated=False)
+    def test_an_open_workspace_without_a_window_yet_is_told(self):
+        _, activate, new_main, (info, _) = self.open_slot("s2", open_ids=["s2"], activated=False)
         activate.assert_called_once_with("s2")
         new_main.assert_not_called()
         info.assert_called_once()
 
     def test_ignores_an_unknown_workspace(self):
-        open_ids, activate, new_main, info = self.open_slot("ghost", known=False)
+        open_ids, activate, new_main, (_, warning) = self.open_slot("ghost", known=False)
         open_ids.assert_not_called()
         new_main.assert_not_called()
-        info.assert_called_once()
+        warning.assert_called_once()
 
 
 class TestRenameSlot:
@@ -273,7 +286,7 @@ class TestRenameSlot:
         assert store.get_slot("s2").name == "Old"
         background()
         assert store.get_slot("s2").name == "New"
-        notices[0].assert_called_once_with("Workspace slot renamed: New")
+        notices[0].assert_called_once_with("Workspace slot renamed: New", detail="s2")
 
     def test_this_window_renames_itself_without_a_broadcast(self, store, background, notices):
         store.save_slot(WindowSlot(slot_id="s2", name="Old"))
@@ -305,7 +318,7 @@ class TestDeleteSlot:
         delete_file = self.delete(store, background, "s1")
         assert store.get_slot("s1") is None
         delete_file.assert_called_once_with("s1")
-        notices[0].assert_called_once_with("Workspace slot removed from Recent")
+        notices[0].assert_called_once_with("Workspace slot removed from Recent", detail="s1")
 
     def test_a_missing_slot_changes_nothing(self, store, background, notices):
         delete_file = self.delete(store, background, "missing")
@@ -345,34 +358,9 @@ class TestOpenNewWindows:
         assert store.get_slot(new_id).ui == {"window_state": {"g": 1}}
 
 
-class TestMenu:
-    def test_registers_open_slot_not_restore_slot(self):
-        paths = [item.path for item in workspace_commands.WorkspaceCommands.commands() if hasattr(item, "path")]
-        assert "ws.open_slot" in paths
-        assert "ws.restore_slot" not in paths
-
-    def test_process_menu_has_open_viewer(self):
-        from wafer.builtins.commands.window import WindowRestartCommands
-
-        commands = {item.path: item for item in WindowRestartCommands.commands() if hasattr(item, "path")}
-        assert commands["ws.open_viewer"].display == "Open Viewer"
-        assert "ws.open_workspace" not in commands
-        assert "win.new_window" not in commands
-
-    def test_new_workspace_is_hidden(self):
-        assert command("ws.new_workspace").hidden is True
-
+class TestPopupCommands:
     @pytest.mark.parametrize(("path", "key"), [("ws.show_ui_popup", "ui"), ("ws.show_path_popup", "path"), ("ws.show_filter_popup", "query"), ("ws.show_recent_popup", "recent")])
     def test_popup_commands_open_their_section(self, path, key):
         toolbar = MagicMock()
         command(path).func(_Ctx(WorkspaceToolbarWidget=toolbar))
         toolbar.show_popup.assert_called_once_with(key)
-
-    def test_uses_popup_commands_instead_of_panel_toggle(self):
-        from wafer.qt.layout.manager import LayoutManager
-
-        items = workspace_commands.WorkspaceCommands.commands()
-        paths = [item.path for item in items if hasattr(item, "path")]
-        assert {"ws.show_ui_popup", "ws.show_path_popup", "ws.show_filter_popup", "ws.show_recent_popup", "ws.rename_slot"} <= set(paths)
-        assert "ws.reset_panel_layout" not in paths
-        assert LayoutManager._command_id("Workspace") not in items

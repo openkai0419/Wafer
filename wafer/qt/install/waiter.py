@@ -65,7 +65,10 @@ def _ask_restart_tray(*, parent) -> bool:
     skip_btn = box.addButton("Skip", QtWidgets.QMessageBox.RejectRole)
     box.setDefaultButton(restart_btn)
     box.exec()
-    return box.clickedButton() is not skip_btn
+    if box.clickedButton() is skip_btn:
+        AppLogger.info("[InstallWaiter] Pending extension install skipped; starting without it")
+        return False
+    return True
 
 
 def _refresh_splash(splash: InstallSplash, status: dict | None, cancelling: bool) -> None:

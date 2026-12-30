@@ -1,4 +1,3 @@
-import sqlite3
 import threading
 
 from wafer.app.viewer.search import SearchService
@@ -112,6 +111,7 @@ def test_query_snapshot_changes_with_params():
         lambda svc: svc.set_keys(["key1"]),
         lambda svc: svc.set_directories(["/dir"]),
         lambda svc: svc.set_param("include_contained_files", False),
+        lambda svc: svc.set_param("contained_order", "grouped"),
     )
     for mutate in mutations:
         svc = _make_service()
@@ -192,7 +192,7 @@ def _run_search_inline(svc, monkeypatch, execute):
     monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: fn())
     monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
     monkeypatch.setattr(svc._composer, "execute", execute)
-    svc._start_search(("none", True, ()), [], None, True)
+    svc._start_search(("none", True, "separate", ()), [], None, True, "separate", True)
 
 
 def _queue_searches(svc, monkeypatch, execute):
@@ -343,6 +343,22 @@ def test_a_search_sends_the_path_index_built_off_main(monkeypatch):
     _run_search_inline(svc, monkeypatch, lambda *a: (["a", "b"], ["sa", "sb"], [1.0, 2.0]))
 
     assert finished == [(["a", "b"], ["sa", "sb"], [1.0, 2.0], {"a": 0, "b": 1})]
+
+
+def test_only_a_user_search_logs_its_result_at_info(monkeypatch):
+    svc = _make_service()
+    infos = []
+    monkeypatch.setattr("wafer.app.viewer.search.AppLogger.info", infos.append)
+    tasks = _queue_searches(svc, monkeypatch, lambda *a: (["a"], [""], [1.0]))
+
+    svc._search_now(db_updated=True)
+    tasks.pop()()
+    assert infos == []
+
+    svc.set_param("keywords", "x")
+    svc._search_now()
+    tasks.pop()()
+    assert len(infos) == 1
 
 
 class _SlowSearches:
@@ -512,3 +528,39 @@ def test_switching_the_database_replaces_a_search_with_the_same_conditions(qtbot
     qtbot.waitUntil(lambda: len(searches.finished) == 1)
     assert searches.finished == [[1]]
     assert searches.calls[1]["dbpath"] == "B"
+
+
+def test_contained_order_is_passed_to_the_composer(monkeypatch):
+    svc = _make_service()
+    svc.set_param("contained_order", "grouped")
+    seen = []
+
+    def execute(engine, filter_entries, sort_plugin, ascending, contained_order):
+        seen.append(contained_order)
+        return [], [], []
+
+    monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
+    monkeypatch.setattr(svc._composer, "execute", execute)
+    svc._search_now(force=True)
+
+    assert seen == ["grouped"]
+
+
+def test_changing_contained_order_reruns_the_search(monkeypatch):
+    svc = _make_service()
+    seen = []
+
+    def execute(engine, filter_entries, sort_plugin, ascending, contained_order):
+        seen.append(contained_order)
+        return [], [], []
+
+    monkeypatch.setattr(svc._dispatcher, "post", lambda fn, **kwargs: fn())
+    monkeypatch.setattr(svc._dispatcher, "invoke", lambda fn: fn())
+    monkeypatch.setattr(svc._composer, "execute", execute)
+    svc._search_now()
+    svc._search_now()
+    svc.set_param("contained_order", "grouped_reversed")
+    svc._search_now()
+
+    assert seen == ["separate", "grouped_reversed"]

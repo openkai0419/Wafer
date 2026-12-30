@@ -138,13 +138,13 @@ class IndexerProcess:
         self.scanner.backfill_pending()
 
         self.folder_watcher = FolderWatcher(self.scheduler, self.writer, self.scanner, progress)
-        parents, ignores, ignore_patterns = self.setting_db.get_all_folder_settings()
+        source_folders, ignores, ignore_patterns = self.setting_db.get_all_folder_settings()
         self.folder_watcher.set_ignore(ignores, ignore_patterns)
-        self.folder_watcher.start(parents)
+        self.folder_watcher.start(source_folders)
         self.setting_watcher = SettingWatcher(self.setting_db)
-        self.setting_watcher.parent_folders_changed.connect(self.folder_watcher.start)
+        self.setting_watcher.source_folders_changed.connect(self.folder_watcher.start)
         self.setting_watcher.ignore_changed.connect(self.folder_watcher.set_ignore)
-        self.setting_watcher.parent_folders_changed.connect(lambda _: progress.send_event("folderchanged"))
+        self.setting_watcher.source_folders_changed.connect(lambda _: progress.send_event("folderchanged"))
         self.setting_watcher.ignore_changed.connect(lambda _folders, _patterns: progress.send_event("folderchanged"))
         self.setting_watcher.start()
 
@@ -290,6 +290,8 @@ class IndexerProcess:
         mode = payload.get("mode", "reset")
         if mode == "forget":
             self._submit_forget(payload)
+        elif mode == "rescan":
+            self._rescan(payload.get("prefixes") or None)
         else:
             self._submit_reset(payload)
         return True
@@ -320,6 +322,13 @@ class IndexerProcess:
                 on_complete=lambda: self._recollect_dispatch(files_changed=any(removed_children)),
             )
         )
+
+    def _rescan(self, prefixes):
+        AppLogger.info(f"[Indexer] Rescan prefixes={len(prefixes) if prefixes else 'all'}")
+        if prefixes:
+            self.scanner.request_scan(list(prefixes), partial=True)
+        else:
+            self.rescan()
 
     def _submit_forget(self, payload):
         sources = payload.get("sources") or None
@@ -371,7 +380,7 @@ class IndexerProcess:
         from ...plugin.key_filter import KeyFilter
 
         KeyFilter.reload()
-        AppLogger.debug("[Indexer] Key filter reloaded")
+        AppLogger.info("[Indexer] Key filter reloaded")
         return True
 
     def _on_tags_update(self, msg):
@@ -525,13 +534,13 @@ class IndexerProcess:
         return True
 
     def delete(self):
-        AppLogger.info("indexer delete")
         self.zmq.send("db.deleting", self.db_name, dst="ALL")
         self._stop_components()
         if self.setting_db:
             delete_database_files(self.setting_db.db_name, force=True)
         delete_database_files(data_db_path(self.db_name), force=True)
         remove_orphan_databases()
+        AppLogger.info("[Indexer] Database deleted")
         self.zmq.send("db.deleted", self.db_name, dst="ALL")
         self._stop_zmq()
         self.stopped = True

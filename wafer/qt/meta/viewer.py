@@ -19,6 +19,8 @@ MAX_INLINE_CHARS = 4000
 MAX_INLINE_SEQ_ITEMS = 50
 MAX_INLINE_MAP_PAIRS = 50
 
+failed_formatter_keys: set[str] = set()
+
 
 def truncate_text(s: str, limit: int = MAX_INLINE_CHARS) -> str:
     if len(s) <= limit:
@@ -243,7 +245,6 @@ class MetaRowWidget(QtWidgets.QFrame):
         self._value_formatters = dict(value_formatters or {})
         self._rich_text_keys = rich_text_keys or set()
         self._compact = compact
-        self._formatter_failed_keys = set()
 
         self.setObjectName("dictRow")
         self.setFrameShape(QtWidgets.QFrame.NoFrame)
@@ -316,9 +317,9 @@ class MetaRowWidget(QtWidgets.QFrame):
                 s = str(self._value_formatters[key](value))
                 return truncate_text(s)
             except Exception as e:
-                if key not in self._formatter_failed_keys:
-                    self._formatter_failed_keys.add(key)
-                    AppLogger.debug(f"MetaRowWidget formatter failed: {key} ({e})")
+                if key not in failed_formatter_keys:
+                    failed_formatter_keys.add(key)
+                    AppLogger.warning(f"[Meta] Formatter for {key} failed", exc=e)
 
         if value is None:
             return "—"

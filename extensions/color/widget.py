@@ -31,7 +31,7 @@ class ColorFilterWidget(QtWidgets.QWidget):
         self._selected_row: _ColorRow | None = None
         self._last_tolerance = _DEFAULT_TOLERANCE
         self._build_ui()
-        self.add_color(_DEFAULT_COLOR, _DEFAULT_TOLERANCE, emit=False)
+        self._add_starting_color()
 
     def _build_ui(self):
         layout = QtWidgets.QHBoxLayout(self)
@@ -67,6 +67,18 @@ class ColorFilterWidget(QtWidgets.QWidget):
         if color is None:
             return
         self.add_color(color.name(QtGui.QColor.HexRgb), self._last_tolerance)
+
+    def _add_starting_color(self):
+        self.add_color(_DEFAULT_COLOR, _DEFAULT_TOLERANCE, emit=False)
+        self._rows[-1].is_starting_color = True
+
+    def replace_starting_color(self, hex_color: str, tolerance: float) -> bool:
+        """Put a color in place of the gray a new widget starts with, unless the user already set it or added colors."""
+        if len(self._rows) != 1 or not self._rows[0].is_starting_color:
+            return False
+        self._discard_row(self._rows[0])
+        self.add_color(hex_color, tolerance)
+        return True
 
     def add_color(self, hex_color: str, tolerance: int | float | None = None, *, emit: bool = True):
         if tolerance is None:
@@ -181,7 +193,7 @@ class ColorFilterWidget(QtWidgets.QWidget):
                     continue
                 self.add_color(hex_color, normalize_tolerance(item.get("tolerance", _DEFAULT_TOLERANCE)), emit=False)
             if not self._rows:
-                self.add_color(_DEFAULT_COLOR, _DEFAULT_TOLERANCE, emit=False)
+                self._add_starting_color()
         finally:
             self.blockSignals(False)
         self.changed.emit()
@@ -331,6 +343,7 @@ class _ColorRow(QtWidgets.QFrame):
         self.setObjectName("colorSearchRow")
         self._hex = normalize_hex(hex_color) or _DEFAULT_COLOR
         self._selected = False
+        self.is_starting_color = False
         self._build_ui()
         self._tolerance.setValue(normalize_tolerance(tolerance) * 100.0)
         self._sync_swatch()
@@ -388,6 +401,7 @@ class _ColorRow(QtWidgets.QFrame):
         self._pick_color()
 
     def _on_tolerance_changed(self, value: float = 0.0):
+        self.is_starting_color = False
         self._sync_swatch()
         self.changed.emit()
 
@@ -400,7 +414,10 @@ class _ColorRow(QtWidgets.QFrame):
 
     def set_hex(self, hex_color: str) -> bool:
         hex_color = normalize_hex(hex_color)
-        if not hex_color or hex_color == self._hex:
+        if not hex_color:
+            return False
+        self.is_starting_color = False
+        if hex_color == self._hex:
             return False
         self._hex = hex_color
         self._sync_swatch()

@@ -204,4 +204,6 @@ def check_for_updates(*, current_version: str = __version__, timeout: float = DE
     except Exception as e:
         AppLogger.warning("Update release response could not be parsed", exc=e)
         return UpdateCheckResult(error=str(e), from_cache=from_cache)
+    found = f"latest v{info.latest_version} (current v{current_version})" if info.is_newer else f"up to date (v{current_version})"
+    AppLogger.info(f"[Updater] Update check: {found}{' from the cached release' if from_cache else ''}")
     return UpdateCheckResult(info=info, from_cache=from_cache)

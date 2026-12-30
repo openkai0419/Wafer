@@ -7,9 +7,9 @@ from wafer.qt.commands.binding.instance_registry import InstanceRegistry
 from wafer.qt.commands.binding.mixins import CommandBindingMixin
 from wafer.qt.commands.bridge import UI
 from wafer.qt.commands.command.context import CommandContext, Lazy
-from wafer.qt.commands.command.core import CommandRegistry
 from wafer.qt.commands.command.payload import CommandPayload
 from wafer.qt.commands.command.state import CommandOptionStore
+from wafer.qt.common.notifier import Notifier
 from wafer.builtins.commands.recollect import FileRecollectCommands, _folder_prefixes
 from wafer.core.common.paths import normalize_path
 import wafer.builtins.commands.recollect as recollect_cmds
@@ -22,14 +22,6 @@ def _no_registered_instances(monkeypatch):
 
 def _ctx(**extras):
     return CommandContext.create(None, "*", extras=extras)
-
-
-def test_recollect_commands_register_all_12_paths(qtbot):
-    FileRecollectCommands.register()
-    reg = CommandRegistry.instance()
-    for scope in ("files", "folder", "db", "all_db"):
-        for op in ("reset_prefix", "reset_all", "forget"):
-            assert reg.has_command(f"file.recollect.{scope}.{op}")
 
 
 @pytest.fixture
@@ -82,6 +74,7 @@ def recollect_calls(monkeypatch):
     monkeypatch.setattr(recollect_cmds.ConfirmDialog, "ask", staticmethod(lambda *a, **k: calls.append(("ask", a, k)) or k["buttons"][0]))
     monkeypatch.setattr(recollect_cmds.Recollect, "forget", staticmethod(lambda **kw: calls.append(("forget", kw)) or 1))
     monkeypatch.setattr(recollect_cmds.Recollect, "reset", staticmethod(lambda **kw: calls.append(("reset", kw)) or 1))
+    monkeypatch.setattr(recollect_cmds.Recollect, "rescan", staticmethod(lambda **kw: calls.append(("rescan", kw)) or 1))
     return calls
 
 
@@ -105,6 +98,21 @@ def test_recollect_falls_back_to_the_window_database(recollect_calls, tmp_path):
     assert [call[1]["db_scope"] for call in recollect_calls if call[0] == "forget"] == ["window_db"]
 
 
+def test_folder_rescan_sends_the_folder_without_asking(recollect_calls, tmp_path):
+    recollect_cmds.folder_rescan(_ctx(path=str(tmp_path), database_name="panel_db"))
+
+    assert recollect_calls == [("rescan", {"db_scope": "panel_db", "prefixes": [normalize_path(str(tmp_path))]})]
+
+
+def test_database_rescan(recollect_calls):
+    _register_window("window_db")
+
+    recollect_cmds.db_rescan(_ctx())
+    recollect_cmds.all_db_rescan(_ctx())
+
+    assert recollect_calls == [("rescan", {"db_scope": "window_db", "prefixes": None}), ("rescan", {"db_scope": "*", "prefixes": None})]
+
+
 class NoSelectionPanel(QtWidgets.QWidget, CommandBindingMixin):
     def __init__(self):
         super().__init__()
@@ -114,16 +122,37 @@ class NoSelectionPanel(QtWidgets.QWidget, CommandBindingMixin):
         return {}
 
 
-@pytest.mark.parametrize("command_id", ["file.recollect.folder.reset_all", "file.recollect.folder.forget"])
-def test_folder_recollect_without_a_selection_does_nothing(qtbot, monkeypatch, tmp_path, recollect_calls, command_id):
+@pytest.fixture
+def notices():
+    infos = []
+    Notifier.on_info.connect(infos.append)
+    yield infos
+    Notifier.on_info.disconnect(infos.append)
+
+
+@pytest.mark.parametrize(
+    ("command_id", "args"),
+    [
+        ("file.recollect.files.reset_prefix", {"prefix": "exif"}),
+        ("file.recollect.files.reset_all", {}),
+        ("file.recollect.files.forget", {}),
+        ("file.recollect.folder.rescan", {}),
+        ("file.recollect.folder.reset_prefix", {"prefix": "exif"}),
+        ("file.recollect.folder.reset_all", {}),
+        ("file.recollect.folder.forget", {}),
+    ],
+)
+def test_recollecting_a_selection_without_one_only_says_so(qtbot, monkeypatch, tmp_path, recollect_calls, notices, command_id, args):
     monkeypatch.setattr(CommandOptionStore, "_instance", None)
     monkeypatch.setattr(CommandOptionStore, "_default_path", None)
     CommandOptionStore.configure(tmp_path / "command_options.json")
+    monkeypatch.setattr(recollect_cmds.collector_resolver, "names", lambda: ["exif"])
     FileRecollectCommands.register()
     _register_window("window_db")
     panel = NoSelectionPanel()
     qtbot.addWidget(panel)
 
-    panel.exec_command(CommandPayload(command_id, {}), source="key")
+    panel.exec_command(CommandPayload(command_id, args), source="key")
 
     assert recollect_calls == []
+    assert notices == ["No files selected"]

@@ -41,6 +41,23 @@ class TestExifToolCollector:
         result = plugin.process("bad.jpg", (1000.0, 0))
         assert result.status is False
 
+    def test_process_flatten_failure_warns_and_fails(self, monkeypatch):
+        from extensions.exiftool import collector as collector_module
+
+        warnings = []
+        monkeypatch.setattr(collector_module.AppLogger, "warning", lambda text, *, exc=None: warnings.append((text, exc)))
+        monkeypatch.setattr("extensions.exiftool.parser.flatten", lambda data: (_ for _ in ()).throw(ValueError("bad tag")))
+        plugin = ExifToolCollectorPlugin()
+        mock_proc = MagicMock()
+        mock_proc.alive = True
+        mock_proc.query.return_value = {"SourceFile": "broken.jpg"}
+        plugin._process = mock_proc
+        result = plugin.process("broken.jpg", (1000.0, 0))
+        plugin._idle_timer.cancel()
+        assert (result.source, result.status) == ("broken.jpg", False)
+        assert len(warnings) == 1
+        assert "broken.jpg" in warnings[0][0] and isinstance(warnings[0][1], ValueError)
+
     def test_process_file_in_use_is_collected_again(self, tmp_path):
         path = tmp_path / "held.jpg"
         path.write_bytes(b"image")

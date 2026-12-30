@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 
 
 class BaseFilterPlugin(PluginBase, ABC):
-    DISPLAY_NAME: str = ""
     QUERY_SCOPE: str = "row"
     INTERNAL_FILTER: bool = False
 

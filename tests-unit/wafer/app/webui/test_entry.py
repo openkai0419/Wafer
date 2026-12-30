@@ -15,6 +15,6 @@ def test_run_ui_keeps_running_until_the_server_has_stopped(monkeypatch):
     app.exec.return_value = 0
 
     with pytest.raises(SystemExit):
-        entry.run_ui(app, MagicMock(), "127.0.0.1", 8787, open_browser=False)
+        entry.run_ui(app, MagicMock(), "127.0.0.1", 8787)
 
     app.setQuitOnLastWindowClosed.assert_called_once_with(False)

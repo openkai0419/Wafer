@@ -6,9 +6,17 @@ from ..core.logs import AppLogger
 from ..core.profiling import profiler
 from .kinds import DISPLAY_ORDER_PLUGIN_KIND_KEYS, PLUGIN_KIND_COMMAND
 
+# Between the menus of a menu path on the screens (Widgets › Video); NAME keeps "/"
+MENU_PATH_DISPLAY_SEPARATOR = " › "  # noqa: RUF001
+
 
 class PluginBase:
     NAME: str = ""
+    # The name the screens show (display_name); empty shows NAME
+    DISPLAY_NAME: str = ""
+    # Shown in brackets after the name in the Plugin Manager (plugin_title); set it when two plugins of one kind in your
+    # extension share a NAME (two menu groups that fill one menu: TITLE "Grid" and "Viewer")
+    TITLE: str = ""
     PRIORITY: int = 0
     SCOPE: str = "viewer"
     DEFAULT_ENABLED: bool = False
@@ -23,8 +31,22 @@ class PluginBase:
     def configure(cls):
         pass
 
+    @classmethod
+    def display_name(cls) -> str:
+        """The plugin's name on every screen."""
+        return cls.DISPLAY_NAME or cls.NAME
+
     def shutdown(self):
         pass
+
+
+def plugin_title(cls: type[PluginBase]) -> str:
+    """The plugin's Plugin Manager row: its name, with TITLE in brackets to tell it from a row of the same name.
+
+    A menu group (CommandPlugin) reads "Widgets › Video (Grid)": its NAME Widgets/Video with MENU_PATH_DISPLAY_SEPARATOR
+    for "/", then " (TITLE)", so the brackets do not read as one more menu."""
+    name = cls.display_name()
+    return f"{name} ({cls.TITLE})" if cls.TITLE else name
 
 
 class BasePlugin(PluginBase, ABC):

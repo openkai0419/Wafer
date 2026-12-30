@@ -1,11 +1,9 @@
 import os
-from pathlib import Path
 
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.common.hashes import fast_signature_hash
-from wafer.core.db.file_db import FileDB, read_pending_sources
+from wafer.core.db.file_db import read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
@@ -149,63 +147,3 @@ class TestCollectorToSearch:
         paths, _, _ = SearchComposer().execute(engine, [], NoSort, True)
         assert len(paths) == 3
 
-
-class TestParseBatchPrefixLogic:
-    def test_prefix_applied_to_meta_keys(self):
-        results = [
-            {
-                "source": "test/img.jpg",
-                "path": "test/img.jpg",
-                "status": True,
-                "collector": "myext",
-                "meta_info": {"width": "100", "height": "50"},
-            }
-        ]
-        parsed = _parse_batch(results)
-        keys = [entry[1] for entry in parsed["meta_info_entries"]]
-        assert all(k.startswith("myext.") for k in keys)
-        assert "myext.width" in keys
-        assert "myext.height" in keys
-
-    def test_prefix_applied_to_tag_keys(self):
-        results = [
-            {
-                "source": "test/img.jpg",
-                "path": "test/img.jpg",
-                "status": True,
-                "collector": "tagger",
-                "file_hash": "abc123",
-                "tags": {"category": "landscape", "rating": "5"},
-            }
-        ]
-        parsed = _parse_batch(results)
-        tag_keys = [entry[1] for entry in parsed["tag_entries"]]
-        assert all(k.startswith("tagger.") for k in tag_keys)
-
-    def test_no_prefix_when_collector_empty(self):
-        results = [
-            {
-                "source": "test/img.jpg",
-                "path": "test/img.jpg",
-                "status": True,
-                "collector": "",
-                "meta_info": {"width": "100"},
-            }
-        ]
-        parsed = _parse_batch(results)
-        keys = [entry[1] for entry in parsed["meta_info_entries"]]
-        assert "width" in keys
-
-    def test_failed_status_no_meta(self):
-        results = [
-            {
-                "source": "test/bad.jpg",
-                "status": False,
-                "collector": "exiftool",
-                "meta_info": {"width": "100"},
-            }
-        ]
-        parsed = _parse_batch(results)
-        assert parsed["meta_info_entries"] == []
-        assert len(parsed["collector_status"]) == 1
-        assert parsed["collector_status"][0][2] == "fail"

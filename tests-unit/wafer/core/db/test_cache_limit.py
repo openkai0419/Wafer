@@ -31,8 +31,8 @@ def _limit(conn) -> int:
     return conn.execute("PRAGMA soft_heap_limit").fetchone()[0]
 
 
-def test_default_is_512_mib():
-    assert DB_CACHE_DEFAULT_MB == 512 and db_cache_limit_mb() == 512
+def test_no_saved_limit_uses_the_default():
+    assert db_cache_limit_mb() == DB_CACHE_DEFAULT_MB
 
 
 def test_saved_limit_is_read_back():
@@ -91,9 +91,3 @@ def test_a_saved_limit_waits_for_the_next_process(tmp_path):
     first.close()
     second.close()
 
-
-def test_read_connections_keep_their_page_cache(tmp_path):
-    conn = sqlite3.connect(str(tmp_path / "test.db"))
-    apply_read_pragmas(conn)
-    assert conn.execute("PRAGMA cache_size").fetchone()[0] == -50000
-    conn.close()

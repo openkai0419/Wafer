@@ -156,7 +156,7 @@ def test_fail_unless_in_use_collects_a_held_file_again_and_pauses_on_the_limit(t
     assert plugin.retries.is_paused(str(path))
 
 
-def test_fail_unless_in_use_logs_a_missing_file_as_one_warning_line(tmp_path, app_logs):
+def test_fail_unless_in_use_logs_each_failure_as_one_warning_line(tmp_path, app_logs):
     broken = tmp_path / "a.jpg"
     broken.write_bytes(b"broken")
     missing = str(tmp_path / "missing.jpg")
@@ -165,4 +165,29 @@ def test_fail_unless_in_use_logs_a_missing_file_as_one_warning_line(tmp_path, ap
     _Collector().fail_unless_in_use(str(broken), pause_after=2)
 
     assert [(level, text.count("\n")) for level, text in app_logs if missing in text] == [("warning", 0)]
-    assert [level for level, text in app_logs if str(broken) in text] == []
+    assert [(level, text.count("\n")) for level, text in app_logs if str(broken) in text] == [("warning", 0)]
+
+
+def test_fail_unless_in_use_logs_a_held_file_without_a_warning_until_the_limit(tmp_path, app_logs):
+    path = tmp_path / "a.jpg"
+    path.write_bytes(b"image")
+    plugin = _Collector()
+
+    with held_exclusively(path):
+        plugin.fail_unless_in_use(str(path), pause_after=2)
+        assert [level for level, text in app_logs if str(path) in text] == ["info"]
+        plugin.fail_unless_in_use(str(path), pause_after=2)
+
+    assert [level for level, text in app_logs if str(path) in text] == ["info", "info", "warning"]
+
+
+def test_reset_logs_resumed_paths_only_when_some_were_paused(app_logs):
+    counter = RetryCounter("test")
+
+    counter.reset()
+    assert app_logs == []
+    counter.count_failure("/a", pause_after=1)
+    app_logs.clear()
+    counter.reset()
+
+    assert [level for level, _ in app_logs] == ["info"]

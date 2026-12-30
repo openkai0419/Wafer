@@ -1,0 +1,9 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/grid_overlay/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/plugin/grid_overlay/base.py": "eddfaa76f1677eb09ffb9815dfa822a736d75dcb",
+  "wafer/plugin/grid_overlay/handler.py": "07e761fd75bd810b4bd1605916409a01004746f8",
+  "wafer/plugin/grid_overlay/helper.py": "47889b35a0b7d1bcdcb134f39a4c68a58a385641"
+ }
+}

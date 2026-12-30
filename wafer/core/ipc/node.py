@@ -95,6 +95,8 @@ class Node:
         self._broker_lost_callback: Callable[[], None] | None = None
         self._register_warned = False
         self._foreign_broker_warned = False
+        self._unreadable_warned = False
+        self._undecodable_sources: set[str] = set()
         self._outbox: OutboxStore | None = None
         self._outbox_open_lock = threading.Lock()
         self._outbox_event = threading.Event()
@@ -319,10 +321,29 @@ class Node:
                 frames = dealer.recv_multipart(flags=zmq.NOBLOCK)
             except zmq.ZMQError:
                 return
-            msg = Message.from_frames(frames)
-            if msg:
-                self._last_recv = time.monotonic()
-                self._handle_received(msg)
+            msg = Message.from_frames(frames, with_payload=False)
+            if msg is None:
+                self._note_unreadable()
+                continue
+            try:
+                msg.payload = Message.decode_payload(frames[1])
+            except Exception as e:
+                self._note_undecodable(msg, e)
+                continue
+            self._last_recv = time.monotonic()
+            self._handle_received(msg)
+
+    def _note_unreadable(self):
+        if self._unreadable_warned:
+            return
+        self._unreadable_warned = True
+        AppLogger.warning(f"IPC: {self.node_id} ignored messages it cannot read; they come from another program or version on port {self._current_port}")
+
+    def _note_undecodable(self, msg: Message, exc: Exception):
+        if msg.source in self._undecodable_sources:
+            return
+        self._undecodable_sources.add(msg.source)
+        AppLogger.warning(f"IPC: {self.node_id} ignored {msg.topic} from {msg.source}; its payload cannot be decoded", exc=exc)
 
     def _ensure_connection(self):
         # A plugin holding the GIL (a model load) stops this thread while messages wait in the socket.
@@ -400,7 +421,7 @@ class Node:
             self._unregistered_since = None
             self._register_warned = False
             self._foreign_broker_warned = False
-            AppLogger.debug(f"registered as {self.node_id}")
+            AppLogger.info(f"registered as {self.node_id}")
             return
 
         if msg.topic == "mgmt.not_registered":
@@ -520,15 +541,26 @@ class Node:
         return stopping
 
     def _flush_unsent(self, dealer: zmq.Socket) -> bool:
-        while self._unsent:
-            try:
-                dealer.send_multipart(self._unsent[0], flags=zmq.NOBLOCK, copy=False)
-            except zmq.Again:
-                return False
-            except zmq.ZMQError as e:
-                AppLogger.debug(f"node send error, dropped one message: {e}")
-            self._unsent.popleft()
-        return True
+        dropped, error = 0, None
+        try:
+            while self._unsent:
+                try:
+                    dealer.send_multipart(self._unsent[0], flags=zmq.NOBLOCK, copy=False)
+                except zmq.Again:
+                    return False
+                except zmq.ZMQError as e:
+                    dropped, error = dropped + 1, e
+                self._unsent.popleft()
+            return True
+        finally:
+            if error is not None:
+                self._report_send_error(dropped, error)
+
+    def _report_send_error(self, dropped: int, error: zmq.ZMQError):
+        if error.errno in (zmq.ETERM, zmq.ENOTSOCK):
+            AppLogger.debug(f"node send error while stopping, dropped {dropped} message(s): {error}")
+        else:
+            AppLogger.warning(f"IPC: {self.node_id} send error, {dropped} message(s) dropped: {error}")
 
     def _leave_broker(self):
         dealer = self._dealer
@@ -540,6 +572,6 @@ class Node:
             self._unsent.extend(self._take_coalesced())
             self._unsent.extend(drain_queue(self._lazy_q, self._sentinel)[0])
             if not self._flush_unsent(dealer):
-                AppLogger.debug(f"node stopping with {len(self._unsent)} message(s) unsent, the broker is not taking them (node={self.node_id})")
+                AppLogger.info(f"node stopping with {len(self._unsent)} message(s) unsent, the broker is not taking them (node={self.node_id})")
         self._send_to_broker("mgmt.unregister")
         close_socket(dealer, linger_ms=LEAVE_LINGER_MS)

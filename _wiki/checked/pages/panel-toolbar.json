@@ -1,0 +1,19 @@
+{
+ "code": [
+  "wafer/app/viewer/widgets/workspace_toolbar.py",
+  "wafer/app/viewer/widgets/workspace_picker.py",
+  "wafer/app/viewer/widgets/workspace_labels.py",
+  "wafer/app/viewer/widgets/button_bar.py",
+  "wafer/app/viewer/widgets/combo_with_buttons.py",
+  "wafer/app/viewer/widgets/progress_bar.py"
+ ],
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/app/viewer/widgets/button_bar.py": "b51200a5e8054ad6612f14c9521f6a1b5e3f1568",
+  "wafer/app/viewer/widgets/combo_with_buttons.py": "52e5cd293b5dfc120ccc24fb11e41c61a909b53b",
+  "wafer/app/viewer/widgets/progress_bar.py": "429183ca65109623db5b0a88963c13b729b25e0a",
+  "wafer/app/viewer/widgets/workspace_labels.py": "7003fef30d9020c477f75be516e296e584aa9619",
+  "wafer/app/viewer/widgets/workspace_picker.py": "de7bccbd5b1cf9b44fef8dde83978a8ed3312e2b",
+  "wafer/app/viewer/widgets/workspace_toolbar.py": "0653d627e9a217f1a731dfe1da1ac24f099fc906"
+ }
+}

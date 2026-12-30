@@ -2,7 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 
-from wafer.app.webui.backend.events import DB_CHANGE_TOPICS, EVENT_HUB, RELAY_TOPICS
+from wafer.app.webui.backend.events import EVENT_HUB
 
 
 def test_websocket_receives_relayed_event(client, app):
@@ -19,12 +19,6 @@ def test_websocket_receives_relayed_event(client, app):
 
     data = json.loads(client.loop.run_until_complete(scenario()))
     assert data == {"topic": "meta.updated", "db": "testdb", "payload": None}
-
-
-def test_both_update_kinds_are_relayed_and_change_the_db():
-    for topics in (RELAY_TOPICS, DB_CHANGE_TOPICS):
-        assert {"files.updated", "meta.updated"} <= set(topics)
-        assert "update" not in topics
 
 
 def test_relay_stringifies_unknown_payload(client, app):

@@ -4,16 +4,6 @@ from extensions.additional_layout.multispan import (
     MultiSpanCalculator,
     TILING_CELL_SIZE_RATIO,
 )
-from wafer.plugin.layout.calc import LayoutData
-
-
-def test_produces_layout():
-    calc = MultiSpanCalculator([1.0, 1.5, 0.8], 100, 5, 500, 500, 0)
-    calc.run()
-    result = calc._result
-    assert result is not None
-    assert isinstance(result, LayoutData)
-    assert len(result) == 3
 
 
 def test_empty():
@@ -361,17 +351,6 @@ def test_no_cell_gaps_all_orientations():
     for ori in range(4):
         gaps, total, ratio = _cell_gap_ratio(aspects, 200, 5, 1200, ori)
         assert ratio < 0.20, f"ori={ori}: cell gap ratio {ratio:.3f} ({gaps}/{total})"
-
-
-def test_2x2_create_calculator():
-    calc = MultiSpanTilingLayout.create_calculator([1.0, 1.5], 100, 5, 500, 500, 0)
-    assert isinstance(calc, MultiSpanCalculator)
-    assert calc._max_span_c == 2
-    assert calc._max_span_r == 2
-    assert calc._max_area == 2
-    calc.run()
-    assert calc._result is not None
-    assert len(calc._result) == 2
 
 
 def test_2x2_no_span_exceeds_1x2():

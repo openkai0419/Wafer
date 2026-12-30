@@ -1,0 +1,37 @@
+{
+ "code": [
+  "wafer/plugin/loader.py",
+  "wafer/plugin/__init__.py",
+  "wafer/plugin/registry.py",
+  "wafer/plugin/settings.py",
+  "wafer/plugin/installer.py",
+  "wafer/core/common/paths.py",
+  "wafer/qt/commands/command/menu.py",
+  "wafer/qt/commands/command/core.py",
+  "wafer/qt/commands/command/context.py",
+  "wafer/qt/commands/command/failure.py",
+  "wafer/qt/common/notifier.py",
+  "wafer/core/logs.py",
+  "wafer/builtins/plugin_manager/extensions_tab.py",
+  "wafer/builtins/plugin_manager/readme_summary.py",
+  "wafer/builtins/updater/plan.py"
+ ],
+ "reason": "基底クラスのコメントだけの変更",
+ "files": {
+  "wafer/builtins/plugin_manager/extensions_tab.py": "811055ee20c6b480d23785db1fdc97c9e25b9366",
+  "wafer/builtins/plugin_manager/readme_summary.py": "49d50d40bd7017313a0d3519ad4a386a17da4a5c",
+  "wafer/builtins/updater/plan.py": "fa70e171badb02fbd62adfec5457eb3466a41d35",
+  "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",
+  "wafer/core/logs.py": "a7f5916bb69f024e08b204420d74db9ff7bb861e",
+  "wafer/plugin/__init__.py": "cdc6d280e897a7df80ae4c94d685119d0caf72d3",
+  "wafer/plugin/installer.py": "887b16212e4d28185bb801abf3baabfcd1363637",
+  "wafer/plugin/loader.py": "7e801cf885010702a219f810ca1e2cb3a4e8fe7f",
+  "wafer/plugin/registry.py": "57b6bd82f02162fc3b2a7322a9337684c5acbd99",
+  "wafer/plugin/settings.py": "60ec0bd3ea1e443c6f34725862665aa870d161ba",
+  "wafer/qt/commands/command/context.py": "63f834dd7e78e7857c640652cbdadebbe91f9d01",
+  "wafer/qt/commands/command/core.py": "27698c592f6b057fd398b4ae80eb36393fe9d016",
+  "wafer/qt/commands/command/failure.py": "e258fe282e9edb3c1b68a7edac6dc601d70c3f54",
+  "wafer/qt/commands/command/menu.py": "0bafaa413a93cdd596232cae91445bcd5441c1df",
+  "wafer/qt/common/notifier.py": "f3e430e4e4a3fbefc3df009c5526c329795da311"
+ }
+}

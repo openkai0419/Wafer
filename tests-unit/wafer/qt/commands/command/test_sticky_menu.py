@@ -11,171 +11,99 @@ def menu(qtbot):
     return m
 
 
-def _add_submenu(parent: StickyMenu, title: str) -> QtWidgets.QMenu:
+@pytest.fixture
+def hovered(monkeypatch):
+    calls = []
+    monkeypatch.setattr(QtWidgets.QMenu, "mouseMoveEvent", lambda self, event: calls.append(self.actionAt(event.position().toPoint())))
+    return calls
+
+
+def add_submenu(parent, title):
     sub = QtWidgets.QMenu(title, parent)
     sub.addAction("item")
     parent.addMenu(sub)
-    return sub
+    return sub.menuAction()
 
 
-class TestStickyClick:
-    def test_click_on_submenu_action_sets_sticky(self, menu):
-        sub = _add_submenu(menu, "Sub1")
-        action = sub.menuAction()
-        rect = menu.actionGeometry(action)
-        center = rect.center()
-        ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(center),
-            QtCore.QPointF(menu.mapToGlobal(center)),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev)
-        assert menu._sticky_action == action
-        assert menu._sticky_timer.isActive()
-
-    def test_click_same_submenu_releases_sticky(self, menu):
-        sub = _add_submenu(menu, "Sub1")
-        action = sub.menuAction()
-        rect = menu.actionGeometry(action)
-        center = rect.center()
-        ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(center),
-            QtCore.QPointF(menu.mapToGlobal(center)),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev)
-        assert menu._sticky_action == action
-        menu.mouseReleaseEvent(ev)
-        assert menu._sticky_action is None
-        assert not menu._sticky_timer.isActive()
-
-    def test_click_different_submenu_switches_sticky(self, menu):
-        sub1 = _add_submenu(menu, "Sub1")
-        sub2 = _add_submenu(menu, "Sub2")
-        a1 = sub1.menuAction()
-        a2 = sub2.menuAction()
-
-        r1 = menu.actionGeometry(a1)
-        ev1 = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(r1.center()),
-            QtCore.QPointF(menu.mapToGlobal(r1.center())),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev1)
-        assert menu._sticky_action == a1
-
-        r2 = menu.actionGeometry(a2)
-        ev2 = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(r2.center()),
-            QtCore.QPointF(menu.mapToGlobal(r2.center())),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev2)
-        assert menu._sticky_action == a2
-
-    def test_click_non_submenu_clears_sticky(self, menu):
-        sub = _add_submenu(menu, "Sub1")
-        action = sub.menuAction()
-        rect = menu.actionGeometry(action)
-        ev = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(rect.center()),
-            QtCore.QPointF(menu.mapToGlobal(rect.center())),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev)
-        assert menu._sticky_action is not None
-
-        plain = menu.addAction("plain")
-        r2 = menu.actionGeometry(plain)
-        ev2 = QtGui.QMouseEvent(
-            QtCore.QEvent.MouseButtonRelease,
-            QtCore.QPointF(r2.center()),
-            QtCore.QPointF(menu.mapToGlobal(r2.center())),
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.LeftButton,
-            QtCore.Qt.NoModifier,
-        )
-        menu.mouseReleaseEvent(ev2)
-        assert menu._sticky_action is None
+def mouse_event(menu, kind, action, button):
+    center = menu.actionGeometry(action).center()
+    return QtGui.QMouseEvent(kind, QtCore.QPointF(center), QtCore.QPointF(menu.mapToGlobal(center)), button, button, QtCore.Qt.NoModifier)
 
 
-class TestStickyHoverBlock:
-    @pytest.fixture
-    def handled(self, monkeypatch):
-        calls = []
-        monkeypatch.setattr(QtWidgets.QMenu, "mouseMoveEvent", lambda self, event: calls.append(self.actionAt(event.position().toPoint())))
-        return calls
-
-    @staticmethod
-    def _move_to(menu, action):
-        center = menu.actionGeometry(action).center()
-        menu.mouseMoveEvent(
-            QtGui.QMouseEvent(
-                QtCore.QEvent.MouseMove,
-                QtCore.QPointF(center),
-                QtCore.QPointF(menu.mapToGlobal(center)),
-                QtCore.Qt.NoButton,
-                QtCore.Qt.NoButton,
-                QtCore.Qt.NoModifier,
-            )
-        )
-
-    def test_mouse_move_to_other_submenu_blocked(self, menu, handled):
-        a1 = _add_submenu(menu, "Sub1").menuAction()
-        a2 = _add_submenu(menu, "Sub2").menuAction()
-        menu._sticky_action = a1
-
-        self._move_to(menu, a2)
-
-        assert handled == []
-
-    def test_mouse_move_to_same_submenu_allowed(self, menu, handled):
-        a1 = _add_submenu(menu, "Sub1").menuAction()
-        menu._sticky_action = a1
-
-        self._move_to(menu, a1)
-
-        assert handled == [a1]
-
-    def test_mouse_move_no_sticky_not_blocked(self, menu, handled):
-        _add_submenu(menu, "Sub1")
-        a2 = _add_submenu(menu, "Sub2").menuAction()
-
-        self._move_to(menu, a2)
-
-        assert handled == [a2]
-        assert menu._sticky_action is None
+def click(menu, action):
+    menu.mouseReleaseEvent(mouse_event(menu, QtCore.QEvent.MouseButtonRelease, action, QtCore.Qt.LeftButton))
 
 
-class TestStickyTimerRelease:
-    def test_timer_clears_sticky(self, menu, qtbot):
-        sub = _add_submenu(menu, "Sub1")
-        action = sub.menuAction()
-        menu._sticky_action = action
-        menu._sticky_timer.start(50)
-        qtbot.waitUntil(lambda: menu._sticky_action is None, timeout=1000)
-        assert menu._sticky_action is None
+def hover_opens(menu, hovered, action):
+    hovered.clear()
+    menu.mouseMoveEvent(mouse_event(menu, QtCore.QEvent.MouseMove, action, QtCore.Qt.NoButton))
+    return hovered == [action]
 
-    def test_hide_clears_sticky(self, menu):
-        sub = _add_submenu(menu, "Sub1")
-        action = sub.menuAction()
-        menu._sticky_action = action
-        menu._sticky_timer.start(StickyMenu._STICKY_DURATION_MS)
-        menu.hideEvent(QtGui.QHideEvent())
-        assert menu._sticky_action is None
-        assert not menu._sticky_timer.isActive()
+
+def test_without_a_click_hovering_a_submenu_opens_it(menu, hovered):
+    add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    assert hover_opens(menu, hovered, second)
+
+
+def test_a_clicked_submenu_stays_open_while_hovering_another(menu, hovered):
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    click(menu, first)
+
+    assert not hover_opens(menu, hovered, second)
+    assert hover_opens(menu, hovered, first)
+
+
+def test_clicking_the_same_submenu_again_releases_it(menu, hovered):
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    click(menu, first)
+    click(menu, first)
+
+    assert hover_opens(menu, hovered, second)
+
+
+def test_clicking_another_submenu_keeps_that_one_open(menu, hovered):
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    click(menu, first)
+    click(menu, second)
+
+    assert not hover_opens(menu, hovered, first)
+    assert hover_opens(menu, hovered, second)
+
+
+def test_clicking_a_plain_entry_releases_the_submenu(menu, hovered):
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+    plain = menu.addAction("plain")
+
+    click(menu, first)
+    click(menu, plain)
+
+    assert hover_opens(menu, hovered, second)
+
+
+def test_the_submenu_is_released_after_a_while(menu, hovered, qtbot, monkeypatch):
+    monkeypatch.setattr(StickyMenu, "_STICKY_DURATION_MS", 20)
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    click(menu, first)
+
+    qtbot.waitUntil(lambda: hover_opens(menu, hovered, second), timeout=1000)
+
+
+def test_hiding_the_menu_releases_the_submenu(menu, hovered):
+    first = add_submenu(menu, "Sub1")
+    second = add_submenu(menu, "Sub2")
+
+    click(menu, first)
+    menu.hideEvent(QtGui.QHideEvent())
+
+    assert hover_opens(menu, hovered, second)

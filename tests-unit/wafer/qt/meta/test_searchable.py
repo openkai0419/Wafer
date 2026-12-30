@@ -11,7 +11,6 @@ from wafer.qt.meta.searchable import (
     build_value_html,
     highlight_html,
     SHORT_VALUE_LIMIT,
-    SNIPPET_BUDGET,
 )
 from wafer.qt.meta.tag_edit_service import TagEditService
 
@@ -93,44 +92,41 @@ def _find_menu_action(menu, text):
     return None
 
 
-def test_filter_by_key(qtbot):
+def search(qtbot, widget, text):
+    with qtbot.waitSignal(widget.count_changed, timeout=2000):
+        widget.findChild(QtWidgets.QLineEdit).setText(text)
+    return widget.findChild(QtWidgets.QListView).model().rowCount()
+
+
+def shown_status(widget):
+    return [label.text() for label in widget.findChildren(QtWidgets.QLabel) if not label.isHidden() and label.text()]
+
+
+def test_search_matches_keys_and_values_and_clearing_shows_all(qtbot):
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
     w.set_data({"width": "100", "height": "200", "model": "Canon"})
-    w._apply_filter("width")
-    assert w._filtered_keys == ["width"]
+
+    assert search(qtbot, w, "wid") == 1
+    assert search(qtbot, w, "canon") == 1
+    assert search(qtbot, w, "") == 3
 
 
-def test_filter_empty_shows_all(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    data = {"a": "1", "b": "2", "c": "3"}
-    w.set_data(data)
-    w._apply_filter("")
-    assert set(w._filtered_keys) == set(data.keys())
-
-
-def test_status_label_hidden_when_no_filter(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w.set_data({"a": "1", "b": "2"})
-    w._apply_filter("")
-    assert w._status_label.isHidden()
-
-
-def test_status_label_visible_when_filtered(qtbot):
+def test_a_filtered_list_shows_how_many_rows_match(qtbot):
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
     w.set_data({"width": "100", "height": "200", "model": "Canon"})
-    w._apply_filter("width")
-    assert not w._status_label.isHidden()
-    assert "1 / 3" in w._status_label.text()
+
+    search(qtbot, w, "wid")
+    assert shown_status(w) == ["1 / 3"]
+    search(qtbot, w, "")
+    assert shown_status(w) == []
 
 
 def test_current_query(qtbot):
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
-    w._search.setText("  Hello  ")
+    w.findChild(QtWidgets.QLineEdit).setText("  Hello  ")
     assert w.current_query() == "hello"
 
 
@@ -197,44 +193,6 @@ def test_highlight_html_newlines_to_br():
     assert "<br>" in result
 
 
-def test_model_row_count_matches_filter(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w.set_data({"a": "1", "b": "2", "c": "3"})
-    w._apply_filter("a")
-    assert w._model.rowCount() == 1
-    w._apply_filter("")
-    assert w._model.rowCount() == 3
-
-
-def test_search_index_built_after_async(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w.set_data({"width": "100", "height": "200"})
-    qtbot.waitUntil(lambda: w._search_index is not None, timeout=5000)
-    assert "width" in w._search_index
-    assert w._search_index["width"] == "100"
-    assert w._search_index["height"] == "200"
-
-
-def test_filter_uses_index_when_available(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w.set_data({"width": "100", "height": "200", "model": "Canon"})
-    qtbot.waitUntil(lambda: w._search_index is not None, timeout=5000)
-    w._apply_filter("canon")
-    assert w._filtered_keys == ["model"]
-
-
-def test_filter_works_without_index(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w._data = {"width": "100", "height": "200", "model": "Canon"}
-    w._search_index = None
-    w._apply_filter("canon")
-    assert w._filtered_keys == ["model"]
-
-
 def test_set_data_cancels_previous_index_build(qtbot):
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
@@ -245,30 +203,12 @@ def test_set_data_cancels_previous_index_build(qtbot):
     assert "old" not in w._search_index
 
 
-def test_full_value_returns_untruncated(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    huge = "x" * (SHORT_VALUE_LIMIT + 5000)
-    w.set_data({"big": huge})
-    assert w._full_value("big") == huge
-    assert len(w._full_value("big")) == SHORT_VALUE_LIMIT + 5000
-
-
-def test_key_for_row_returns_filtered_key(qtbot):
-    w = SearchableMetaWidget()
-    qtbot.addWidget(w)
-    w.set_data({"a": "1", "b": "2", "c": "3"})
-    w._apply_filter("b")
-    assert w._key_for_row(0) == "b"
-    assert w._key_for_row(1) is None
-    assert w._key_for_row(-1) is None
-
-
 def test_double_click_opens_edit_dialog(qtbot, monkeypatch):
     w = SearchableMetaWidget()
     qtbot.addWidget(w)
     huge = "y" * (SHORT_VALUE_LIMIT + 1000)
-    w.set_data({"big": huge})
+    w.set_data({"a": "1", "big": huge})
+    search(qtbot, w, "big")
     captured = {}
 
     class _Dialog:
@@ -282,8 +222,8 @@ def test_double_click_opens_edit_dialog(qtbot, monkeypatch):
     import wafer.qt.meta.searchable as mod
 
     monkeypatch.setattr(mod, "SearchKvDetailDialog", _Dialog)
-    index = w._model.index(0, 0)
-    w._on_double_clicked(index)
+    view = w.findChild(QtWidgets.QListView)
+    view.doubleClicked.emit(view.model().index(0, 0))
     assert captured["key"] == "big"
     assert captured["value"] == huge
 

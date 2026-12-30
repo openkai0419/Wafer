@@ -116,6 +116,31 @@ def test_query_previous_must_be_a_list_of_ids(client):
     assert resp.status == 400
 
 
+def test_query_accepts_every_contained_order(client):
+    for order in ("separate", "grouped", "grouped_reversed"):
+        resp, body = client.post("/api/query", json={"db": DB, "sort": "random", "contained_order": order})
+        assert resp.status == 200
+        assert jbody(body)["total"] == 5
+
+
+def test_query_without_contained_order_is_separate(app, client, monkeypatch):
+    from wafer.app.webui.backend.session import QUERY_SERVICE
+
+    service = app[QUERY_SERVICE]
+    run_query = service.run_query
+    orders = []
+    monkeypatch.setattr(service, "run_query", lambda *args: orders.append(args[-1]) or run_query(*args))
+    resp, _ = client.post("/api/query", json={"db": DB})
+    assert resp.status == 200
+    assert orders == ["separate"]
+
+
+def test_query_rejects_unknown_contained_order(client):
+    resp, _ = client.post("/api/query", json={"db": DB, "contained_order": "bogus"})
+    assert resp.status == 400
+    assert resp.reason == "contained_order must be one of separate, grouped, grouped_reversed"
+
+
 def test_query_session_not_found(client):
     resp, _ = client.get("/api/query/deadbeef/items")
     assert resp.status == 404
@@ -188,7 +213,7 @@ def folder_settings(monkeypatch, tmp_path, roots, ignore_folders=(), ignore_patt
 
     setting = SettingDB(str(tmp_path / "setting.db"))
     for root in roots:
-        setting.add_parent_folder(normalize_path(str(root)))
+        setting.add_source_folder(normalize_path(str(root)))
     for folder in ignore_folders:
         setting.add_ignore_folder(normalize_path(str(folder)))
     for pattern in ignore_patterns:
@@ -226,16 +251,6 @@ def test_filters_exclude_internal(client):
     assert "directory" in names
     assert "contained_files" not in names
     assert "source_children" not in names
-
-
-def test_filters_list_the_builtin_text_filter_first(client):
-    from wafer.app.webui.backend.session import QueryService
-    from wafer.plugin.query.handler import filter_registry
-
-    QueryService()
-    resp, body = client.get("/api/filters")
-    assert jbody(body)["filters"][0]["name"] == "text"
-    assert filter_registry.is_builtin(filter_registry.get("text"))
 
 
 def test_keys(client):

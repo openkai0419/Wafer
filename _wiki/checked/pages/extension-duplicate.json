@@ -1,0 +1,8 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/duplicate/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/duplicate/duplicate.py": "7bcbc92909a05f24ac09be19f4ffaf4360db8096",
+  "extensions/duplicate/full_hash.py": "4b811e52ef025ac6ec4abda8a358241d28578ffe"
+ }
+}

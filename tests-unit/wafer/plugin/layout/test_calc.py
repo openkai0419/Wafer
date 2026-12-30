@@ -1,6 +1,8 @@
 import pytest
 from PySide6 import QtCore
+from wafer.plugin.layout import calc as calc_module
 from wafer.plugin.layout.calc import LayoutData
+from wafer.plugin.layout import BaseLayoutCalculator
 from wafer.builtins.layouts import MasonryLayoutCalculator
 
 
@@ -334,3 +336,28 @@ class TestSecondaryAxisFilter:
         visible = d.calculate_visible_indices(0, 200, s_start=0, s_end=200)
         assert 0 in visible
         assert 1 not in visible
+
+
+class FixedCountCalculator(BaseLayoutCalculator):
+    def __init__(self, total, shown):
+        super().__init__([1.0] * total, 10, 0, 100, 100)
+        self.shown = shown
+
+    def run(self):
+        self._emit([QtCore.QRect(0, i * 10, 10, 10) for i in range(self.shown)], self.shown * 10, True)
+
+
+def test_scroll_limit_warns_once_while_counts_stay_the_same(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(calc_module.AppLogger, "warning", staticmethod(lambda text, exc=None: warnings.append(text)))
+    monkeypatch.setattr(calc_module, "last_scroll_limit", None)
+    FixedCountCalculator(10, 10).run()
+    assert warnings == []
+    FixedCountCalculator(10, 4).run()
+    FixedCountCalculator(10, 4).run()
+    assert len(warnings) == 1
+    FixedCountCalculator(12, 4).run()
+    assert len(warnings) == 2
+    FixedCountCalculator(12, 12).run()
+    FixedCountCalculator(12, 4).run()
+    assert len(warnings) == 3

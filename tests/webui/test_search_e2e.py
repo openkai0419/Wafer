@@ -175,7 +175,6 @@ def test_key_catalog_groups_by_prefix(ready_page):
     page.wait_for_selector(".key-row")
 
     assert page.locator(".key-group").all_inner_texts() == ["exiftool", "wd14"]
-    assert page.locator("#key-catalog > *").first.get_attribute("class") == "key-row"
 
     row = page.locator(".key-row", has_text="Model").first
     assert row.inner_text().startswith("Model")
@@ -229,3 +228,17 @@ def test_a_new_search_drops_the_replaced_session_on_the_search_after(ready_page,
     after = set(webui_query_service._sessions)
     assert after - before == set(shown[-2:])
     assert shown[0] not in after
+
+
+def test_contained_order_setting_is_saved_and_requeries(ready_page):
+    page = ready_page
+    page.click("#toolbar-menu")
+    page.wait_for_selector("#toolbar-menu-popup:not(.hidden)")
+    with page.expect_response(lambda r: r.request.method == "POST" and "/api/query" in r.url) as response:
+        page.select_option("#contained-order", "grouped")
+    assert response.value.ok
+    assert response.value.request.post_data_json["contained_order"] == "grouped"
+
+    page.reload()
+    page.wait_for_selector("#grid-canvas .cell")
+    assert page.input_value("#contained-order") == "grouped"

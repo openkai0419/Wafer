@@ -153,7 +153,7 @@ def space_model(db_name: str, preset: Preset) -> SpaceModel | None:
             AppLogger.warning(f"[Mapping] Cannot read the space model of {db_name}; retrain from the Settings tab", exc=e)
             model = None
         if model is not None:
-            AppLogger.debug(f"[Mapping] Loaded space v{preset.version} of {db_name} ({len(model.paths)} files) in {time.perf_counter() - started:.1f}s")
+            AppLogger.info(f"[Mapping] Loaded space v{preset.version} of {db_name} ({len(model.paths)} files) in {time.perf_counter() - started:.1f}s")
         _model_cache.clear()
         _model_cache[db_name] = (key, model)
         return model
@@ -349,7 +349,7 @@ class SpaceModel:
             if preset is None:
                 raise ValueError("invalid preset in model")
             if preset.to_dict() != current.to_dict():
-                AppLogger.debug(f"[Mapping] The saved space model v{current.version} in {directory} was built from other settings; it will be retrained")
+                AppLogger.info(f"[Mapping] The saved space model v{current.version} in {directory} was built from other settings; it will be retrained")
                 return None
             with np.load(stem.with_suffix(".npz")) as arrays:
                 paths = decode_paths(arrays["paths"])

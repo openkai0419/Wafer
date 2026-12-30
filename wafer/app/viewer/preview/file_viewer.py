@@ -28,6 +28,8 @@ class ViewerBatch:
     plugin_name: str
     logical_path: str
     contexts: tuple[ViewerContext, ...]
+    window: tuple[str, ...] = ()
+    requested: int = 0
 
 
 def _format_meta(engine, path, dbpath):
@@ -119,6 +121,9 @@ class FileViewerController(QtCore.QObject):
         self._target_paths: tuple[str, ...] = ()
         self._target_render_path: str | None = None
         self._target_render_paths: tuple[str, ...] = ()
+        self._target_window: tuple[str, ...] = ()
+        self._target_requested = 0
+        self._meta_shown = False
         self._autoplay_active = False
         self._autoplay_interval = self._DEFAULT_AUTOPLAY_INTERVAL
         self._autoplay_loop = True
@@ -130,6 +135,7 @@ class FileViewerController(QtCore.QObject):
         self._register_states()
         self._connect_viewer_settings()
         self.model.pathChanged.connect(self._on_path_changed)
+        self.model.itemsChanged.connect(self._on_items_changed)
 
     def viewer_plugin(self, name: str):
         return viewer_resolver.registry.instance(name)
@@ -211,6 +217,8 @@ class FileViewerController(QtCore.QObject):
             self._loading_path = None
             self._pending_meta = None
             self._pending_content = None
+            self._meta_shown = False
+            self._target_window = ()
             self._set_target_contexts(())
             self.content_viewer.clear()
             self.meta_viewer.clear()
@@ -218,42 +226,62 @@ class FileViewerController(QtCore.QObject):
         self._loading_path = path
         self._pending_meta = None
         self._pending_content = None
+        self._meta_shown = False
         self._update_meta(path)
+        self._load_content(path)
+
+    @profiler.profile
+    def _on_items_changed(self):
+        path = self.model.path()
+        if not path or path != self._loading_path:
+            return
+        index = self.model.current_index()
+        window = self._target_window
+        expected = (path,) if index is None else tuple(self.model.paths[index : index + self._target_requested])
+        if window and expected == window:
+            return
         self._load_content(path)
 
     @profiler.profile
     def _load_content(self, path):
         cancel = self._content_cancel.renew()
+        self._pending_content = None
+        paths = self.model.paths
         current_index = self.model.current_index()
+        if current_index is None:
+            current_index = self.model.index_of_path(path)
         self._target_plugin = None
+        self._target_window = ()
         self._set_target_contexts((ViewerContext(path=path, source=self.model.source() or path, render_path=path),))
 
         @profiler.profile
         def resolve_task():
             if cancel.is_cancelled():
                 return
-            batch = self._resolve_viewer_batch(current_index, cancel=cancel)
+            batch = self._resolve_viewer_batch(paths, current_index, path, cancel=cancel)
             if cancel.is_cancelled():
                 return
-            self._dispatcher.invoke(lambda: self._on_content_ready(cancel, batch))
+            self._dispatcher.invoke(lambda: self._on_content_ready(cancel, paths, batch))
 
         self._dispatcher.post(resolve_task, cancel=cancel)
 
     @profiler.profile
-    def _on_content_ready(self, cancel, batch: ViewerBatch, content=None):
-        if cancel.is_cancelled():
+    def _on_content_ready(self, cancel, paths: list[str], batch: ViewerBatch, content=None):
+        if cancel.is_cancelled() or paths is not self.model.paths:
             return
         path = batch.logical_path
         if path != self._loading_path:
             return
         self._target_plugin = batch.plugin_name
         self._set_target_contexts(batch.contexts)
+        self._target_window = batch.window
+        self._target_requested = batch.requested
         self._pending_content = (batch, content)
         self._flush()
 
     @profiler.profile
     def _flush(self):
-        if self._pending_content is None or self._pending_meta is None:
+        if self._pending_content is None or (self._pending_meta is None and not self._meta_shown):
             return
         batch, _ = self._pending_content
         self._pending_content = None
@@ -264,7 +292,9 @@ class FileViewerController(QtCore.QObject):
         self._switch_to(target)
         if target:
             viewer_resolver.render(batch.contexts, plugin_name=target)
-        self.meta_viewer.set_data(meta)
+        if meta is not None:
+            self.meta_viewer.set_data(meta)
+            self._meta_shown = True
         self._arm_autoplay()
 
     def set_path(self, path: str | None):
@@ -291,21 +321,19 @@ class FileViewerController(QtCore.QObject):
         self._on_path_changed(path)
 
     @profiler.profile
-    def _resolve_viewer_batch(self, index: int | None, cancel=None) -> ViewerBatch:
-        path = self.model.path_at(index) or self.model.path()
-        start = int(index) if index is not None else self.model.index_of_path(path)
-        start = start if start is not None else 0
-        if path is None:
-            return ViewerBatch("", "", ())
+    def _resolve_viewer_batch(self, paths: list[str], index: int | None, path: str | None, cancel=None) -> ViewerBatch:
+        if index is None or not 0 <= index < len(paths):
+            if path is None:
+                return ViewerBatch("", "", ())
+            paths, index = [path], 0
+        path = paths[index]
         first_plan = viewer_resolver.resolve_plan(path)
         plugin_name = self._plugin_name(first_plan)
         contexts: list[ViewerContext] = []
-        display_count = self._display_count(plugin_name, start, cancel=cancel)
-        for offset in range(display_count):
+        requested = self._display_count(plugin_name, index, paths)
+        window = tuple(paths[index : index + requested])
+        for item_path in window:
             if cancel is not None and cancel.is_cancelled():
-                break
-            item_path = self.model.path_at(start + offset)
-            if item_path is None:
                 break
             plan = viewer_resolver.resolve_plan(item_path)
             if not self._same_viewer(plugin_name, plan):
@@ -313,7 +341,7 @@ class FileViewerController(QtCore.QObject):
             contexts.append(self._viewer_context(plan))
         if not contexts:
             contexts.append(self._viewer_context(first_plan))
-        return ViewerBatch(plugin_name, first_plan.path, tuple(contexts))
+        return ViewerBatch(plugin_name, first_plan.path, tuple(contexts), window, requested)
 
     def _viewer_context(self, plan: RenderPlan) -> ViewerContext:
         return ViewerContext(
@@ -322,17 +350,14 @@ class FileViewerController(QtCore.QObject):
             render_path=plan.resolved_path,
         )
 
-    def _display_count(self, plugin_name: str, index: int | None, cancel=None) -> int:
-        if index is None:
-            return 1
+    def _display_count(self, plugin_name: str, index: int, paths: list[str]) -> int:
         try:
             plugin = viewer_resolver.registry.instance(plugin_name) if plugin_name else None
-            count = plugin.display_count(int(index), self.model.paths) if isinstance(plugin, _MultiWidgetViewerPlugin) else 1
+            count = plugin.display_count(index, paths) if isinstance(plugin, _MultiWidgetViewerPlugin) else 1
         except Exception as exc:
             AppLogger.warning("Viewer display count failed; falling back to single item", exc=exc)
             count = 1
-        remaining = max(1, self.model.count() - int(index))
-        return max(1, min(int(count), remaining))
+        return max(1, int(count))
 
     def _same_viewer(self, plugin_name: str, plan: RenderPlan) -> bool:
         return bool(plugin_name) and isinstance(plan.handler, _WidgetViewerPlugin) and plugin_name == plan.handler.NAME
@@ -346,15 +371,18 @@ class FileViewerController(QtCore.QObject):
 
     @profiler.profile
     def navigate_next(self, step: int = 1, loop: bool = False, by_display_count: bool = False, origin: str = "command") -> str | None:
-        if self.model.count() <= 0:
-            return None
-        return self.model.move_current_next(step=self._navigation_step(step, by_display_count), loop=bool(loop))
+        return self._navigate(self._navigation_step(step, by_display_count), bool(loop))
 
     @profiler.profile
     def navigate_prev(self, step: int = 1, loop: bool = False, by_display_count: bool = False, origin: str = "command") -> str | None:
+        return self._navigate(-self._navigation_step(step, by_display_count), bool(loop))
+
+    def _navigate(self, offset: int, loop: bool) -> str | None:
         if self.model.count() <= 0:
             return None
-        return self.model.move_current_prev(step=self._navigation_step(step, by_display_count), loop=bool(loop))
+        if self.file_list_provider is not None:
+            return self.file_list_provider.navigate(offset, loop)
+        return self.model.move_current_by(offset, loop)
 
     def reload_meta(self):
         path = self.model.path()

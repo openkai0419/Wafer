@@ -107,17 +107,22 @@ def test_dragging_a_dock_out_keeps_the_mouse_until_release(qtbot, window):
     window.splitDockWidget(left, right, Qt.Horizontal)
     qtbot.waitUntil(left.isVisible)
     title = QtCore.QPoint(left.width() // 2, 8)
-    outside = left.mapToGlobal(title) + QtCore.QPoint(40, 30)
+    # Drop beside the main window: a drop over it may dock the panel again.
+    frame = window.frameGeometry()
+    beside = frame.right() + 60 if frame.right() + 200 < window.screen().availableGeometry().right() else frame.left() - 200
+    outside = QtCore.QPoint(beside, left.mapToGlobal(title).y())
 
     QTest.mousePress(left, Qt.LeftButton, Qt.NoModifier, title)
-    QTest.mouseMove(left, left.mapFromGlobal(outside))
-    qtbot.waitUntil(left.isFloating)
-    qtbot.wait(100)
+    try:
+        QTest.mouseMove(left, left.mapFromGlobal(outside))
+        qtbot.waitUntil(left.isFloating)
+        qtbot.wait(100)
 
-    assert _os_mouse_capture() == int(left.winId())
-    assert not _has_window_buttons(left)
-
-    QTest.mouseRelease(left, Qt.LeftButton, Qt.NoModifier, left.mapFromGlobal(outside))
+        assert _os_mouse_capture() == int(left.winId())
+        assert not _has_window_buttons(left)
+    finally:
+        # A dock left mid-drag corrupts the heap when the next test runs.
+        QTest.mouseRelease(left, Qt.LeftButton, Qt.NoModifier, left.mapFromGlobal(outside))
     qtbot.waitUntil(lambda: _has_window_buttons(left))
     assert left.isFloating() and left.isVisible()
 

@@ -1,4 +1,5 @@
 import os
+from collections.abc import Iterable
 
 from PySide6 import QtWidgets, QtCore, QtGui
 from ...qt.common.dpi import dpix
@@ -12,14 +13,17 @@ from ...core.common.paths import (
 )
 from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
-from ...core.db.setting_db import SettingDB
+from ...core.db.setting_db import FolderLists, SettingDB, read_folder_settings
 from ...core.db.db_utils import delete_database_files
-from ..commands.database import create_database, database_name_problem
+from ..commands.database import create_database, database_name_problem, delete_database
 from ...qt.widgets.dialogs import ConfirmDialog, InputDialog
-from ...qt.common.dispatcher import Dispatcher
+from ...qt.common.dispatcher import CancelSlot, Dispatcher
 from ...qt.common.icon_engine import themed_icon
 from ...qt.common.thread import utility_pool
 from ...plugin.panel.base import BasePanelPlugin
+from ...qt.commands.binding.instance_registry import InstanceRegistry
+
+_EMPTY = FolderLists([], [], [])
 
 
 def _scrollable(widget: QtWidgets.QWidget) -> QtWidgets.QScrollArea:
@@ -109,15 +113,24 @@ def _build_stylesheet() -> str:
     """
 
 
+def _file_id(path: str) -> int | None:
+    """Tells a file from another made later under the same name; None when there is no file to read."""
+    try:
+        return os.stat(path).st_ino
+    except OSError:
+        return None
+
+
 class DatabaseManagerWidget(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setStyleSheet(_build_stylesheet())
 
-        self._dispatcher = Dispatcher(utility_pool)
-        self._initial_paths: dict[str, tuple[list[str], list[str], list[str]]] = {}
+        self._dispatcher = Dispatcher(utility_pool, parent=self)
+        self._reread_slot = CancelSlot()
+        self._saved_lists: dict[str, FolderLists] = {}
         self._did_auto_select_current_db = False
-        self._deleted_db_names: set[str] = set()
+        self._deleted_file_ids: dict[str, int | None] = {}  # by database deleted here; the file may not be gone yet
 
         self._db_list = QtWidgets.QListWidget()
         self._db_list.setMinimumHeight(dpix(60))
@@ -197,24 +210,43 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         layout.setSpacing(p)
         layout.addWidget(self._tabs, 1)
 
-        self._refresh_db_list()
         self._snapshot_all()
+        self._refresh_db_list()
 
     def showEvent(self, event):
         super().showEvent(event)
         if not self._did_auto_select_current_db:
             self._did_auto_select_current_db = True
             self._select_current_db()
+        self._reread()  # hidden, the panel lives on: the Folder Tree may have added or ignored folders since
+
+    def _reread(self):
+        """Reads the databases in the background, then shows what changed; edits not saved stay as they are."""
+        cancel = self._reread_slot.renew()
+
+        def task():
+            paths = {name: read_folder_settings(setting_db_path(name)) for name in list_setting_db_names()}
+            self._dispatcher.invoke(lambda: cancel.is_cancelled() or self._show_reread(paths))
+
+        self._dispatcher.post(task, cancel=cancel)
+
+    def _show_reread(self, paths: dict[str, FolderLists]):
+        paths = {name: paths[name] for name in self._names_to_show(paths)}
+        if self.has_changes() or paths == self._saved_lists:
+            return
+        self._saved_lists = paths
+        self._detail_widget.reset(paths)
+        self._fill_db_list(list(paths))
 
     def _select_current_db(self):
-        name = getattr(self.window(), "database_name", None)
+        name = getattr(InstanceRegistry.instance().get_host_window(), "database_name", None)
         if not name:
             return
         items = self._db_list.findItems(name, QtCore.Qt.MatchExactly)
         if items:
             self._db_list.setCurrentItem(items[0])
 
-    def _save_ui_state(self) -> dict:
+    def save_state(self) -> dict:
         state = {}
         for key, splitter in [
             ("paths_splitter", self._paths_splitter),
@@ -226,7 +258,7 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
                 state[key] = sizes
         return state
 
-    def _restore_ui_state(self, state: dict):
+    def restore_state(self, state: dict):
         if "paths_splitter" in state:
             self._paths_splitter.setSizes(state["paths_splitter"])
         if "detail_splitter" in state:
@@ -235,21 +267,19 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             self._data_tab.splitter.setSizes(state["data_splitter"])
 
     def _snapshot_all(self):
-        self._initial_paths.clear()
-        for i in range(self._db_list.count()):
-            name = self._db_list.item(i).text()
-            sdb = SettingDB(setting_db_path(name))
-            self._initial_paths[name] = (
-                list(sdb.get_all_parent_folders()),
-                list(sdb.get_all_ignore_folders()),
-                list(sdb.get_all_ignore_patterns()),
-            )
+        self._saved_lists = {name: SettingDB(setting_db_path(name)).get_all_folder_settings() for name in list_setting_db_names()}
+
+    def _names_to_show(self, db_names: Iterable[str]) -> list[str]:
+        """`db_names` but the ones deleted here, unless a new file was made under the name."""
+        return [n for n in db_names if n not in self._deleted_file_ids or _file_id(setting_db_path(n)) not in (None, self._deleted_file_ids[n])]
 
     def _refresh_db_list(self):
+        self._fill_db_list(self._names_to_show(list_setting_db_names()))
+
+    def _fill_db_list(self, names: list[str]):
         current = self._db_list.currentItem()
         current_name = current.text() if current else None
         self._db_list.clear()
-        names = [name for name in list_setting_db_names() if name not in self._deleted_db_names]
         for name in names:
             self._db_list.addItem(name)
         if current_name and current_name in names:
@@ -263,7 +293,13 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
         if not name:
             self._detail_stack.setCurrentWidget(self._empty_label)
             return
-        self._detail_widget.load(name)
+        if name not in list_setting_db_names():
+            self._detail_stack.setCurrentWidget(self._empty_label)
+            QtCore.QTimer.singleShot(0, self, self._drop_deleted_elsewhere)  # the list is still handling the selection
+            return
+        if not self._detail_widget.has_loaded(name):
+            self._saved_lists[name] = read_folder_settings(setting_db_path(name))
+        self._detail_widget.load(name, self._saved_lists[name])
         self._detail_stack.setCurrentWidget(self._detail_widget)
 
     def _add_database(self):
@@ -284,13 +320,13 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
             create_database(text)
 
             def _on_done():
-                self._deleted_db_names.discard(text)
+                self._deleted_file_ids.pop(text, None)
                 self._refresh_db_list()
-                self._initial_paths[text] = ([], [], [])
+                self._saved_lists[text] = _EMPTY
                 items = self._db_list.findItems(text, QtCore.Qt.MatchExactly)
                 if items:
                     self._db_list.setCurrentItem(items[0])
-                AppLogger.info(f"[DatabaseManager] Created database: {text}")
+                self._reread()  # one begun before the database was made does not know it
 
             self._dispatcher.invoke(_on_done)
 
@@ -315,8 +351,8 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
 
         node = InstanceRegistry.instance().resolve_node()
         if node:
-            node.send_reliable("db.delete", db_name, dst="indexer", db=db_name)
-            self._forget_database(db_name)
+            delete_database(node, db_name)
+            self._on_deleted_here(db_name)
             return
 
         def _remove_db_files():
@@ -327,47 +363,56 @@ class DatabaseManagerWidget(QtWidgets.QWidget):
 
     def _on_files_deleted(self, db_name: str, deleted: bool):
         if deleted:
-            self._forget_database(db_name)
+            AppLogger.info(f"[Database] Deleted {db_name}")
+            self._on_deleted_here(db_name)
             return
-        AppLogger.warning(f"[DatabaseManager] Could not delete database {db_name}. Close the apps using it and try again.")
-        Notifier.warning(t("Could not delete database {name}", name=db_name), source=self)
+        Notifier.warning(t("Could not delete database {name}", name=db_name), source=self, detail="Close the apps using it and try again.")
         self._refresh_db_list()
 
-    def _forget_database(self, db_name: str):
-        self._deleted_db_names.add(db_name)
-        self._initial_paths.pop(db_name, None)
-        self._detail_widget.forget(db_name)
-        AppLogger.info(f"[DatabaseManager] Deleted database: {db_name}")
+    def _on_deleted_here(self, db_name: str):
+        self._deleted_file_ids[db_name] = _file_id(setting_db_path(db_name))
+        self._drop_databases([db_name])
+
+    def _drop_databases(self, db_names: list[str]):
+        for name in db_names:
+            self._saved_lists.pop(name, None)
+            self._detail_widget.forget(name)
         self._refresh_db_list()
+
+    def _drop_deleted_elsewhere(self):
+        deleted = sorted(set(self._saved_lists) - set(list_setting_db_names()))
+        if deleted:
+            self._drop_databases(deleted)
+            Notifier.warning(t("Database no longer exists"), source=self, detail=", ".join(deleted))
 
     def has_changes(self) -> bool:
-        return self._detail_widget.has_changes(self._initial_paths)
+        return self._detail_widget.has_changes(self._saved_lists)
 
     def _on_save(self):
         if not self.has_changes():
             Notifier.info(t("No changes to save"))
             return
-        changed = self._detail_widget.commit(self._initial_paths)
-        AppLogger.info(f"[DatabaseManager] Saved path changes for: {sorted(changed)}")
+        self._drop_deleted_elsewhere()
+        if not self.has_changes():
+            self._reread()
+            return
+        changed = self._detail_widget.commit(self._saved_lists)
+        self._saved_lists.update(changed)
         from ...qt.commands.binding.instance_registry import InstanceRegistry
 
         node = InstanceRegistry.instance().resolve_node()
         if node and changed:
             node.send("rescan", coalesce=True)
-        self._snapshot_all()
-        self._detail_widget.reset(self._initial_paths)
-        current = self._db_list.currentItem()
-        if current:
-            self._detail_widget.load(current.text())
-        Notifier.info(f"Database settings saved ({len(changed)} changed)")
+        self._reread()
+        Notifier.info(f"Database settings saved ({len(changed)} changed)", source=self, detail=", ".join(sorted(changed)))
 
     def _on_revert(self):
         if not self.has_changes():
             return
-        self._detail_widget.reset(self._initial_paths)
+        self._detail_widget.reset(self._saved_lists)
         current = self._db_list.currentItem()
         if current:
-            self._detail_widget.load(current.text())
+            self._detail_widget.load(current.text(), self._saved_lists[current.text()])
 
     def _apply_data_actions(self, actions: list[tuple[str, str, bool, bool]]):
         from ...core.db.recollect import Recollect
@@ -385,7 +430,7 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._db_name = None
-        self._buffers: dict[str, tuple[list[str], list[str], list[str]]] = {}
+        self._buffers: dict[str, FolderLists] = {}
 
         self._source_list = QtWidgets.QListWidget()
         self._source_list.setMinimumHeight(dpix(50))
@@ -483,17 +528,16 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
             sources = [self._source_list.item(i).text() for i in range(self._source_list.count())]
             ignores = [self._ignore_list.item(i).text() for i in range(self._ignore_list.count())]
             ignore_patterns = [self._ignore_pattern_list.item(i).text() for i in range(self._ignore_pattern_list.count())]
-            self._buffers[self._db_name] = (sources, ignores, ignore_patterns)
+            self._buffers[self._db_name] = FolderLists(sources, ignores, ignore_patterns)
 
-    def load(self, db_name: str):
+    def has_loaded(self, db_name: str) -> bool:
+        return db_name in self._buffers
+
+    def load(self, db_name: str, saved: FolderLists):
+        """Shows the lists of the database: as they were left here, else as `saved`."""
         self._save_current_to_buffer()
         self._db_name = db_name
-        if db_name in self._buffers:
-            sources, ignores, ignore_patterns = self._buffers[db_name]
-        else:
-            sdb = SettingDB(setting_db_path(db_name))
-            sources, ignores, ignore_patterns = sdb.get_all_folder_settings()
-            self._buffers[db_name] = (sources, ignores, ignore_patterns)
+        sources, ignores, ignore_patterns = self._buffers.setdefault(db_name, saved)
         self._source_list.clear()
         for path in sources:
             self._source_list.addItem(path)
@@ -509,43 +553,28 @@ class _DatabaseDetailWidget(QtWidgets.QWidget):
         if self._db_name == db_name:
             self._db_name = None
 
-    def has_changes(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]) -> bool:
+    def has_changes(self, saved: dict[str, FolderLists]) -> bool:
         self._save_current_to_buffer()
-        for name, (buf_src, buf_ign, buf_ign_patterns) in self._buffers.items():
-            initial = initial_paths.get(name, ([], [], []))
-            if buf_src != initial[0] or buf_ign != initial[1] or buf_ign_patterns != initial[2]:
-                return True
-        return False
+        return any(shown != saved.get(name, _EMPTY) for name, shown in self._buffers.items())
 
-    def commit(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]) -> list[str]:
+    def commit(self, saved: dict[str, FolderLists]) -> dict[str, FolderLists]:
+        """Writes what was changed since `saved`; returns the lists of each database written."""
         self._save_current_to_buffer()
-        existing = set(list_setting_db_names())
-        changed = []
-        for name, (buf_src, buf_ign, buf_ign_patterns) in self._buffers.items():
-            initial = initial_paths.get(name, ([], [], []))
-            if name not in existing:
-                AppLogger.warning(f"[DatabaseManager] Skipped saving paths for {name}: the database no longer exists")
-                continue
-            if buf_src == initial[0] and buf_ign == initial[1] and buf_ign_patterns == initial[2]:
+        changed = {}
+        for name, shown in self._buffers.items():
+            before = saved.get(name, _EMPTY)
+            if shown == before:
                 continue
             sdb = SettingDB(setting_db_path(name))
-            if buf_src != initial[0]:
-                sdb.sync_parent_folders(buf_src)
-            if buf_ign != initial[1]:
-                sdb.sync_ignore_folders(buf_ign)
-            if buf_ign_patterns != initial[2]:
-                sdb.sync_ignore_patterns(buf_ign_patterns)
-            changed.append(name)
+            sdb.apply_source_folder_changes(before.source_folders, shown.source_folders)
+            sdb.apply_ignore_folder_changes(before.ignore_folders, shown.ignore_folders)
+            sdb.apply_ignore_pattern_changes(before.ignore_patterns, shown.ignore_patterns)
+            changed[name] = shown
         return changed
 
-    def revert(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]):
-        self._buffers.clear()
-        for name, (sources, ignores, ignore_patterns) in initial_paths.items():
-            self._buffers[name] = (list(sources), list(ignores), list(ignore_patterns))
-
-    def reset(self, initial_paths: dict[str, tuple[list[str], list[str], list[str]]]):
+    def reset(self, saved: dict[str, FolderLists]):
         self._db_name = None
-        self.revert(initial_paths)
+        self._buffers = dict(saved)
 
     @staticmethod
     def _add_unique_item(list_widget: QtWidgets.QListWidget, value: str):
@@ -675,32 +704,5 @@ class DatabaseManagerPlugin(BasePanelPlugin):
     STANDALONE_AVAILABLE = True
     STANDALONE_SIZE = (500, 700)
 
-    def __init__(self):
-        self._widget_ref: DatabaseManagerWidget | None = None
-        self._cached_state: dict = {}
-
-    def save_ui_state(self):
-        w = self._widget_ref
-        if w is not None:
-            try:
-                return w._save_ui_state()
-            except RuntimeError as e:
-                AppLogger.warning("[DatabaseManager] save_state failed", exc=e)
-        return dict(self._cached_state)
-
-    def restore_ui_state(self, state):
-        self._cached_state = state
-        w = self._widget_ref
-        if w is not None:
-            try:
-                w._restore_ui_state(state)
-            except RuntimeError as e:
-                AppLogger.warning("[DatabaseManager] restore_state failed", exc=e)
-
     def create_widget(self):
-        w = DatabaseManagerWidget()
-        self._widget_ref = w
-        w.destroyed.connect(lambda: setattr(self, "_widget_ref", None))
-        if self._cached_state:
-            w._restore_ui_state(self._cached_state)
-        return w
+        return self.keep_ui_state(DatabaseManagerWidget())

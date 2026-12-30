@@ -218,7 +218,7 @@ class MetaViewerWidget(QtWidgets.QWidget):
         key = self._dedupe_full_key(dlg.key(), existing_keys)
         if not key:
             return
-        rid = TagEditService.instance().submit(
+        TagEditService.instance().submit(
             [self._current_path],
             [(key, dlg.value(), dlg.locked())],
             [],
@@ -227,9 +227,6 @@ class MetaViewerWidget(QtWidgets.QWidget):
             file_hash=self._current_file_hash if scope == "tag" else None,
             target_id=self._current_path if scope == "meta_info" else None,
         )
-        if rid is None:
-            return
-        AppLogger.debug(f"[MetaViewer] add submitted scope={scope} key={key}")
 
     @staticmethod
     def _dedupe_full_key(key: str, used: set[str]) -> str:

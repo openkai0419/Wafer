@@ -1,0 +1,9 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/panel/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/plugin/panel/base.py": "e7288ca0fe5089f7f6b502322f06df27468b5cca",
+  "wafer/plugin/panel/collector_preview.py": "fc52a71aa6eaced99d42edd90ced7b2a3d87aace",
+  "wafer/plugin/panel/handler.py": "bd2c3f3166e0e52d2b4f27f3fd9926b205d33cdb"
+ }
+}

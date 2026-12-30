@@ -1,51 +1,59 @@
 from __future__ import annotations
 
 import argparse
+import locale
 import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from scripts.worktree import remove_links  # noqa: E402
+
 VENV_PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 SUMMARY_PATH = ROOT / "tests" / "test_summary.txt"
 LOG_DIR = ROOT / ".temp" / "test_logs"
+PYTEST_TEMP = ROOT / ".temp" / "pytest"
 
 LAYERS: dict[str, dict] = {
     "unit": {
         "paths": ["tests-unit/"],
         "label": "Layer 1: Unit Tests",
         "maxfail": 20,
-        "timeout": 900,
+        "idle_timeout": 300,
     },
     "smoke": {
         "paths": ["tests/smoke/", "tests/integration/"],
         "label": "Layer 2: Smoke / Integration",
         "maxfail": 10,
+        "idle_timeout": 300,
     },
     "webui": {
         "paths": ["tests/webui/"],
         "label": "Layer 3: WebUI E2E (Playwright)",
         "maxfail": 10,
-        "timeout": 900,
+        "idle_timeout": 300,
     },
     "benchmark": {
         "paths": ["tests/benchmark/"],
         "label": "Layer 4: Benchmark",
         "maxfail": 5,
         "extra_args": ["-m", "benchmark", "--timeout=0"],
-        "timeout": 3600,
+        "idle_timeout": 3600,
     },
     "setup": {
         "paths": ["tests/smoke/test_extension_install.py", "tests/smoke/test_extension_verify.py"],
         "label": "Layer 5: Extension Setup",
         "maxfail": 5,
         "extra_args": ["-m", "setup", "--run-setup"],
-        "timeout": 7800,
+        "idle_timeout": 7800,
     },
 }
 
@@ -68,6 +76,7 @@ class LayerResult:
     categories: dict[str, dict[str, int]] = field(default_factory=dict)
     failed_nodes: list[str] = field(default_factory=list)
     error_nodes: list[str] = field(default_factory=list)
+    cleanup_error: str = ""
 
 
 def parse_summary(path: Path) -> dict:
@@ -170,6 +179,50 @@ def _print_progress(stdout: str):
             print(line)
 
 
+def run_until_silent(cmd: list[str], *, cwd: Path, env: dict[str, str], idle_timeout: float) -> subprocess.CompletedProcess:
+    """Run cmd to the end, killing it once neither stdout nor stderr has written anything for idle_timeout seconds.
+
+    A hang that pytest-timeout cannot break (a deadlock on the GIL) goes silent, while a slow run keeps printing a mark per test.
+    Raises subprocess.TimeoutExpired with what was written up to the kill.
+    """
+    proc = subprocess.Popen(cmd, cwd=cwd, env={**env, "PYTHONUNBUFFERED": "1"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    written: dict[str, list[bytes]] = {"stdout": [], "stderr": []}
+    last_output = time.monotonic()
+
+    def drain(stream, chunks: list[bytes]):
+        nonlocal last_output
+        while chunk := stream.read1(65536):
+            chunks.append(chunk)
+            last_output = time.monotonic()
+
+    readers = [threading.Thread(target=drain, args=(getattr(proc, name), chunks), daemon=True) for name, chunks in written.items()]
+    for reader in readers:
+        reader.start()
+
+    stalled = False
+    while True:
+        remaining = last_output + idle_timeout - time.monotonic()
+        if remaining <= 0:
+            proc.kill()
+            proc.wait()
+            stalled = True
+            break
+        try:
+            proc.wait(timeout=remaining)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+
+    # A grandchild that inherited the pipes can keep them open after the child is gone.
+    for reader in readers:
+        reader.join(timeout=10)
+    encoding = locale.getpreferredencoding(False)
+    stdout, stderr = (b"".join(written[name]).decode(encoding, errors="replace") for name in ("stdout", "stderr"))
+    if stalled:
+        raise subprocess.TimeoutExpired(cmd, idle_timeout, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
 def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) -> LayerResult:
     result = LayerResult(name=name, label=cfg["label"])
     temp_dir = ROOT / ".temp"
@@ -207,17 +260,9 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
     print(f"{'=' * 60}\n")
 
     t0 = time.time()
-    layer_timeout = cfg.get("timeout", 600)
+    idle_timeout = cfg["idle_timeout"]
     try:
-        proc = subprocess.run(
-            cmd,
-            cwd=ROOT,
-            env=env,
-            timeout=layer_timeout,
-            capture_output=True,
-            text=True,
-            errors="replace",
-        )
+        proc = run_until_silent(cmd, cwd=ROOT, env=env, idle_timeout=idle_timeout)
         result.exit_code = proc.returncode
 
         log_stdout.write_text(proc.stdout, encoding="utf-8")
@@ -236,19 +281,25 @@ def run_layer(name: str, cfg: dict, extra_pytest_args: list[str] | None = None) 
                 print()
 
     except subprocess.TimeoutExpired as e:
-        print(f"\n  !! {name} TIMED OUT ({layer_timeout}s limit) !!")
+        print(f"\n  !! {name} STALLED (no output for {idle_timeout}s) !!")
         result.exit_code = -1
         result.crashed = True
         if e.stdout:
-            log_stdout.write_text(e.stdout if isinstance(e.stdout, str) else e.stdout.decode("utf-8", errors="replace"), encoding="utf-8")
+            log_stdout.write_text(e.stdout, encoding="utf-8")
         if e.stderr:
-            log_stderr.write_text(e.stderr if isinstance(e.stderr, str) else e.stderr.decode("utf-8", errors="replace"), encoding="utf-8")
+            log_stderr.write_text(e.stderr, encoding="utf-8")
     except Exception as exc:
         print(f"\n  !! {name} LAUNCH FAILED: {exc} !!")
         result.exit_code = -1
         result.crashed = True
     finally:
         result.duration = time.time() - t0
+        try:
+            if PYTEST_TEMP.is_dir():
+                remove_links(PYTEST_TEMP)
+        except OSError as error:
+            result.cleanup_error = f"could not remove the links under {PYTEST_TEMP}: {error}"
+            print(f"\n  !! {name} CLEANUP FAILED: {result.cleanup_error} !!")
 
         if summary_path.exists() and summary_path.stat().st_size > 0:
             parsed = parse_summary(summary_path)
@@ -290,10 +341,11 @@ def write_combined_summary(results: list[LayerResult], total_elapsed: float):
         if r.crashed:
             crashed_layers.append(r.name)
 
+    cleanup_failures = [f"{r.name}: {r.cleanup_error}" for r in results if r.cleanup_error]
     total = sum(total_counts.values())
     minutes, seconds = divmod(total_elapsed, 60)
 
-    has_failure = total_counts["failed"] > 0 or total_counts["error"] > 0 or crashed_layers
+    has_failure = total_counts["failed"] > 0 or total_counts["error"] > 0 or crashed_layers or cleanup_failures
     exit_status = 1 if has_failure else 0
 
     SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -325,6 +377,11 @@ def write_combined_summary(results: list[LayerResult], total_elapsed: float):
             f.write("\n--- CRASHED LAYERS ---\n")
             for name in crashed_layers:
                 f.write(f"  {name}: process crashed or produced no summary\n")
+
+        if cleanup_failures:
+            f.write("\n--- CLEANUP FAILED ---\n")
+            for line in cleanup_failures:
+                f.write(f"  {line}\n")
 
         if all_failed:
             f.write("\n--- FAILED ---\n")
@@ -370,8 +427,11 @@ def print_final_report(results: list[LayerResult], total_elapsed: float):
 
     if crashed:
         print(f"\n  \033[91m!! CRASHED: {', '.join(crashed)}\033[0m")
+    cleanup_failures = [r for r in results if r.cleanup_error]
+    for r in cleanup_failures:
+        print(f"\n  \033[91m!! CLEANUP FAILED: {r.name}: {r.cleanup_error}\033[0m")
 
-    total_fail = total_counts["failed"] + total_counts["error"] + len(crashed)
+    total_fail = total_counts["failed"] + total_counts["error"] + len(crashed) + len(cleanup_failures)
     if total_fail == 0:
         print(f"\n  \033[92mAll {total_counts['passed']} tests passed.\033[0m")
     else:
@@ -443,14 +503,14 @@ def main():
         r = run_layer(name, cfg, extra_pytest_args=extra if extra else None)
         results.append(r)
 
-        if args.stop_on_layer_fail and (r.crashed or r.counts.get("failed", 0) or r.counts.get("error", 0)):
+        if args.stop_on_layer_fail and (r.crashed or r.cleanup_error or r.counts.get("failed", 0) or r.counts.get("error", 0)):
             stop = True
 
     total_elapsed = time.time() - t0
     write_combined_summary(results, total_elapsed)
     print_final_report(results, total_elapsed)
 
-    has_failure = any((not r.skipped and (r.crashed or r.counts.get("failed", 0) or r.counts.get("error", 0))) for r in results)
+    has_failure = any((not r.skipped and (r.crashed or r.cleanup_error or r.counts.get("failed", 0) or r.counts.get("error", 0))) for r in results)
     sys.exit(1 if has_failure else 0)
 
 

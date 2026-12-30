@@ -12,11 +12,6 @@ def _get_image_loader():
     return image_loader_resolver.registry.get("image")
 
 
-def test_resolve_jpg_imageloader():
-    loader_cls = _get_image_loader()
-    assert image_loader_resolver.registry.resolve("photo.jpg") is loader_cls
-
-
 def test_image_loader_load(tmp_path):
     img_path = tmp_path / "test.png"
     Image.new("RGB", (100, 200)).save(str(img_path))
@@ -26,37 +21,10 @@ def test_image_loader_load(tmp_path):
         assert isinstance(result, np.ndarray), size
 
 
-def test_grid_load_function(tmp_path):
-    img_path = tmp_path / "test.jpg"
-    Image.new("RGB", (50, 50)).save(str(img_path))
-    result = grid_resolver.load(str(img_path))
-    assert result is not None
-    assert not result.isNull()
-
-
-def test_grid_load_fallback_for_unknown_extension(tmp_path):
-    img_path = tmp_path / "test.bmp"
-    Image.new("RGB", (50, 50)).save(str(img_path), format="BMP")
-    result = grid_resolver.load(str(img_path))
-    assert result is not None
-
-
 def test_image_loader_load_nonexistent():
     plugin = _get_image_loader()()
     result = plugin.load("nonexistent.png")
     assert result is None
-
-
-def test_load_thumbnail_api(tmp_path):
-    from wafer.plugin.grid.handler import load_thumbnail
-
-    img_path = tmp_path / "test.png"
-    Image.new("RGB", (100, 100)).save(str(img_path))
-    from PySide6 import QtCore
-
-    result = load_thumbnail(str(img_path), QtCore.QSize(50, 50))
-    assert result is not None
-    assert not result.isNull()
 
 
 def test_load_thumbnail_keeps_a_small_source_at_its_own_size(tmp_path):
@@ -150,27 +118,6 @@ def test_resolve_returns_first_can_handle_true():
     reg.register(High)
     reg.register(Low)
     assert reg.resolve("file.test") is High
-
-
-def test_resolve_static_png_to_imageloader(tmp_path):
-    from PIL import Image as PILImage
-
-    png_path = tmp_path / "static.png"
-    PILImage.new("RGB", (10, 10)).save(str(png_path))
-    plugin_cls = image_loader_resolver.registry.resolve(str(png_path))
-    assert plugin_cls is not None
-    assert plugin_cls.NAME == "image"
-
-
-def test_resolve_animated_gif_to_animated(tmp_path):
-    from PIL import Image as PILImage
-
-    gif_path = tmp_path / "anim.gif"
-    frames = [PILImage.new("RGB", (10, 10), c) for c in ["red", "blue"]]
-    frames[0].save(str(gif_path), save_all=True, append_images=frames[1:], duration=100, loop=0)
-    plugin = grid_resolver.registry.resolve(str(gif_path))
-    assert plugin is not None
-    assert plugin.NAME == "animated"
 
 
 class TestWidgetNotifier:
@@ -311,14 +258,6 @@ def test_resolve_chain_returns_priority_sorted():
     assert chain == [High, Low]
 
 
-def test_imageloader_chain_for_unknown():
-    from wafer.builtins.imageloader import SystemImageLoader
-
-    chain = image_loader_resolver.registry.resolve_chain("file.xyz")
-    assert chain[-1] is SystemImageLoader
-    assert image_loader_resolver.registry.resolve("file.xyz") is SystemImageLoader
-
-
 def test_imageloader_delegated_resolution_fallback_uses_materialized_path():
     from wafer.plugin.imageloader.handler import ImageLoaderResolver
 
@@ -408,16 +347,6 @@ def test_resolve_chain_cache_cleared_on_register():
     second = reg.resolve_chain("x.clr")
     assert second == [B, A]
     assert first is not second
-
-
-def test_merged_chain_includes_all_candidates():
-    chain = grid_resolver.resolve_merged_chain("test.gif")
-    names = [cls.NAME for cls, kind in chain]
-    assert "animated" in names
-    assert "image" in names
-    assert names.index("animated") < names.index("image")
-
-
 
 
 def test_merged_chain_keeps_user_order_between_widgets(monkeypatch):

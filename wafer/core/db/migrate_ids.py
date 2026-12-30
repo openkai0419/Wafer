@@ -131,7 +131,7 @@ def _migration_lock():
         try:
             stack.enter_context(file_lock(lock_path, timeout=0))
         except TimeoutError:
-            AppLogger.debug("[DB] Waiting for another database to finish migrating to integer ids")
+            AppLogger.info("[DB] Waiting for another database to finish migrating to integer ids")
             stack.enter_context(file_lock(lock_path, timeout=LOCK_TIMEOUT_SECONDS))
         yield
 

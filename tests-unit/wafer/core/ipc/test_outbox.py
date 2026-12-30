@@ -247,7 +247,7 @@ class TestOutboxStore:
                     cleanup_dead_outbox_files()
                 assert os.path.exists(db_path)
 
-    def test_cleanup_deletes_a_file_that_is_not_a_database(self):
+    def test_cleanup_deletes_a_file_that_is_not_a_database_and_warns(self, app_logs):
         with tempfile.TemporaryDirectory() as tmp:
             with patch("wafer.core.ipc.outbox._OUTBOX_DIR", tmp):
                 db_path = os.path.join(tmp, "viewer-99999.db")
@@ -256,6 +256,7 @@ class TestOutboxStore:
                 with patch("wafer.core.ipc.outbox.owner_alive", return_value=False):
                     cleanup_dead_outbox_files()
                 assert not os.path.exists(db_path)
+        assert [level for level, text in app_logs if "viewer-99999" in text] == ["warning"]
 
     def test_cleanup_empty_files_keeps_alive_pid(self):
         with tempfile.TemporaryDirectory() as tmp:

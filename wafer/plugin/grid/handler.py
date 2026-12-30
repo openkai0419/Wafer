@@ -3,6 +3,7 @@ from PySide6 import QtCore, QtGui
 from ...core.files.render_target import RenderPlan, ResolveContext, SURFACE_GRID
 from ...core.logs import AppLogger
 from ...core.profiling import profiler
+from ...qt.common.image import suffix_reader
 from ..registry import FilePluginRegistry
 from ..imageloader.base import BaseImageLoader
 from .base import WidgetGridPlugin
@@ -57,8 +58,11 @@ class GridResolver:
     def load(self, path: str, size: QtCore.QSize | None = None, *, enlarge: bool = True) -> QtGui.QImage | None:
         from ..imageloader.handler import image_loader_resolver
 
-        if not enlarge and size is not None and _source_fits(path, size):
-            return image_loader_resolver.load_qimage(path)
+        if not enlarge and size is not None and _decode_unscaled(path, size):
+            qimage = image_loader_resolver.load_qimage(path)
+            if qimage is not None and (qimage.width() > size.width() or qimage.height() > size.height()):
+                qimage = qimage.scaled(size, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            return qimage
         int_size = max(size.width(), size.height()) if size is not None else self.thumbnail_size
         qimage = image_loader_resolver.load_qimage(path, int_size)
         if qimage is None or qimage.isNull():
@@ -68,14 +72,19 @@ class GridResolver:
         return qimage
 
 
-def _source_fits(path: str, size: QtCore.QSize) -> bool:
+def _decode_unscaled(path: str, size: QtCore.QSize) -> bool:
+    """True when the source fits in size, or when Qt has a plugin for the suffix but cannot read the
+    header (the content does not match the suffix): then only the decoded image knows its size."""
     from ..imageloader.handler import image_loader_resolver
 
     plan = image_loader_resolver.resolve_plan(path)
     if plan is None:
         return False
-    source = QtGui.QImageReader(plan.resolved_path).size()
-    return source.isValid() and source.width() <= size.width() and source.height() <= size.height()
+    reader = suffix_reader(plan.resolved_path)
+    source = reader.size()
+    if not source.isValid():
+        return reader.error() != QtGui.QImageReader.ImageReaderError.UnsupportedFormatError
+    return source.width() <= size.width() and source.height() <= size.height()
 
 
 grid_resolver = GridResolver()

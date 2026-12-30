@@ -1,0 +1,11 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/ffmpeg/THIRD_PARTY_LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+  "extensions/ffmpeg/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/ffmpeg/_downloader.py": "7ef253dfbb38827ba8a28f4bc15a625250e90e97",
+  "extensions/ffmpeg/collector.py": "254bd0f36f3dabb04408856859936c68f4d09f9b",
+  "extensions/ffmpeg/parser.py": "c48dfd916d8b3b412a536b5ed79146358bb0271b",
+  "extensions/ffmpeg/requirements.txt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+ }
+}

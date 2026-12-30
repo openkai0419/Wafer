@@ -34,6 +34,13 @@ class DebugAgent(QtCore.QObject):
             "widget_tree": qt_inspect.widget_tree,
             "get_property": qt_inspect.get_property,
             "list_commands": qt_inspect.list_commands,
+            "list_panels": qt_inspect.list_panels,
+            "list_menus": qt_inspect.list_menus,
+            "list_plugins": qt_inspect.list_plugins,
+            "show_not_installed": qt_inspect.show_not_installed,
+            "rescan_extensions": qt_inspect.rescan_extensions,
+            "answer_folder_dialog": qt_inspect.answer_folder_dialog,
+            "folder_dialog_asked": qt_inspect.folder_dialog_asked,
             "run_command": qt_inspect.run_command,
             "modal_state": qt_inspect.modal_state,
             "modal_input": qt_inspect.modal_input,
@@ -43,6 +50,7 @@ class DebugAgent(QtCore.QObject):
             "key": qt_inspect.key,
             "mouse": qt_inspect.mouse,
             "wheel": qt_inspect.wheel,
+            "tray_menu": qt_inspect.tray_menu,
         }
         app = QtWidgets.QApplication.instance()
         self._focused_at: float | None = time.monotonic() if app.focusWindow() is not None else None

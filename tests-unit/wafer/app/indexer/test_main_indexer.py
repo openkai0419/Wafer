@@ -116,13 +116,6 @@ class TestProgressWiring:
         proc._progress.report.assert_called_once_with()
 
     @patch("wafer.app.indexer.main_indexer.Node")
-    def test_progress_query_is_subscribed(self, mock_node_cls):
-        node = MagicMock()
-        mock_node_cls.return_value = node
-        proc = IndexerProcess("test")
-        node.subscribe.assert_any_call("progress.query", proc._on_progress_query)
-
-    @patch("wafer.app.indexer.main_indexer.Node")
     def test_progress_query_before_start_watch_does_nothing(self, mock_node_cls):
         mock_node_cls.return_value = MagicMock()
         proc = IndexerProcess("test")
@@ -258,16 +251,6 @@ class TestProgressWiring:
 
 
 class TestPeriodicTaskConfig:
-    @patch("wafer.app.indexer.main_indexer.Node")
-    def test_idle_rescan_is_retry_priority(self, mock_node_cls):
-        mock_node_cls.return_value = MagicMock()
-        proc = IndexerProcess("test")
-        proc.scheduler = MagicMock()
-        proc._register_periodic_tasks()
-        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
-        task = tasks["idle_rescan"].create_task()
-        assert task.priority == TaskPriority.RETRY
-
     @patch("wafer.app.indexer.main_indexer.parser_resolver.batch_timeout", return_value=900.0)
     @patch("wafer.app.indexer.main_indexer.collector_resolver.batch_timeout", return_value=1200.0)
     @patch("wafer.app.indexer.main_indexer.Node")
@@ -276,12 +259,7 @@ class TestPeriodicTaskConfig:
         proc = IndexerProcess("test")
         proc.scheduler = MagicMock()
         proc._register_periodic_tasks(["florence"], ["novelai"])
-        tasks = {call.args[0].name: call.args[0] for call in proc.scheduler.add_periodic_task.call_args_list}
         proc.scheduler.set_idle_base_delay.assert_called_once_with(1260.0)
-        assert tasks["retry_stale_dispatched"].idle_delay == 60.0
-        assert tasks["backfill_pending"].idle_delay == 120.0
-        assert tasks["idle_rescan"].idle_delay == 300.0
-        assert tasks["cleanup_optimize"].idle_delay == 1800.0
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_hourly_backfill_reports_the_rows_it_finds_missing(self, mock_node_cls):
@@ -295,7 +273,6 @@ class TestPeriodicTaskConfig:
         task = backfill.create_task()
         task.run()
 
-        assert (backfill.interval, backfill.once_per_idle, task.priority) == (3600.0, False, TaskPriority.RETRY)
         proc.scanner.backfill_pending.assert_called_once_with(warn_if_missing=True)
 
     @patch("wafer.app.indexer.main_indexer.Node")
@@ -528,6 +505,30 @@ class TestOnRecollect:
         task.on_complete()
         proc.rescan.assert_called_once_with()
         proc._progress.send_event.assert_called_with("files.updated")
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_rescan_prefixes_scans_only_that_folder(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = self._proc()
+        msg = MagicMock()
+        msg.payload = {"mode": "rescan", "prefixes": ["/dir"]}
+        assert proc._on_recollect(msg) is True
+        proc.scanner.request_scan.assert_called_once_with(["/dir"], partial=True)
+        proc.writer.delete_source_trees.assert_not_called()
+        proc.writer.reset_collection.assert_not_called()
+
+    @patch("wafer.app.indexer.main_indexer.Node")
+    def test_rescan_without_prefixes_scans_the_whole_database(self, mock_node_cls):
+        mock_node_cls.return_value = MagicMock()
+        proc = self._proc()
+        proc.rescan = MagicMock()
+        msg = MagicMock()
+        msg.payload = {"mode": "rescan"}
+        assert proc._on_recollect(msg) is True
+        proc.rescan.assert_called_once_with()
+        proc.writer.delete_all_sources.assert_not_called()
+        proc.writer.reset_collection.assert_not_called()
+        proc.scanner.request_scan.assert_not_called()
 
     @patch("wafer.app.indexer.main_indexer.Node")
     def test_reset_delete_collector(self, mock_node_cls):

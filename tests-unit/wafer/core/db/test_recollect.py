@@ -32,6 +32,19 @@ def test_forget_payload(monkeypatch):
     )
 
 
+def test_rescan_payload(monkeypatch):
+    node = _node(monkeypatch)
+    Recollect.rescan(db_scope=["db1"], prefixes=["/dir"])
+    node.send_reliable.assert_called_once_with("recollect", {"mode": "rescan", "prefixes": ["/dir"]}, dst="indexer", db="db1")
+
+
+def test_rescan_all_databases_is_rescan_all(monkeypatch):
+    node = _node(monkeypatch)
+    assert Recollect.rescan() == 1
+    node.send.assert_called_once_with("rescan", coalesce=True)
+    node.send_reliable.assert_not_called()
+
+
 def test_no_node_returns_zero(monkeypatch):
     monkeypatch.setattr(InstanceRegistry.instance(), "resolve_node", lambda: None)
     assert Recollect.reset(db_scope=["db1"]) == 0

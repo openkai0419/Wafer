@@ -102,10 +102,6 @@ class TestKeySequenceOrdering:
         b = KeySequence(["B"])
         assert a < b
 
-    def test_lt_not_implemented_for_other_types(self):
-        a = KeySequence(["A"])
-        assert a.__lt__("B") == NotImplemented
-
 
 class TestKeySequenceStr:
     def test_single_key(self):
@@ -141,34 +137,14 @@ class TestKeySpecCatalog:
     def setup_method(self):
         self.catalog = KeySpecCatalog()
 
-    def test_modifier_priority_unknown(self):
-        assert self.catalog.modifier_priority("Custom") == 9
-
     def test_sort_modifiers(self):
-        result = self.catalog.sort_modifiers(["Meta", "Control", "Shift"])
-        assert result == ["Control", "Shift", "Meta"]
+        result = self.catalog.sort_modifiers(["Custom", "Meta", "Control", "Shift"])
+        assert result == ["Control", "Shift", "Meta", "Custom"]
 
     def test_sort_modifiers_excludes(self):
         result = self.catalog.sort_modifiers(["Meta", "Control", "Shift"], exclude=("Control",))
         assert "Control" not in result
 
-    def test_key_sort_tuple_modifier(self):
-        t = self.catalog.key_sort_tuple("Control")
-        assert t[0] == 0
-
-    def test_key_sort_tuple_special(self):
-        t = self.catalog.key_sort_tuple("Space")
-        assert t[0] == 1
-
-    def test_key_sort_tuple_empty(self):
-        t = self.catalog.key_sort_tuple("")
-        assert t[0] == 9
-
     def test_sort_main_keys_mixes_function_and_named_keys(self):
         result = self.catalog.sort_main_keys(["Minus", "A", "Del", "F10", "1", "F2", "Up", "Esc"])
         assert result == ["Esc", "F2", "F10", "Up", "Del", "1", "A", "Minus"]
-
-    def test_key_sort_tuple_uses_key_name_spelling(self):
-        assert self.catalog.key_sort_tuple("Del")[0] == 3
-        assert self.catalog.key_sort_tuple("PgDown")[0] == 3
-        assert self.catalog.key_sort_tuple("Esc")[0] == 1

@@ -1,0 +1,6 @@
+{
+ "reason": "変わったのは Open WebUI Browser だけで、このページのコマンドは変わらない",
+ "files": {
+  "wafer/builtins/commands/window.py": "47ed75caced85a76dda96ff067480beaa9529054"
+ }
+}

@@ -131,13 +131,13 @@ def _modal_identity(state: dict | None) -> tuple[Any, Any] | None:
     return (state.get("id"), state.get("title")) if state else None
 
 
-def _busy_reasons(fast_answers: int, main_thread_ms: float | None, index: profile_setup.IndexState, expected: int) -> list[str]:
+def _busy_reasons(fast_answers: int, main_thread_ms: float | None, index: profile_setup.IndexState | None, expected: int) -> list[str]:
     reasons = []
     if main_thread_ms is None:
         reasons.append(f"main thread did not answer within {CALL_TIMEOUT:g}s")
     elif fast_answers < IDLE_FAST_ANSWERS:
         reasons.append(f"main thread answered in {main_thread_ms:.0f} ms (needs < {IDLE_MAIN_THREAD_MS:.0f} ms twice in a row)")
-    if not index.is_complete(expected):
+    if index is not None and not index.is_complete(expected):
         reasons.append(_index_reason(index, expected))
     return reasons
 
@@ -168,13 +168,19 @@ class DebugSession:
                 self.profile = self.launched_at = None
             profile_setup.stop_profile(profile)
             profile_setup.ensure_profile(path, fresh=fresh, on_progress=report)
-            launched_at = time.time()
-            pid = profile_setup.launch_process(path, profile)
-            with self._lock:
-                self.profile, self.checkout, self.launched_at = profile, path, launched_at
-            viewer = self._wait_for_viewer(profile, LAUNCH_TIMEOUT)
+            started = self.start(path, profile)
+        return {**started, "progress": progress}
+
+    def start(self, checkout: Path, profile: str) -> dict:
+        """Starts an already prepared profile from `checkout` and waits until its Viewer answers."""
+        launched_at = time.time()
+        pid = profile_setup.launch_process(checkout, profile)
+        with self._lock:
+            self._close_node()
+            self.profile, self.checkout, self.launched_at = profile, Path(checkout), launched_at
+        viewer = self._wait_for_viewer(profile, LAUNCH_TIMEOUT)
         AppLogger.info(f"[debug-mcp] {profile} is up ({viewer})")
-        return {"profile": profile, "checkout": str(path), "pid": pid, "viewer": viewer, "processes": self._processes(profile), "progress": progress}
+        return {"profile": profile, "checkout": str(checkout), "pid": pid, "viewer": viewer, "processes": self._processes(profile)}
 
     def stop(self) -> dict:
         with self._lock:
@@ -229,12 +235,13 @@ class DebugSession:
                 return {**started, "modal": None}
             time.sleep(POLL_SECONDS)
 
-    def wait_idle(self, timeout: float, target: str | None) -> dict:
+    def wait_idle(self, timeout: float, target: str | None, database: str | None = profile_setup.SAMPLE_DB_NAME) -> dict:
+        """Waits until the main thread answers at once and every file of `database` is indexed and collected (None: no database)."""
         profile, _ = self._running()
         self._require_running(profile)
         started = time.monotonic()
         deadline = started + timeout
-        expected = self._sample_scope_count(profile)
+        expected = 0 if database is None else self._sample_scope_count(profile, database)
         fast_answers = 0
         while True:
             remaining = max(deadline - time.monotonic(), POLL_SECONDS)
@@ -244,8 +251,8 @@ class DebugSession:
                 idle = None
             main_thread_ms = None if idle is None else float(idle["main_thread_ms"])
             fast_answers = fast_answers + 1 if main_thread_ms is not None and main_thread_ms < IDLE_MAIN_THREAD_MS else 0
-            index = profile_setup.sample_index_state(profile)
-            if fast_answers >= IDLE_FAST_ANSWERS and index.is_complete(expected):
+            index = None if database is None else profile_setup.sample_index_state(profile, database)
+            if fast_answers >= IDLE_FAST_ANSWERS and (index is None or index.is_complete(expected)):
                 return {"idle": True, "modal": idle["modal"], "waited": round(time.monotonic() - started, 1)}
             if time.monotonic() >= deadline:
                 raise DebugError(f"Still busy after {timeout:g}s: {'; '.join(_busy_reasons(fast_answers, main_thread_ms, index, expected))}")
@@ -296,9 +303,9 @@ class DebugSession:
             raise DebugError(f"{op} failed: {payload.get('error') or 'the agent sent no result'}")
         return payload.get("result")
 
-    def _sample_scope_count(self, profile: str) -> int:
+    def _sample_scope_count(self, profile: str, database: str) -> int:
         try:
-            return profile_setup.sample_scope_count(profile)
+            return profile_setup.sample_scope_count(profile, database)
         except (FileNotFoundError, profile_setup.SampleUnavailable) as e:
             raise DebugError(f"Cannot tell whether {profile} finished indexing: {e}") from e
 
@@ -398,7 +405,10 @@ def _as_text(result: Any) -> str:
 
 
 TARGET_HELP = 'target is a process from status ("viewer:<pid>", "tray:<pid>", "webui:<pid>"); the Viewer that last had focus when omitted.'
-WIDGET_HELP = "widget is an objectName or the visible text of a widget."
+WIDGET_HELP = (
+    "widget is, tried in this order, an objectName, a panel name (as in the Panel menu, e.g. 'Folder Tree'), "
+    "a Qt class name (as widget_tree shows it) or the visible text of a widget."
+)
 
 SERVER_INSTRUCTIONS = (
     "Drives a debug Wafer that runs on sample data only. Call launch(checkout=<path of the main checkout or a .claude/worktrees/<task>>) first; "
@@ -483,7 +493,7 @@ def build_server(session: DebugSession) -> MCPServer:
     def run_command(id: str, args: dict | None = None, target: str | None = None) -> Any:
         return session.run_command(id, args, target)
 
-    @tool(f"Title, labels, fields and buttons of the open modal dialog or popup (null when none). {TARGET_HELP}")
+    @tool(f"Title (a menu's: the item that opens it), labels, fields and buttons of the open popup, such as a menu over a dialog, else of the modal dialog (null when none). {TARGET_HELP}")
     def modal_state(target: str | None = None) -> Any:
         return agent("modal_state", target)
 
@@ -503,12 +513,12 @@ def build_server(session: DebugSession) -> MCPServer:
     def type_text(widget: str, text: str, target: str | None = None) -> Any:
         return agent("type_text", target, target=widget, text=text)
 
-    @tool(f"Send a key sequence such as Ctrl+A to a widget (the focused one when omitted); runs after the reply. {WIDGET_HELP} {TARGET_HELP}")
+    @tool(f"Send a key sequence such as Ctrl+A to a widget (when omitted, the focused one inside the open popup or modal, else the popup or modal itself); runs after the reply. {WIDGET_HELP} {TARGET_HELP}")
     def key(sequence: str, widget: str | None = None, target: str | None = None) -> Any:
         return agent("key", target, target=widget, sequence=sequence)
 
     @tool(
-        "Mouse input on a widget, sent like a user's: kind click/double/press/release/move, button left/right/middle, "
+        "Mouse input on a widget, sent like a user's: kind click/double/press/release/move, button left/right/middle/x1/x2 (x1 back, x2 forward), "
         "x and y inside the widget (its center when omitted), modifiers like 'Ctrl+Shift'. It reaches the child under the point, "
         "so a window title and x, y reach a widget without an objectName. After a press, move and release go to the pressed child "
         "until the release, so a drag works across calls. A right click also opens the context menu; "

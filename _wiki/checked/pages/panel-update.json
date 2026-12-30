@@ -1,0 +1,13 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/builtins/updater/commands.py": "3f0b63b2aba673551badd58d3d47b4827ecb2b50",
+  "wafer/builtins/updater/plan.py": "fa70e171badb02fbd62adfec5457eb3466a41d35",
+  "wafer/builtins/updater/service.py": "7fec8ebafbe8402c4748024b88bd85f01180ad78",
+  "wafer/builtins/updater/stage.py": "79afdf4fd9233e3d92425736a42bc50441df2a03",
+  "wafer/builtins/updater/startup.py": "28b38ee5681e98dc41231cdfa858c26f7dc1b086",
+  "wafer/builtins/updater/state.py": "aeab271b9c3ca7531d36808308dcffd65e3da672",
+  "wafer/builtins/updater/versioning.py": "bb7b44f14779f85934ae7b013396069d4907ed99",
+  "wafer/builtins/updater/widget.py": "4d1f52e57d56a5d2f37b5b5e42cb432210defda7"
+ }
+}

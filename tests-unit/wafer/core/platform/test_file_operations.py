@@ -10,7 +10,6 @@ from wafer.core.common.paths import is_staging_file
 from wafer.core.common.virtual_paths import build_virtual_path
 
 
-
 def _answers(*, folder="merge", files=None, default="overwrite"):
     files = files or {}
 
@@ -23,7 +22,7 @@ def _answers(*, folder="merge", files=None, default="overwrite"):
 
 
 def test_pasting_a_file_onto_itself_keeps_it_and_saves_a_copy(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "a.txt"
     src.write_text("x", encoding="utf-8")
@@ -34,8 +33,6 @@ def test_pasting_a_file_onto_itself_keeps_it_and_saves_a_copy(tmp_path):
         is_dir=False,
         action="copy",
         dst_default=Path(src),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {})
@@ -73,8 +70,6 @@ def test_file_executor_rejects_virtual_source(tmp_path):
         is_dir=False,
         action="copy",
         dst_default=dst,
-        conflict=False,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {0: PasteDecision(mode="create")})
@@ -96,8 +91,6 @@ def test_file_executor_rename_same_path_creates_copy(tmp_path):
         is_dir=False,
         action="copy",
         dst_default=Path(src),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor().execute_plans([item], {0: PasteDecision(mode="rename")})
@@ -125,8 +118,6 @@ def test_file_executor_overwrite_replaces_existing_file(tmp_path):
         is_dir=False,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {0: PasteDecision(mode="create")})
@@ -148,8 +139,6 @@ def test_file_executor_copy_dir_subpath_is_skipped(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=False,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {0: PasteDecision(mode="create")})
@@ -212,10 +201,13 @@ def test_delete_to_trash_retries_one_by_one_and_continues_after_a_locked_file(tm
         os.remove(paths)
 
     _fake_send2trash(monkeypatch, send)
+    infos = []
+    monkeypatch.setattr("wafer.core.platform.file_operations.AppLogger.info", infos.append)
     results = delete_to_trash([str(f) for f in files])
 
     assert [r.status for r in results] == ["ok", "error", "ok", "ok"]
     assert [f.exists() for f in files] == [False, True, False, False]
+    assert len(infos) == 1 and "3" in infos[0] and "1" in infos[0]
 
 
 def test_delete_to_trash_folder_failure_keeps_folder(tmp_path, monkeypatch):
@@ -257,7 +249,7 @@ def test_keeping_both_folders_numbers_the_whole_dotted_name(tmp_path, action):
     dst_dir = tmp_path / "dst"
     (dst_dir / "2024.01.01").mkdir(parents=True)
 
-    item = PastePlanItem(index=0, src=src, is_dir=True, action=action, dst_default=dst_dir / src.name, conflict=True, suggested_dst=None)
+    item = PastePlanItem(index=0, src=src, is_dir=True, action=action, dst_default=dst_dir / src.name)
     res = FileExecutor(ask_conflict=lambda conflict: "rename").execute_plans([item], {})
 
     assert res[0].status == "ok"
@@ -267,7 +259,6 @@ def test_keeping_both_folders_numbers_the_whole_dotted_name(tmp_path, action):
 
 def test_file_executor_copy_dir_rename_on_conflict(tmp_path):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
-    from wafer.core.platform.path_utils import unique_path
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -286,8 +277,6 @@ def test_file_executor_copy_dir_rename_on_conflict(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst_default),
-        conflict=True,
-        suggested_dst=Path(unique_path(dst_dir, src.name)),
     )
 
     res = FileExecutor().execute_plans([item], {0: PasteDecision(mode="rename")})
@@ -315,8 +304,6 @@ def test_a_folder_pasted_onto_a_same_named_folder_is_merged(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {0: PasteDecision(mode="create")})
@@ -326,7 +313,7 @@ def test_a_folder_pasted_onto_a_same_named_folder_is_merged(tmp_path):
 
 
 def test_file_executor_merge_dir_overwrite_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -348,8 +335,6 @@ def test_file_executor_merge_dir_overwrite_child(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {})
@@ -359,7 +344,7 @@ def test_file_executor_merge_dir_overwrite_child(tmp_path):
 
 
 def test_file_executor_merge_dir_skip_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -377,8 +362,6 @@ def test_file_executor_merge_dir_skip_child(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers(files={"a.txt": "skip"})).execute_plans([item], {})
@@ -387,7 +370,7 @@ def test_file_executor_merge_dir_skip_child(tmp_path):
 
 
 def test_file_executor_merge_dir_rename_child(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -405,8 +388,6 @@ def test_file_executor_merge_dir_rename_child(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers(files={"a.txt": "rename"})).execute_plans([item], {})
@@ -418,7 +399,7 @@ def test_file_executor_merge_dir_rename_child(tmp_path):
 
 
 def test_file_executor_merge_adds_new_files(tmp_path):
-    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
     src = tmp_path / "folder"
     src.mkdir()
@@ -436,8 +417,6 @@ def test_file_executor_merge_adds_new_files(tmp_path):
         is_dir=True,
         action="copy",
         dst_default=Path(dst),
-        conflict=True,
-        suggested_dst=None,
     )
 
     res = FileExecutor(ask_conflict=_answers()).execute_plans([item], {})
@@ -460,6 +439,26 @@ def test_execute_item_case_rename(tmp_path):
     assert actual[0].read_text(encoding="utf-8") == "content"
 
 
+def test_a_failed_case_only_rename_is_logged(tmp_path, monkeypatch):
+    from wafer.core.logs import AppLogger
+    from wafer.core.platform.file_operations import FileExecutor, PasteDecision, PastePlanItem
+
+    src = tmp_path / "hello.txt"
+    src.write_text("content", encoding="utf-8")
+    warnings = []
+    monkeypatch.setattr(AppLogger, "warning", lambda msg, *a, **kw: warnings.append(msg))
+
+    def refuse(self, target):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="cut", dst_default=tmp_path / "Hello.txt")
+    res = FileExecutor(ask_conflict=_answers()).execute_one(plan, PasteDecision(mode="create"))
+
+    assert res.status == "error"
+    assert len(warnings) == 1 and str(src) in warnings[0]
+
+
 def test_execute_item_same_path_cut_noop(tmp_path):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision
 
@@ -475,7 +474,7 @@ def test_execute_item_same_path_cut_noop(tmp_path):
 def _overwrite_plan(src, dst):
     from wafer.core.platform.file_operations import PastePlanItem
 
-    return PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst, conflict=True, suggested_dst=None)
+    return PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst)
 
 
 def test_overwrite_cancelled_before_copy_keeps_the_old_file(tmp_path):
@@ -656,6 +655,46 @@ def test_create_saves_under_a_new_name_when_the_destination_appeared(tmp_path):
     assert Path(res.dst).read_text(encoding="utf-8") == "new"
 
 
+def test_no_decision_pastes_and_keeps_an_existing_file(tmp_path):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src" / "a.txt"
+    src.parent.mkdir()
+    src.write_text("data", encoding="utf-8")
+    dst = tmp_path / "a.txt"
+    dst.write_text("existing", encoding="utf-8")
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=dst)
+
+    res = FileExecutor().execute_plans([plan], decisions={})
+
+    assert res[0].status == "ok"
+    assert dst.read_text(encoding="utf-8") == "existing"
+    assert Path(res[0].dst).read_text(encoding="utf-8") == "data"
+
+
+def test_a_nested_merge_conflict_is_asked_where_it_is_found(tmp_path):
+    from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
+
+    src = tmp_path / "src_dir"
+    dst = tmp_path / "dst_dir"
+    (src / "sub").mkdir(parents=True)
+    (dst / "sub").mkdir(parents=True)
+    (src / "sub" / "nested.txt").write_text("src", encoding="utf-8")
+    (dst / "sub" / "nested.txt").write_text("dst", encoding="utf-8")
+    asked = []
+
+    def ask(conflict):
+        asked.append(conflict)
+        return "merge" if conflict.folders else "skip"
+
+    plan = PastePlanItem(index=0, src=src, is_dir=True, action="copy", dst_default=dst)
+    res = FileExecutor(ask_conflict=ask).execute_plans([plan], {})
+
+    assert res[0].status == "ok"
+    assert [(c.dst, c.in_merge, c.selected_item) for c in asked if not c.folders] == [(dst / "sub" / "nested.txt", True, False)]
+    assert (dst / "sub" / "nested.txt").read_text(encoding="utf-8") == "dst"
+
+
 def test_create_never_merges_into_a_folder_that_appeared(tmp_path):
     from wafer.core.platform.file_operations import FileExecutor, PasteDecision
 
@@ -717,7 +756,7 @@ def _remote_plan(tmp_path, source, *, binary=False):
 
     dst = tmp_path / "image.png"
     item = ParsedItem(source=source, name=dst.name, is_binary=binary, mime_type="" if binary else "url")
-    return DropPlanItem(index=0, src=None, name=dst.name, is_dir=False, action="copy", dst_default=dst, conflict=dst.exists(), suggested_dst=None, parsed_item=item)
+    return DropPlanItem(index=0, src=None, name=dst.name, is_dir=False, action="copy", dst_default=dst, parsed_item=item)
 
 
 def test_remote_overwrite_keeps_the_old_file_when_the_download_fails(tmp_path, monkeypatch):
@@ -982,7 +1021,7 @@ def test_paste_into_scratch_is_allowed_in_profile(debug_profile):
     src = sample / "a.txt"
     src.write_text("x", encoding="utf-8")
     dst = scratch / "a.txt"
-    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=dst, conflict=False, suggested_dst=None)
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=dst)
     results = FileExecutor(ask_conflict=_answers()).execute_plans([plan], {0: PasteDecision(mode="create")})
     assert results[0].status == "ok"
     assert dst.read_text(encoding="utf-8") == "x"
@@ -995,9 +1034,9 @@ def test_paste_outside_scratch_is_refused_in_profile(debug_profile, tmp_path):
     src = scratch / "a.txt"
     src.write_text("x", encoding="utf-8")
     copy_dst = sample / "copied.txt"
-    cut_plan = PastePlanItem(index=1, src=sample / "b.txt", is_dir=False, action="cut", dst_default=scratch / "b.txt", conflict=False, suggested_dst=None)
+    cut_plan = PastePlanItem(index=1, src=sample / "b.txt", is_dir=False, action="cut", dst_default=scratch / "b.txt")
     (sample / "b.txt").write_text("y", encoding="utf-8")
-    copy_plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=copy_dst, conflict=False, suggested_dst=None)
+    copy_plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=copy_dst)
     results = FileExecutor(ask_conflict=_answers()).execute_plans([copy_plan, cut_plan], {0: PasteDecision(mode="create"), 1: PasteDecision(mode="create")})
     assert [r.status for r in results] == ["error", "error"]
     assert not copy_dst.exists()
@@ -1009,7 +1048,7 @@ def test_file_operations_unchanged_without_profile(tmp_path):
 
     src = tmp_path / "a.txt"
     src.write_text("x", encoding="utf-8")
-    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=tmp_path / "b.txt", conflict=False, suggested_dst=None)
+    plan = PastePlanItem(index=0, src=src, is_dir=False, action="copy", dst_default=tmp_path / "b.txt")
     assert FileExecutor(ask_conflict=_answers()).execute_plans([plan], {0: PasteDecision(mode="create")})[0].status == "ok"
 
 

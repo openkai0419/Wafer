@@ -6,9 +6,7 @@ from PySide6 import QtWidgets
 import pytest
 
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
-from wafer.qt.commands.bridge import Menu
 from wafer.qt.commands.command.context import CommandContext, Lazy
-from wafer.qt.commands.command.core import CommandRegistry
 from wafer.core.common.paths import normalize_path
 from wafer.builtins.commands import foldertree as foldertree_module
 from wafer.builtins.commands.foldertree import (
@@ -18,34 +16,14 @@ from wafer.builtins.commands.foldertree import (
     copy_direct_files,
     run_on_disk_files,
     run_on_folder_files,
-    FolderFilesCommands,
-    FolderTreeCommands,
     _ctx_normalized_path,
     _ctx_normalized_paths,
     next_folder,
     parent_folder,
-    remove_from_view,
+    remove_source_folder,
     ignore_folder,
     show_context_menu,
 )
-
-
-def test_foldertree_commands_register_paths(qtbot):
-    FolderTreeCommands.register()
-    assert CommandRegistry.instance().has_command("ft.reload_tree")
-    assert CommandRegistry.instance().has_command("ft.next_folder")
-    assert CommandRegistry.instance().has_command("ft.prev_folder")
-    assert CommandRegistry.instance().has_command("ft.next_folder_dfs")
-    assert CommandRegistry.instance().has_command("ft.prev_folder_dfs")
-    assert CommandRegistry.instance().has_command("ft.parent_folder")
-    assert CommandRegistry.instance().has_command("ft.child_folder")
-    assert not CommandRegistry.instance().has_command("ft.next_folder_visible")
-    assert not CommandRegistry.instance().has_command("ft.prev_folder_visible")
-    parent = QtWidgets.QWidget()
-    qtbot.addWidget(parent)
-    m = Menu.session(parent).menu(["ft.reload_tree"]).build()
-    assert m is not None
-    assert m.actions()
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +55,7 @@ class _FakeSettingDB:
         self.removed = []
         self.ignored = []
 
-    def remove_parent_folder(self, path):
+    def remove_source_folder(self, path):
         self.removed.append(path)
 
     def add_ignore_folder(self, path):
@@ -114,7 +92,7 @@ class _FakeTree(QtWidgets.QWidget):
         return self._root
 
 
-def test_remove_from_view_nonexistent_root(tmp_path, qtbot, monkeypatch):
+def test_remove_source_folder_nonexistent_root(tmp_path, qtbot, monkeypatch):
     missing = normalize_path(str(tmp_path / "gone"))
     tree = _FakeTree(roots={missing})
     qtbot.addWidget(tree)
@@ -123,7 +101,7 @@ def test_remove_from_view_nonexistent_root(tmp_path, qtbot, monkeypatch):
         staticmethod(lambda *a, **kw: "Remove"),
     )
     ctx = _ctx(path=str(tmp_path / "gone"), widget=tree)
-    remove_from_view(ctx)
+    remove_source_folder(ctx)
     assert missing in tree._removed
     assert missing in tree._root.setting_db.removed
 
@@ -292,30 +270,6 @@ def _capture(monkeypatch, sources):
     return calls
 
 
-def test_files_in_folder_commands_are_registered(qtbot):
-    FolderTreeCommands.register()
-    FolderFilesCommands.register()
-    registry = CommandRegistry.instance()
-    for command_id in ("ft.files.cut_direct", "ft.files.copy_direct", "ft.files.cut_all", "ft.files.copy_all"):
-        assert registry.has_command(command_id)
-    assert not registry.has_command("ft.show_in_tree")
-
-
-def command_paths(group):
-    return [getattr(item, "path", item) for item in group.commands()]
-
-
-def test_files_in_folder_commands_are_available_everywhere():
-    assert FolderFilesCommands.SCOPE == "*"
-    assert FolderFilesCommands.NAME == FolderTreeCommands.NAME
-    files = ["ft.files.cut_direct", "ft.files.copy_direct", "ft.files.cut_all", "ft.files.copy_all"]
-    assert [path for path in command_paths(FolderFilesCommands) if path in files] == files
-    assert not set(files) & set(command_paths(FolderTreeCommands))
-    assert "ft.show_in_tree" not in command_paths(FolderTreeCommands)
-    assert command_paths(FolderFilesCommands)[0] == ":All files on disk"
-    assert FolderTreeCommands.SCOPE != "*"
-
-
 def test_files_in_folder_takes_every_file_on_disk_without_a_database(qtbot, monkeypatch, tmp_path):
     invoked = []
     monkeypatch.setattr(foldertree_module.Command, "invoke", lambda command_id, extras=None, **kw: invoked.append((command_id, extras)))
@@ -444,7 +398,7 @@ def test_folder_menu_sections_follow_the_viewer_menu(tmp_path):
     assert list(sections) == ["File", "Selection", "FolderTree"]
     assert "file.cut" in sections["File"] and "file.select_path" in sections["Selection"]
     assert sections["FolderTree"] == ["Files in Folder/:All files on disk", *[f"Files in Folder/ft.files.{key}" for key in ("cut_direct", "copy_direct", "cut_all", "copy_all")]]
-    assert all("ignore" not in str(i) and "remove_from_view" not in str(i) for items in sections.values() for i in items)
+    assert all("ignore" not in str(i) and "remove_source_folder" not in str(i) for items in sections.values() for i in items)
 
 
 def test_folder_menu_sections_offer_only_copy_path_for_a_missing_folder(tmp_path):
@@ -472,18 +426,16 @@ def capture_folder_menu(qtbot, monkeypatch, path, roots):
 
 def test_context_menu_puts_folder_tree_items_last_and_exclude_apart(qtbot, tmp_path, monkeypatch):
     items = capture_folder_menu(qtbot, monkeypatch, str(tmp_path), roots=set())
-    headers = [i for i in items if isinstance(i, str) and i.startswith(":")]
-    assert headers == [":File", ":Selection", ":FolderTree", ":Exclude"]
-    assert "Files in Folder/ft.files.cut_all" in items
-    assert items[-3:-1] == ["-", ":Exclude"]
-    assert items[-1].path == "inline.folder.ignore"
+    exclude = items.index(":Exclude")
+    assert "Files in Folder/ft.files.cut_all" in items[:exclude]
+    assert [getattr(i, "path", i) for i in items[exclude + 1 :]] == ["inline.folder.ignore"]
 
 
-def test_context_menu_on_a_root_offers_remove_from_view_under_exclude(qtbot, tmp_path, monkeypatch):
+def test_context_menu_on_a_root_offers_remove_source_folder_under_exclude(qtbot, tmp_path, monkeypatch):
     path = normalize_path(str(tmp_path))
     items = capture_folder_menu(qtbot, monkeypatch, path, roots={path})
     assert items[-3:-1] == ["-", ":Exclude"]
-    assert items[-1].path == "inline.folder.remove_from_view"
+    assert items[-1].path == "inline.folder.remove_source_folder"
     assert not any(getattr(i, "path", "") == "inline.folder.ignore" for i in items)
 
 

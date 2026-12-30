@@ -1,7 +1,6 @@
 from PySide6 import QtCore
 from wafer.plugin.layout import BaseLayoutPlugin, BaseLayoutCalculator, SCROLLBAR_INT_MAX
 from wafer.core.profiling import profiler
-from wafer.core.logs import AppLogger
 
 MAX_SPAN_C = 3
 MAX_SPAN_R = 3
@@ -235,7 +234,6 @@ class MultiSpanCalculator(BaseLayoutCalculator):
         total_primary = int(h_max * step - spacing) if n > 0 else 0
         if total_primary > SCROLLBAR_INT_MAX:
             total_primary = SCROLLBAR_INT_MAX
-            AppLogger.debug(f"[MultiSpanLayout] clamped total_primary to {SCROLLBAR_INT_MAX}")
 
         if reverse:
             for i in range(n):

@@ -653,14 +653,6 @@ def test_set_groups_replaces_colors_but_keeps_points_view_and_selection(view):
     assert view.group_of.tolist() == [0, 1, 1, 2, 2, -1] and len(view.color_keys) == 4
 
 
-def test_the_map_has_no_group_labels():
-    from extensions.mapping import map_view as module
-    from extensions.mapping.session import MapResult
-
-    assert not hasattr(module, "GroupLabelItem") and not hasattr(module.MapView, "set_labels_visible")
-    assert "group_terms" not in MapResult.__dataclass_fields__
-
-
 def test_caption_sits_in_the_bottom_left_corner_of_the_map(view, qtbot):
     view.resize(400, 300)
     view.show()

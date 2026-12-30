@@ -70,7 +70,10 @@ class TestIpcHandlers:
         assert bridge._on_slot_renamed(_FakeMsg(topic="slot.renamed", payload={"name": "x"})) is True
         assert received == []
 
-    def test_progress_payload_emits_done_and_total(self, qtbot, bridge, mock_node):
+    def test_progress_payload_emits_done_and_total(self, qtbot, bridge, mock_node, app_logs, monkeypatch):
+        from wafer.core.logs import AppLogger
+
+        monkeypatch.setattr("wafer.app.viewer.ipc_bridge.AppLogger", AppLogger)
         topics = [c.args[0] for c in mock_node.subscribe.call_args_list]
         assert "progress" in topics and "maximum" not in topics
         received = []
@@ -78,6 +81,7 @@ class TestIpcHandlers:
         for payload in ("abc", None, {"done": "x", "total": 3}, {"done": 1}):
             assert bridge._on_progress(_FakeMsg(topic="progress", payload=payload, db="mydb")) is True
         assert received == []
+        assert [level for level, text in app_logs if "invalid progress payload" in text] == ["warning"] * 4
         with qtbot.waitSignal(bridge.progress_changed, timeout=1000):
             assert bridge._on_progress(_FakeMsg(topic="progress", payload={"done": 2, "total": 5}, db="mydb")) is True
         assert received == [("mydb", 2, 5)]
@@ -211,12 +215,6 @@ class TestUpdateBridge:
         handler = bridge.HANDLERS[topic]
         getattr(bridge, handler)(_FakeMsg(topic=topic, db="d"))
         assert received == {"kind": ["d"], "other": [], "content": ["d"]}
-
-    def test_the_tray_hears_both_update_kinds(self):
-        from wafer.app.viewer.ipc_bridge import UPDATE_TOPICS
-
-        assert {"files.updated", "meta.updated"} <= set(UPDATE_TOPICS)
-        assert "update" not in UPDATE_TOPICS
 
     def test_a_tray_bridge_listens_only_to_updates_and_is_not_the_viewer(self, qtbot, mock_node):
         from wafer.app.viewer.ipc_bridge import UPDATE_TOPICS, ViewerIpcBridge

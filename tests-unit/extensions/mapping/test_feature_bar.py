@@ -61,15 +61,6 @@ def test_set_features_round_trips_without_emitting(qtbot):
     assert bar.features() == [] and emitted == []
 
 
-def test_chip_encoder_choices_are_key_encoders(qtbot):
-    bar = FeatureBar(lambda key: "token_set")
-    qtbot.addWidget(bar)
-    bar.add_feature("tags")
-    combo = bar.chips()[0].encoder_combo
-    assert [combo.itemData(i) for i in range(combo.count())] == ["numeric", "token_set", "path", "text", "category"]
-    assert combo.isEnabled()
-
-
 def open_picker(bar, qtbot):
     bar.add_button.click()
     popup = bar.key_picker

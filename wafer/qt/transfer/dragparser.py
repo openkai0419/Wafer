@@ -5,7 +5,9 @@ import re
 from PySide6.QtCore import QBuffer, QIODevice, QMimeData
 from PySide6.QtGui import QImage
 
+from ...core.lang.manager import t
 from ...core.logs import AppLogger
+from ..common.notifier import Notifier
 from ...core.common.paths import normalize_path, safe_exists, safe_getsize
 from ...core.platform.path_utils import is_http_url, sanitize_filename
 
@@ -65,8 +67,8 @@ class MimeDataParser:
                     if s and not s.startswith("blob:"):
                         return True
         if mime.hasText():
-            t = (mime.text() or "").strip()
-            return t.startswith("http://") or t.startswith("https://")
+            text = (mime.text() or "").strip()
+            return text.startswith("http://") or text.startswith("https://")
         return False
 
     def parse_content_disposition(self, header):
@@ -77,7 +79,8 @@ class MimeDataParser:
             return m.group(1)
         return None
 
-    def parse(self, mime):
+    def parse(self, mime, source=None):
+        descriptor_error = None
         items = []
         has_local_url = False
         if mime is not None and mime.hasUrls():
@@ -94,7 +97,8 @@ class MimeDataParser:
                 try:
                     items.extend(self._parse_windows_clipboard(mime, fmt))
                 except ValueError as e:
-                    AppLogger.warning("Invalid Windows virtual-file drop data", exc=e)
+                    descriptor_error = e
+                    AppLogger.debug(f"[Drop] Invalid Windows virtual-file data, trying other formats: {e}")
                 if items:
                     return items
         if mime.hasImage():
@@ -123,10 +127,12 @@ class MimeDataParser:
             if items:
                 return items
         if mime.hasText():
-            t = (mime.text() or "").strip()
-            if is_http_url(t):
-                items.append(ParsedItem(source=t, name="download.bin", is_binary=False, mime_type="url"))
+            text = (mime.text() or "").strip()
+            if is_http_url(text):
+                items.append(ParsedItem(source=text, name="download.bin", is_binary=False, mime_type="url"))
                 return items
+        if descriptor_error is not None:
+            Notifier.error(t("Drop failed: unreadable file data"), source=source, exc=descriptor_error)
         return items
 
     def _parse_windows_clipboard(self, mime, fmt):

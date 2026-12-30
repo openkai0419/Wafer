@@ -149,3 +149,23 @@ def test_builtin_registration_keeps_an_extension_with_the_same_name():
         filter_registry._plugins.pop(builtin.NAME, None)
         if previous is not None:
             filter_registry._plugins[builtin.NAME] = previous
+
+
+def test_execute_passes_contained_order_to_the_composer(db_copy, monkeypatch):
+    from wafer.app.webui.backend.session import QueryService
+
+    async def scenario():
+        service = QueryService()
+        seen = []
+        original = service.composer.execute
+
+        def spy(engine, entries, sort_plugin, ascending, contained_order):
+            seen.append(contained_order)
+            return original(engine, entries, sort_plugin, ascending, contained_order)
+
+        monkeypatch.setattr(service.composer, "execute", spy)
+        await service.execute(DB_NAME, [], "none", True, contained_order="grouped")
+        await service.close()
+        return seen
+
+    assert asyncio.run(scenario()) == ["grouped"]

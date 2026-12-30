@@ -6,6 +6,7 @@ from PySide6 import QtCore, QtGui
 
 from wafer.core.logs import AppLogger
 from wafer.core.profiling import profiler
+from wafer.qt.common.image import suffix_reader
 
 from ._decode import _classify_opencv_array, _imread_flags_for_size
 
@@ -69,22 +70,20 @@ def _coerce_qimage_size(size: int | QtCore.QSize | None) -> QtCore.QSize | None:
 def _qt_read(path, size, keep_aspect):
     reader = QtGui.QImageReader(path)
     reader.setAutoTransform(True)
-    if size is not None:
-        if keep_aspect:
-            sz = _approx_aspect_keep_size(reader, size)
-            reader.setScaledSize(sz)
-        else:
-            reader.setScaledSize(size)
+    source = suffix_reader(path).size() if size is not None else QtCore.QSize()
+    if source.isValid():
+        reader.setScaledSize(_approx_aspect_keep_size(source, size) if keep_aspect else size)
     image = reader.read()
     if image.isNull():
         return None
+    if size is not None and not source.isValid():
+        # the content does not match the suffix: only the decoded image knows its size
+        mode = QtCore.Qt.KeepAspectRatioByExpanding if keep_aspect else QtCore.Qt.IgnoreAspectRatio
+        image = image.scaled(size, mode, QtCore.Qt.SmoothTransformation)
     return image
 
 
-def _approx_aspect_keep_size(reader, target):
-    sz = reader.size()
-    if not sz.isValid():
-        return target
+def _approx_aspect_keep_size(sz, target):
     tw, th = target.width(), target.height()
     rw, rh = sz.width(), sz.height()
     if rw <= 0 or rh <= 0 or tw <= 0 or th <= 0:

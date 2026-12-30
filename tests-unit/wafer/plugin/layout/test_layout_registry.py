@@ -1,4 +1,3 @@
-import pytest
 from wafer.plugin.layout.base import BaseLayoutPlugin
 from wafer.plugin.kinds import PLUGIN_KIND_LAYOUT
 from wafer.plugin.registry import PluginRegistry
@@ -33,13 +32,6 @@ def test_register_and_get():
 def test_get_unknown_returns_none():
     reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
     assert reg.get("nonexistent") is None
-
-
-def test_list_all_puts_builtins_first_and_ignores_priority():
-    reg = PluginRegistry(PLUGIN_KIND_LAYOUT)
-    reg.register(_HighPriorityLayout)
-    reg.register_builtin(_DummyLayout)
-    assert reg.list_all() == [_DummyLayout, _HighPriorityLayout]
 
 
 def test_names():

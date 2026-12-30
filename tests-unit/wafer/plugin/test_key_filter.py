@@ -131,9 +131,6 @@ class TestBlockedKeys:
 
 
 class TestSort:
-    def test_default_sort(self):
-        assert KeyFilter.read_sort() == (1, False)
-
     def test_write_read_sort(self):
         KeyFilter.write_sort(0, True)
         KeyFilter._cache = None

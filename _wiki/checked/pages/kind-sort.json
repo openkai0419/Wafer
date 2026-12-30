@@ -1,0 +1,10 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "wafer/plugin/query/__init__.py": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+  "wafer/plugin/query/base.py": "da077b859cf163d5cb95518748d24471290dc75a",
+  "wafer/plugin/query/composer.py": "588a5309912664cf3832a826176716521c72f032",
+  "wafer/plugin/query/handler.py": "baa58e139c404e8ec0ed2e9823ba0477fc7f04f1",
+  "wafer/plugin/query/widgets.py": "5eb88d315e2721bc19015b385ba41c33aa4d0ce7"
+ }
+}

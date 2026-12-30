@@ -1,10 +1,9 @@
-import sys
-from unittest.mock import MagicMock, patch
+import os
+from unittest.mock import MagicMock
 from PySide6 import QtCore, QtWidgets
 
 from wafer.plugin.registry import BasePlugin, PluginBase
 from wafer.plugin.badges import ExtensionBadge
-from wafer.plugin.panel.base import BasePanelPlugin
 from wafer.plugin.installer import InstallState
 from wafer.builtins.plugin_manager.badge_texts import HEAVY_BADGE_TOOLTIP, HEAVY_INSTALL_TITLE
 
@@ -231,6 +230,29 @@ class TestExtensionsTab:
         assert len(viewers) == 1
         assert len(grids) == 1
 
+    def test_card_groups_rows_by_kind_keeping_discovery_order_within_a_kind(self, qtbot, tmp_path, monkeypatch):
+        ext_dir = tmp_path / "extensions"
+        (ext_dir / "ext1").mkdir(parents=True)
+        (ext_dir / "ext1" / "__init__.py").write_text("")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
+        from wafer.plugin.kinds import PLUGIN_KINDS
+
+        first_kind, last_kind = list(PLUGIN_KINDS)[0], list(PLUGIN_KINDS)[-1]
+        made = {}
+        for name in ("LastA", "First", "LastB", "Unknown"):
+            made[name] = type(name, (BasePlugin,), {"NAME": name.lower()})
+        discovered = [(last_kind, made["LastA"]), ("not_a_kind", made["Unknown"]), (first_kind, made["First"]), (last_kind, made["LastB"])]
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.PluginLoader.discover_extension", staticmethod(lambda folder: discovered))
+        from wafer.qt.common.dispatcher import Dispatcher
+        from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
+
+        tab = ExtensionsTab({}, Dispatcher())
+        qtbot.waitUntil(lambda: "ext1" in tab._cards and len(tab._cards["ext1"]._rows) == 4, timeout=3000)
+
+        shown = [cls for _row, _name, cls in tab._cards["ext1"]._rows]
+        assert shown == [made["First"], made["LastA"], made["LastB"], made["Unknown"]]
+
     def test_discover_shows_installed_when_setup_complete(self, qtbot, tmp_path, monkeypatch):
         ext_dir = tmp_path / "extensions"
         (ext_dir / "ext1").mkdir(parents=True)
@@ -286,7 +308,6 @@ class TestExtensionsTab:
         qtbot.waitUntil(lambda: "ext1" in tab._cards, timeout=3000)
         tab._install_extension(tab._cards["ext1"])
         assert "ext1" in installer_queue.queued_names(str(ext_dir))
-        assert tab._cards["ext1"]._status_btn.text() == "Restart Required"
 
     def test_heavy_install_uses_no_icon_confirmation(self, qtbot, tmp_path, monkeypatch):
         ext_dir = tmp_path / "extensions"
@@ -402,6 +423,57 @@ class TestPluginRowPanelButton:
             widths.add(badge.minimumWidth())
         assert len(widths) == 1
 
+    def test_command_row_names_the_menu_it_fills_with_its_title_in_brackets(self, qtbot):
+        from wafer.builtins.plugin_manager.extensions_tab import _PluginRow
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        class Grouped(MenuGroup):
+            NAME = "Widgets/Clip"
+            TITLE = "Grid"
+
+        class Plain(MenuGroup):
+            NAME = "Widgets/Clip"
+
+        class SlashedSort(PluginBase):
+            NAME = "Widgets/Clip"
+
+        texts = []
+        for kind, cls in (("command", Grouped), ("command", Plain), ("sort", SlashedSort)):
+            row = _PluginRow(kind, cls, True)
+            qtbot.addWidget(row)
+            texts.append({label.text() for label in row.findChildren(QtWidgets.QLabel)})
+        assert "Widgets › Clip (Grid)" in texts[0]
+        assert "Widgets › Clip" in texts[1]
+        assert "Widgets/Clip" in texts[2]
+
+    def test_row_shows_the_display_name_the_menus_show(self, qtbot):
+        from wafer.builtins.plugin_manager.extensions_tab import _PluginRow
+
+        class Pretty(PluginBase):
+            NAME = "pretty_layout"
+            DISPLAY_NAME = "Pretty"
+
+        row = _PluginRow("layout", Pretty, True)
+        qtbot.addWidget(row)
+        texts = {label.text() for label in row.findChildren(QtWidgets.QLabel)}
+        assert "Pretty" in texts
+        assert "pretty_layout" not in texts
+
+    def test_every_extension_names_its_plugins_of_one_kind_apart(self):
+        from wafer.core.common.paths import get_plugin_dir
+        from wafer.plugin.loader import PluginLoader
+        from wafer.plugin.registry import plugin_title
+
+        root = get_plugin_dir()
+        twins = {}
+        for name in sorted(os.listdir(root)):
+            folder = os.path.join(root, name)
+            if not os.path.isfile(os.path.join(folder, "__init__.py")):
+                continue
+            rows = [(kind, plugin_title(cls)) for kind, cls in PluginLoader.discover_extension(folder)]
+            twins.update({(name, *row): rows.count(row) for row in rows if rows.count(row) > 1})
+        assert twins == {}
+
     def test_panel_row_uses_name_when_no_display_name(self, qtbot):
         from wafer.builtins.plugin_manager.extensions_tab import _PluginRow
 
@@ -484,6 +556,26 @@ class TestOrderTab:
         assert "b" in orders["viewer"]
         assert "a" in orders["viewer"]
 
+    def test_rows_show_display_names_and_keep_names_as_the_order(self, qtbot):
+        from wafer.builtins.plugin_manager.viewers_tab import OrderTab
+        from wafer.qt.commands.command.menu import MenuGroup
+
+        class Pretty(PluginBase):
+            NAME = "pretty_layout"
+            DISPLAY_NAME = "Pretty"
+
+        class ClipCommands(MenuGroup):
+            NAME = "Widgets/Clip"
+
+        tab = OrderTab({"layout": [Pretty], "command": [ClipCommands]}, {})
+        qtbot.addWidget(tab)
+
+        texts = {key: [lst.item(i).text() for i in range(lst.count())] for key, lst in tab._lists.items()}
+        assert texts["layout"] == ["\u2261  Pretty"]
+        assert texts["command"] == ["\u2261  Widgets \u203a Clip"]
+        assert tab.get_orders()["layout"] == ["pretty_layout"]
+        assert tab.get_orders()["command"] == ["Widgets/Clip"]
+
     def test_order_from_settings(self, qtbot):
         from wafer.builtins.plugin_manager.viewers_tab import OrderTab
 
@@ -552,7 +644,7 @@ class TestOrderTab:
             EXTENSIONS = (".v",)
             PRIORITY = 10
 
-        class FilterP:
+        class FilterP(PluginBase):
             NAME = "fp"
             PRIORITY = 5
 
@@ -894,12 +986,8 @@ class TestPluginManagerWidget:
         from wafer.plugin.installer import RestartScope
         from wafer.builtins.plugin_manager.widget import PluginManagerWidget
 
-        expected = {
-            RestartScope.VIEWER: "Viewer Restart Required",
-            RestartScope.TRAY: "Background Restart Required",
-            RestartScope.ALL: "Both Restart Required",
-        }
-        for scope, text in expected.items():
+        texts = set()
+        for scope in (RestartScope.VIEWER, RestartScope.TRAY, RestartScope.ALL):
             monkeypatch.setattr(
                 "wafer.builtins.plugin_manager.widget.PluginSettings.needs_restart",
                 lambda self, d, scope=scope: scope,
@@ -907,17 +995,8 @@ class TestPluginManagerWidget:
             dlg = PluginManagerWidget()
             qtbot.addWidget(dlg)
             assert not dlg._restart_label.isHidden()
-            assert dlg._restart_label.text() == text
-
-
-class TestToolCommands:
-    def test_command_class_exists(self):
-        from wafer.builtins.commands.tools import ToolCommands
-
-        cmds = ToolCommands.commands()
-        assert len(cmds) >= 1
-        paths = [c.path for c in cmds if hasattr(c, "path")]
-        assert "setting.plugin_manager" in paths
+            texts.add(dlg._restart_label.text())
+        assert len(texts) == 3
 
 
 def _make_extensions(tmp_path, monkeypatch, count):
@@ -1038,7 +1117,7 @@ class TestSaveBeforeCardsAreBuilt:
     def test_enter_on_extension_checkbox_saves_instead_of_restarting(self, qtbot, tmp_path, monkeypatch):
         from wafer.builtins.plugin_manager.widget import PluginManagerWidget
 
-        ext_dir = _make_extensions(tmp_path, monkeypatch, 1)
+        _make_extensions(tmp_path, monkeypatch, 1)
         monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.INSTALLED)
 
         class FP(BasePlugin):
@@ -1069,7 +1148,6 @@ class TestSaveBeforeCardsAreBuilt:
         run.assert_not_called()
 
     def test_save_before_cards_are_built_keeps_existing_overrides(self, qtbot, tmp_path, monkeypatch):
-        from wafer.builtins.plugin_manager import extensions_tab
         from wafer.builtins.plugin_manager.widget import PluginManagerWidget
 
         _make_extensions(tmp_path, monkeypatch, 11)

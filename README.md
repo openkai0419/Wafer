@@ -2,7 +2,7 @@
 
 # Wafer
 
-![Wafer Screenshot](_docs/wafer_screenshot.png)
+![Wafer Screenshot](_wiki/media/wafer_screenshot.png)
 
 [![License](https://img.shields.io/badge/License-LGPL_2.1_or_later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org/)
@@ -48,7 +48,7 @@ While Tray is running, file changes are detected and the database stays up to da
 
 ### About WebUI
 
-Run `Wafer-Web.exe` (or `python main.py --webui`) to access Wafer from a browser instead of the desktop Viewer. It can run headless and be restricted to local access or shared on your network from its Settings.
+Run `Wafer-Web.exe` (or `.venv\Scripts\python.exe main.py --webui`) to access Wafer from a browser instead of the desktop Viewer. It can run headless and be restricted to local access or shared on your network from its Settings.
 
 ### About the Plugin Manager
 
@@ -77,20 +77,20 @@ Restart is required after changing settings.
 
 ##### Setup
 
-```bash
+```powershell
 git clone https://github.com/openkai0419/Wafer.git
 cd Wafer
 
 # Create venv and install dependencies
-setup.bat
+.\setup.bat
 
 # Run the app
-main.bat
+.\main.bat
 # Or
-python main.py
+.venv\Scripts\python.exe main.py
 ```
 
-Run `cleanup.bat`, then delete the cloned repository folder to uninstall.
+Run `.\cleanup.bat`, then delete the cloned repository folder to uninstall.
 
 ### Code Design
 

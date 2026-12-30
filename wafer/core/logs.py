@@ -9,6 +9,9 @@ import os
 import re
 import sys
 import threading
+from collections import deque
+from datetime import datetime
+from typing import NamedTuple
 
 import psutil
 
@@ -169,6 +172,12 @@ class _LoggerFactory:
         return logger
 
 
+class Problem(NamedTuple):
+    time: datetime
+    level: str
+    text: str
+
+
 class AppLogger:
     on_critical = Signal()
     on_uncaught_exception = Signal()
@@ -177,6 +186,7 @@ class AppLogger:
     on_info = Signal()
     on_debug = Signal()
     debug_enabled = DEV_MODE or current_profile() is not None
+    problems: deque[Problem] = deque(maxlen=200)
     _node = None
     _role = ""
     _db = ""
@@ -239,6 +249,7 @@ class AppLogger:
         if _logger is not None:
             _logger.error(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
+        AppLogger.problems.append(Problem(datetime.now(), "error", full))
         AppLogger.on_error.emit(full)
         AppLogger._forward("error", full)
 
@@ -247,6 +258,7 @@ class AppLogger:
         if _logger is not None:
             _logger.warning(AppLogger._tagged(text), exc_info=exc)
         full = AppLogger._format_with_exc(text, exc)
+        AppLogger.problems.append(Problem(datetime.now(), "warning", full))
         AppLogger.on_warning.emit(full)
         AppLogger._forward("warning", full)
 
@@ -277,17 +289,25 @@ def debug_non_recursive(text: str) -> None:
         pass
 
 
+def _report_uncaught(text, exc_info):
+    if _logger is not None:
+        _logger.critical(text, exc_info=exc_info)
+    AppLogger.problems.append(Problem(datetime.now(), "critical", text))
+    AppLogger.on_critical.emit(text)
+
+
 def _create_exception_hook():
     def exception_hook(exc_type, exc_value, exc_traceback):
         if issubclass(exc_type, KeyboardInterrupt):
             sys.__excepthook__(exc_type, exc_value, exc_traceback)
             return
-        if _logger is not None:
-            _logger.critical(
-                "Uncaught exception",
-                exc_info=(exc_type, exc_value, exc_traceback),
-            )
-        AppLogger.on_critical.emit("Uncaught exception")
+        exc_info = (exc_type, exc_value, exc_traceback)
+        thread = threading.current_thread()
+        if thread is not threading.main_thread():
+            # Qt's pool threads report here, not to threading.excepthook; a dialog off the main thread crashes Qt
+            _report_uncaught(f"Uncaught exception in thread {thread.name}", exc_info)
+            return
+        _report_uncaught("Uncaught exception", exc_info)
         try:
             AppLogger.on_uncaught_exception.emit()
         except Exception as e:
@@ -301,12 +321,8 @@ def _create_threading_exception_hook():
     def hook(args):
         if args.exc_type is SystemExit:
             return
-        if _logger is not None:
-            _logger.critical(
-                f"Uncaught exception in thread {args.thread.name if args.thread else '<unknown>'}",
-                exc_info=(args.exc_type, args.exc_value, args.exc_traceback),
-            )
-        AppLogger.on_critical.emit(f"Uncaught exception in thread {args.thread.name if args.thread else '<unknown>'}")
+        name = args.thread.name if args.thread else "<unknown>"
+        _report_uncaught(f"Uncaught exception in thread {name}", (args.exc_type, args.exc_value, args.exc_traceback))
 
     return hook
 

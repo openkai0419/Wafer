@@ -24,10 +24,8 @@ class PreviewModel(QtCore.QAbstractTableModel):
     def set_colors(self, colors: ColorSet):
         self._colors = colors
 
-    def refresh(self, results: list[RenameResult]):
-        self.beginResetModel()
-        self._results = results
-        self.endResetModel()
+    def set_results(self, results: list[RenameResult], *, reset: bool):
+        set_model_rows(self, results, reset)
 
     def rowCount(self, parent=QtCore.QModelIndex()):
         return 0 if parent.isValid() else len(self._results)
@@ -50,16 +48,15 @@ class PreviewModel(QtCore.QAbstractTableModel):
         if role == Qt.DisplayRole:
             if col == 0:
                 return r.original
-            has_issue = r.conflict or r.errors or r.missing
             if r.missing:
                 return f"\u2716 {r.new_name}"
-            if has_issue:
+            if r.has_issue:
                 return f"\u26a0 {r.new_name}"
             return r.new_name
         c = self._colors
         if c is None:
             return None
-        has_issue = r.conflict or r.errors or r.missing
+        has_issue = r.has_issue
         if role == Qt.ForegroundRole:
             if col == 0:
                 return c.missing_fg if r.missing else c.muted
@@ -78,6 +75,8 @@ class PreviewModel(QtCore.QAbstractTableModel):
 
 
 class SegmentModel(QtCore.QAbstractTableModel):
+    ADD_LABEL = "+"
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._results: list[RenameResult] = []
@@ -87,45 +86,31 @@ class SegmentModel(QtCore.QAbstractTableModel):
         self._add_section = 0
         self._ext_section = 1
         self._colors: ColorSet | None = None
-        self._paths: list = []
+        self._keys: list[str] = []
 
     def set_colors(self, colors: ColorSet):
         self._colors = colors
 
-    def configure(
-        self,
-        columns: list[RenameColumn],
-        ext_column: RenameColumn,
-        add_label: str,
-        ext_label: str,
-    ):
+    def configure(self, columns: list[RenameColumn], ext_column: RenameColumn):
         self.beginResetModel()
         self._columns = columns
         self._ext_column = ext_column
         self._add_section = len(columns)
         self._ext_section = len(columns) + 1
-        self._build_headers(add_label, ext_label)
+        self._headers = self._header_texts()
         self.endResetModel()
 
-    def _build_headers(self, add_label: str = "", ext_label: str = ""):
-        if not add_label and self._headers:
-            add_label = self._headers[self._add_section] if self._add_section < len(self._headers) else ""
-        if not ext_label and self._ext_column:
-            ext_label = self._ext_column.source.DISPLAY
-        headers = []
-        for col in self._columns:
-            prefix = "" if col.enabled else "\u25cc "
-            headers.append(f"{prefix}{col.source.DISPLAY}")
-        headers.append(add_label)
-        headers.append(ext_label)
-        self._headers = headers
+    def _header_texts(self) -> list[str]:
+        *names, ext_name = [col.source.display_name() if col.enabled else f"\u25cc {col.source.display_name()}" for col in (*self._columns, self._ext_column)]
+        return [*names, self.ADD_LABEL, ext_name]
 
-    def refresh(self, results: list[RenameResult], paths: list | None = None):
-        self.beginResetModel()
-        self._results = results
-        if paths is not None:
-            self._paths = paths
-        self.endResetModel()
+    def refresh_headers(self):
+        self._headers = self._header_texts()
+        self.headerDataChanged.emit(Qt.Horizontal, 0, len(self._headers) - 1)
+
+    def set_results(self, results: list[RenameResult], keys: list[str], *, reset: bool):
+        self._keys = keys
+        set_model_rows(self, results, reset)
 
     def rowCount(self, parent=QtCore.QModelIndex()):
         return 0 if parent.isValid() else len(self._results)
@@ -158,20 +143,15 @@ class SegmentModel(QtCore.QAbstractTableModel):
         c = self._colors
         if c is None:
             return None
-        has_issue = r.conflict or r.errors or r.missing
+        has_issue = r.has_issue
 
         if role == Qt.ForegroundRole:
-            if col < seg_n:
-                if not self._columns[col].enabled:
-                    return c.disabled_fg
-                if self._is_overridden(row, col):
-                    return c.overridden_fg
-                return c.warn if has_issue else c.ok
-            if col == self._ext_section:
-                if self._is_overridden(row, col):
-                    return c.overridden_fg
-                return c.warn if has_issue else c.ok
-            return None
+            column = self._columns[col] if col < seg_n else self._ext_column
+            if not column.enabled:
+                return c.disabled_fg
+            if self._is_overridden(row, col):
+                return c.overridden_fg
+            return c.warn if has_issue else c.ok
 
         if role == Qt.BackgroundRole:
             if col == self._ext_section:
@@ -190,6 +170,8 @@ class SegmentModel(QtCore.QAbstractTableModel):
     def setData(self, index, value, role=Qt.EditRole):
         if role != Qt.EditRole:
             return False
+        if str(value) == self.data(index, Qt.EditRole):
+            return True
         col = index.column()
         row = index.row()
         if col < self._add_section:
@@ -203,14 +185,25 @@ class SegmentModel(QtCore.QAbstractTableModel):
         return False
 
     def _is_overridden(self, row, col):
-        if not self._paths or row >= len(self._paths):
+        if row >= len(self._keys):
             return False
-        key = str(self._paths[row])
+        key = self._keys[row]
         if col < len(self._columns):
             return key in self._columns[col].overrides
         if col == self._ext_section and self._ext_column is not None:
             return key in self._ext_column.overrides
         return False
+
+
+def set_model_rows(model: QtCore.QAbstractTableModel, results: list, reset: bool):
+    if reset or len(results) != len(model._results):
+        model.beginResetModel()
+        model._results = results
+        model.endResetModel()
+        return
+    model._results = results
+    if results:
+        model.dataChanged.emit(model.index(0, 0), model.index(len(results) - 1, model.columnCount() - 1))
 
 
 class ColorSet:
@@ -261,9 +254,8 @@ class SyncedView(QtWidgets.QTableView):
     editing_finished = QtCore.Signal()
     rows_reordered = QtCore.Signal(list, int)
 
-    def __init__(self, forward_target=None, parent=None, vertical_tab_navigation=False, row_wheel=False):
+    def __init__(self, parent=None, vertical_tab_navigation=False, row_wheel=False):
         super().__init__(parent)
-        self._fwd = forward_target
         self._row_wheel = row_wheel
         self._vertical_tab_navigation = vertical_tab_navigation
         self._reorder_rows: list[int] = []
@@ -274,12 +266,6 @@ class SyncedView(QtWidgets.QTableView):
         self._drop_line.setFixedHeight(dpix(2))
         self._drop_line.setStyleSheet(f"background: {ThemeManager.instance().palette.accent}; border: none;")
         self._drop_line.hide()
-
-    def set_forward_target(self, target):
-        self._fwd = target
-
-    def set_vertical_tab_navigation(self, enabled):
-        self._vertical_tab_navigation = enabled
 
     def _iter_inline_editors(self):
         seen = set()
@@ -344,9 +330,6 @@ class SyncedView(QtWidgets.QTableView):
         self.setCurrentIndex(target)
         self.scrollTo(target, QtWidgets.QAbstractItemView.EnsureVisible)
         self.edit(target)
-
-    def commitData(self, editor):
-        super().commitData(editor)
 
     def closeEditor(self, editor, hint):
         if self._vertical_tab_navigation and hint in (
@@ -443,13 +426,7 @@ class SyncedView(QtWidgets.QTableView):
         self._drop_line.raise_()
 
     def wheelEvent(self, event):
-        if self._fwd:
-            sb = self._fwd.verticalScrollBar()
-            row_h = self._fwd.verticalHeader().defaultSectionSize() or 1
-            steps = event.angleDelta().y() // 120
-            sb.setValue(sb.value() - steps * row_h)
-            event.accept()
-        elif self._row_wheel:
+        if self._row_wheel:
             sb = self.verticalScrollBar()
             row_h = self.verticalHeader().defaultSectionSize() or 1
             steps = event.angleDelta().y() // 120

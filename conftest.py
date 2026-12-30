@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from scripts.worktree import delete_tree, remove_links
 from test_support.app_data import isolate_app_data
 
 isolate_app_data()
+os.environ.setdefault("QT_FORCE_STDERR_LOGGING", "1")
 
 from wafer.core.logs import AppLogger
 from wafer.core.logs import debug_non_recursive
@@ -141,6 +143,14 @@ def app_logs():
         getattr(AppLogger, f"on_{level}").disconnect(handler)
 
 
+@pytest.fixture(scope="session")
+def qapp(qapp):
+    from wafer.qt.common.image import load_image_plugins
+
+    load_image_plugins()  # as main._create_app does
+    return qapp
+
+
 def pytest_collection_finish(session):
     gc.collect()
     gc.freeze()
@@ -252,6 +262,8 @@ def pytest_configure(config):
     _error_nodes = []
     _error_messages = {}
     _summary_written = False
+    Path(".temp").mkdir(exist_ok=True)
+    _clear_basetemp(config.option.basetemp)
     atexit.register(_write_summary_atexit)
 
 
@@ -332,8 +344,29 @@ def _write_summary_atexit():
         _write_summary(exitstatus="crashed")
 
 
+def _clear_basetemp(basetemp) -> None:
+    if basetemp is not None and Path(basetemp).is_dir():
+        remove_links(Path(basetemp))
+        delete_tree(Path(basetemp))
+
+
+def _remove_links_under(basetemp) -> None:
+    if basetemp is None or not Path(basetemp).is_dir():
+        return
+    remove_links(Path(basetemp))
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_teardown(item):
+    yield
+    tmp_path = (getattr(item, "funcargs", None) or {}).get("tmp_path")
+    if tmp_path is not None and Path(tmp_path).is_dir():
+        remove_links(Path(tmp_path))
+
+
 def pytest_sessionfinish(session, exitstatus):
     _write_summary(exitstatus=exitstatus)
+    _remove_links_under(session.config.option.basetemp)
 
 
 

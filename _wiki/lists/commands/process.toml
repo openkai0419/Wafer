@@ -1,0 +1,65 @@
+# Process のページ（commands-process）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "Viewer を開き、WebUI を起動・表示・設定し、Wafer を再起動・終了するコマンドです。" }
+
+["ws.open_viewer"]
+ja = """
+新しい Viewer を開きます。
+
+前に使った [Workspace](panel-toolbar.md#recent)（Viewer のウィンドウごとに記憶される、画面レイアウト・フォルダ・検索条件）で、今開いていないものがあるときは、**Open Workspace** の画面が表示されます。開く Workspace か **New workspace** を選択して、**Open** をクリックします。
+
+**New workspace** を選択したときと、開いていない Workspace が無いときは、メニューを開いた Viewer と同じ画面レイアウトと[データベース](folders.md#database)で開きます。フォルダと検索条件は、何も指定していない状態です。Wafer WebUI のウィンドウのメニューか、タスクバーの Wafer のアイコンのメニューから選択したときは、メニューを開いた Viewer の代わりに、最後に使った Workspace と同じになります。
+"""
+
+["webui.start"]
+ja = """
+WebUI を起動し、WebUI を管理する Wafer WebUI のウィンドウを表示します。起動しているときは、そのウィンドウを手前に表示します。くわしくは「[WebUI の起動](webui-start.md)」をご覧ください。
+"""
+
+["webui.open_browser"]
+ja = """
+WebUI をブラウザで開きます。先に **Start WebUI** で WebUI を起動してください。
+"""
+
+["webui.settings"]
+ja = """
+**WebUI Settings** の画面を開きます。Wafer WebUI のウィンドウの **Settings** をクリックしたときと同じです。くわしくは「[ほかの機器からの表示](webui-mobile.md#settings)」をご覧ください。
+"""
+
+["webui.restart"]
+ja = """
+WebUI だけを再起動します。Viewer などのほかのプログラムは動いたままです。**WebUI Settings** で **Save** した変更が反映されます。
+"""
+
+["win.restart_all"]
+ja = """
+Viewer・WebUI・Tray・Indexer をすべて再起動します。開いていた Viewer は、すべて開き直されます。
+"""
+
+["win.restart_tray"]
+ja = """
+Tray と Indexer を再起動します。Tray を終了していたときは、起動します。
+
+[拡張機能](extensions.md#install)の **Install** をクリックしたあとで、まだインストールが始まっていないときは、**Restart All** と同じように、すべてを再起動してインストールします。
+"""
+
+["win.restart_viewer"]
+ja = """
+メニューを開いた Viewer だけを再起動します。画面レイアウト・フォルダ・検索条件は、再起動する前と同じです。
+"""
+
+["win.close_all"]
+ja = """
+Viewer・WebUI・Tray・Indexer を、すべて終了します。
+"""
+
+["tray.show_window"]
+ja = """
+選択するたびに、開いているすべての Viewer の表示と最小化を切り替えます。タスクバーの Wafer のアイコンをクリックしたときと同じです。Viewer が開いていないときは、最後まで開いていた Viewer を開き直します。Wafer WebUI のウィンドウも最後まで開いていたときは、一緒に開き直します。
+"""
+
+["tray.quit"]
+ja = """
+Tray を終了します。Indexer も終了し、ファイルの情報を収集しなくなります。Tray をもう一度起動するときは、Viewer のメニューの **Process › Restart Tray** を選択します。
+"""

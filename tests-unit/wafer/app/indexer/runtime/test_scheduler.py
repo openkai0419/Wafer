@@ -397,6 +397,54 @@ def test_once_per_idle_resets_on_active_task():
     s.stop()
 
 
+def run_periodic_once(monkeypatch, run):
+    infos, errors = [], []
+    monkeypatch.setattr(scheduler_module.AppLogger, "info", staticmethod(infos.append))
+    monkeypatch.setattr(scheduler_module.AppLogger, "error", staticmethod(lambda text, exc=None: errors.append(text)))
+    done = threading.Event()
+    s = TaskScheduler()
+    s.add_periodic_task(
+        PeriodicTask(
+            name="sweep_orphans",
+            interval=3600.0,
+            create_task=lambda: Task.create("sweep", priority=TaskPriority.MAINTENANCE, run=run, on_complete=done.set),
+        )
+    )
+    s._last_active_time = time.monotonic() - 100
+    s.start()
+    try:
+        assert done.wait(timeout=5.0)
+    finally:
+        s.stop()
+    return infos, errors
+
+
+def test_periodic_task_logs_one_info_line_after_it_runs(monkeypatch):
+    ran = []
+    infos, errors = run_periodic_once(monkeypatch, lambda: ran.append(1))
+    assert ran == [1]
+    assert len(infos) == 1 and "sweep_orphans" in infos[0]
+    assert errors == []
+
+
+def test_failed_periodic_task_logs_an_error_instead_of_info(monkeypatch):
+    def boom():
+        raise RuntimeError("boom")
+
+    infos, errors = run_periodic_once(monkeypatch, boom)
+    assert infos == []
+    assert len(errors) == 1
+
+
+def test_submitted_task_logs_no_info(monkeypatch, scheduler):
+    infos = []
+    monkeypatch.setattr(scheduler_module.AppLogger, "info", staticmethod(infos.append))
+    done = threading.Event()
+    scheduler.submit(Task.create("plain", priority=TaskPriority.MAINTENANCE, run=lambda: None, on_complete=done.set))
+    assert done.wait(timeout=5.0)
+    assert infos == []
+
+
 # ── 2-lane specific tests ──────────────────────────────────────
 
 

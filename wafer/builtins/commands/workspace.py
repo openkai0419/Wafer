@@ -5,10 +5,10 @@ from dataclasses import dataclass, replace
 
 from ...app.viewer.workspace_launch import activate_workspace_window
 from ...core.lang.manager import t
-from ...core.logs import AppLogger
 from ...core.platform.process import AppProcess
 from ...core.platform.workspace_lock import WorkspaceLock
 from ...core.store.workspace import PathPreset, Preset, QueryPreset, UIPreset, WorkspaceStore
+from ...plugin.query.composer import normalize_contained_order
 from ...qt.commands.bridge import ActionKit
 from ...qt.commands.command.require import require
 from ...qt.common.dispatcher import Dispatcher
@@ -67,7 +67,7 @@ def capture_path(w) -> PathPreset:
 
 def capture_query(w) -> QueryPreset:
     state = w.query_coord.capture()
-    return QueryPreset(bars=state["bars"], sort_by=state["sort_by"], ascending=state["ascending"])
+    return QueryPreset(bars=state["bars"], sort_by=state["sort_by"], ascending=state["ascending"], contained_order=normalize_contained_order(state.get("contained_order")))
 
 
 UI_PRESETS = PresetKind("ui", "UI", "UI", UIPreset, capture_ui)
@@ -86,8 +86,7 @@ def find_preset(kind: PresetKind, preset_id: str):
 def write_preset(kind: PresetKind, preset: Preset, done: str) -> str:
     def work():
         store().save_preset(preset)
-        Notifier.info(f"{kind.label} preset {done}: {preset.name}")
-        AppLogger.info(f"{kind.label} preset {done}: {preset.name} ({preset.preset_id})")
+        Notifier.info(f"{kind.label} preset {done}: {preset.name}", detail=preset.preset_id)
 
     in_background(work)
     return preset.preset_id
@@ -161,6 +160,7 @@ def query_preset_apply(ctx, w, preset_id: str = "", mode: str = "replace", resto
     w.search_row_widget.apply_bars([bar.to_dict() for bar in preset.bars], mode=mode if mode in ("replace", "append") else "replace")
     if restore_sort:
         w.search_row_widget.set_sort(preset.sort_by, preset.ascending)
+        w.search_service.set_param("contained_order", normalize_contained_order(preset.contained_order))
     w.sync_service_from_ui()
     Notifier.info(f"Query preset applied: {preset.name}")
 
@@ -214,11 +214,11 @@ def open_slot(ctx, w, slot_id: str = ""):
     if not slot_id or slot_id == w.slot_id:
         return
     if store().get_slot(slot_id) is None:
-        AppLogger.info(f"open_slot: unknown workspace {slot_id}")
+        Notifier.warning("Workspace slot not found", detail=slot_id)
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
         if not activate_workspace_window(slot_id):
-            AppLogger.info(f"open_slot: workspace is open but its window is not ready yet ({slot_id})")
+            Notifier.info(t("The workspace window is not ready yet. Try again shortly."), detail=slot_id)
         return
     AppProcess.new_main("--viewer", "--slot", slot_id)
 
@@ -239,8 +239,7 @@ def rename_slot(ctx, w, slot_id: str = "", name: str = ""):
 
     def work():
         if store().rename_slot(slot_id, new_name):
-            Notifier.info(f"Workspace slot renamed: {new_name}")
-            AppLogger.info(f"Workspace slot renamed: {new_name} ({slot_id})")
+            Notifier.info(f"Workspace slot renamed: {new_name}", detail=slot_id)
 
     in_background(work)
 
@@ -250,15 +249,13 @@ def delete_slot(ctx, slot_id: str = ""):
         Notifier.warning("Workspace slot not found")
         return
     if WorkspaceLock.open_slot_ids([slot_id]):
-        AppLogger.info(f"workspace slot not deleted, it is open in a window: {slot_id}")
-        Notifier.info(t("Close this workspace's window before deleting it"))
+        Notifier.info(t("Close this workspace's window before deleting it"), detail=slot_id)
         return
 
     def work():
         if store().delete_slot(slot_id):
             WorkspaceLock.delete_file_if_unused(slot_id)
-            Notifier.info("Workspace slot removed from Recent")
-            AppLogger.info(f"Workspace slot removed from Recent: {slot_id}")
+            Notifier.info("Workspace slot removed from Recent", detail=slot_id)
 
     in_background(work)
 
@@ -307,16 +304,16 @@ class WorkspaceCommands(ActionKit.MenuBase):
             ActionKit.Command(path="ws.show_path_popup", display="Path", func=show_path_popup),
             ActionKit.Command(path="ws.show_filter_popup", display="Filter", func=show_filter_popup),
             ActionKit.Command(path="ws.show_recent_popup", display="Recent", func=show_recent_popup),
-            ActionKit.Command(path="ws.open_slot", display="Open Workspace Slot", func=open_slot, hidden=True, params=[ActionKit.Param(name="slot_id", value="")]),
-            ActionKit.Command(path="ws.new_workspace", display="New Workspace", func=new_workspace, hidden=True),
+            ActionKit.Command(path="ws.open_slot", display="Open Workspace Slot", func=open_slot, visibility=ActionKit.Visibility.PRIVATE, params=[ActionKit.Param(name="slot_id", value="")]),
+            ActionKit.Command(path="ws.new_workspace", display="New Workspace", func=new_workspace, visibility=ActionKit.Visibility.HIDDEN),
             ActionKit.Command(
                 path="ws.rename_slot",
                 display="Rename Workspace Slot",
                 func=rename_slot,
-                hidden=True,
+                visibility=ActionKit.Visibility.PRIVATE,
                 params=[ActionKit.Param(name="slot_id", value=""), ActionKit.Param(name="name", value="")],
             ),
-            ActionKit.Command(path="ws.delete_slot", display="Delete Workspace Slot", func=delete_slot, hidden=True, params=[ActionKit.Param(name="slot_id", value="")]),
+            ActionKit.Command(path="ws.delete_slot", display="Delete Workspace Slot", func=delete_slot, visibility=ActionKit.Visibility.PRIVATE, params=[ActionKit.Param(name="slot_id", value="")]),
             "-",
             *preset_commands(UI_PRESETS, ui_preset_apply, [ActionKit.Param(name="restore_window_state", value=True)]),
             "-",

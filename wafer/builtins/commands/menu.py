@@ -16,7 +16,7 @@ class AppMenuRegistrar(ActionKit.MenuBase):
             ActionKit.Command(path="showimageviewmenu", display="Image View Menu", func=lambda ctx: Menu.exec_menu(ImageViewCommands.NAME, ctx)),
             ActionKit.Command(path="showfilemenu", display="File View Menu", func=lambda ctx: Menu.exec_menu([FileCommands.NAME, FileNavigationCommands.NAME], ctx)),
             ActionKit.Command(path="showfoldertreemenu", display="Folder Tree Menu", func=lambda ctx: show_context_menu(ctx)),
-            ActionKit.Command(path="allmenu", display="AllMenu", func=lambda ctx: Menu.exec_all_roots(ctx), hidden=True),
+            ActionKit.Command(path="allmenu", display="AllMenu", func=lambda ctx: Menu.exec_all_roots(ctx), visibility=ActionKit.Visibility.HIDDEN),
         ]
 
     @staticmethod

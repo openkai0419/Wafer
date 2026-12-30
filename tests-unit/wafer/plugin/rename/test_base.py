@@ -1,18 +1,27 @@
-import pytest
-
-from wafer.plugin.rename.base import BaseRenameSourcePlugin
+from wafer.plugin.rename.base import RenameConfigWidget
 
 
-class TestBaseRenameSourcePlugin:
-    def test_abstract(self):
-        with pytest.raises(TypeError):
-            BaseRenameSourcePlugin()
+class _Target:
+    text = "a"
+    count = 1
+    mode = "x"
 
-    def test_serialise_default(self):
-        class Src(BaseRenameSourcePlugin):
-            NAME = "src"
 
-            def evaluate(self, segment):
-                return ""
+def test_controls_write_the_value_and_announce_the_change(qtbot):
+    target = _Target()
+    widget = RenameConfigWidget()
+    qtbot.addWidget(widget)
+    then = []
+    edit = widget.add_text(target, "text")
+    box = widget.add_number("n: ", target, "count", 0, 10, then=lambda: then.append(target.count))
+    choice = widget.add_choice("Mode", ["x", "y"], target, "mode")
+    changes = []
+    widget.changed.connect(lambda: changes.append(True))
 
-        assert Src().serialise() == {"type": "src"}
+    edit.setText("b")
+    box.setValue(7)
+    choice._pick("y")
+
+    assert (target.text, target.count, target.mode) == ("b", 7, "y")
+    assert then == [7]
+    assert len(changes) == 3

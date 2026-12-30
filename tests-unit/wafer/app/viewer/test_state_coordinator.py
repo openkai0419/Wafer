@@ -8,7 +8,6 @@ from wafer.app.viewer.state_coordinator import (
     QueryStateCoordinator,
     UIStateCoordinator,
 )
-from wafer.core.store.state import StateStore
 
 
 class _SearchService:
@@ -154,7 +153,7 @@ class TestQueryStateCoordinator:
                 "auto_execute_on_meta_update": False,
             }
         )
-        spy.assert_called_once_with({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_file_update": False, "auto_execute_on_meta_update": False})
+        spy.assert_called_once_with({"include_subfolders": False, "include_contained_files": False, "auto_execute": False, "auto_execute_on_file_update": False, "auto_execute_on_meta_update": False, "contained_order": "separate"})
         assert w.search_service.get("auto_execute") is False
         assert w.search_service.get("auto_execute_on_file_update") is False
         assert w.search_service.get("auto_execute_on_meta_update") is False
@@ -164,7 +163,7 @@ class TestQueryStateCoordinator:
         w.search_row_widget.apply_bars.assert_called_once_with([], mode="replace")
         w.sync_service_from_ui.assert_called_once()
 
-    def test_restore_skips_set_params_when_keys_missing(self, monkeypatch):
+    def test_restore_sets_only_contained_order_when_other_keys_missing(self, monkeypatch):
         from PySide6 import QtCore
 
         monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, fn: None)
@@ -172,17 +171,29 @@ class TestQueryStateCoordinator:
         spy = MagicMock()
         w.search_service.set_params = spy
         QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False})
-        spy.assert_not_called()
+        spy.assert_called_once_with({"contained_order": "separate"})
 
-    def test_restore_ignores_the_old_update_key(self, monkeypatch):
+    def test_contained_order_round_trips(self, monkeypatch):
+        from PySide6 import QtCore
+
+        monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, fn: None)
+        source = _make_window()
+        source.search_service = _SearchService({"contained_order": "grouped_reversed"})
+        state = QueryStateCoordinator(source).capture()
+        assert state["contained_order"] == "grouped_reversed"
+        target = _make_window()
+        QueryStateCoordinator(target).restore(state)
+        assert target.search_service.get("contained_order") == "grouped_reversed"
+
+    @pytest.mark.parametrize("query", [{}, {"contained_order": "bogus"}])
+    def test_missing_or_unknown_contained_order_restores_separate(self, monkeypatch, query):
         from PySide6 import QtCore
 
         monkeypatch.setattr(QtCore.QTimer, "singleShot", lambda ms, fn: None)
         w = _make_window()
-        QueryStateCoordinator(w).restore({"bars": [], "sort_by": "none", "ascending": False, "auto_execute_on_update": False})
-        assert w.search_service.get("auto_execute_on_file_update") is True
-        assert w.search_service.get("auto_execute_on_meta_update") is True
-        assert w.search_service.get("auto_execute_on_update") is None
+        w.search_service.set_params({"contained_order": "grouped"})
+        QueryStateCoordinator(w).restore({"bars": [], **query})
+        assert w.search_service.get("contained_order") == "separate"
 
     def test_restore_invalid_input_noop(self):
         w = _make_window()

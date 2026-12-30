@@ -78,6 +78,14 @@ class TestRequire:
 
         assert cmd(ctx, volume=80) == (sm, 80)
 
+    def test_records_the_instances_it_needs_through_stacked_decorators(self):
+        @require(view="GridView")
+        @require(sm="SlotManager", w="MainWindow")
+        def cmd(ctx, view, sm, w):
+            return view
+
+        assert cmd.required_instances == ("SlotManager", "MainWindow", "GridView")
+
 
 class TestRequireV:
     def test_injects_value(self):

@@ -1,0 +1,33 @@
+{
+ "code": [
+  "wafer/app/viewer/preview/meta_panel.py",
+  "wafer/app/viewer/preview/file_viewer.py",
+  "wafer/qt/meta/viewer.py",
+  "wafer/qt/meta/searchable.py",
+  "wafer/qt/meta/value_dialog.py",
+  "wafer/qt/meta/tag_edit_service.py",
+  "wafer/core/db/key_value.py",
+  "wafer/builtins/plugin_manager/collectors_tab.py",
+  "wafer/qt/widgets/restart_prompt.py",
+  "wafer/plugin/settings.py",
+  "wafer/builtins/key_filter/panel.py",
+  "wafer/plugin/key_filter.py",
+  "wafer/plugin/key_filter_dialog.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "wafer/app/viewer/preview/file_viewer.py": "05f484f01345074e3f63b454c60160971ca76b3b",
+  "wafer/app/viewer/preview/meta_panel.py": "80a4153a2fe632880e5c97105780510f476e28f0",
+  "wafer/builtins/key_filter/panel.py": "8f9074daa3931bf24be4c5cec4deac68297eb108",
+  "wafer/builtins/plugin_manager/collectors_tab.py": "0ec34ea09880ce6004c5d8192d169392e0bc7f8d",
+  "wafer/core/db/key_value.py": "d711d5712f1c08f600d3c944d549aac0dcbfe464",
+  "wafer/plugin/key_filter.py": "702923c51bf47dae5607299b698c8df5b989dc2f",
+  "wafer/plugin/key_filter_dialog.py": "d74df69f016933dd3f40b1eaffa784f9efcb0f9a",
+  "wafer/plugin/settings.py": "60ec0bd3ea1e443c6f34725862665aa870d161ba",
+  "wafer/qt/meta/searchable.py": "fc9b2c2564bc3f84dee16e2c9b30653e74159865",
+  "wafer/qt/meta/tag_edit_service.py": "7e45eb8c47b4209dca8fa0791b701136360aecf4",
+  "wafer/qt/meta/value_dialog.py": "38304e32440948e4a59a28744802986f445a6db8",
+  "wafer/qt/meta/viewer.py": "faf078266ff968ff24033aaa5e4baff8748e9025",
+  "wafer/qt/widgets/restart_prompt.py": "1974086eb3b91bbdc3b7cc890d263868b2a87108"
+ }
+}

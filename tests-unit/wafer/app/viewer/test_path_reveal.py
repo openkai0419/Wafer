@@ -70,7 +70,7 @@ def test_show_viewer_sets_file_and_makes_panel_visible():
     PathRevealer(window).reveal(FILE, select_folder=False, scroll_grid=False, show_viewer=True)
 
     window.file_list_provider.on_file_set.assert_called_once_with(FILE)
-    window._layout_manager.ensure_panel_visible.assert_called_once_with("Content Viewer")
+    window._layout_manager.ensure_panel_visible.assert_called_once_with("FileViewer")
     window.folder_view.expand_and_select_paths.assert_not_called()
     window.grid_view.scroll_to_index.assert_not_called()
 
@@ -99,7 +99,7 @@ def test_scroll_waits_for_layout_after_folder_change(qtbot):
 
     window.grid_view.scroll_to_index.assert_called_once_with(0, animated=True)
     window.file_list_provider.on_file_set.assert_called_once_with(FILE)
-    window._layout_manager.ensure_panel_visible.assert_called_once_with("Content Viewer")
+    window._layout_manager.ensure_panel_visible.assert_called_once_with("FileViewer")
     assert window.grid_view.layout_ready_receivers() == 0
 
 
@@ -258,7 +258,7 @@ def test_scroll_skips_a_file_missing_from_the_grid(qtbot):
 @pytest.fixture
 def notices(monkeypatch):
     shown = []
-    monkeypatch.setattr(path_reveal.Notifier, "info", shown.append)
+    monkeypatch.setattr(path_reveal.Notifier, "info", lambda text, **kw: shown.append(text))
     return shown
 
 

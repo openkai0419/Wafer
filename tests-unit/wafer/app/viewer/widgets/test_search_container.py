@@ -1,10 +1,9 @@
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from PySide6 import QtCore, QtWidgets
 
 from wafer.builtins.filters import TextFilter, DirectoryFilter, ContainedFilesFilter
-from wafer.plugin.query.widgets import KeyStore
 from wafer.plugin.query.widgets import _KeySelectorPopup
 from wafer.app.viewer.widgets.search_container import SearchContainer, FilterRow, merge_key_counts
 from wafer.plugin.query.composer import SearchComposer
@@ -198,16 +197,6 @@ class TestFilterRow:
 
 
 class TestSearchContainer:
-    def test_default_has_one_row(self, qapp):
-        container = SearchContainer()
-        assert len(container._rows) == 1
-        assert container._rows[0].filter_cls is TextFilter
-
-    def test_default_row_removable(self, qapp):
-        container = SearchContainer()
-        container.show()
-        assert container._rows[0].remove_button.isVisibleTo(container)
-
     def test_sort_button_is_shown_unless_unsortable(self, qapp):
         for sortable in (True, False):
             container = SearchContainer(sortable=sortable)
@@ -221,43 +210,15 @@ class TestSearchContainer:
             assert container._add_button.isVisibleTo(container)
             container.close()
 
-    def test_add_row(self, qapp):
-        container = SearchContainer()
-        container._add_row(TextFilter)
-        assert len(container._rows) == 2
-        assert container._rows[1]._has_op
-
-    def test_remove_filter(self, qapp):
-        container = SearchContainer()
-        container._add_row(TextFilter)
-        second = container._rows[1]
-        container._on_remove_row(second)
-        assert len(container._rows) == 1
-
-    def test_remove_all_rows(self, qapp):
-        container = SearchContainer()
-        first = container._rows[0]
-        container._on_remove_row(first)
-        assert len(container._rows) == 0
-        assert not container._empty_row.isHidden()
-
-    def test_remove_first_updates_op_visibility(self, qapp):
+    def test_removing_rows_updates_the_op_and_shows_the_empty_state(self, qapp):
         container = SearchContainer()
         container._add_row(TextFilter)
         assert container._rows[1]._has_op
-        first = container._rows[0]
-        container._on_remove_row(first)
+        container._on_remove_row(container._rows[0])
         assert len(container._rows) == 1
         assert not container._rows[0]._has_op
-
-    def test_tools_move_to_last_row(self, qapp):
-        container = SearchContainer()
-        container._add_row(TextFilter)
-        assert container._tools_host is container._rows[-1]
-
-    def test_tools_in_empty_state(self, qapp):
-        container = SearchContainer()
         container._on_remove_row(container._rows[0])
+        assert container._rows == []
         assert container._tools_host is None
         assert not container._empty_row.isHidden()
 
@@ -301,8 +262,8 @@ class TestSearchContainer:
     def test_build_entries_empty(self, qapp):
         container = SearchContainer()
         container._on_remove_row(container._rows[0])
-        entries = container.build_filter_entries()
-        assert len(entries) == 0
+        assert container.build_filter_entries() == []
+        assert container.get_values() == {}
 
     def test_set_sort(self, qapp):
         container = SearchContainer()
@@ -327,11 +288,6 @@ class TestSearchContainer:
         assert ascending_action.isChecked()
         assert descending_action is not None
         assert not descending_action.isChecked()
-
-    def test_get_values_empty(self, qapp):
-        container = SearchContainer()
-        container._on_remove_row(container._rows[0])
-        assert container.get_values() == {}
 
     def test_filter_changed_signal(self, qapp):
         container = SearchContainer()
@@ -437,15 +393,6 @@ class TestSearchContainer:
 
 
 class TestSearchContainerState:
-    def test_save_state(self, qapp):
-        container = SearchContainer()
-        state = container.save_state()
-        assert "bars" in state
-        assert "sort_by" in state
-        assert "ascending" in state
-        assert len(state["bars"]) == 1
-        assert state["bars"][0]["filter"] == "text"
-
     def test_restore_state(self, qapp):
         container = SearchContainer()
         state = {

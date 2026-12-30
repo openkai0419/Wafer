@@ -1,0 +1,7 @@
+{
+ "reason": "最初の記録（2026-12-21 に書いた時点）",
+ "files": {
+  "extensions/video/commands.py": "147230cf50fa537d577be9fac969e976fb4aa752",
+  "extensions/video/viewer_commands.py": "83594ea794895167bf8a2d9a68cde9ac2d751eb2"
+ }
+}

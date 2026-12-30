@@ -1,0 +1,23 @@
+# Widgets › Menus のページ（commands-widgets-menus）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "決まったメニューだけを、カーソルの位置に表示するコマンドです。キーやマウスの操作に割り当てると、よく使うメニューをすぐに表示できます。" }
+
+["showimageviewmenu"]
+ja = """
+**Widgets › FileViewer** のメニューを表示します。[割り当てた操作](bindings.md)を、GridViewer Panel か FileViewer Panel にカーソルを合わせて行います。FileViewer Panel に表示しているファイルの切り替えや、拡大・縮小、スライドショーなどの項目が並びます。
+
+メニューの項目について、くわしくは「[Widgets › FileViewer Commands](commands-widgets-fileviewer.md)」をご覧ください。
+"""
+
+["showfilemenu"]
+ja = """
+**File** と **Selection** の項目を、1 つのメニューにまとめて表示します。[割り当てた操作](bindings.md)を、GridViewer Panel か FileViewer Panel にカーソルを合わせて行います。GridViewer Panel で選択しているファイルと、FileViewer Panel に表示しているファイルを操作できます。
+
+メニューの項目について、くわしくは「[File Commands](commands-file.md)」と「[Selection Commands](commands-selection.md)」をご覧ください。
+"""
+
+["showfoldertreemenu"]
+ja = """
+フォルダ用のメニューを表示します。Folder Tree Panel でフォルダを右クリックしても表示されます。
+"""

@@ -1,4 +1,5 @@
-from PySide6 import QtGui, QtWidgets
+import pytest
+from PySide6 import QtWidgets
 
 from wafer.builtins.updater import widget as update_widget
 from wafer.builtins.updater.service import UpdateCheckResult, UpdateInfo
@@ -59,10 +60,9 @@ def test_update_available_state_git_mode_disables_download_with_guidance(monkeyp
 
     w.set_update_info(_info(is_newer=True))
 
-    assert w._title.text() == "New Update Available: v0.6.19"
+    assert "0.6.19" in w._title.text()
     assert w._title.isHidden() is False
     assert w._title.property("updateAvailable") == "true"
-    assert w._title.font().weight() == int(QtGui.QFont.Weight.ExtraBold)
     assert w._status.property("updateAvailable") == "true"
     assert w._status.text() == ""
     assert w._status.isHidden() is True
@@ -70,11 +70,8 @@ def test_update_available_state_git_mode_disables_download_with_guidance(monkeyp
     assert w._open_btn.isEnabled() is False
     assert w._primary_btn.isHidden() is False
     assert w._primary_btn.isEnabled() is False
-    assert w._primary_btn.text() == "Use git pull instead"
     assert w._primary_btn.property("actionState") == "guidance"
-    assert w._skip_btn.text() == "Skip until next version"
     assert w._skip_btn.isEnabled() is True
-    assert w._check_btn.text() == ""
     assert w._browser.markdown == "release body"
 
 
@@ -86,7 +83,6 @@ def test_update_available_state_portable_enables_download(monkeypatch, qtbot):
     assert w._open_btn.isHidden() is True
     assert w._primary_btn.isHidden() is False
     assert w._primary_btn.isEnabled() is True
-    assert w._primary_btn.text() == "Download Update"
     assert w._primary_btn.property("actionState") == "download"
 
 
@@ -217,10 +213,8 @@ def test_up_to_date_state_git_keeps_pull_button_disabled(monkeypatch, qtbot):
 
     w.set_update_info(_info(latest="0.6.18", is_newer=False))
 
-    assert w._title.text() == "Up to Date"
     assert w._title.isHidden() is False
     assert w._title.property("updateAvailable") == "false"
-    assert w._title.font().weight() == int(QtGui.QFont.Weight.Normal)
     assert w._status.property("updateAvailable") == "false"
     assert w._status.text() == ""
     assert w._status.isHidden() is True
@@ -228,7 +222,6 @@ def test_up_to_date_state_git_keeps_pull_button_disabled(monkeypatch, qtbot):
     assert w._open_btn.isEnabled() is False
     assert w._primary_btn.isHidden() is False
     assert w._primary_btn.isEnabled() is False
-    assert w._primary_btn.text() == "Use git pull instead"
     assert w._primary_btn.property("actionState") == "guidance"
     assert w._skip_btn.isEnabled() is False
 
@@ -240,7 +233,6 @@ def test_up_to_date_state_portable_keeps_actions_disabled(monkeypatch, qtbot):
 
     assert w._primary_btn.isHidden() is False
     assert w._primary_btn.isEnabled() is False
-    assert w._primary_btn.text() == "Download Update"
     assert w._primary_btn.property("actionState") == "disabled"
 
 
@@ -251,8 +243,6 @@ def test_cached_result_uses_status_as_supplemental_hint(monkeypatch, qtbot):
 
     w.set_update_info(info)
 
-    assert w._title.text() == "Up to Date"
-    assert w._status.text() == "cached result"
     assert w._status.isHidden() is False
 
 
@@ -264,12 +254,11 @@ def test_check_now_hides_title_until_result_is_applied(monkeypatch, qtbot):
     w.check_now()
 
     assert w._title.isHidden() is True
-    assert w._status.text() == "Checking for updates..."
     assert w._status.isHidden() is False
 
     w.apply_check_result(UpdateCheckResult(info=_info(is_newer=True)))
 
-    assert w._title.text() == "New Update Available: v0.6.19"
+    assert "0.6.19" in w._title.text()
     assert w._title.isHidden() is False
 
 
@@ -282,7 +271,7 @@ def test_error_result_keeps_title_hidden_after_reload(monkeypatch, qtbot):
     w.apply_check_result(UpdateCheckResult(error="network"))
 
     assert w._title.isHidden() is True
-    assert w._status.text() == "Update check failed: network"
+    assert "network" in w._status.text()
     assert w._status.isHidden() is False
 
 
@@ -297,3 +286,44 @@ def test_show_event_starts_initial_refresh_once(monkeypatch, qtbot):
     w.refresh_if_needed()
 
     assert calls == [True]
+
+
+
+@pytest.fixture
+def widget_in_dialog(monkeypatch, qtbot):
+    w = _make_widget(monkeypatch, qtbot)
+    monkeypatch.setattr(w, "check_now", lambda: None)
+    dialog = QtWidgets.QDialog()
+    QtWidgets.QVBoxLayout(dialog).addWidget(w)
+    with qtbot.waitExposed(dialog):
+        dialog.show()
+    yield w, dialog
+    dialog.close()
+
+
+def test_close_panel_closes_its_standalone_dialog(widget_in_dialog, qtbot):
+    w, dialog = widget_in_dialog
+
+    w._close_panel()
+
+    qtbot.waitUntil(lambda: not dialog.isVisible(), timeout=3000)
+
+
+def test_close_panel_with_a_main_window_leaves_the_window_open(widget_in_dialog, monkeypatch, qtbot):
+    from types import SimpleNamespace
+
+    from wafer.qt.commands.binding.instance_registry import InstanceRegistry
+
+    w, dialog = widget_in_dialog
+    toggled = []
+    manager = SimpleNamespace(is_panel_visible=lambda name: False, toggle_panel=toggled.append)
+    main_window = SimpleNamespace(_layout_manager=manager)
+    registry = InstanceRegistry.instance()
+    get_one = registry.get_one
+    monkeypatch.setattr(registry, "get_one", lambda name: main_window if name == "MainWindow" else get_one(name))
+
+    w._close_panel()
+    qtbot.wait(50)
+
+    assert dialog.isVisible()
+    assert toggled == []

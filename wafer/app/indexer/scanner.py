@@ -53,6 +53,7 @@ class DirectoryScanner:
         self._request_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._current_token = CancelToken()
+        self._removal_token = CancelToken()
 
     def start(self):
         self._read_conn = open_readonly(self._db_path)
@@ -69,7 +70,9 @@ class DirectoryScanner:
             self._read_conn = None
 
     def request_scan(self, folders: list[str], *, partial: bool = False):
-        self._cancel_current()
+        """A full scan replaces the running one; a partial scan only queues behind it (cancelling would drop other folders)."""
+        if not partial:
+            self._cancel_current()
         with self._request_lock:
             self._request_queue.append(("rescan", (folders, partial)))
         self._request_event.set()
@@ -79,24 +82,17 @@ class DirectoryScanner:
             self._request_queue.append(("update", paths))
         self._request_event.set()
 
-    def set_exclude_paths(self, paths: list[str]):
-        self._exclude_paths = normalize_prefixes(paths)
-        AppLogger.debug(f"[Scanner] Exclude paths set: {len(self._exclude_paths)}")
-        self._submit_remove_excluded()
-
-    def set_ignore_patterns(self, patterns: list[str]):
-        self._ignore_patterns = list(patterns)
-        self._ignore_pattern_re = compile_ignore_patterns(patterns)
-        AppLogger.debug(f"[Scanner] Ignore patterns set: {len(self._ignore_patterns)}")
-        self._submit_remove_excluded()
-
-    def set_exclusions(self, exclude_paths: list[str], ignore_patterns: list[str]):
-        """Set exclude paths and ignore patterns together, submitting a single removal scan."""
-        self._exclude_paths = normalize_prefixes(exclude_paths)
+    def set_exclusions(self, exclude_paths: list[str], ignore_patterns: list[str]) -> bool:
+        """Set exclude paths and ignore patterns together, submitting a single removal scan. Returns whether an exclusion
+        was dropped: files let in again come back only by a scan, which the caller asks for with the current folders."""
+        paths = normalize_prefixes(exclude_paths)
+        let_in = bool(set(self._exclude_paths) - set(paths) or set(self._ignore_patterns) - set(ignore_patterns))
+        self._exclude_paths = paths
         self._ignore_patterns = list(ignore_patterns)
         self._ignore_pattern_re = compile_ignore_patterns(ignore_patterns)
-        AppLogger.debug(f"[Scanner] Exclusions set: {len(self._exclude_paths)} paths, {len(self._ignore_patterns)} patterns")
+        AppLogger.info(f"[Scanner] Exclusions: {len(self._exclude_paths)} folders, {len(self._ignore_patterns)} patterns")
         self._submit_remove_excluded()
+        return let_in
 
     def set_parsers(self, parsers: list[tuple[str, tuple[str, ...]]]):
         self._parsers = parsers
@@ -137,7 +133,7 @@ class DirectoryScanner:
 
     @profiler.profile
     def _do_full_scan(self, root_paths: Sequence[str], partial: bool = False):
-        AppLogger.debug(f"[Scanner] Full scan: {len(root_paths)} folders{' (partial)' if partial else ''}")
+        started = time.monotonic()
         token = self._current_token
         file_info: dict[str, tuple] = {}
         unreadable: list[str] = []
@@ -166,8 +162,10 @@ class DirectoryScanner:
                         f"[Scanner] Kept {len(kept)} files under {len(unreadable)} unreadable folders (e.g. {unreadable[0]}); reconnect the drive or remove the folder from the database to update them"
                     )
             apply.add(len(added_or_modified) + len(removed))
-            log = AppLogger.info if added_or_modified or removed else AppLogger.debug
-            log(f"[Scanner] added/modified: {len(added_or_modified)}, removed: {len(removed)}")
+            skipped = f", skipped {junctions.skipped} junctions" if junctions.skipped else ""
+            AppLogger.info(
+                f"[Scanner] {'Partial' if partial else 'Full'} scan of {len(root_paths)} folders: {len(added_or_modified)} added/modified, {len(removed)} removed{skipped} ({time.monotonic() - started:.1f}s)"
+            )
             self._progress.send_files_changed(modified=modified, removed=removed)
 
             if removed:
@@ -239,6 +237,8 @@ class DirectoryScanner:
         to_update = [p for p, (mt, sz, ct) in stat_info.items() if p not in previous or (mt, sz) != previous[p]]
         self._progress.send_files_changed(modified=[p for p in to_update if p in previous])
         if to_update:
+            new = sum(p not in previous for p in to_update)
+            AppLogger.info(f"[Scanner] Updated {len(to_update)} files (new {new}, modified {len(to_update) - new}), e.g. {to_update[0]}")
             token = self._current_token
             with self._progress.open("update", len(to_update)) as ticket:
                 self._register_and_submit(to_update, stat_info, token, ticket)
@@ -265,7 +265,6 @@ class DirectoryScanner:
                 last_write = time.monotonic()
         if source_entries:
             self._submit_upsert(source_entries, file_entries, token, ticket)
-        AppLogger.info(f"[Scanner] Registered {len(paths)} files")
 
     def _submit_upsert(self, source_entries: list[tuple], file_entries: list[tuple], token: CancelToken, ticket: ProgressTicket):
         pending = self._pending_rows([entry[0] for entry in source_entries])
@@ -301,6 +300,8 @@ class DirectoryScanner:
         return pending
 
     def _submit_remove_excluded(self):
+        self._removal_token.cancel()
+        self._removal_token = CancelToken()
         if not self._exclude_paths and not self._ignore_patterns:
             return
         if not self._read_conn:
@@ -312,7 +313,7 @@ class DirectoryScanner:
         to_remove = [p for p in all_paths if self._is_excluded(p)]
         if not to_remove:
             return
-        token = self._current_token
+        token = self._removal_token
         chunks = list(chunked(to_remove, _CHUNK))
         last_idx = len(chunks) - 1
         with self._progress.open("remove_excluded", len(to_remove)) as ticket:
@@ -332,10 +333,12 @@ class DirectoryScanner:
     def _do_backfill(self, warn_if_missing: bool = False):
         collectors = self._backfill_collectors()
         parsers = self._backfill_parsers()
-        if collectors or parsers:
-            AppLogger.debug(f"[Scanner] Backfill: {_counts(collectors | parsers)}")
+        queued = collectors | parsers
         if warn_if_missing and collectors:
             AppLogger.warning(f"[Scanner] Backfill added pending rows that were missing: {_counts(collectors)}. This points to a bug; please report it")
+            queued = parsers
+        if queued:
+            AppLogger.info(f"[Scanner] Backfill queued: {_counts(queued)}")
 
     def _backfill_collectors(self) -> dict[str, int]:
         missing: dict[str, int] = {}

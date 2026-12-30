@@ -258,6 +258,53 @@ def test_zip_cache_sweep_lru_evicts_when_over_size_cap(tmp_path):
     assert os.path.exists(c_real)
 
 
+def test_zip_cache_sweep_reports_files_it_could_not_remove(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from extensions.zip import cache as cache_module
+
+    warnings, infos = [], []
+    monkeypatch.setattr(cache_module.AppLogger, "warning", lambda text, **kwargs: warnings.append(text))
+    monkeypatch.setattr(cache_module.AppLogger, "info", infos.append)
+    zip_path = tmp_path / "sample.zip"
+    _create_zip(zip_path, {"a.png": b"x", "b.png": b"y"})
+    cache = ZipCache(tmp_path / "cache")
+    stuck = cache.materialize(build_virtual_path(str(zip_path), "a.png"))
+    gone = cache.materialize(build_virtual_path(str(zip_path), "b.png"))
+    past = time.time() - 3600
+    for path in (stuck, gone):
+        os.utime(path, (past, past))
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kwargs):
+        if os.path.samefile(self, stuck):
+            raise PermissionError(1, "Operation not permitted", str(self))
+        real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    assert cache.sweep(idle_seconds=600, size_limit_bytes=10 * 1024 * 1024 * 1024) == (1, 0)
+    assert os.path.exists(stuck) and not os.path.exists(gone)
+    assert infos == []
+    assert len(warnings) == 1
+    assert "failed 1" in warnings[0] and os.path.basename(stuck) in warnings[0]
+
+
+def test_zip_cache_sweep_logs_what_it_removed(tmp_path, monkeypatch):
+    from extensions.zip import cache as cache_module
+
+    infos = []
+    monkeypatch.setattr(cache_module.AppLogger, "info", infos.append)
+    zip_path = tmp_path / "sample.zip"
+    _create_zip(zip_path, {"a.png": b"x"})
+    cache = ZipCache(tmp_path / "cache")
+    os.utime(cache.materialize(build_virtual_path(str(zip_path), "a.png")), (time.time() - 3600,) * 2)
+    assert cache.sweep(idle_seconds=600, size_limit_bytes=10 * 1024 * 1024 * 1024) == (1, 0)
+    assert len(infos) == 1
+    assert cache.sweep(idle_seconds=600, size_limit_bytes=10 * 1024 * 1024 * 1024) == (0, 0)
+    assert len(infos) == 1
+
+
 def test_zip_cache_sweep_uses_the_saved_limit(tmp_path, monkeypatch):
     from extensions.zip import settings as zip_settings
 
@@ -268,12 +315,6 @@ def test_zip_cache_sweep_uses_the_saved_limit(tmp_path, monkeypatch):
     real = cache.materialize(build_virtual_path(str(zip_path), "a.png"))
     idle, lru = cache.sweep(idle_seconds=3600)
     assert idle == 0 and lru == 1 and not os.path.exists(real)
-
-
-def test_zip_cache_limit_defaults_to_5_gib():
-    from extensions.zip.settings import CACHE_LIMIT_DEFAULT_GB, zip_config
-
-    assert CACHE_LIMIT_DEFAULT_GB == 5 and zip_config.to_dict()["cache_limit_gb"] == 5
 
 
 def test_zip_cache_limit_command_saves_the_value(monkeypatch):

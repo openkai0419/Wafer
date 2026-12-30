@@ -14,10 +14,10 @@ def _no_real_dialogs(monkeypatch):
         monkeypatch.setattr(dialog, "ask", staticmethod(unexpected))
 
 
-def _make_plan(index, src, dst, is_dir=False, conflict=True, action="copy"):
+def _make_plan(index, src, dst, is_dir=False, action="copy"):
     from wafer.core.platform.file_operations import PastePlanItem
 
-    return PastePlanItem(index=index, src=Path(src), is_dir=is_dir, action=action, dst_default=Path(dst), conflict=conflict, suggested_dst=None)
+    return PastePlanItem(index=index, src=Path(src), is_dir=is_dir, action=action, dst_default=Path(dst))
 
 
 def _paste(plans, *, op, overwrite_mode="ask"):
@@ -160,7 +160,7 @@ def test_cancelling_a_file_conflict_stops_the_remaining_items(monkeypatch, tmp_p
     plans, dst_dir = _existing_files(tmp_path)
     fresh = tmp_path / "c.txt"
     fresh.write_text("new c.txt", encoding="utf-8")
-    plans.append(_make_plan(2, fresh, dst_dir / "c.txt", conflict=False))
+    plans.append(_make_plan(2, fresh, dst_dir / "c.txt"))
 
     results = _paste(plans, op="copy")
 
@@ -210,7 +210,7 @@ def test_a_file_that_appears_after_planning_is_asked_about(monkeypatch, tmp_path
     src.write_text("new", encoding="utf-8")
     dst_dir = tmp_path / "dst"
     dst_dir.mkdir()
-    plans = [_make_plan(0, src, dst_dir / "a.txt", conflict=False, action="cut")]
+    plans = [_make_plan(0, src, dst_dir / "a.txt", action="cut")]
     (dst_dir / "a.txt").write_text("appeared", encoding="utf-8")
 
     _paste(plans, op="move")
@@ -419,7 +419,7 @@ def test_same_path_apply_to_all_asks_once(monkeypatch, tmp_path, answer, mode):
     p = tmp_path / "a.txt"
     p.write_text("x", encoding="utf-8")
 
-    decisions = r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p, conflict=False), _make_plan(1, p, p, conflict=False)], overwrite_mode="ask", parent=None, op="copy")
+    decisions = r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p), _make_plan(1, p, p)], overwrite_mode="ask", parent=None, op="copy")
 
     assert [decisions[0].mode, decisions[1].mode] == [mode, mode]
     assert len(asked) == 1
@@ -435,7 +435,7 @@ def test_cancelling_the_same_path_dialog_cancels_before_anything_runs(monkeypatc
     p.write_text("x", encoding="utf-8")
 
     with pytest.raises(PasteCancelledError):
-        r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p, conflict=False)], overwrite_mode="ask", parent=None, op="copy")
+        r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p)], overwrite_mode="ask", parent=None, op="copy")
 
 
 @pytest.mark.parametrize(("overwrite_mode", "mode"), [("overwrite", "skip"), ("skip", "skip"), ("rename", "rename")])
@@ -445,7 +445,7 @@ def test_same_path_in_a_fixed_mode_is_decided_without_a_dialog(tmp_path, overwri
     p = tmp_path / "a.txt"
     p.write_text("x", encoding="utf-8")
 
-    decisions = r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p, conflict=False)], overwrite_mode=overwrite_mode, parent=None, op="copy")
+    decisions = r.precheck_paste_plans_with_ui(plans=[_make_plan(0, p, p)], overwrite_mode=overwrite_mode, parent=None, op="copy")
 
     assert decisions[0].mode == mode
 
@@ -454,7 +454,7 @@ def test_case_only_move_renames_the_file(tmp_path):
     src = tmp_path / "Photo.PNG"
     src.write_text("x", encoding="utf-8")
 
-    results = _paste([_make_plan(0, src, tmp_path / "photo.png", conflict=False, action="cut")], op="move")
+    results = _paste([_make_plan(0, src, tmp_path / "photo.png", action="cut")], op="move")
 
     assert results[0].status == "ok"
     assert [f.name for f in tmp_path.iterdir()] == ["photo.png"]
@@ -627,7 +627,7 @@ def test_every_combination_loses_only_what_was_answered_overwrite(monkeypatch, t
 
     assert wrong == []
     assert [res for res in results if res.status == "error"] == []
-    not_saved_by_choice ={dropped[i] for i, result in enumerate(results) if dropped and result.status == "skipped"}
+    not_saved_by_choice = {dropped[i] for i, result in enumerate(results) if dropped and result.status == "skipped"}
     lost = originals - set(_all_contents(tmp_path)) - not_saved_by_choice
     answered_overwrite = {text for a in asked if a["answer"] == "overwrite" for text in a["held"]}
     assert lost <= answered_overwrite, f"lost without an overwrite answer: {sorted(lost - answered_overwrite)}"

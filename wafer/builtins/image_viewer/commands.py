@@ -102,6 +102,23 @@ class ImageViewCommands(ActionKit.MenuBase):
         return [
             ":ImageView",
             ActionKit.Command(
+                path="imgv.image_spread",
+                display="Image Spread",
+                func=set_image_spread,
+                params=[
+                    ActionKit.Param(name="pages", value=2, min_value=1, max_value=16),
+                    ActionKit.Param(name="direction", value=("right-to-left", "left-to-right", "top-to-bottom", "bottom-to-top")),
+                    ActionKit.Param(name="match_size", value=True),
+                ],
+            ),
+            ActionKit.Command(
+                path="imgv.toggle_image_spread",
+                display="Toggle Image Spread",
+                func=toggle_image_spread,
+                checked=_image_spread_enabled,
+            ),
+            "-",
+            ActionKit.Command(
                 path="imgv.fit_in_view",
                 display="Fit In View",
                 func=fit_in_view,
@@ -123,22 +140,6 @@ class ImageViewCommands(ActionKit.MenuBase):
                 display="Zoom Out",
                 func=zoom_out,
                 params=[ActionKit.Param(name="base", value=1.1)],
-            ),
-            ActionKit.Command(
-                path="imgv.image_spread",
-                display="Image Spread",
-                func=set_image_spread,
-                params=[
-                    ActionKit.Param(name="pages", value=2, min_value=1, max_value=16),
-                    ActionKit.Param(name="direction", value=("right-to-left", "left-to-right", "top-to-bottom", "bottom-to-top")),
-                    ActionKit.Param(name="match_size", value=True),
-                ],
-            ),
-            ActionKit.Command(
-                path="imgv.toggle_image_spread",
-                display="Toggle Image Spread",
-                func=toggle_image_spread,
-                checked=_image_spread_enabled,
             ),
         ]
 

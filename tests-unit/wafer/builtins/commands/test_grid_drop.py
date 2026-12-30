@@ -63,7 +63,7 @@ def test_drop_save_finalizes_ignore_action(qtbot, monkeypatch):
     monkeypatch.setattr(grid_module.GridViewCommands, "get_view", staticmethod(lambda ctx: view))
     monkeypatch.setattr(grid_module.GridViewCommands, "get_items", staticmethod(lambda ctx: object()))
     monkeypatch.setattr(GridViewDropCommands, "_resolve_drop_target", staticmethod(lambda ctx, view, items: GridDropTarget(os.path.dirname(__file__), "hover", 0)))
-    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event: [object()]))
+    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event, view: [object()]))
     monkeypatch.setattr(grid_module, "drop_files_with_ui", lambda items, dst, op, overwrite_mode="ask", parent=None, confirm_message=None: [])
 
     GridViewDropCommands._save(ctx, op="ask", on_conflict="ask")
@@ -133,7 +133,7 @@ def test_drop_save_nearest_target_without_confirm_message(qtbot, monkeypatch, tm
     monkeypatch.setattr(grid_module.GridViewCommands, "get_view", staticmethod(lambda ctx: view))
     monkeypatch.setattr(grid_module.GridViewCommands, "get_items", staticmethod(lambda ctx: object()))
     monkeypatch.setattr(GridViewDropCommands, "_resolve_drop_target", staticmethod(lambda ctx, view, items: GridDropTarget(target_dir, "nearest", 0)))
-    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event: ["src"]))
+    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event, view: ["src"]))
     monkeypatch.setattr(grid_module, "drop_files_with_ui", lambda *args, **kwargs: calls.append((args, kwargs)) or [])
 
     GridViewDropCommands._save(ctx, op="copy", on_conflict="ask")
@@ -160,7 +160,7 @@ def test_drop_save_single_folder_tree_target_passes_confirm_message(qtbot, monke
     monkeypatch.setattr(grid_module.GridViewCommands, "get_items", staticmethod(lambda ctx: object()))
     monkeypatch.setattr(GridViewDropCommands, "_resolve_grid_drop_target", staticmethod(lambda ctx, view, items: None))
     monkeypatch.setattr(GridViewDropCommands, "_folder_tree_selected_dirs", staticmethod(lambda ctx: [target_dir]))
-    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event: ["src"]))
+    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event, view: ["src"]))
     monkeypatch.setattr(grid_module, "drop_files_with_ui", lambda *args, **kwargs: calls.append((args, kwargs)) or [])
 
     GridViewDropCommands._save(ctx, op="copy", on_conflict="ask")
@@ -191,7 +191,7 @@ def test_drop_save_multiple_folder_tree_targets_uses_dialog_choice(qtbot, monkey
     monkeypatch.setattr(GridViewDropCommands, "_folder_tree_selected_dirs", staticmethod(lambda ctx: [a, b]))
     monkeypatch.setattr(GridViewDropCommands, "_folder_tree_current_dir", staticmethod(lambda ctx: b))
     monkeypatch.setattr(grid_module.DropTargetDialog, "ask", staticmethod(lambda candidates, default=None, message=None, title=None, parent=None: b))
-    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event: ["src"]))
+    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event, view: ["src"]))
     monkeypatch.setattr(grid_module, "drop_files_with_ui", lambda *args, **kwargs: calls.append((args, kwargs)) or [])
 
     GridViewDropCommands._save(ctx, op="copy", on_conflict="ask")
@@ -217,7 +217,7 @@ def test_drop_save_empty_grid_without_folder_selection_shows_dialog(qtbot, monke
     monkeypatch.setattr(GridViewDropCommands, "_resolve_grid_drop_target", staticmethod(lambda ctx, view, items: None))
     monkeypatch.setattr(GridViewDropCommands, "_folder_tree_selected_dirs", staticmethod(lambda ctx: []))
     monkeypatch.setattr(grid_module.ConfirmDialog, "ask", staticmethod(lambda message, **kwargs: messages.append(message) or "OK"))
-    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event: ["src"]))
+    monkeypatch.setattr(GridViewDropCommands, "_extract_items", staticmethod(lambda event, view: ["src"]))
     monkeypatch.setattr(grid_module, "drop_files_with_ui", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("drop must not execute")))
 
     GridViewDropCommands._save(ctx, op="copy", on_conflict="ask")

@@ -1,4 +1,5 @@
 import ast
+import os
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -7,10 +8,13 @@ SKIPPED_DIRS = {"__pycache__", ".packages", "lib"}
 
 
 def _sources():
+    # Prune while walking: .packages and lib hold vendored packages (thousands of files).
     for root in ("wafer", "extensions"):
-        for path in (REPO / root).rglob("*.py"):
-            if SKIPPED_DIRS.isdisjoint(path.relative_to(REPO).parts):
-                yield path
+        for dirpath, dirnames, filenames in os.walk(REPO / root):
+            dirnames[:] = [name for name in dirnames if name not in SKIPPED_DIRS]
+            for name in filenames:
+                if name.endswith(".py"):
+                    yield Path(dirpath, name)
 
 
 def test_no_widget_handles_every_event_in_python():

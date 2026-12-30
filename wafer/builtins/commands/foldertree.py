@@ -41,7 +41,7 @@ def _ctx_root(tree):
     return w() if callable(w) else None
 
 
-def remove_from_view(ctx):
+def remove_source_folder(ctx):
     tree = _ctx_tree(ctx)
     if tree is None:
         return
@@ -62,7 +62,7 @@ def remove_from_view(ctx):
     if result != "Remove":
         return
     tree.remove_root(path)
-    root.setting_db.remove_parent_folder(path)
+    root.setting_db.remove_source_folder(path)
 
 
 def _ctx_normalized_paths(ctx) -> list[str]:
@@ -189,6 +189,7 @@ def folder_menu_sections(path: str) -> dict[str, list]:
         "Selection": [
             "file.select_path",
             "Recollect/:Recollect",
+            "Recollect/file.recollect.folder.rescan",
             "Recollect/file.recollect.folder.reset_prefix",
             "Recollect/file.recollect.folder.reset_all",
             "Recollect/file.recollect.folder.forget",
@@ -226,10 +227,10 @@ def show_context_menu(ctx):
         try:
             tree.folder_selected.emit()
         except Exception as e:
-            AppLogger.debug(f"folder_selected emit failed: {e}")
+            AppLogger.warning("[FolderTree] folder_selected handler failed", exc=e)
     sections = folder_menu_sections(path)
     if hasattr(tree, "roots") and path in tree.roots:
-        sections["Exclude"] = [ActionKit.Action(path="inline.folder.remove_from_view", display="Remove from view", func=remove_from_view)]
+        sections["Exclude"] = [ActionKit.Action(path="inline.folder.remove_source_folder", display="Remove from view", func=remove_source_folder)]
     else:
         sections["Exclude"] = [ActionKit.Action(path="inline.folder.ignore", display="Ignore this folder", func=ignore_folder)]
     s = Menu.from_context(ctx)
@@ -252,7 +253,7 @@ def add_folder(ctx):
         return
     folder_path = QtWidgets.QFileDialog.getExistingDirectory(w, t.tr("Select folder"))
     if folder_path:
-        w.setting_db.add_parent_folder(folder_path)
+        w.setting_db.add_source_folder(folder_path)
         w.folder_view.add_root(folder_path)
 
 

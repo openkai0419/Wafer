@@ -6,21 +6,8 @@ from PySide6 import QtCore, QtWidgets
 
 from wafer.qt.commands.binding.mouse.editors import MouseBindingEditor, MouseSection
 from wafer.qt.commands.bridge import UI
+from wafer.qt.commands.command.core import CommandMeta
 from wafer.qt.commands.command.payload import CommandPayload
-
-BUTTONS = ["LEFT", "RIGHT", "MIDDLE", "X1", "X2"]
-ACTIONS = [f"{b} {c}" for b in BUTTONS for c in ("SINGLE", "DOUBLE")] + [f"{b} DRAG" for b in BUTTONS] + ["WHEEL UP", "WHEEL DOWN", "DROP"]
-MODIFIER_TITLES = ["Shift +", "Ctrl +", "Alt +"]
-GRID_DRAG_COMMANDS = ["Drag Files", "Rect Select Add", "Rect Select Remove", "Rect Select Replace"]
-
-
-def expected_titles(action):
-    if action == "DROP":
-        return ["★ No Modifier", *MODIFIER_TITLES]
-    if action.startswith("WHEEL"):
-        return ["★ No Modifier", *(f"{b} +" for b in BUTTONS), *MODIFIER_TITLES]
-    button = action.split()[0]
-    return ["★ No Modifier", *(f"{b} +" for b in BUTTONS if b != button), *MODIFIER_TITLES]
 
 
 def choose_action(dialog, label):
@@ -40,8 +27,31 @@ def mouse_key(button, click, modifiers=()):
     return json.dumps({"button": button, "click": click, "held": [], "modifiers": list(modifiers)}, sort_keys=True)
 
 
+def preset_item(button, click, scopes):
+    return {"key": json.loads(mouse_key(button, click)), "scopes": {scope: {"id": command_id, "args": {}} for scope, command_id in scopes.items()}}
+
+
+PRESET = [
+    preset_item("LEFT", "DRAG_START", {"GridView": "test.drag_add", "MappingView": "test.drag_pan"}),
+    preset_item("RIGHT", "SINGLE", {"*": "test.menu"}),
+]
+
+
+def drag_command(command_id, display, category):
+    callbacks = {"start": lambda ctx: None}
+    if category == "drag":
+        return CommandMeta(id=command_id, display=display, category="drag", target_widgets=["TestView"], drag_callbacks=callbacks)
+    return CommandMeta(id=command_id, display=display, category="drop", target_widgets=["TestView"], drop_callbacks=callbacks)
+
+
 @pytest.fixture
-def open_editor(binding_files, scoped_host, ui):
+def open_editor(preset_bindings, register_commands, scoped_host, ui):
+    preset_bindings(mouse=PRESET)
+    register_commands(
+        drag_command("test.drag_remove", "Drag Remove", "drag"),
+        drag_command("test.drag_add", "Drag Add", "drag"),
+        drag_command("test.drop_here", "Drop Here", "drop"),
+    )
     scoped_host.add("GridView")
     scoped_host.add("MappingView")
     scoped_host.add("MappingView")
@@ -52,18 +62,17 @@ def open_editor(binding_files, scoped_host, ui):
     return run
 
 
-def test_every_action_shows_its_qualifier_sections(open_editor):
+def test_no_section_of_an_action_holds_the_button_of_that_action(open_editor):
     def scenario(dialog):
-        actions = [dialog.list_actions.item(i).text() for i in range(dialog.list_actions.count())]
-        titles = {}
-        for action in actions:
-            choose_action(dialog, action)
-            titles[action] = [s.btn_global.text() for s in dialog.sections]
-        return actions, titles
+        keys = {}
+        for row in range(dialog.list_actions.count()):
+            dialog.list_actions.setCurrentRow(row)
+            keys[dialog.list_actions.item(row).text()] = [s._current_key() for s in dialog.sections]
+        return keys
 
-    actions, titles = open_editor(scenario)
-    assert actions == ACTIONS
-    assert titles == {action: expected_titles(action) for action in ACTIONS}
+    for keys in open_editor(scenario).values():
+        assert len(set(keys)) == len(keys)
+        assert all(key.button not in key.held_buttons for key in keys)
 
 
 def test_drop_sections_are_one_per_modifier_with_no_held_button(open_editor):
@@ -82,19 +91,17 @@ def test_drop_sections_are_one_per_modifier_with_no_held_button(open_editor):
 @pytest.mark.parametrize(
     ("action", "scope", "expected"),
     [
-        ("LEFT DRAG", "*", ["None (Unset)", "---", "(No drag commands)"]),
-        ("LEFT DRAG", "MappingView", ["None (Unset)", "---", "(No drag commands)"]),
-        ("LEFT DRAG", "GridView", ["None (Unset)", "---", *GRID_DRAG_COMMANDS]),
-        ("DROP", "*", ["None (Unset)", "---", "(No drop commands)"]),
-        ("DROP", "MappingView", ["None (Unset)", "---", "(No drop commands)"]),
+        ("LEFT DRAG", "TestView", ["None (Unset)", "---", "Drag Add", "Drag Remove"]),
+        ("LEFT DRAG", "EmptyView", ["None (Unset)", "---", "(No drag commands)"]),
+        ("DROP", "TestView", ["None (Unset)", "---", "Drop Here"]),
+        ("DROP", "EmptyView", ["None (Unset)", "---", "(No drop commands)"]),
     ],
 )
 def test_drag_and_drop_pickers_list_the_category_commands_after_none_unset(open_editor, ui, action, scope, expected):
     def scenario(dialog):
         choose_action(dialog, action)
         section = dialog.sections[0]
-        if scope != "*":
-            section._add_override(scope)
+        section._add_override(scope)
 
         def read(popup):
             return ui.popup_entries(popup), [a.isEnabled() for a in popup.actions() if not a.isSeparator()]
@@ -106,31 +113,18 @@ def test_drag_and_drop_pickers_list_the_category_commands_after_none_unset(open_
     assert enabled == [True] + [not entries[-1].startswith("(No ")] * (len(entries) - 2)
 
 
-def test_the_drop_picker_lists_the_grid_drop_commands(open_editor, ui):
-    def scenario(dialog):
-        choose_action(dialog, "DROP")
-        section = dialog.sections[0]
-        section._add_override("GridView")
-        return ui.run_popup(lambda: section._pick_cmd("GridView"), ui.popup_entries)
-
-    entries = open_editor(scenario)
-    assert entries[:2] == ["None (Unset)", "---"]
-    assert len(entries) > 2
-    assert not any(e.startswith("(No ") for e in entries)
-
-
 def test_choosing_a_drag_command_sets_it_and_ok_saves_it(open_editor, ui, binding_files):
     def scenario(dialog):
         choose_action(dialog, "RIGHT DRAG")
         section = dialog.sections[0]
-        section._add_override("GridView")
-        ui.run_popup(lambda: section._pick_cmd("GridView"), lambda popup: ui.trigger_entry(popup, "Rect Select Add"))
-        shown = section.override_edits["GridView"].text()
+        section._add_override("TestView")
+        ui.run_popup(lambda: section._pick_cmd("TestView"), lambda popup: ui.trigger_entry(popup, "Drag Add"))
+        shown = section.override_edits["TestView"].text()
         press_ok(dialog)
         return shown
 
     assert open_editor(scenario) != ""
-    assert saved_items(binding_files.mouse_bindings) == {mouse_key("RIGHT", "DRAG_START"): {"GridView": {"id": "grid.rect_select_add", "args": {}}}}
+    assert saved_items(binding_files.mouse_bindings) == {mouse_key("RIGHT", "DRAG_START"): {"TestView": {"id": "test.drag_add", "args": {}}}}
     assert not binding_files.key_bindings.exists()
 
 
@@ -146,7 +140,7 @@ def test_none_unset_in_the_drag_picker_clears_the_binding(open_editor, ui, bindi
 
     before, after = open_editor(scenario)
     assert before != ""
-    assert after == ["ImageView"]
+    assert after == ["MappingView"]
     assert saved_items(binding_files.mouse_bindings) == {mouse_key("LEFT", "DRAG_START"): {"GridView": None}}
 
 

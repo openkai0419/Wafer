@@ -1,0 +1,12 @@
+{
+ "reason": "Rename のあとも、選択していた行が選択されたままになった。ページに選択が外れるとは書いていない",
+ "files": {
+  "wafer/builtins/batch_renamer/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "wafer/builtins/batch_renamer/engine.py": "0522354e30ab4686ef1efbda988c3b6cf87351b0",
+  "wafer/builtins/batch_renamer/layout.py": "6bb5a563f2f795afb14e74330dea556c31e42742",
+  "wafer/builtins/batch_renamer/overlay.py": "68365c55f614a4dd51d77de2508c9f035cef31dd",
+  "wafer/builtins/batch_renamer/popup.py": "a737e5e7bb1a69a3ada871f9ee86ee62fd825dc5",
+  "wafer/builtins/batch_renamer/table.py": "a90e2e1082eb75000b5f8bc3c1a332fd935d9a03",
+  "wafer/builtins/batch_renamer/widget.py": "032b84fd1a2d40d8b63096dca063e0cd784b89a2"
+ }
+}

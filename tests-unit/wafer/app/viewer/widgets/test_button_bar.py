@@ -1,7 +1,6 @@
 class TestIconButtonBar:
     def test_theme_change_refreshes_icons(self, qtbot):
         from wafer.app.viewer.widgets.button_bar import IconButtonBar, IconButtonConfig
-        from wafer.qt.theme import ThemeManager
         from wafer.qt.palette import DARK
 
         bar = IconButtonBar(

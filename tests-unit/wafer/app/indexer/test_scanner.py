@@ -22,15 +22,6 @@ def _make_scanner(tmp_path, collectors=None):
     return scanner, scheduler, writer, progress
 
 
-def test_set_exclude_paths(tmp_path):
-    scanner, scheduler, _, _ = _make_scanner(tmp_path)
-    scanner.start()
-    scanner.set_exclude_paths(["/a/b", "/c/d"])
-    assert len(scanner._exclude_paths) == 2
-    assert scanner._exclude_paths == sorted(scanner._exclude_paths)
-    scanner.stop()
-
-
 def test_set_exclusions_sets_both_in_one_call(tmp_path):
     scanner, scheduler, _, _ = _make_scanner(tmp_path)
     scanner.start()
@@ -42,13 +33,41 @@ def test_set_exclusions_sets_both_in_one_call(tmp_path):
     scanner.stop()
 
 
+def test_set_exclusions_tells_whether_an_exclusion_was_dropped(tmp_path):
+    scanner, *_ = _make_scanner(tmp_path)
+    scanner.request_scan = MagicMock()
+    assert not scanner.set_exclusions(["/a/b"], ["*cache*"])
+    assert not scanner.set_exclusions(["/a/b", "/a/c"], ["*cache*"])
+    assert scanner.set_exclusions(["/a/c"], ["*cache*"])
+    assert scanner.set_exclusions(["/a/c"], [])
+    scanner.request_scan.assert_not_called()
+
+
+def test_removing_newly_excluded_files_survives_the_rescan_of_a_dropped_exclusion(tmp_path):
+    import sqlite3
+
+    scanner, scheduler, _, _ = _make_scanner(tmp_path)
+    with sqlite3.connect(tmp_path / "test.db") as conn:
+        conn.execute("INSERT INTO sources (source, hash_id) VALUES (?, 0)", (normalize_path("/a/c/x.png"),))
+    scanner.start()
+    scanner.set_exclusions(["/a/b"], [])
+    scanner.set_exclusions(["/a/c"], [])
+    removal = scheduler.submit.call_args.args[0]
+    assert removal.name == "delete_sources"
+    scanner.request_scan(["/a"])
+    assert not removal.cancel_token.is_cancelled
+    scanner.set_exclusions([], [])
+    assert removal.cancel_token.is_cancelled
+    scanner.stop()
+
+
 def test_scan_directory_skips_files_matching_ignore_pattern(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scan_dir = tmp_path / "data"
     scan_dir.mkdir()
     (scan_dir / "keep.txt").write_text("x")
     (scan_dir / "thumbs.cache").write_text("y")
-    scanner.set_ignore_patterns(["*cache*"])
+    scanner.set_exclusions([], ["*cache*"])
     results = dict(scanner._scan_directory(str(scan_dir)))
     assert normalize_path(str(scan_dir / "keep.txt")) in results
     assert normalize_path(str(scan_dir / "thumbs.cache")) not in results
@@ -74,7 +93,7 @@ def test_scan_directory_skips_subdirectories_matching_ignore_pattern(tmp_path):
     (scan_dir / "my_cache_dir").mkdir(parents=True)
     (scan_dir / "my_cache_dir" / "inside.txt").write_text("y")
     (scan_dir / "keep.txt").write_text("x")
-    scanner.set_ignore_patterns(["*cache*"])
+    scanner.set_exclusions([], ["*cache*"])
     results = dict(scanner._scan_directory(str(scan_dir)))
     assert normalize_path(str(scan_dir / "keep.txt")) in results
     assert normalize_path(str(scan_dir / "my_cache_dir" / "inside.txt")) not in results
@@ -119,15 +138,6 @@ def test_files_in_scope_never_walks_excluded_folders(tmp_path, monkeypatch):
     assert walked == [normalize_path(str(tmp_path))]
 
 
-def test_start_stop(tmp_path):
-    scanner, *_ = _make_scanner(tmp_path)
-    scanner.start()
-    assert scanner._read_conn is not None
-    assert scanner._thread is not None
-    scanner.stop()
-    assert scanner._read_conn is None
-
-
 def test_compare_with_empty_db_treats_every_file_as_new(tmp_path):
     scanner, *_ = _make_scanner(tmp_path)
     scanner.start()
@@ -147,8 +157,6 @@ def test_compare_with_db_streams_rows_and_limits_a_partial_scan_to_its_folders(t
 
 
 def test_full_scan_with_files(tmp_path):
-    import time
-
     scanner, scheduler, _, progress = _make_scanner(tmp_path)
     scanner.start()
     scan_dir = tmp_path / "data"
@@ -311,6 +319,23 @@ def test_backfill_tasks_not_cancellable(tmp_path):
     for call in scheduler.submit.call_args_list:
         task = call[0][0]
         assert task.cancel_token is None
+    scanner.stop()
+
+
+@pytest.mark.parametrize(("partial", "cancelled"), [(True, False), (False, True)], ids=["folder scan keeps it", "full scan replaces it"])
+def test_a_scan_request_and_the_writes_of_a_running_full_scan(tmp_path, partial, cancelled):
+    scanner, scheduler, _, _ = _make_scanner(tmp_path)
+    scan_dir = tmp_path / "data"
+    scan_dir.mkdir()
+    (scan_dir / "a.png").write_bytes(b"x")
+    scanner.start()
+    scanner._do_full_scan([str(scan_dir)])
+    writes = [c.args[0] for c in scheduler.submit.call_args_list]
+    assert writes
+
+    scanner.request_scan([str(scan_dir)], partial=partial)
+
+    assert [t.cancel_token.is_cancelled for t in writes] == [cancelled] * len(writes)
     scanner.stop()
 
 
@@ -903,7 +928,7 @@ def _record_logs(monkeypatch):
 
     logged = []
     for level in ("warning", "info"):
-        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message))))
+        monkeypatch.setattr(AppLogger, level, staticmethod(lambda message, *args, level=level, **kwargs: logged.append((level, message)) if message.startswith("[Scanner]") else None))
     return logged
 
 
@@ -918,10 +943,9 @@ def test_periodic_backfill_fills_a_gap_and_reports_it_once(monkeypatch, harness)
     harness.scanner._do_backfill(warn_if_missing=True)
 
     assert harness.wait_for(lambda: not _sources_without(harness, "full_hash") and len(_sources_without(harness, "image")) == 1)
-    assert len(logged) == 1
-    level, message = logged[0]
-    assert level == "warning"
-    assert "image 2" in message and "full_hash" not in message and "report" in message
+    assert [level for level, message in logged if "image" in message] == ["warning"]
+    assert [level for level, message in logged if "full_hash 3" in message] == ["info"]
+    assert len(logged) == 2
 
 
 def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, harness):
@@ -931,7 +955,7 @@ def test_periodic_backfill_fills_a_parser_gap_without_a_warning(monkeypatch, har
     harness.scanner._do_backfill(warn_if_missing=True)
 
     assert harness.wait_for(lambda: not _sources_without(harness, "full_hash"))
-    assert logged == []
+    assert [level for level, _ in logged] == ["info"]
 
 
 def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
@@ -941,7 +965,9 @@ def test_startup_backfill_fills_a_gap_without_a_warning(monkeypatch, harness):
     harness.scanner._do_backfill()
 
     assert harness.wait_for(lambda: not _sources_without(harness, "image") and not _sources_without(harness, "full_hash"))
-    assert logged == []
+    assert len(logged) == 1
+    level, message = logged[0]
+    assert level == "info" and "image 1" in message and "full_hash 1" in message
 
 
 def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registration_does(monkeypatch, harness):
@@ -954,7 +980,7 @@ def test_periodic_backfill_treats_a_name_that_is_only_an_extension_as_registrati
     assert harness.wait_for_idle()
     assert sorted(_sources_without(harness, "image")) == ["/x/..png", "/x/.png"]
     assert "image" not in harness.scanner._pending_rows(["/x/.png", "/x/..png"])
-    assert logged == []
+    assert [level for level, _ in logged] == ["info"]
 
 
 def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, harness):
@@ -967,3 +993,67 @@ def test_periodic_backfill_without_a_gap_logs_nothing(tmp_path, monkeypatch, har
 
     assert harness.wait_for_idle()
     assert logged == []
+
+
+def _record_infos(monkeypatch):
+    from wafer.app.indexer import scanner as scanner_module
+
+    infos = []
+    monkeypatch.setattr(scanner_module.AppLogger, "info", staticmethod(lambda message, *args, **kwargs: infos.append(message)))
+    return infos
+
+
+@pytest.mark.parametrize("files", [0, 2])
+def test_a_full_scan_logs_one_summary_line_even_without_changes(tmp_path, monkeypatch, files):
+    monkeypatch.setattr("wafer.core.platform.thumbnails.FileThumbnailer.get_aspect_ratios", staticmethod(lambda paths: {}))
+    scanner, *_ = _make_scanner(tmp_path)
+    scanner.start()
+    root = tmp_path / "data"
+    root.mkdir()
+    _write(*(root / f"{i}.png" for i in range(files)))
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_full_scan([str(root)])
+
+    assert len(infos) == 1
+    assert f"{files} added/modified, 0 removed" in infos[0]
+    scanner.stop()
+
+
+def test_an_update_logs_one_line_with_new_and_modified_counts(tmp_path, monkeypatch):
+    from wafer.core.db.file_db import FileDB
+
+    monkeypatch.setattr("wafer.core.platform.thumbnails.FileThumbnailer.get_aspect_ratios", staticmethod(lambda paths: {}))
+    root = tmp_path / "data"
+    _write(root / "edited.png", root / "new.png", root / "same.png")
+    edited, same = (normalize_path(str(root / n)) for n in ("edited.png", "same.png"))
+    unchanged = (root / "same.png").stat()
+    db = FileDB(tmp_path / "test.db")
+    db.start()
+    db.initialize_database()
+    db.upsert_sources([(edited, "h0", 1, 0.0, None, None), (same, "h1", unchanged.st_size, unchanged.st_mtime, None, None)], [])
+    db.close()
+    scanner = DirectoryScanner(tmp_path / "test.db", MagicMock(), MagicMock(), MagicMock())
+    scanner.start()
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_update_files([str(root / n) for n in ("edited.png", "new.png", "same.png")])
+
+    assert len(infos) == 1
+    assert "Updated 2 files (new 1, modified 1)" in infos[0]
+    scanner.stop()
+
+
+@windows_only
+def test_a_full_scan_counts_skipped_junctions_in_its_summary(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    _write(first / "a.png", second / "inner" / "b.png")
+    _junction(first / "to_second", second / "inner")
+    scanner, _ = _scanner_with_sources(tmp_path, [])
+    _capture_registered(scanner)
+    infos = _record_infos(monkeypatch)
+
+    scanner._do_full_scan([str(first), str(second)])
+
+    assert len(infos) == 1 and "skipped 1 junctions" in infos[0]
+    scanner.stop()

@@ -122,11 +122,6 @@ class TestCheckableComboActiveKeys:
         combo.remake([])
         assert combo.active_keys == ["path"]
 
-    def test_checked_items_default_key(self, qapp):
-        combo = CheckableCombo()
-        combo.remake([("path", 10), ("prompt", 5)])
-        assert combo.checked_items() == ["path"]
-
     def test_set_checked_toggles_state(self, qapp):
         combo = CheckableCombo()
         combo.remake([("path", 10), ("prompt", 5)])
@@ -169,46 +164,6 @@ class TestCheckableComboActiveKeys:
 
 
 class TestKeySelectorPopupGroups:
-    def test_prefixed_keys_grouped(self, qapp):
-        combo = CheckableCombo()
-        combo.remake(
-            [
-                ("path", 100),
-                ("exif.width", 50),
-                ("exif.height", 50),
-                ("nai.prompt", 30),
-            ]
-        )
-        popup = _KeySelectorPopup.instance()
-        tree = popup.catalog.tree
-        root = tree.invisibleRootItem()
-        group_labels = []
-        for i in range(root.childCount()):
-            group_labels.append(root.child(i).text(0))
-        assert any("exif" in label for label in group_labels)
-        assert any("nai" in label for label in group_labels)
-
-    def test_search_filters_catalog(self, qapp):
-        combo = CheckableCombo()
-        combo.remake(
-            [
-                ("path", 100),
-                ("exif.width", 50),
-                ("exif.height", 50),
-                ("nai.prompt", 30),
-            ]
-        )
-        popup = _KeySelectorPopup.instance()
-        popup.catalog.search.setText("exif")
-        root = popup.catalog.tree.invisibleRootItem()
-        visible = []
-        for i in range(root.childCount()):
-            item = root.child(i)
-            if not item.isHidden():
-                visible.append(item.text(0))
-        assert any("exif" in v for v in visible)
-        assert not any("nai" in v for v in visible)
-
     def test_save_state_includes_expanded_groups_and_splitter_sizes(self, qapp):
         combo = CheckableCombo()
         combo.remake(

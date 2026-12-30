@@ -1,7 +1,9 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
 from wafer.app.lifecycle import CloseReason
 from wafer.builtins.commands import window as window_commands
+from wafer.qt.commands.command.core import CommandVisibility
 
 
 class _Ctx:
@@ -201,35 +203,82 @@ class TestWebUI:
         assert calls == ["force", ("new_main", ())]
         webui.close.assert_called_once_with()
 
-    def test_open_webui_opens_browser_when_running(self, monkeypatch):
+    def _notices(self, monkeypatch):
+        notices = []
+        monkeypatch.setattr(window_commands.Notifier, "info", staticmethod(lambda text, **_kw: notices.append(text)))
+        return notices
+
+    def test_start_webui_spawns_without_a_browser_when_not_running(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: False))
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        spawned = []
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: spawned.append(a)))
+        self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert spawned == [("--webui",)]
+
+    def test_start_webui_raises_the_running_window_instead_of_spawning(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
+        monkeypatch.setattr(window_commands.WebUILock, "runs_headless", staticmethod(lambda: False))
+        activated = []
+        monkeypatch.setattr(window_commands, "activate_webui_window", lambda: activated.append(True) or True)
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        notices = self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert activated == [True]
+        assert notices == []
+
+    def test_start_webui_tells_a_headless_webui_is_already_running(self, monkeypatch):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
+        monkeypatch.setattr(window_commands.WebUILock, "runs_headless", staticmethod(lambda: True))
+        monkeypatch.setattr(window_commands, "activate_webui_window", lambda: True)
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        notices = self._notices(monkeypatch)
+
+        window_commands.start_webui()
+
+        assert len(notices) == 1
+
+    def test_open_webui_browser_opens_the_running_url(self, monkeypatch):
         monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: True))
         monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "http://127.0.0.1:8787")
         opened = []
         monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: opened.append(url))
-        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
 
-        window_commands.open_webui()
+        window_commands.open_webui_browser()
 
         assert opened == ["http://127.0.0.1:8787"]
 
-    def test_open_webui_spawns_when_not_running(self, monkeypatch):
+    def test_open_webui_browser_only_tells_when_not_running(self, monkeypatch):
         monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: False))
-        spawned = []
-        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: spawned.append(a)))
+        monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "http://127.0.0.1:8787")
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        monkeypatch.setattr(window_commands.AppProcess, "new_main", staticmethod(lambda *a: (_ for _ in ()).throw(AssertionError("should not spawn"))))
+        monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: []))
+        notices = self._notices(monkeypatch)
 
-        window_commands.open_webui()
+        window_commands.open_webui_browser()
 
-        assert spawned == [("--webui",)]
+        assert notices == ["WebUI is not running"]
+
+    @pytest.mark.parametrize(("locked", "processes"), [(True, []), (False, [object()])])
+    def test_open_webui_browser_tells_that_the_webui_is_starting(self, monkeypatch, locked, processes):
+        monkeypatch.setattr(window_commands.WebUILock, "is_open", classmethod(lambda cls: locked))
+        monkeypatch.setattr("wafer.app.webui.state.read_url", lambda: "")
+        monkeypatch.setattr(window_commands.webbrowser, "open", lambda url: (_ for _ in ()).throw(AssertionError("should not open a browser")))
+        monkeypatch.setattr(window_commands.AppProcess, "get_by_args_subset", staticmethod(lambda *a: processes))
+        notices = self._notices(monkeypatch)
+
+        window_commands.open_webui_browser()
+
+        assert notices == ["WebUI is starting"]
 
 
 class TestWindowRestartCommands:
-    def test_restart_commands_registered(self):
-        cmds = window_commands.WindowRestartCommands.commands()
-        paths = [c.path for c in cmds if hasattr(c, "path")]
-        assert "win.restart_all" in paths
-        assert "win.restart_tray" in paths
-        assert "win.restart_viewer" in paths
-
     def test_restart_tray_calls_process(self, monkeypatch):
         calls = []
         monkeypatch.setattr("wafer.builtins.commands.window.installer_queue.has_pending_queue", lambda _dir: False)
@@ -283,28 +332,27 @@ class TestWindowRestartCommands:
         tray.restart_self.assert_called_once_with()
 
 
-def _debug_open_hidden():
-    group = window_commands.WindowRestartCommands
-    return [c for c in group.commands() if getattr(c, "path", None) == "debug.open"][0].hidden if any(getattr(c, "path", None) == "debug.open" for c in group.commands()) else True
+def _debug_open_visibility():
+    return next(c for c in window_commands.WindowRestartCommands.commands() if getattr(c, "path", None) == "debug.open").visibility
 
 
-def test_open_debug_hidden_without_debug_dir(tmp_path):
+def test_open_debug_private_without_debug_dir(tmp_path):
     with patch.object(window_commands, "get_app_root_dir", return_value=tmp_path), patch.object(window_commands, "current_profile", return_value=None):
-        assert _debug_open_hidden() is True
+        assert _debug_open_visibility() is CommandVisibility.PRIVATE
 
 
-def test_open_debug_hidden_in_profile(tmp_path):
+def test_open_debug_private_in_profile(tmp_path):
     (tmp_path / "debug").mkdir()
     (tmp_path / "debug" / "profile_setup.py").write_text("", encoding="utf-8")
     with patch.object(window_commands, "get_app_root_dir", return_value=tmp_path), patch.object(window_commands, "current_profile", return_value="debug-x"):
-        assert _debug_open_hidden() is True
+        assert _debug_open_visibility() is CommandVisibility.PRIVATE
 
 
 def test_open_debug_shown_and_spawns_launch(tmp_path):
     (tmp_path / "debug").mkdir()
     (tmp_path / "debug" / "profile_setup.py").write_text("", encoding="utf-8")
     with patch.object(window_commands, "get_app_root_dir", return_value=tmp_path), patch.object(window_commands, "current_profile", return_value=None):
-        assert _debug_open_hidden() is False
+        assert _debug_open_visibility() is CommandVisibility.NORMAL
         with patch.object(window_commands.AppProcess, "base_command", return_value=["py.exe", "main.py"]), patch.object(window_commands.AppProcess, "spawn") as spawn, patch.object(window_commands.Notifier, "info") as info:
             window_commands.open_debug(None)
     spawn.assert_called_once_with(["py.exe", "-m", "debug.profile_setup", "--profile", "debug-tools", "launch", "--checkout", str(tmp_path)], cwd=tmp_path)

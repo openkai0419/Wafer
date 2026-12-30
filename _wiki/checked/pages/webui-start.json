@@ -1,0 +1,25 @@
+{
+ "code": [
+  "main.py",
+  "wafer/app/webui/entry.py",
+  "wafer/app/webui/window.py",
+  "wafer/app/webui/instance.py",
+  "wafer/app/webui/state.py",
+  "wafer/app/webui/settings.py",
+  "wafer/builtins/commands/window.py",
+  "wafer/builtins/commands/webui.py",
+  "wafer/core/ipc/broker.py"
+ ],
+ "reason": "Open WebUI Browser は、起動の途中なら WebUI is starting と知らせる。手順 2 の ※ に書き足した",
+ "files": {
+  "main.py": "1080edd90cc0653632d13dbd6ec33b23094dd415",
+  "wafer/app/webui/entry.py": "2ab47404763ba76d91d36d4ce03ae66e581542ac",
+  "wafer/app/webui/instance.py": "ea2f752609c27e144eefc681dc68a9ada7d14c9f",
+  "wafer/app/webui/settings.py": "a82422d657456f6f5078a8accc43fed247b08fc3",
+  "wafer/app/webui/state.py": "921bd35bd55a00993aae73c1d4fa07766e15f38a",
+  "wafer/app/webui/window.py": "f2e52c1a8e003b3285227c56caf422bd2e933d43",
+  "wafer/builtins/commands/webui.py": "26e770595cc9be4fe5c92e14a5eb6ac19c2b505a",
+  "wafer/builtins/commands/window.py": "47ed75caced85a76dda96ff067480beaa9529054",
+  "wafer/core/ipc/broker.py": "2b3b5cb19e135e4320fd598aefe3557935d60153"
+ }
+}

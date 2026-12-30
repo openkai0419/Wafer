@@ -1,0 +1,29 @@
+{
+ "code": [
+  "wafer/app/webui/frontend/index.html",
+  "wafer/app/webui/frontend/js/toolbarmenu.js",
+  "wafer/app/webui/frontend/js/app.js",
+  "wafer/app/webui/frontend/js/viewer.js",
+  "wafer/app/webui/frontend/js/viewercontrols.js",
+  "wafer/app/webui/frontend/js/autoscroll.js",
+  "wafer/app/webui/frontend/js/layouts.js",
+  "wafer/app/webui/frontend/js/api.js",
+  "wafer/app/webui/frontend/js/store.js",
+  "wafer/plugin/query/composer.py",
+  "wafer/builtins/filters.py"
+ ],
+ "reason": "名前の変更と効いていない処理の削除だけ。表の名前・範囲・初期値は画面と同じ",
+ "files": {
+  "wafer/app/webui/frontend/index.html": "c0e1d3994b44644b131acb477454867b29ec20c0",
+  "wafer/app/webui/frontend/js/api.js": "927a5f326fb463392c55e352574003c00f295843",
+  "wafer/app/webui/frontend/js/app.js": "257f43b8ee7c5e13a0e325f9e4b761e98c00bfce",
+  "wafer/app/webui/frontend/js/autoscroll.js": "382264baeeff4c1770a0e9bc93bfcb7bb7d5d55e",
+  "wafer/app/webui/frontend/js/layouts.js": "67cf06ffe26c968cfbc7f7fee159ce007d9a5907",
+  "wafer/app/webui/frontend/js/store.js": "e0c3c38c365a4ec41c8b5a8d6bd63d2476dc8b00",
+  "wafer/app/webui/frontend/js/toolbarmenu.js": "c1563c71197fd8160b9fd23ad1c01b10b87fe488",
+  "wafer/app/webui/frontend/js/viewer.js": "99bdd6468dbeb583f8e485636c2b287d7d1d171a",
+  "wafer/app/webui/frontend/js/viewercontrols.js": "ac5606337ca056da025858e8d7c9c46434c76452",
+  "wafer/builtins/filters.py": "8315a68399a0c69191daa65a2ffa12f20221c68c",
+  "wafer/plugin/query/composer.py": "588a5309912664cf3832a826176716521c72f032"
+ }
+}

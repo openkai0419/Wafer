@@ -12,6 +12,7 @@ COPY_FILES = [
     "COPYING",
     "COPYING.LESSER",
     "main.py",
+    "main.bat",
     "pyproject.toml",
     "conftest.py",
     "requirements.txt",
@@ -27,10 +28,12 @@ COPY_FILES = [
 COPY_DIRS: dict[str, set[str]] = {
     "wafer": set(),
     "extensions": {"lib"},
+    "debug": set(),
+    "test_support": set(),
     "tests": set(),
-    "tests-unit": set(),
+    "tests-unit": {"test_shoot.py"},
     "_resources": set(),
-    "_docs": set(),
+    "_wiki": {"shots", "site", "shoot", "checked"},  # checked: blob ids of this repository's history, of no use in a copy
     "scripts": set(),
 }
 

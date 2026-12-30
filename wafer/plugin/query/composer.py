@@ -1,24 +1,67 @@
 from __future__ import annotations
 
+from ...constants import VIRTUAL_PATH_SEPARATOR
+from ...core.common.formatting import natural_key
 from ...core.common.virtual_paths import source_path
 from ...core.profiling import profiler
 from ...core.db.schema import schema_columns
 from ...core.db.query import _kv_sort_join, ALL_FILES_SQL, SYSTEM_FILE_HASH_KEY, STANDARD_KEYS_FILES, STANDARD_KEYS_SOURCES, key_ids_sql, where_clause
 
 FILES_WITH_SOURCES = "files AS f JOIN sources AS s ON s.id = f.source_id"
+CONTAINED_SEPARATE = "separate"
+CONTAINED_GROUPED = "grouped"
+CONTAINED_GROUPED_REVERSED = "grouped_reversed"
+CONTAINED_ORDERS = (CONTAINED_SEPARATE, CONTAINED_GROUPED, CONTAINED_GROUPED_REVERSED)
+
+
+def normalize_contained_order(value) -> str:
+    return value if value in CONTAINED_ORDERS else CONTAINED_SEPARATE
+
+
 SET_OPERATORS = {"AND": "INTERSECT", "OR": "UNION", "NOT": "EXCEPT"}
+
+
+def group_contained(paths, sources, aspects, reverse_inside):
+    members = {}
+    for i, (path, source) in enumerate(zip(paths, sources)):
+        if path != source:
+            members.setdefault(source, []).append(i)
+    if not members:
+        return paths, sources, aspects
+
+    with_archive = {source for path, source in zip(paths, sources) if path == source and source in members}
+    blocks = {}
+    anchors = {}
+    for source, indices in members.items():
+        offset = len(source) + len(VIRTUAL_PATH_SEPARATOR)
+        indices.sort(key=lambda i: (natural_key(name := paths[i][offset:]), name))
+        if source not in with_archive:
+            anchors[indices[0]] = source
+        blocks[source] = indices[::-1] if reverse_inside else indices
+
+    order = []
+    for i, (path, source) in enumerate(zip(paths, sources)):
+        if path == source:
+            order.append(i)
+            order.extend(blocks.get(source, ()))
+        elif i in anchors:
+            order.extend(blocks[anchors[i]])
+    return [paths[i] for i in order], [sources[i] for i in order], [aspects[i] for i in order]
 
 
 class SearchComposer:
     @profiler.profile
-    def execute(self, engine, filter_entries, sort_plugin, ascending):
+    def execute(self, engine, filter_entries, sort_plugin, ascending, contained_order=CONTAINED_SEPARATE):
+        if contained_order not in CONTAINED_ORDERS:
+            raise ValueError(f"Unknown contained_order: {contained_order}")
         if not engine._connect_if_needed():
             return [], [], []
 
         file_sql, file_params = self.compose_file_query(engine, filter_entries)
         post_filters = [(filter_cls, params) for filter_cls, params, _ in filter_entries if filter_cls.has_post_filter()]
         if not post_filters and "sort_rows" not in vars(sort_plugin) and not getattr(sort_plugin, "META_KEY", None):
-            return self._fetch_paths(engine, file_sql, file_params, getattr(sort_plugin, "SORT_COLUMN", None), ascending)
+            result = self._fetch_paths(engine, file_sql, file_params, getattr(sort_plugin, "SORT_COLUMN", None), ascending)
+            return self.apply_contained_order(result, contained_order)
 
         columns = ["path", "source", "aspect_ratio"]
         for filter_cls, _params, _ in filter_entries:
@@ -31,11 +74,18 @@ class SearchComposer:
         for filter_cls, params in post_filters:
             rows = filter_cls.post_filter(params, rows)
 
-        return (
+        result = (
             [r["path"] for r in rows],
             [r["source"] for r in rows],
             [r["aspect_ratio"] or 1.0 for r in rows],
         )
+        return self.apply_contained_order(result, contained_order)
+
+    @staticmethod
+    def apply_contained_order(result, contained_order):
+        if contained_order == CONTAINED_SEPARATE:
+            return result
+        return group_contained(*result, reverse_inside=contained_order == CONTAINED_GROUPED_REVERSED)
 
     @profiler.profile
     def list_all_keys(self, engine, filter_entries, sort_by_freq=False):

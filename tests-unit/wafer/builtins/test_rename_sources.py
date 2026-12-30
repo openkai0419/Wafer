@@ -11,7 +11,6 @@ from wafer.builtins.rename_sources import (
     MetaSource,
     DateSource,
     RandomSource,
-    ExtSource,
 )
 
 
@@ -31,28 +30,15 @@ class TestNameSource:
     def test_evaluate(self):
         assert NameSource().evaluate(_seg()) == "photo"
 
-    def test_serialise(self):
-        assert NameSource().serialise() == {"type": "name"}
-
 
 class TestFixedSource:
     def test_custom_text(self):
         assert FixedSource("--").evaluate(_seg()) == "--"
 
-    def test_override(self):
-        s = FixedSource("_")
-        key = str(Path("/test/photo.jpg"))
-        s.overrides[key] = "custom"
-        assert s.evaluate(_seg()) == "custom"
-
-    def test_serialise_roundtrip(self):
-        s = FixedSource("x")
-        s.overrides["a"] = "b"
-        data = s.serialise()
+    def test_settings_roundtrip(self):
         s2 = FixedSource()
-        s2._apply(data)
-        assert s2.text == "x"
-        assert s2.overrides == {"a": "b"}
+        s2.load_settings(FixedSource("x").settings())
+        assert s2.evaluate(_seg()) == "x"
 
 
 class TestSequentialSource:
@@ -64,11 +50,11 @@ class TestSequentialSource:
         s = SequentialSource(start=10, step=5, padding=4)
         assert s.evaluate(_seg(index=2)) == "0020"
 
-    def test_serialise_roundtrip(self):
+    def test_settings_roundtrip(self):
         s = SequentialSource(2, 3, 5)
-        data = s.serialise()
+        data = s.settings()
         s2 = SequentialSource()
-        s2._apply(data)
+        s2.load_settings(data)
         assert s2.start == 2
         assert s2.step == 3
         assert s2.padding == 5
@@ -83,11 +69,11 @@ class TestMetaSource:
         s = MetaSource(key="missing")
         assert s.evaluate(_seg()) == ""
 
-    def test_serialise_roundtrip(self):
+    def test_settings_roundtrip(self):
         s = MetaSource("dpi")
-        data = s.serialise()
+        data = s.settings()
         s2 = MetaSource()
-        s2._apply(data)
+        s2.load_settings(data)
         assert s2.key == "dpi"
 
 
@@ -118,17 +104,17 @@ class TestDateSource:
         s = DateSource(fmt="%")
         assert s.evaluate(_seg(metadata={"modified": "1700000000.0"})) == "?"
 
-    def test_serialise_roundtrip(self):
+    def test_settings_roundtrip(self):
         s = DateSource("created", "%H%M")
-        data = s.serialise()
+        data = s.settings()
         s2 = DateSource()
-        s2._apply(data)
+        s2.load_settings(data)
         assert s2.source == "created"
         assert s2.fmt == "%H%M"
 
     def test_apply_empty_fmt_restores_default(self):
         s = DateSource()
-        s._apply({"source": "now", "fmt": ""})
+        s.load_settings({"source": "now", "fmt": ""})
         assert s.fmt == DateSource.DEFAULT_FMT
 
 
@@ -155,43 +141,13 @@ class TestRandomSource:
         r = s.evaluate(_seg())
         assert all(c in "0123456789abcdef" for c in r)
 
-    def test_serialise_roundtrip(self):
+    def test_settings_roundtrip(self):
         s = RandomSource("digits", 10)
-        data = s.serialise()
+        data = s.settings()
         s2 = RandomSource()
-        s2._apply(data)
+        s2.load_settings(data)
         assert s2.chars == "digits"
         assert s2.length == 10
-
-
-class TestExtSource:
-    def test_keep(self):
-        assert ExtSource("keep").evaluate(_seg()) == ".jpg"
-
-    def test_keep_no_ext(self):
-        assert ExtSource("keep").evaluate(_seg(ext="")) == ""
-
-    def test_remove(self):
-        assert ExtSource("remove").evaluate(_seg()) == ""
-
-    def test_custom(self):
-        assert ExtSource("custom", "png").evaluate(_seg()) == ".png"
-
-    def test_custom_empty(self):
-        assert ExtSource("custom", "").evaluate(_seg()) == ""
-
-    def test_custom_ignores_leading_dots(self):
-        assert ExtSource("custom", ".png").evaluate(_seg()) == ".png"
-        assert ExtSource("custom", "..png").evaluate(_seg()) == ".png"
-        assert ExtSource("custom", ".").evaluate(_seg()) == ""
-
-    def test_serialise_roundtrip(self):
-        s = ExtSource("custom", "webp")
-        data = s.serialise()
-        s2 = ExtSource()
-        s2._apply(data)
-        assert s2.mode == "custom"
-        assert s2.custom == "webp"
 
 
 class TestConfigWidgets:

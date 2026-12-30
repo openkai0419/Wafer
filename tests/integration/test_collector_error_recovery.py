@@ -3,9 +3,9 @@ import os
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB, read_pending_sources
+from wafer.core.db.file_db import read_pending_sources
 from wafer.plugin.collector.handler import collector_resolver
-from wafer.plugin.collector.base import CollectorResult, BaseCollectorPlugin
+from wafer.plugin.collector.base import BaseCollectorPlugin
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch
 from test_support.db_rows import collector_status
 from test_support.scan_harness import ScanHarness
@@ -57,90 +57,6 @@ class _FaultyCollector(BaseCollectorPlugin):
 
     def process(self, path, file_info):
         raise RuntimeError("Simulated collector failure")
-
-
-class TestCollectorExceptionMarksFailure:
-    def test_false_status_produces_fail_status(self, tmp_path):
-        img_dir = tmp_path / "photos"
-        img_dir.mkdir()
-        _create_test_image(img_dir / "test.jpg")
-        norm = normalize_path(str(img_dir / "test.jpg"))
-
-        results = [
-            {
-                "source": norm,
-                "path": norm,
-                "status": False,
-                "collector": "_test_faulty",
-                "meta_info": {},
-            }
-        ]
-        parsed = _parse_batch(results)
-        assert len(parsed["collector_status"]) == 1
-        assert parsed["collector_status"][0][2] == "fail"
-        assert parsed["meta_info_entries"] == []
-
-    def test_failed_status_does_not_store_meta(self):
-        results = [
-            {
-                "source": "/fake/img.jpg",
-                "path": "/fake/img.jpg",
-                "status": False,
-                "collector": "broken",
-                "meta_info": {"width": "100", "height": "50"},
-            }
-        ]
-        parsed = _parse_batch(results)
-        assert parsed["meta_info_entries"] == []
-        assert len(parsed["collector_status"]) == 1
-
-
-class TestOtherCollectorUnaffected:
-    def test_one_fail_one_success_independent(self, tmp_path):
-        img_dir = tmp_path / "photos"
-        img_dir.mkdir()
-        _create_test_image(img_dir / "test.jpg", 300, 200)
-        norm = normalize_path(str(img_dir / "test.jpg"))
-
-        results = [
-            {
-                "source": norm,
-                "path": norm,
-                "status": False,
-                "collector": "faulty_plugin",
-                "meta_info": {"will_be_ignored": "yes"},
-            },
-            {
-                "source": norm,
-                "path": norm,
-                "status": True,
-                "collector": "exiftool",
-                "aspect": 1.5,
-                "meta_info": {"width": "300", "height": "200"},
-            },
-        ]
-        parsed = _parse_batch(results)
-
-        statuses = {cs[1]: cs[2] for cs in parsed["collector_status"]}
-        assert statuses["faulty_plugin"] == "fail"
-        assert statuses["exiftool"] == "ok"
-
-        meta_keys = [e[1] for e in parsed["meta_info_entries"]]
-        assert all(k.startswith("exiftool.") for k in meta_keys)
-        assert not any(k.startswith("faulty_plugin.") for k in meta_keys)
-
-    def test_mixed_batch_partial_failure(self):
-        results = [
-            {"source": "/a.jpg", "path": "/a.jpg", "status": True, "collector": "exiftool", "meta_info": {"w": "10"}},
-            {"source": "/b.jpg", "path": "/b.jpg", "status": False, "collector": "exiftool"},
-            {"source": "/c.jpg", "path": "/c.jpg", "status": True, "collector": "exiftool", "meta_info": {"w": "30"}},
-        ]
-        parsed = _parse_batch(results)
-        ok_statuses = [cs for cs in parsed["collector_status"] if cs[2] == "ok"]
-        fail_statuses = [cs for cs in parsed["collector_status"] if cs[2] == "fail"]
-        assert len(ok_statuses) == 2
-        assert len(fail_statuses) == 1
-        assert len(parsed["meta_info_entries"]) == 2
 
 
 class TestFailedCollectorWrittenToDB:

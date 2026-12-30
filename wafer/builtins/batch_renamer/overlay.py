@@ -16,54 +16,25 @@ class ThumbnailOverlay(QtWidgets.QWidget):
     ROLE_ROW = "row"
     ROLE_SEL = "sel"
 
-    def __init__(
-        self,
-        dialog: BatchRenameWidget,
-        table: QtWidgets.QTableView,
-        role: str,
-        column: int,
-        parent=None,
-    ):
+    def __init__(self, dialog: BatchRenameWidget, table: QtWidgets.QTableView, role: str, column: int, parent=None):
         super().__init__(parent)
         self._dlg = dialog
         self._tbl = table
         self._role = role
         self._column = column
-        self._row_opacity = 0.2
-        self._sel_opacity = 0.2
-        self._row_fit_mode = self.FIT_COVER
-        self._sel_fit_mode = self.FIT_COVER
+        self.opacity = 0.2
+        self.fit_mode = self.FIT_COVER
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_NoSystemBackground)
         self.setAutoFillBackground(False)
 
-    def set_row_opacity(self, value: float):
-        self._row_opacity = value
+    def set_opacity(self, value: float):
+        self.opacity = value
         self.update()
 
-    def set_sel_opacity(self, value: float):
-        self._sel_opacity = value
+    def set_fit_mode(self, fit_mode: str):
+        self.fit_mode = fit_mode if fit_mode in self.FIT_MODES else self.FIT_COVER
         self.update()
-
-    @property
-    def row_fit_mode(self) -> str:
-        return self._row_fit_mode
-
-    @property
-    def sel_fit_mode(self) -> str:
-        return self._sel_fit_mode
-
-    def set_row_fit_mode(self, fit_mode: str):
-        self._row_fit_mode = self.normalise_fit_mode(fit_mode)
-        self.update()
-
-    def set_sel_fit_mode(self, fit_mode: str):
-        self._sel_fit_mode = self.normalise_fit_mode(fit_mode)
-        self.update()
-
-    @classmethod
-    def normalise_fit_mode(cls, fit_mode: str) -> str:
-        return fit_mode if fit_mode in cls.FIT_MODES else cls.FIT_COVER
 
     def paintEvent(self, event):
         painter = QtGui.QPainter(self)
@@ -86,14 +57,14 @@ class ThumbnailOverlay(QtWidgets.QWidget):
             first = 0
         if last < 0:
             last = model.rowCount() - 1
-        painter.setOpacity(self._row_opacity)
+        painter.setOpacity(self.opacity)
         for row in range(first, last + 1):
             pix = self._dlg.thumb_for_row(row)
             if not pix or pix.isNull():
                 continue
             rect = tbl.visualRect(model.index(row, self._column))
             cell = QtCore.QRect(0, rect.y(), vp.width(), rect.height())
-            self._draw_fit(painter, pix, cell, self._row_fit_mode)
+            self._draw_fit(painter, pix, cell, self.fit_mode)
 
     def _paint_selected(self, painter):
         sel = self._dlg.selected_row
@@ -101,9 +72,9 @@ class ThumbnailOverlay(QtWidgets.QWidget):
         if not pix or pix.isNull():
             return
         vp = self._tbl.viewport()
-        painter.setOpacity(self._sel_opacity)
+        painter.setOpacity(self.opacity)
         full = QtCore.QRect(0, 0, vp.width(), vp.height())
-        self._draw_fit(painter, pix, full, self._sel_fit_mode)
+        self._draw_fit(painter, pix, full, self.fit_mode)
 
     @staticmethod
     def _scaled_rect(pix: QtGui.QPixmap, rect: QtCore.QRect, fit_mode: str):

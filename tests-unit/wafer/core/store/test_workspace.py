@@ -34,6 +34,10 @@ class TestRecord:
         preset = QueryPreset.from_dict({"bars": [{"filter": "text", "params": {"k": 1}, "op": "OR"}]})
         assert preset.bars == [BarSpec(filter="text", params={"k": 1}, op="OR")]
 
+    def test_query_preset_contained_order_defaults_to_separate(self):
+        assert QueryPreset.from_dict({"contained_order": "grouped"}).contained_order == "grouped"
+        assert QueryPreset.from_dict({}).contained_order == "separate"
+
 
 class TestPresets:
     @pytest.mark.parametrize(

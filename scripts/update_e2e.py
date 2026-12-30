@@ -298,7 +298,7 @@ def start_old_webui(app_root: Path, env: dict[str, str]) -> subprocess.Popen:
 
     run_driver(app_root, env, WEBUI_PORT_DRIVER.format(port=free_port()), "choosing the WebUI port")
     print("[update-e2e] Opening the old WebUI")
-    proc = subprocess.Popen([str(app_root / "python" / "wafer-pythonw.exe"), str(app_root / "main.py"), "--webui", "--no-browser"], cwd=app_root, env=env)
+    proc = subprocess.Popen([str(app_root / "python" / "wafer-pythonw.exe"), str(app_root / "main.py"), "--webui"], cwd=app_root, env=env)
     wait_until(WorkspaceStore.instance().get_restore_webui, STARTUP_TIMEOUT, "the old WebUI to connect to the tray")
     return proc
 

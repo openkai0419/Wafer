@@ -30,7 +30,7 @@ def set_viewer_thumbnail_default_size(ctx):
     current_index = items.index(current_text) if current_text in items else 0
     value, ok = QtWidgets.QInputDialog.getItem(
         widget,
-        "Default Size of the Windows thumbnail in file viewer",
+        "Default Size of the Windows thumbnail in FileViewer",
         f"Select thumbnail size (current: {current}px):",
         items,
         current_index,
@@ -84,7 +84,7 @@ class SettingCommands(ActionKit.MenuBase):
                 display="Explorer Menu",
                 func=toggle_explorer_menu,
                 checked=explorer_menu.is_enabled,
-                hidden=sys.platform != "win32",
+                visibility=ActionKit.Visibility.NORMAL if sys.platform == "win32" else ActionKit.Visibility.PRIVATE,
             ),
             "-",
             ":Binding",

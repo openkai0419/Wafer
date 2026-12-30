@@ -80,7 +80,7 @@ def _announced(node, kind):
 def _paste(src, dst):
     from wafer.core.platform.file_operations import FileExecutor, PastePlanItem
 
-    plan = PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst, conflict=False, suggested_dst=None)
+    plan = PastePlanItem(index=0, src=src, is_dir=src.is_dir(), action="copy", dst_default=dst)
     return FileExecutor().execute_one(plan, None)
 
 
@@ -456,6 +456,42 @@ class TestFsWatchToDb:
             scheduler.stop()
             writer.close()
 
+    def test_a_watched_folder_that_goes_away_keeps_its_files_and_is_watched_again_when_back(self, tmp_path):
+        img_dir = tmp_path / "watched"
+        backup = tmp_path / "backup"
+        unplugged = tmp_path / "unplugged"
+        img_dir.mkdir()
+        _create_test_image(img_dir / "one.jpg", 100, 80)
+        _create_test_image(img_dir / "two.jpg", 100, 80)
+        shutil.copytree(img_dir, backup)
+
+        db_path, writer, scheduler, scanner, watcher = _build_watcher_stack(tmp_path)
+        scheduler.start()
+        scanner.start()
+        try:
+            watcher.start([str(img_dir)])
+            assert _wait_for_condition(lambda: _source_count(writer) >= 2)
+            before = _sources(writer)
+            (emitter,) = watcher._observer.emitters
+
+            img_dir.rename(unplugged)
+            shutil.rmtree(unplugged)
+            assert _wait_for_condition(lambda: not emitter.is_alive())
+            _wait_for_condition(lambda: _source_count(writer) == 0, timeout=2.0)
+            assert _sources(writer) == before
+
+            backup.rename(img_dir)
+            watcher.refresh_watch()
+            assert _wait_for_condition(lambda: watcher._observer is not None and any(e.is_alive() and e is not emitter for e in watcher._observer.emitters))
+            _create_test_image(img_dir / "three.jpg", 120, 80)
+            expected = sorted([*before, normalize_path(str(img_dir / "three.jpg"))])
+            assert _wait_for_condition(lambda: _sources(writer) == expected)
+        finally:
+            watcher.stop()
+            scanner.stop()
+            scheduler.stop()
+            writer.close()
+
     def test_directory_moved_into_ignored_folder_removed(self, tmp_path):
         img_dir = tmp_path / "watched"
         ignored = img_dir / "ignored"
@@ -470,7 +506,7 @@ class TestFsWatchToDb:
         scheduler.start()
         scanner.start()
         try:
-            watcher.set_ignore_paths([str(ignored)])
+            watcher.set_ignore([str(ignored)], [])
             watcher.start([str(img_dir)])
             assert _wait_for_condition(lambda: _source_count(writer) >= 2)
 

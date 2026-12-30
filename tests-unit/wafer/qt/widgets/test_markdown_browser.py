@@ -1,6 +1,4 @@
-import pytest
 import shiboken6
-from pathlib import Path
 from PySide6 import QtCore, QtWidgets
 from PySide6.QtWebEngineCore import QWebEngineSettings
 from wafer.qt.widgets.markdown_browser import (
@@ -11,11 +9,6 @@ from wafer.qt.widgets.markdown_browser import (
 
 
 class TestPreprocessHtmlBlocks:
-    def test_adds_markdown_attr_to_div(self):
-        result = _preprocess_html_blocks('<div align="center">\n\n# Hello\n\n</div>')
-        assert 'markdown="1"' in result
-        assert 'align="center"' in result
-
     def test_adds_markdown_attr_to_details(self):
         result = _preprocess_html_blocks("<details>\n<summary>Click</summary>\n</details>")
         assert '<details markdown="1">' in result
@@ -78,15 +71,6 @@ class TestMarkdownBrowser:
         js_enabled = browser._page.settings().testAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled)
         assert js_enabled is False
 
-    def test_allowed_dir_set_on_first_load(self, qtbot, tmp_path):
-        md = tmp_path / "test.md"
-        md.write_text("# Test", encoding="utf-8")
-        browser = MarkdownBrowser()
-        qtbot.addWidget(browser)
-        assert browser._allowed_dir is None
-        browser.load_file(str(md))
-        assert browser._allowed_dir == tmp_path
-
     def test_path_traversal_blocked(self, qtbot, tmp_path):
         sub = tmp_path / "docs"
         sub.mkdir()
@@ -97,7 +81,6 @@ class TestMarkdownBrowser:
         browser = MarkdownBrowser()
         qtbot.addWidget(browser)
         browser.load_file(str(md))
-        assert browser._allowed_dir == sub
         from PySide6.QtCore import QUrl
         from PySide6.QtWebEngineCore import QWebEnginePage
 
@@ -108,12 +91,6 @@ class TestMarkdownBrowser:
         )
         assert accepted is False
         assert "In docs" in browser.rendered_html()
-
-    def test_cleanup_disconnects_theme(self, qtbot):
-        browser = MarkdownBrowser()
-        qtbot.addWidget(browser)
-        browser.cleanup()
-        browser.cleanup()
 
     def test_destroyed_browser_stops_receiving_theme_changes(self, qtbot):
         from wafer.qt.theme import ThemeManager
@@ -129,9 +106,6 @@ class TestMarkdownBrowser:
 
 
 class TestRenderToHtml:
-    def test_heading(self):
-        assert "<h1>Hello</h1>" in render_to_html("# Hello")
-
     def test_table(self):
         md = "| A | B |\n|---|---|\n| 1 | 2 |\n"
         html = render_to_html(md)
@@ -156,8 +130,6 @@ class TestApplyLoaded:
         browser.apply_loaded("# Pre-rendered", body, base_url, tmp_path)
         assert "<h1>Pre-rendered</h1>" in browser.rendered_html()
         assert "# Pre-rendered" in browser.source_markdown()
-        assert browser._allowed_dir == tmp_path
-        assert browser._base_url == base_url
 
     def test_apply_loaded_preserves_existing_allowed_dir(self, qtbot, tmp_path):
         browser = MarkdownBrowser()

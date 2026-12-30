@@ -3,15 +3,7 @@ from __future__ import annotations
 from PySide6 import QtWidgets
 from PySide6.QtCore import Signal
 
-from ...plugin.rename.base import (
-    DropdownButton,
-    ToggleButton,
-    style_input,
-    style_dropdown,
-    style_action,
-    style_toggle,
-    style_spinbox,
-)
+from ...qt.widgets.compact_controls import DropdownButton, ToggleButton, action_button, line_edit, spinbox
 from ...qt.common.dpi import dpix
 from ...qt.theme import ThemeManager
 from ...core.lang.manager import t
@@ -53,7 +45,7 @@ class ColumnSettingsPopup(PopupBase):
         accent_bar.setStyleSheet(f"background: {p.accent};")
         lay.addWidget(accent_bar)
 
-        title = QtWidgets.QLabel(column.source.DISPLAY)
+        title = QtWidgets.QLabel(column.source.display_name())
         title.setStyleSheet(f"color: {p.text_accent}; font-size: {dpix(13)}px; font-weight: bold;")
         lay.addWidget(title)
 
@@ -64,16 +56,18 @@ class ColumnSettingsPopup(PopupBase):
         )
         if config_w is not None:
             config_w.changed.connect(self.changed)
-            config_w.connect_extra(self)
             lay.addWidget(config_w)
+        if column.source.FOLLOWS_ROW_ORDER:
+            reseq = action_button(t("\u21bb Re-sequence (current order)"), self)
+            reseq.clicked.connect(self.resequence_requested)
+            lay.addWidget(reseq)
 
         if not is_ext:
             self._sep(lay, p)
             mr = QtWidgets.QHBoxLayout()
             mr.setSpacing(dpix(4))
             for text, d in [("◀ Move left", -1), ("Move right ▶", 1)]:
-                btn = QtWidgets.QPushButton(text)
-                btn.setStyleSheet(style_action(p))
+                btn = action_button(text)
                 btn.clicked.connect(lambda _, dd=d: self.move_requested.emit(dd))
                 mr.addWidget(btn)
             lay.addLayout(mr)
@@ -82,8 +76,7 @@ class ColumnSettingsPopup(PopupBase):
             sort_row = QtWidgets.QHBoxLayout()
             sort_row.setSpacing(dpix(4))
             for label, asc in [("▲ Ascending", True), ("▼ Descending", False)]:
-                btn = QtWidgets.QPushButton(label)
-                btn.setStyleSheet(style_action(p))
+                btn = action_button(label)
                 btn.clicked.connect(lambda _, a=asc: self.sort_requested.emit(a))
                 sort_row.addWidget(btn)
             lay.addLayout(sort_row)
@@ -91,7 +84,7 @@ class ColumnSettingsPopup(PopupBase):
         en_cb = QtWidgets.QCheckBox("Include in filename")
         en_cb.setChecked(column.enabled)
         en_cb.setStyleSheet(f"color: {p.text_primary}; font-size: {dpix(11)}px;")
-        en_cb.toggled.connect(lambda v: (setattr(column, "enabled", v), self.changed.emit()))
+        en_cb.toggled.connect(lambda v: self._set(column, enabled=v))
         lay.addWidget(en_cb)
 
         self._sep(lay, p)
@@ -119,127 +112,79 @@ class ColumnSettingsPopup(PopupBase):
 
     def _build_post(self, lay, p):
         post = self._column.post
-        si = style_input(p)
-        ss = style_spinbox(p)
-        st = style_toggle(p)
-        sd = style_dropdown(p)
 
-        has_trim = post.trim_start is not None or post.trim_end is not None
-        tb = ToggleButton("Trim", has_trim)
-        tb.setStyleSheet(st)
-        lay.addWidget(tb)
-
-        tw = QtWidgets.QWidget(self)
-        tw.setVisible(has_trim)
-        tl = QtWidgets.QHBoxLayout(tw)
-        tl.setContentsMargins(0, 0, 0, 0)
-        tl.setSpacing(dpix(4))
-        tss = QtWidgets.QSpinBox()
-        tss.setRange(-999, 999)
-        tss.setValue(post.trim_start or 0)
-        tss.setPrefix("start:")
-        tss.setMinimumWidth(dpix(80))
-        tss.setStyleSheet(ss)
-        tes = QtWidgets.QSpinBox()
-        tes.setRange(-999, 999)
-        tes.setValue(post.trim_end or 0)
-        tes.setPrefix("end:")
-        tes.setMinimumWidth(dpix(80))
-        tes.setStyleSheet(ss)
-        tl.addWidget(tss)
-        tl.addWidget(tes)
-        lay.addWidget(tw)
-
-        def _trim_toggle(checked):
-            tw.setVisible(checked)
-            post.trim_start = (tss.value() or None) if checked else None
-            post.trim_end = (tes.value() or None) if checked else None
-            self.changed.emit()
-            self._resize_and_clamp()
-
-        tb.toggled.connect(_trim_toggle)
-        tss.valueChanged.connect(lambda v: (setattr(post, "trim_start", v or None), self.changed.emit()))
-        tes.valueChanged.connect(lambda v: (setattr(post, "trim_end", v or None), self.changed.emit()))
-
-        has_repl = bool(post.find)
-        rb = ToggleButton("Replace", has_repl)
-        rb.setStyleSheet(st)
-        lay.addWidget(rb)
-
-        rw = QtWidgets.QWidget(self)
-        rw.setVisible(has_repl)
-        rl = QtWidgets.QVBoxLayout(rw)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(dpix(2))
-        find_e = QtWidgets.QLineEdit(post.find)
-        find_e.setPlaceholderText(t("Find"))
-        find_e.setStyleSheet(si)
-        repl_e = QtWidgets.QLineEdit(post.replace)
-        repl_e.setPlaceholderText(t("Replace"))
-        repl_e.setStyleSheet(si)
-        rx = QtWidgets.QCheckBox("Regex")
-        rx.setChecked(post.find_regex)
-        rx.setStyleSheet(f"color: {p.text_primary}; font-size: {dpix(11)}px;")
-        rl.addWidget(find_e)
-        rl.addWidget(repl_e)
-        rl.addWidget(rx)
-        lay.addWidget(rw)
-
-        def _repl_toggle(checked):
-            rw.setVisible(checked)
-            post.find = find_e.text() if checked else ""
-            post.replace = repl_e.text() if checked else ""
-            self.changed.emit()
-            self._resize_and_clamp()
-
-        rb.toggled.connect(_repl_toggle)
-        find_e.textChanged.connect(lambda t: (setattr(post, "find", t), self.changed.emit()))
-        repl_e.textChanged.connect(lambda t: (setattr(post, "replace", t), self.changed.emit()))
-        rx.toggled.connect(lambda v: (setattr(post, "find_regex", v), self.changed.emit()))
-
-        case_b = DropdownButton(
-            "Case",
-            ["none", "upper", "lower", "title"],
-            post.case_mode or "none",
+        trim_start = spinbox("start:", post.trim_start or 0, -999, 999)
+        trim_end = spinbox("end:", post.trim_end or 0, -999, 999)
+        for box in (trim_start, trim_end):
+            box.setMinimumWidth(dpix(80))
+        trim_start.valueChanged.connect(lambda v: self._set(post, trim_start=v or None))
+        trim_end.valueChanged.connect(lambda v: self._set(post, trim_end=v or None))
+        self._optional_section(
+            lay,
+            "Trim",
+            [trim_start, trim_end],
+            QtWidgets.QHBoxLayout,
+            active=post.trim_start is not None or post.trim_end is not None,
+            on_toggle=lambda on: self._set(post, trim_start=(trim_start.value() or None) if on else None, trim_end=(trim_end.value() or None) if on else None),
         )
-        case_b.setStyleSheet(sd)
-        case_b.value_changed.connect(
-            lambda v: (
-                setattr(post, "case_mode", "" if v == "none" else v),
-                self.changed.emit(),
-            )
+
+        find = line_edit(post.find, t("Find"))
+        replace = line_edit(post.replace, t("Replace"))
+        regex = QtWidgets.QCheckBox("Regex")
+        regex.setChecked(post.find_regex)
+        regex.setStyleSheet(f"color: {p.text_primary}; font-size: {dpix(11)}px;")
+        find.textChanged.connect(lambda v: self._set(post, find=v))
+        replace.textChanged.connect(lambda v: self._set(post, replace=v))
+        regex.toggled.connect(lambda v: self._set(post, find_regex=v))
+        self._optional_section(
+            lay,
+            "Replace",
+            [find, replace, regex],
+            QtWidgets.QVBoxLayout,
+            active=bool(post.find),
+            on_toggle=lambda on: self._set(post, find=find.text() if on else "", replace=replace.text() if on else ""),
         )
-        lay.addWidget(case_b)
 
-        has_ins = bool(post.prefix or post.suffix)
-        ib = ToggleButton("Insert", has_ins)
-        ib.setStyleSheet(st)
-        lay.addWidget(ib)
+        case = DropdownButton("Case", ["none", "upper", "lower", "title"], post.case_mode or "none")
+        case.value_changed.connect(lambda v: self._set(post, case_mode="" if v == "none" else v))
+        lay.addWidget(case)
 
-        iw = QtWidgets.QWidget(self)
-        iw.setVisible(has_ins)
-        il = QtWidgets.QHBoxLayout(iw)
-        il.setContentsMargins(0, 0, 0, 0)
-        pe = QtWidgets.QLineEdit(post.prefix)
-        pe.setPlaceholderText(t("prefix"))
-        pe.setStyleSheet(si)
-        se = QtWidgets.QLineEdit(post.suffix)
-        se.setPlaceholderText(t("suffix"))
-        se.setStyleSheet(si)
-        il.addWidget(pe)
-        il.addWidget(se)
-        lay.addWidget(iw)
+        prefix = line_edit(post.prefix, t("prefix"))
+        suffix = line_edit(post.suffix, t("suffix"))
+        prefix.textChanged.connect(lambda v: self._set(post, prefix=v))
+        suffix.textChanged.connect(lambda v: self._set(post, suffix=v))
+        self._optional_section(
+            lay,
+            "Insert",
+            [prefix, suffix],
+            QtWidgets.QHBoxLayout,
+            active=bool(post.prefix or post.suffix),
+            on_toggle=lambda on: self._set(post, prefix=prefix.text() if on else "", suffix=suffix.text() if on else ""),
+        )
 
-        def _ins_toggle(checked):
-            iw.setVisible(checked)
-            post.prefix = pe.text() if checked else ""
-            post.suffix = se.text() if checked else ""
-            self.changed.emit()
+    def _set(self, target, **values):
+        for name, value in values.items():
+            setattr(target, name, value)
+        self.changed.emit()
+
+    def _optional_section(self, lay, label, widgets, layout_cls, *, active, on_toggle):
+        toggle = ToggleButton(label, active)
+        lay.addWidget(toggle)
+        body = QtWidgets.QWidget(self)
+        body.setVisible(active)
+        body_lay = layout_cls(body)
+        body_lay.setContentsMargins(0, 0, 0, 0)
+        body_lay.setSpacing(dpix(4) if layout_cls is QtWidgets.QHBoxLayout else dpix(2))
+        for widget in widgets:
+            body_lay.addWidget(widget)
+        lay.addWidget(body)
+
+        def toggled(checked):
+            body.setVisible(checked)
+            on_toggle(checked)
             self._resize_and_clamp()
 
-        ib.toggled.connect(_ins_toggle)
-        pe.textChanged.connect(lambda t: (setattr(post, "prefix", t), self.changed.emit()))
-        se.textChanged.connect(lambda t: (setattr(post, "suffix", t), self.changed.emit()))
+        toggle.toggled.connect(toggled)
 
     def _resize_and_clamp(self):
         if not self.isVisible():

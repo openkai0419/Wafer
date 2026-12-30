@@ -19,6 +19,11 @@ def _ensure_qapp(qtbot):
     pass
 
 
+def has_visible_pixels(pixmap: QtGui.QPixmap) -> bool:
+    image = pixmap.toImage()
+    return any(QtGui.QColor(image.pixel(x, y)).alpha() > 0 for x in range(image.width()) for y in range(image.height()))
+
+
 def _draw_test_shape(painter: QtGui.QPainter, rect: QtCore.QRectF, color: QtGui.QColor):
     painter.setPen(QtCore.Qt.PenStyle.NoPen)
     painter.setBrush(color)
@@ -44,16 +49,7 @@ def test_badge_shape_pixmap_renders_non_empty():
     pm = badge_shape_pixmap("__test_badge_engine_pixmap__", 32, "#ff0000")
     assert isinstance(pm, QtGui.QPixmap)
     assert pm.size() == QtCore.QSize(32, 32)
-    image = pm.toImage()
-    has_color = False
-    for x in range(image.width()):
-        for y in range(image.height()):
-            if QtGui.QColor(image.pixel(x, y)).alpha() > 0:
-                has_color = True
-                break
-        if has_color:
-            break
-    assert has_color, "registered badge shape pixmap should have visible pixels"
+    assert has_visible_pixels(pm)
 
 
 def test_draw_badge_shape_unknown_key_uses_fallback():
@@ -62,11 +58,13 @@ def test_draw_badge_shape_unknown_key_uses_fallback():
     painter = QtGui.QPainter(pm)
     draw_badge_shape("unknown_key", painter, QtCore.QRectF(0, 0, 16, 16), QtGui.QColor("#00ff00"))
     painter.end()
+    assert has_visible_pixels(pm)
 
 
-def test_overflow_badge_runs():
+def test_overflow_badge_draws_on_the_pixmap():
     pm = QtGui.QPixmap(32, 32)
     pm.fill(QtCore.Qt.GlobalColor.transparent)
     painter = QtGui.QPainter(pm)
     draw_overflow_badge(painter, QtCore.QRectF(0, 0, 32, 32), 5, QtGui.QColor("#888888"))
     painter.end()
+    assert has_visible_pixels(pm)

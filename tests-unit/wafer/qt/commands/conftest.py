@@ -1,13 +1,17 @@
+import json
 from types import SimpleNamespace
 
 import pytest
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from wafer.qt.commands.binding.key import store as key_store_module
 from wafer.qt.commands.binding.key.store import KeyBindingStore
 from wafer.qt.commands.binding.manager import BindingManager
 from wafer.qt.commands.binding.mixins import CommandBindingMixin
+from wafer.qt.commands.binding.mouse import store as mouse_store_module
 from wafer.qt.commands.binding.mouse.store import MouseBindingStore
 from wafer.qt.commands.bridge import Settings
+from wafer.qt.commands.command.core import CommandRegistry
 from wafer.qt.commands.command.state import CommandOptionStore
 
 
@@ -41,6 +45,34 @@ def binding_files(tmp_path, fresh_bindings):
     Settings.configure(**paths)
     Settings.activate()
     return SimpleNamespace(**paths)
+
+
+@pytest.fixture
+def preset_bindings(binding_files, tmp_path, monkeypatch):
+    def use(*, key=(), mouse=()):
+        for name, items, module, getter in (
+            ("key", key, key_store_module, "get_key_preset_path"),
+            ("mouse", mouse, mouse_store_module, "get_mouse_preset_path"),
+        ):
+            path = tmp_path / "preset" / f"{name}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"items": list(items)}), encoding="utf-8")
+            monkeypatch.setattr(module, getter, lambda path=str(path): path)
+        Settings.activate()
+
+    return use
+
+
+@pytest.fixture
+def register_commands(monkeypatch):
+    registry = CommandRegistry.instance()
+    monkeypatch.setattr(registry, "_commands", registry.get_all_commands())
+
+    def register(*metas):
+        for meta in metas:
+            registry.register(meta)
+
+    return register
 
 
 @pytest.fixture

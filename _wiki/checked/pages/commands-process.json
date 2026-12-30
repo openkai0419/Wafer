@@ -1,0 +1,9 @@
+{
+ "reason": "Open WebUI Browser は、起動の途中なら WebUI is starting と知らせる。説明（先に Start WebUI で起動する）はそのまま正しい",
+ "files": {
+  "wafer/builtins/commands/tray.py": "270e8a30f4cd178b1c7c687c5727d63df1912801",
+  "wafer/builtins/commands/tray_system.py": "75b9b2f56620f0c1aca9f91249d5781aa1a3b76c",
+  "wafer/builtins/commands/webui.py": "26e770595cc9be4fe5c92e14a5eb6ac19c2b505a",
+  "wafer/builtins/commands/window.py": "47ed75caced85a76dda96ff067480beaa9529054"
+ }
+}

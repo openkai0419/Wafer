@@ -35,7 +35,7 @@ class _ReorderList(QtWidgets.QListWidget):
         self.clear()
         for cls in plugins:
             ext_str = ", ".join(cls.EXTENSIONS) if getattr(cls, "EXTENSIONS", None) else ""
-            text = f"\u2261  {cls.NAME}"
+            text = f"\u2261  {cls.display_name()}"
             if ext_str:
                 text += f"    {ext_str}"
             item = QtWidgets.QListWidgetItem(text)

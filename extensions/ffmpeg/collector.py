@@ -79,7 +79,7 @@ class FfmpegCollectorPlugin(BaseCollectorPlugin):
         try:
             meta, aspect = flatten(data)
             if not meta:
-                AppLogger.debug(f"[ffmpeg] no metadata extracted for {path}")
+                AppLogger.info(f"[ffmpeg] No metadata, not collected again: {path}")
                 return CollectorResult(source=path, status=False)
             return CollectorResult(
                 source=path,
@@ -88,5 +88,5 @@ class FfmpegCollectorPlugin(BaseCollectorPlugin):
                 meta_info=meta,
             )
         except Exception as e:
-            AppLogger.debug(f"[ffmpeg] flatten failed for {path}: {e}")
+            AppLogger.warning(f"[ffmpeg] Flatten failed: {path}", exc=e)
             return CollectorResult(source=path, status=False)

@@ -1,0 +1,358 @@
+# Widgets › GridViewer のページ（commands-widgets-gridviewer）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# コマンドのオプションの説明は [<id>.options] に名前ごとに書く。complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "GridViewer Panel でファイルを選択し、スクロール・レイアウト・バッジの表示を変更するコマンドです。" }
+
+["grid.click_select_at_pos"]
+ja = """
+クリックしたファイルだけを選択します。
+
+そのファイルだけを選択しているときにクリックすると、選択を解除します。
+"""
+
+["grid.toggle_at_pos"]
+ja = """
+クリックしたファイルを選択に追加します。選択しているファイルなら、選択を解除します。
+"""
+
+["grid.range_select_at_pos"]
+ja = """
+最後に選択したファイルからクリックしたファイルまでを、選択に追加します。
+
+それまでの選択は残ります。選択をすべて解除したあとなど、最後に選択したファイルが無いときは、クリックしたファイルだけを選択に追加します。
+"""
+
+["grid.select_all"]
+ja = """
+GridViewer Panel のすべてのファイルを選択します。
+"""
+
+["grid.clear_selection"]
+ja = """
+すべてのファイルの選択を解除します。
+"""
+
+["grid.show_at_pos"]
+ja = """
+カーソルの位置のファイルを FileViewer Panel に表示します。選択は変わりません。
+"""
+
+["file.show_file"]
+ja = """
+選択しているファイルを FileViewer Panel に表示します。
+
+複数のファイルを選択しているときは、最後に選択したファイルを表示します。
+"""
+
+["grid.scroll_up"]
+ja = """
+上へスクロールします。
+
+自動スクロール中に実行すると、自動スクロールが止まります。И では左へ、N では右へスクロールします。
+"""
+
+["grid.scroll_up".options]
+multiplier = { ja = "ホイールの 1 目盛り（メニューから選択したときは 1 回）でスクロールする量の倍率です。0〜999 の数値を指定できます。" }
+
+["grid.scroll_down"]
+ja = """
+下へスクロールします。
+
+自動スクロール中に実行すると、自動スクロールが止まります。И では右へ、N では左へスクロールします。
+"""
+
+["grid.scroll_down".options]
+multiplier = { ja = "ホイールの 1 目盛り（メニューから選択したときは 1 回）でスクロールする量の倍率です。0〜999 の数値を指定できます。" }
+
+["grid.move_to_next_row"]
+ja = """
+1 行下へスクロールします。
+
+GridViewer Panel の中央にあるファイルのすぐ下の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を上端に合わせます。И・N では次の列へスクロールします。
+"""
+
+["grid.move_to_prev_row"]
+ja = """
+1 行上へスクロールします。
+
+GridViewer Panel の中央にあるファイルのすぐ上の行が、中央に来るまでスクロールします。**Scroll Anchor** が **Top** のときは、その行を下端に合わせます。И・N では前の列へスクロールします。
+"""
+
+["grid.toggle_overlay"]
+ja = """
+ファイルに付けたマークなどを、サムネイルの左上にバッジで表示します。
+
+オフにしても、マークは消えません。バッジがサムネイルに収まらないときは、最後のバッジの位置に残りの数を「+3」のように表示します。
+"""
+
+["grid.set_overlay_size"]
+ja = """
+バッジのサイズを変更します。
+"""
+
+["grid.set_overlay_size".options]
+size = { ja = "バッジのサイズです。4〜40 の数値を指定でき、大きいほどバッジが大きくなります。" }
+
+["grid.toggle_cell_overlay"]
+ja = """
+拡張機能に入っている [OverlayPlugin](kind-grid_overlay.md) のうち、サムネイルに重ねて描くものの表示を、プラグインごとに表示／非表示にします。
+
+マークのバッジは **Show overlay badges** で切り替えます。Wafer の拡張機能には、この種類のプラグインはありません。
+"""
+
+["grid.toggle_cell_overlay".options]
+name = { ja = "表示を切り替えるプラグインの名前です。空欄のまま選択すると、名前を入力する画面が表示されます。" }
+
+["grid.sync_file_viewer"]
+ja = """
+FileViewer Panel でファイルを表示するたびに、そのファイルの位置まで GridViewer Panel をスクロールします。
+
+オンにすると、今 FileViewer Panel に表示しているファイルの位置まで、すぐにスクロールします。合わせる位置は **Scroll Anchor** で選択できます。GridViewer Panel を操作してから 3 秒間はスクロールしません。ドラッグで囲んで選択している間と自動スクロール中も同じです。GridViewer Panel が隠れている間に表示したファイルの位置へは、GridViewer Panel が表示されたときにスクロールします。
+
+FileViewer Panel の List Mode にある Sync とは別の設定です。サムネイルサイズの変更などのあとにどのファイルを残すかは、**Keep Position** で選択します。
+"""
+
+["Keep Position/"]
+ja = """
+サムネイルサイズやレイアウトを変更したときや、検索・ソートでファイルが変わったときに、どのファイルを GridViewer Panel に見えたままにするかを選択します。初期設定は **Center Item (Index)** です。
+
+GridViewer Panel のサイズを変更したときも同じです。Folder Tree Panel でフォルダを切り替えたときは、この設定によらず、最後に選択したファイルまでスクロールします。そのファイルが無ければ先頭を表示します。
+
+FileViewer Panel のファイルに合わせてスクロールする **Sync with FileViewer** とは別の設定です。
+"""
+
+["grid.keep_center_index"]
+ja = """
+GridViewer Panel の中央にあったファイルと、先頭から数えて同じ順番のファイルを、同じ位置に表示します。
+
+ソートしたあとは別のファイルがその位置に来ます。
+"""
+
+["grid.keep_center_path"]
+ja = """
+GridViewer Panel の中央にあったファイルを、同じ位置に表示します。
+
+そのファイルが無くなったとき（検索で外れたときなど）は、**Center Item (Index)** と同じように動きます。
+"""
+
+["grid.keep_selection"]
+ja = """
+最後に選択したファイルを、GridViewer Panel の同じ位置に表示します。
+
+そのファイルが見えていなかったときは、そのファイルまでスクロールします。合わせる位置は **Scroll Anchor** で選択できます。ファイルを選択していないときや、そのファイルが無くなったときは、**Center Item (Index)** と同じように動きます。
+"""
+
+["Scroll Anchor/"]
+ja = """
+ファイルの位置まで自動でスクロールするとき、そのファイルを GridViewer Panel のどこに合わせるかを選択します。初期設定は **Center** です。
+
+**Sync with FileViewer**・**Keep Position** の **Selection**・**Next Row**・**Prev Row** と、Folder Tree Panel でフォルダを切り替えたときに使われます。メニューの **Selection › Scroll to GridViewer** を選択すると、GridViewer Panel はファイルの位置までスクロールし、ここで選択した位置に合わせます。
+"""
+
+["grid.scroll_anchor_top"]
+ja = """
+ファイルを GridViewer Panel の上端に合わせます。
+
+И では左端、N では右端に合わせます。**Prev Row** では前の行を下端に合わせます。
+"""
+
+["grid.scroll_anchor_center"]
+ja = """
+ファイルを GridViewer Panel の中央に合わせます。
+"""
+
+["Layout/"]
+ja = """
+GridViewer Panel のレイアウトと、ファイルの並ぶ向きを選択します。
+
+上にレイアウト、下に並ぶ向きがあり、それぞれから 1 つずつ選択します。初期設定は **Justified** と **Z (↘)** です。Bento・MultiSpan Grid・MultiSpan Tiling・Spiral は拡張機能 [additional_layout](extension-additional_layout.md) のレイアウトです。additional_layout のレイアウトのうち、Justified (Optimized)・Partition (Aspect) は初期設定では使えません。くわしくは「[GridViewer Panel](panel-grid.md#layout)」をご覧ください。
+"""
+
+["grid.layout_justified"]
+ja = """
+行ごとに高さをそろえ、左右の端まで詰めて並べます。
+
+サムネイルは元の縦横比のまま表示されます。行の高さはサムネイルサイズを目安に、行ごとに少しずつ変わります。
+
+![Justified のレイアウト](layout_justified)
+"""
+
+["grid.layout_masonry"]
+ja = """
+列の幅をそろえ、いちばん短い列へ順に詰めて並べます。
+
+サムネイルは元の縦横比のまま表示されます。列の幅はサムネイルサイズを目安に決まります。
+
+![Masonry のレイアウト](layout_masonry)
+"""
+
+["grid.layout_bento"]
+ja = """
+大小の枠を組み合わせ、それぞれの枠を 3 つのマスに分けて、ファイルを縦横比に合わせて並べます。
+
+マスの形に合わないファイルは、はみ出した部分が切れて表示されます。
+
+![Bento のレイアウト](layout_bento)
+"""
+
+["grid.layout_multiSpan"]
+ja = """
+正方形のマスを並べ、ファイルの縦横比と空いている場所に合わせて、1×1 から最大 3×3 のマスに表示します。
+
+マスの形に合わないファイルは、はみ出した部分が切れて表示されます。
+
+![MultiSpan Grid のレイアウト](layout_multiSpan)
+"""
+
+["grid.layout_multiSpanTiling"]
+ja = """
+正方形のマスを並べ、1×1 の正方形と、その 2 つ分の横長・縦長のマスに表示します。
+
+マスは MultiSpan Grid のマスより一回り大きいサイズです。マスの形に合わないファイルは、はみ出した部分が切れて表示されます。
+
+![MultiSpan Tiling のレイアウト](layout_multiSpanTiling)
+"""
+
+["grid.layout_spiral"]
+ja = """
+黄金比のらせんの形にファイルを並べます。
+
+1 つ目のファイルが左にいちばん大きく表示され、残りは上・右・下と内側へ小さくなります。1 つのらせんの高さはパネルの幅の約 0.6 倍です。次のらせんは左右を反転して下に続きます。サムネイルサイズを小さくすると、1 つのらせんに並ぶファイルが増えます。ファイルの縦横比によらず並べるので、はみ出した部分は切れて表示されます。
+
+![Spiral のレイアウト](layout_spiral)
+"""
+
+["grid.orientation_z"]
+ja = """
+左から右へ並べ、行の端まで来ると下の行へ続けます。
+
+![Z (↘) の向きに並んだ GridViewer Panel](orientation_z)
+"""
+
+["grid.orientation_reverse_z"]
+ja = """
+右から左へ並べ、行の端まで来ると下の行へ続けます。
+
+![S (↙) の向きに並んだ GridViewer Panel](orientation_s)
+"""
+
+["grid.orientation_n"]
+ja = """
+上から下へ並べ、列の端まで来ると右の列へ続けます。
+
+GridViewer Panel は横にスクロールします。
+
+![И (↘) の向きに並んだ GridViewer Panel](orientation_n)
+"""
+
+["grid.orientation_reverse_n"]
+ja = """
+上から下へ並べ、列の端まで来ると左の列へ続けます。
+
+GridViewer Panel は横にスクロールし、右端から始まります。
+
+![N (↙) の向きに並んだ GridViewer Panel](orientation_rn)
+"""
+
+["grid.cycle_orientation"]
+ja = """
+レイアウトと並ぶ向きを順に切り替えます。
+
+選択するたびに、並ぶ向きが Z (↘) → S (↙) → И (↘) → N (↙) の順に変わり、N (↙) のあとは次のレイアウトの Z (↘) になります。レイアウトは **Layout** の上から順に切り替わります。
+"""
+
+["grid.cycle_orientation".options]
+"Justified Z(↘)" = { ja = "オフにすると、Justified の Z (↘) を飛ばして切り替えます。" }
+"Justified S(↙)" = { ja = "オフにすると、Justified の S (↙) を飛ばして切り替えます。" }
+"Justified И(↘)" = { ja = "オフにすると、Justified の И (↘) を飛ばして切り替えます。" }
+"Justified N(↙)" = { ja = "オフにすると、Justified の N (↙) を飛ばして切り替えます。" }
+"Masonry Z(↘)" = { ja = "オフにすると、Masonry の Z (↘) を飛ばして切り替えます。" }
+"Masonry S(↙)" = { ja = "オフにすると、Masonry の S (↙) を飛ばして切り替えます。" }
+"Masonry И(↘)" = { ja = "オフにすると、Masonry の И (↘) を飛ばして切り替えます。" }
+"Masonry N(↙)" = { ja = "オフにすると、Masonry の N (↙) を飛ばして切り替えます。" }
+"Bento Z(↘)" = { ja = "オフにすると、Bento の Z (↘) を飛ばして切り替えます。" }
+"Bento S(↙)" = { ja = "オフにすると、Bento の S (↙) を飛ばして切り替えます。" }
+"Bento И(↘)" = { ja = "オフにすると、Bento の И (↘) を飛ばして切り替えます。" }
+"Bento N(↙)" = { ja = "オフにすると、Bento の N (↙) を飛ばして切り替えます。" }
+"MultiSpan Grid Z(↘)" = { ja = "オフにすると、MultiSpan Grid の Z (↘) を飛ばして切り替えます。" }
+"MultiSpan Grid S(↙)" = { ja = "オフにすると、MultiSpan Grid の S (↙) を飛ばして切り替えます。" }
+"MultiSpan Grid И(↘)" = { ja = "オフにすると、MultiSpan Grid の И (↘) を飛ばして切り替えます。" }
+"MultiSpan Grid N(↙)" = { ja = "オフにすると、MultiSpan Grid の N (↙) を飛ばして切り替えます。" }
+"MultiSpan Tiling Z(↘)" = { ja = "オフにすると、MultiSpan Tiling の Z (↘) を飛ばして切り替えます。" }
+"MultiSpan Tiling S(↙)" = { ja = "オフにすると、MultiSpan Tiling の S (↙) を飛ばして切り替えます。" }
+"MultiSpan Tiling И(↘)" = { ja = "オフにすると、MultiSpan Tiling の И (↘) を飛ばして切り替えます。" }
+"MultiSpan Tiling N(↙)" = { ja = "オフにすると、MultiSpan Tiling の N (↙) を飛ばして切り替えます。" }
+"Spiral Z(↘)" = { ja = "オフにすると、Spiral の Z (↘) を飛ばして切り替えます。" }
+"Spiral S(↙)" = { ja = "オフにすると、Spiral の S (↙) を飛ばして切り替えます。" }
+"Spiral И(↘)" = { ja = "オフにすると、Spiral の И (↘) を飛ばして切り替えます。" }
+"Spiral N(↙)" = { ja = "オフにすると、Spiral の N (↙) を飛ばして切り替えます。" }
+reverse = { ja = "オンにすると、逆の順に切り替えます。" }
+
+["grid.scale_up"]
+ja = """
+サムネイルサイズを拡大します。
+
+ホイールで実行したときは、1 目盛りごとに拡大します。変更できる範囲は **Set Scale** と同じです。
+"""
+
+["grid.scale_up".options]
+ratio = { ja = "1 回で拡大する倍率です。0〜999 の数値を指定できます。" }
+
+["grid.scale_down"]
+ja = """
+サムネイルサイズを縮小します。
+
+ホイールで実行したときは、1 目盛りごとに縮小します。変更できる範囲は **Set Scale** と同じです。
+"""
+
+["grid.scale_down".options]
+ratio = { ja = "1 回で縮小する倍率です。サイズをこの数値で割ります。0〜999 の数値を指定でき、0 のときは変わりません。" }
+
+["grid.set_scale"]
+ja = """
+サムネイルサイズを、指定したピクセル数に変更します。
+
+Justified では行の高さ、Masonry では列の幅の目安になります。サムネイルサイズは GridViewer Panel の幅に対する割合で保たれるので、パネルの幅を変えると同じ割合でサイズが変わります。
+"""
+
+["grid.set_scale".options]
+height = { ja = "サムネイルサイズのピクセル数です。メインのモニターの幅の 30 分の 1 より小さい数値はその値に、モニターの幅より大きい数値はモニターの幅になります。" }
+
+["grid.scale_reset"]
+ja = """
+サムネイルサイズを初期設定に戻します。
+
+初期設定のサイズは、メインのモニターの幅の 10 分の 1 のピクセル数です。Justified では行の高さ、Masonry では列の幅の目安になります。
+"""
+
+["grid.toggle_autoscroll"]
+ja = """
+GridViewer Panel を一定の速さで自動でスクロールします。もう一度選択すると止まります。
+
+ホイールを回すと止まります。loop がオフなら、最後まで進んだときも止まります。スクロールバーを動かしたときは止まらず、その位置から続けます。サムネイルが初期設定のサイズより小さいときは、ゆっくりスクロールします。GridViewer Panel が隠れている間は止まり、表示されると続きからスクロールします。
+"""
+
+["grid.toggle_autoscroll".options]
+speed = { ja = "スクロールの速さです。1〜500 の数値を指定でき、大きいほど速くなります。" }
+loop = { ja = "オンにすると、最後まで進んだら先頭へ戻って続けます。" }
+query_on_loop = { ja = "オンにすると、先頭へ戻るたびに検索をやり直します。loop がオンのときだけ使われます。" }
+
+["grid.autoscroll_speed_up"]
+ja = """
+自動スクロールの速さを上げます。
+
+自動スクロール中だけ使えます。変えた速さは、自動スクロールを止めると **AutoScroll** の speed に戻ります。
+"""
+
+["grid.autoscroll_speed_up".options]
+step = { ja = "1 回で上がる速さです。1〜100 の数値を指定できます。" }
+
+["grid.autoscroll_speed_down"]
+ja = """
+自動スクロールの速さを下げます。
+
+自動スクロール中だけ使えます。速さは 1 より下がりません。変えた速さは、自動スクロールを止めると **AutoScroll** の speed に戻ります。
+"""
+
+["grid.autoscroll_speed_down".options]
+step = { ja = "1 回で下がる速さです。1〜100 の数値を指定できます。" }

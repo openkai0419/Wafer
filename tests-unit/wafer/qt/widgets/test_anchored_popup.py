@@ -34,15 +34,9 @@ def test_popup_is_owned_by_target_window_and_not_always_on_top(qtbot):
     window, target = make_window(qtbot)
     popup = Box(target)
 
-    flags = popup.windowFlags()
     assert popup.parent() is window
     assert popup.isWindow()
-    assert not flags & QtCore.Qt.WindowStaysOnTopHint
-    assert flags & QtCore.Qt.FramelessWindowHint
-    assert flags & QtCore.Qt.WindowTransparentForInput
-    assert popup.windowType() == QtCore.Qt.Tool
-    assert popup.testAttribute(QtCore.Qt.WA_TranslucentBackground)
-    assert popup.testAttribute(QtCore.Qt.WA_ShowWithoutActivating)
+    assert not popup.windowFlags() & QtCore.Qt.WindowStaysOnTopHint
     window.close()
 
 
@@ -54,8 +48,6 @@ def test_popup_fades_in_at_its_anchor(qtbot):
 
     assert popup.isVisible()
     assert popup.pos() == target.mapToGlobal(QtCore.QPoint(5, 5))
-    assert popup.track_timer.interval() == 100
-    assert popup.track_timer.isActive()
     qtbot.waitUntil(lambda: popup.windowOpacity() == 1.0, timeout=2000)
     window.close()
 

@@ -1,0 +1,4 @@
+{
+ "reason": "開く前のログを残す仕組み。dev-debug 86 行・panel-log 25 行のとおり",
+ "blob": "a7f5916bb69f024e08b204420d74db9ff7bb861e"
+}

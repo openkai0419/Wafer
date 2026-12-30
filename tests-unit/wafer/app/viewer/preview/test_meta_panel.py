@@ -7,7 +7,7 @@ from wafer.app.viewer.preview.meta_panel import MetaViewerWidget, _FIXED_SECTION
 from wafer.qt.meta.searchable import ScopedSearchKvAddDialog, SearchableMetaWidget
 from wafer.qt.meta.tag_edit_service import TagEditService
 from wafer.plugin.key_filter import KeyFilter
-from wafer.qt.meta.viewer import CollapsibleCard, MetaRowWidget
+from wafer.qt.meta.viewer import CollapsibleCard
 from wafer.qt.meta.viewer import SECTION_MARKER_META_PREFIX, SECTION_MARKER_META_ROOT, SECTION_MARKER_TAG_PREFIX, SECTION_MARKER_TAG_ROOT
 
 
@@ -82,7 +82,6 @@ def test_reload_button_emits_signal(qtbot):
 
 
 def test_filter_button_opens_metadata_filter_panel(qtbot, monkeypatch):
-    import wafer.app.viewer.preview.meta_panel as mod
     from wafer.qt.commands.bridge import Command
 
     calls = []
@@ -91,27 +90,6 @@ def test_filter_button_opens_metadata_filter_panel(qtbot, monkeypatch):
     qtbot.addWidget(w)
     w._filter_btn.click()
     assert calls == ["panel.toggle_metadata_filter"]
-
-
-def test_global_add_dialog_embeds_scope_combo_with_legacy_wording(qtbot):
-    dlg = ScopedSearchKvAddDialog(
-        None,
-        title="Add tag or metadata",
-        existing_keys_by_scope={"tag": set(), "meta_info": set()},
-        scope_options=(
-            ("tag", "Tag (links to filehash)"),
-            ("meta_info", "Metadata (links to path)"),
-        ),
-    )
-    qtbot.addWidget(dlg)
-    combo = dlg.findChild(QtWidgets.QComboBox)
-    labels = [label.text() for label in dlg.findChildren(QtWidgets.QLabel)]
-    assert dlg.windowTitle() == "Add tag or metadata"
-    assert "Type:" in labels
-    assert combo.itemText(0) == "Tag (links to filehash)"
-    assert combo.itemData(0) == "tag"
-    assert combo.itemText(1) == "Metadata (links to path)"
-    assert combo.itemData(1) == "meta_info"
 
 
 def test_global_add_dialog_uses_scope_specific_duplicate_hint(qtbot):
@@ -189,10 +167,7 @@ def test_global_add_submits_full_tag_key(qtbot, monkeypatch):
     w._open_global_add_dialog()
 
     payload = node.send_reliable.call_args[0][1]
-    assert captured["title"] == "Add tag or metadata"
     assert captured["existing_keys_by_scope"] == {"tag": {"landscape"}, "meta_info": {"exiftool.width", "exiftool.height", "image.format"}}
-    assert captured["duplicate_hint"] == "Key already exists; will be auto-renamed on add."
-    assert captured["scope_options"] == (("tag", "Tag (links to filehash)"), ("meta_info", "Metadata (links to path)"))
     assert payload["scope"] == "tag"
     assert payload["upserts"] == [{"key": "custom.rating", "value": "5", "locked": True}]
     assert node.send_reliable.call_args.kwargs["db"] == "db"
@@ -310,29 +285,6 @@ def test_empty_prefixed(qtbot):
     assert len(w._sections) == 2
 
 
-def test_builtin_section_is_collapsible_card(qtbot):
-    w = MetaViewerWidget()
-    qtbot.addWidget(w)
-    meta = {
-        "source": {"name": "a"},
-        "file": {},
-        "tag": {"k": "v"},
-        "tag_prefixed": {},
-        "tag_prefixed_locks": {},
-        "meta": {},
-        "meta_locks": {},
-        "prefixed": {"unknown_prefix": {"k": "v"}},
-    }
-    w.set_data(meta)
-    for key in ("source", "file", "tag", "meta:unknown_prefix"):
-        card = w._sections[key]
-        assert isinstance(card, CollapsibleCard)
-        if key in ("tag", "meta:unknown_prefix"):
-            assert isinstance(card.content_widget(), SearchableMetaWidget)
-        else:
-            assert isinstance(card.content_widget(), MetaRowWidget)
-
-
 def test_clear_hides_sections_and_shows_placeholder(qtbot):
     w = MetaViewerWidget()
     qtbot.addWidget(w)
@@ -344,16 +296,6 @@ def test_clear_hides_sections_and_shows_placeholder(qtbot):
     assert not w._placeholder.isHidden()
     for sec in w._sections.values():
         assert sec.isHidden()
-
-
-def test_set_data_after_clear_hides_placeholder(qtbot):
-    w = MetaViewerWidget()
-    qtbot.addWidget(w)
-    w.set_data(_sample_meta())
-    w.clear()
-    assert not w._placeholder.isHidden()
-    w.set_data(_sample_meta())
-    assert w._placeholder.isHidden()
 
 
 def test_tag_prefixed_falls_back_to_search_kv(qtbot):

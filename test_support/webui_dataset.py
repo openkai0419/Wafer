@@ -57,13 +57,13 @@ def build_webui_dataset(root: Path) -> dict:
         tags.append((path, "wd14.rating", "general", None))
     zip_stat = os.stat(zip_path)
     sources.append((zip_source, "hashzip", zip_stat.st_size, zip_stat.st_mtime, None, None))
-    imgs.append((virtual, zip_source, None, 1.5, None))
+    imgs.append((virtual, zip_source, None, 1.5, "zip"))
     db.upsert_sources(sources, imgs, metas)
     db.upsert_results([], [], tags, [])
     db.close()
 
     setting = SettingDB(str(root / "dirs" / f"{DB_NAME}.db"))
-    setting.add_parent_folder(normalize_path(images))
+    setting.add_source_folder(normalize_path(images))
     setting.add_ignore_folder(normalize_path(images / "ignored"))
 
     return {"root": root, "images": normalize_path(images), "files": files, "virtual": virtual, "zip_source": zip_source}

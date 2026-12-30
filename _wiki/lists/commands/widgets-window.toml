@@ -1,0 +1,14 @@
+# Widgets › Window のページ（commands-widgets-window）の説明。キーはコマンドの id、サブメニューは「名前/」。
+# complete = true：すべての行とオプションに説明が要る。
+complete = true
+lead = { ja = "Viewer のウィンドウを全画面にしたり、いちばん手前に表示したりするコマンドです。" }
+
+["win.toggle_fullscreen"]
+ja = """
+Viewer のウィンドウを全画面で表示します。もう一度選択すると、元のサイズに戻ります。
+"""
+
+["win.toggle_always_on_top"]
+ja = """
+Viewer のウィンドウを、いつもほかのアプリのウィンドウより手前に表示します。もう一度選択すると、元に戻ります。
+"""

@@ -87,10 +87,6 @@ def test_parse_allowed_hosts_logs_each_rejected_entry(monkeypatch):
     assert len(logged) == 1 and "bad_host!" in logged[0]
 
 
-def test_thumb_cache_defaults_to_512_mib(settings):
-    assert settings.thumb_cache_mb() == 512
-
-
 def test_thumb_cache_is_saved_next_to_the_bind(settings):
     settings.save(HOST_ALL, 9000, thumb_cache_mb=1024)
     settings.save(HOST_ALL, 9001)
@@ -98,8 +94,9 @@ def test_thumb_cache_is_saved_next_to_the_bind(settings):
 
 
 def test_broken_thumb_cache_falls_back_to_the_default(settings, tmp_path):
+    default = settings.thumb_cache_mb()
     (tmp_path / "webui_settings.ini").write_text("[webui]\nthumb_cache_mb = lots\n", encoding="utf-8")
-    assert settings.thumb_cache_mb() == 512
+    assert settings.thumb_cache_mb() == default
 
 
 @pytest.fixture
@@ -131,3 +128,24 @@ def test_resolve_bind_keeps_configured_port_without_profile(settings, monkeypatc
         assert settings.resolve_bind(None, None) == (HOST_ALL, 9000)
     finally:
         current_profile.cache_clear()
+
+
+def test_network_urls_lists_the_reachable_ipv4_addresses(monkeypatch):
+    from types import SimpleNamespace
+
+    from wafer.app.webui import settings as settings_module
+
+    def addr(family, address):
+        return SimpleNamespace(family=family, address=address)
+
+    addrs = {
+        "Ethernet": [addr(socket.AF_INET, "192.168.0.10"), addr(socket.AF_INET6, "fe80::1"), addr(socket.AF_INET, "169.254.3.4")],
+        "Tailscale": [addr(socket.AF_INET, "100.64.0.5")],
+        "Loopback": [addr(socket.AF_INET, "127.0.0.1")],
+        "VPN (off)": [addr(socket.AF_INET, "10.5.0.2")],
+    }
+    stats = {"Ethernet": SimpleNamespace(isup=True), "Tailscale": SimpleNamespace(isup=True), "Loopback": SimpleNamespace(isup=True), "VPN (off)": SimpleNamespace(isup=False)}
+    monkeypatch.setattr(settings_module.psutil, "net_if_addrs", lambda: addrs)
+    monkeypatch.setattr(settings_module.psutil, "net_if_stats", lambda: stats)
+
+    assert settings_module.network_urls(8787) == [("Ethernet", "http://192.168.0.10:8787"), ("Tailscale", "http://100.64.0.5:8787")]

@@ -1,0 +1,24 @@
+# The panel pages of the contents, in the order of the app's Panel menu (scripts/wiki.py check sees to it). Their folders
+# are the menu's labels (Core, Builtin, Plugin, named in lists.PANEL_FOLDERS); a panel is in the label above its item there. Each panel gets the page panel-<page>.
+# app: its name in the app (its item in the Panel menu), written "<app> Panel" in the wiki; alias: more words the search
+# finds the page by.
+
+panels = [
+  { page = "toolbar", app = "Toolbar", alias = "ツールバー" },
+  { page = "folder-tree", app = "Folder Tree", alias = "FolderTree フォルダツリー フォルダ" },
+  { page = "search", app = "Search", alias = "検索" },
+  { page = "grid", app = "GridViewer", alias = "GridView Grid View グリッド サムネイル 一覧" },
+  { page = "content-viewer", app = "FileViewer", alias = "Content Viewer ビューア ビューワ 表示" },
+  { page = "meta-viewer", app = "MetaViewer", alias = "Meta Viewer MetaInfo ファイル情報 メタデータ" },
+  { page = "metadata-filter", app = "Metadata Filter", alias = "MetadataFilter メタデータ 絞り込み" },
+  { page = "update", app = "Update", alias = "更新" },
+  { page = "log", app = "Log", alias = "ログ" },
+  { page = "batch-renamer", app = "Batch Renamer", alias = "BatchRenamer 一括リネーム 名前の変更" },
+  { page = "database-manager", app = "Database Manager", alias = "DatabaseManager データベースの管理" },
+  { page = "folder-manager", app = "Folder Manager", alias = "FolderManager フォルダの管理" },
+  { page = "plugin-manager", app = "Plugin Manager", alias = "PluginManager 拡張機能の管理" },
+  { page = "exiftool-preview", app = "ExifTool Preview", alias = "ExifToolPreview ExifTool プレビュー" },
+  { page = "florence-2-settings", app = "Florence-2 Settings", alias = "Florence2Settings Florence-2 の設定" },
+  { page = "ai-tagger-settings", app = "AI Tagger Settings", alias = "AITaggerSettings AI タグの設定" },
+  { page = "mapping", app = "Mapping", alias = "マッピング マップ" },
+]

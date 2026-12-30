@@ -98,6 +98,32 @@ class TestFfmpegCollectorPlugin:
 
         assert result.status is False
 
+    @patch("extensions.ffmpeg.collector.FfmpegCollectorPlugin._resolve_ffprobe")
+    def test_process_flatten_failure_warns_and_fails(self, mock_resolve, monkeypatch):
+        from extensions.ffmpeg import collector as collector_module
+
+        mock_resolve.return_value = "/fake/ffprobe.exe"
+        warnings = []
+        monkeypatch.setattr(collector_module.AppLogger, "warning", lambda text, *, exc=None: warnings.append((text, exc)))
+        broken = {"format": {"tags": "not a dict"}}
+        with patch("extensions.ffmpeg.parser.probe", return_value=broken):
+            result = FfmpegCollectorPlugin().process("/test/broken.mp4", (1.0, 1000))
+        assert (result.source, result.status) == ("/test/broken.mp4", False)
+        assert len(warnings) == 1
+        assert "/test/broken.mp4" in warnings[0][0] and warnings[0][1] is not None
+
+    @patch("extensions.ffmpeg.collector.FfmpegCollectorPlugin._resolve_ffprobe")
+    def test_process_without_metadata_is_logged_and_not_collected_again(self, mock_resolve, monkeypatch):
+        from extensions.ffmpeg import collector as collector_module
+
+        mock_resolve.return_value = "/fake/ffprobe.exe"
+        infos = []
+        monkeypatch.setattr(collector_module.AppLogger, "info", infos.append)
+        with patch("extensions.ffmpeg.parser.probe", return_value={"format": {}, "streams": []}):
+            result = FfmpegCollectorPlugin().process("/test/empty.mp4", (1.0, 1000))
+        assert (result.source, result.status) == ("/test/empty.mp4", False)
+        assert len(infos) == 1 and "/test/empty.mp4" in infos[0]
+
     def test_on_notify_resets_ffprobe_path(self):
         plugin = FfmpegCollectorPlugin()
         plugin._ffprobe_path = "/cached/path"

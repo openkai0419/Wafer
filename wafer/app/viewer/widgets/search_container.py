@@ -227,7 +227,7 @@ class SearchContainer(QtWidgets.QWidget):
         items.extend(
             ActionKit.Action(
                 path=f"inline.search.{uid}.sort.{cls.NAME}",
-                display=cls.NAME.capitalize(),
+                display=cls.display_name(),
                 checked=lambda name=cls.NAME: self._sort_name == name,
                 func=lambda ctx, name=cls.NAME: self._set_sort_name(name),
             )
@@ -272,7 +272,7 @@ class SearchContainer(QtWidgets.QWidget):
             *[
                 ActionKit.Action(
                     path=f"inline.search.{uid}.add.{cls.NAME}",
-                    display=cls.DISPLAY_NAME or cls.NAME,
+                    display=cls.display_name(),
                     func=lambda ctx, c=cls: self._add_row(c),
                 )
                 for cls in available
@@ -371,7 +371,7 @@ class SearchContainer(QtWidgets.QWidget):
         items.extend(
             ActionKit.Action(
                 path=f"Add filter after this/inline.filter.{uid}.add.{cls.NAME}",
-                display=cls.DISPLAY_NAME or cls.NAME,
+                display=cls.display_name(),
                 func=lambda ctx, r=row, c=cls: self._add_row_after(r, c),
             )
             for cls in self._available_filter_classes()

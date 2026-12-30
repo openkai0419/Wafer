@@ -1,5 +1,4 @@
 import time
-import threading
 from unittest.mock import MagicMock
 
 import pytest
@@ -106,41 +105,40 @@ class TestGridPipelineLayout:
         assert "layout" not in result
 
 
-class TestGridPipelineCancel:
-    def test_cancel_all(self, dispatcher):
-        cache = FakeCache()
-        pipeline = GridPipeline(dispatcher, dispatcher, dispatcher, cache, lambda i: None, lambda i, n: None, _noop_appear)
+class _QueueDispatcher:
+    def __init__(self):
+        self.cancels = []
 
-        pipeline._active[0] = CancelToken()
-        pipeline._active[1] = CancelToken()
-        tokens = list(pipeline._active.values())
+    def post(self, fn, priority=5, cancel=None):
+        self.cancels.append(cancel)
+
+    def invoke(self, fn):
+        pass
+
+
+class TestGridPipelineCancel:
+    def test_cancel_all_cancels_every_queued_render(self):
+        queue = _QueueDispatcher()
+        pipeline = GridPipeline(queue, queue, queue, FakeCache(), lambda i: None, lambda i, n: None, _noop_appear)
+        pipeline.schedule_render(0, "/a.png", QtCore.QSize(100, 100))
+        pipeline.schedule_render(1, "/b.png", QtCore.QSize(100, 100))
 
         pipeline.cancel_all()
+
         assert pipeline.active_count() == 0
-        assert all(t.is_cancelled() for t in tokens)
+        assert all(token.is_cancelled() for token in queue.cancels)
 
-    def test_cancel_index(self, dispatcher):
-        cache = FakeCache()
-        pipeline = GridPipeline(dispatcher, dispatcher, dispatcher, cache, lambda i: None, lambda i, n: None, _noop_appear)
+    def test_cancel_index_cancels_only_that_render(self):
+        queue = _QueueDispatcher()
+        pipeline = GridPipeline(queue, queue, queue, FakeCache(), lambda i: None, lambda i, n: None, _noop_appear)
+        pipeline.schedule_render(5, "/a.png", QtCore.QSize(100, 100))
+        pipeline.schedule_render(6, "/b.png", QtCore.QSize(100, 100))
 
-        token = CancelToken()
-        pipeline._active[5] = token
         pipeline.cancel_index(5)
-        assert token.is_cancelled()
-        assert 5 not in pipeline._active
-
-    def test_cancel_nonexistent_index(self, dispatcher):
-        cache = FakeCache()
-        pipeline = GridPipeline(dispatcher, dispatcher, dispatcher, cache, lambda i: None, lambda i, n: None, _noop_appear)
         pipeline.cancel_index(999)
 
-    def test_cancel_all_clears_layout_cancel(self, dispatcher):
-        cache = FakeCache()
-        pipeline = GridPipeline(dispatcher, dispatcher, dispatcher, cache, lambda i: None, lambda i, n: None, _noop_appear)
-        token = pipeline._layout_cancel.renew()
-
-        pipeline.cancel_all()
-        assert token.is_cancelled()
+        assert [token.is_cancelled() for token in queue.cancels] == [True, False]
+        assert pipeline.active_count() == 1
 
 
 class TestScheduleRender:

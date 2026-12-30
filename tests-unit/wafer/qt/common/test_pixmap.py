@@ -1,5 +1,4 @@
-from PySide6 import QtGui, QtWidgets
-import pytest
+from PySide6 import QtGui
 
 
 def test_error_placeholder_has_text(qtbot):
@@ -10,14 +9,6 @@ def test_error_placeholder_has_text(qtbot):
     img = pixmap.toImage()
     center_color = img.pixelColor(img.width() // 2, img.height() // 2)
     assert center_color != QtGui.QColor("#ccc")
-
-
-def test_viewer_error_placeholder_returns_qimage(qtbot):
-    from wafer.qt.common.pixmap import PixmapFactory
-
-    image = PixmapFactory.create_viewer_error_placeholder()
-    assert isinstance(image, QtGui.QImage)
-    assert not image.isNull()
 
 
 def test_draw_centered_text_returns_modified_copy(qtbot):

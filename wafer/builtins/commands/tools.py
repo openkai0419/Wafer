@@ -1,34 +1,63 @@
 import os
+import sys
 from functools import partial
-from PySide6 import QtWidgets, QtCore, QtGui
+from PySide6 import QtCore, QtGui
 from ...qt.commands.bridge import ActionKit
 from ...qt.common.dpi import dpix
+from ...qt.common.notifier import Notifier
+from ...qt.widgets.dialogs import BaseDialog
 from ...core.common.paths import get_resource_path, get_app_root_dir
 from ..._version import __version__
 from ...core.lang.manager import t
 from .panel import open_panel
 
+WIKI_URL = "https://openkai0419.github.io/Wafer/"
 
-def show_about(ctx):
-    import sys
+
+def runtime_versions() -> list[tuple[str, str]]:
     from PySide6 import __version__ as qt_version
 
+    return [("Python", sys.version.split()[0]), ("Qt", QtCore.qVersion()), ("PySide6", qt_version)]
+
+
+class AboutDialog(BaseDialog):
+    """The versions of Wafer and its runtime; Copy puts them on the clipboard and leaves the window open, OK closes it."""
+
+    def __init__(self, parent=None):
+        runtime = runtime_versions()
+        html = "".join(
+            [
+                "<h2>Wafer</h2>",
+                f"<p>Version: <b>{__version__}</b></p>",
+                "<p>" + "<br>".join(f"{name}: {version}" for name, version in runtime) + "</p>",
+            ]
+        )
+        self.text = "\n".join(["Wafer", f"Version: {__version__}", *(f"{name}: {version}" for name, version in runtime)])
+        self.copy_label, ok_label = t("Copy"), t("OK")
+        icon = QtGui.QIcon(str(get_resource_path() / "icon.ico"))
+        super().__init__(html, t("About Wafer"), buttons=(self.copy_label, ok_label), icon_type=None if icon.isNull() else icon, parent=parent, icon_size=64)
+        self.message_label.setTextFormat(QtCore.Qt.RichText)
+        self.message_label.setWordWrap(False)
+        self.buttons[ok_label].setDefault(True)
+
+    def adjust_to_message(self):
+        self.adjustSize()
+
+    def _on_button(self, text):
+        if text != self.copy_label:
+            super()._on_button(text)
+            return
+        QtGui.QGuiApplication.clipboard().setText(self.text)
+        Notifier.info(t("Copied"), source=self)
+
+
+def show_about(ctx):
     w = ctx.get_instance("MainWindow")
-    parent = w if w else None
-    lines = [
-        "<h2>Wafer</h2>",
-        f"<p>Version: <b>{__version__}</b></p>",
-        f"<p>Python: {sys.version.split()[0]}<br>Qt: {QtCore.qVersion()}<br>PySide6: {qt_version}</p>",
-    ]
-    msg = QtWidgets.QMessageBox(parent)
-    msg.setWindowTitle(t("About Wafer"))
-    msg.setTextFormat(QtCore.Qt.RichText)
-    msg.setText("".join(lines))
-    msg.setStandardButtons(QtWidgets.QMessageBox.Ok)
-    icon = QtGui.QIcon(str(get_resource_path() / "icon.ico"))
-    if not icon.isNull():
-        msg.setIconPixmap(icon.pixmap(dpix(64), dpix(64)))
-    msg.exec()
+    AboutDialog(w if w else None).exec()
+
+
+def open_wiki(ctx):
+    QtGui.QDesktopServices.openUrl(QtCore.QUrl(WIKI_URL))
 
 
 def show_readme(ctx):
@@ -92,6 +121,11 @@ class HelpCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":Help",
+            ActionKit.Command(
+                path="help.wiki",
+                display="Wiki",
+                func=open_wiki,
+            ),
             ActionKit.Command(
                 path="help.readme",
                 display="README.md",

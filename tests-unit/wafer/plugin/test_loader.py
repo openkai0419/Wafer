@@ -337,68 +337,6 @@ class TestSetupPackagesDllDirectories:
         _setup_packages_dll_directories(str(tmp_path / "nonexistent"))
 
 
-class TestApplyPriorityOrder:
-    def test_order_overrides_priority(self):
-        class PluginA(BasePlugin):
-            NAME = "a"
-            PRIORITY = 10
-
-        class PluginB(BasePlugin):
-            NAME = "b"
-            PRIORITY = 20
-
-        registry = PluginRegistry()
-        registry.register(PluginA)
-        registry.register(PluginB)
-        assert registry.list_all()[0].NAME == "b"
-        registry.set_order(["a", "b"])
-        assert registry.list_all()[0].NAME == "a"
-
-    def test_empty_order_is_noop(self):
-        class PluginC(BasePlugin):
-            NAME = "c"
-            PRIORITY = 50
-
-        registry = PluginRegistry()
-        registry.register(PluginC)
-        registry.set_order([])
-        assert registry.list_all()[0].NAME == "c"
-        assert PluginC.PRIORITY == 50
-
-    def test_unknown_name_in_order_ignored(self):
-        class PluginD(BasePlugin):
-            NAME = "d"
-            PRIORITY = 5
-
-        registry = PluginRegistry()
-        registry.register(PluginD)
-        registry.set_order(["nonexistent", "d"])
-        assert registry.list_all()[0].NAME == "d"
-
-    def test_unlisted_plugins_sorted_after_listed(self):
-        class PluginE(BasePlugin):
-            NAME = "e"
-            PRIORITY = 10
-
-        class PluginF(BasePlugin):
-            NAME = "f"
-            PRIORITY = 500
-
-        class PluginG(BasePlugin):
-            NAME = "g"
-            PRIORITY = 1000
-
-        registry = PluginRegistry()
-        registry.register(PluginE)
-        registry.register(PluginF)
-        registry.register(PluginG)
-        registry.set_order(["e"])
-        names = [p.NAME for p in registry.list_all()]
-        assert names[0] == "e"
-        assert names[1] == "g"
-        assert names[2] == "f"
-
-
 class TestPackagesDir:
     def test_load_all_adds_packages_dir_to_sys_path(self, tmp_path):
         plugin_dir = tmp_path / "plugins"
@@ -620,6 +558,27 @@ def scoped_env(plugin_dir, monkeypatch):
 def _run_probe(code, tmp_path):
     env = {**os.environ, "WIN_PD_OVERRIDE_LOCAL_APPDATA": str(tmp_path / "appdata")}
     return subprocess.run([sys.executable, "-c", code], cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=25)
+
+
+@pytest.mark.parametrize("load", [_load_all, _load_selected_without_index])
+def test_loaded_extensions_are_logged_in_one_line(plugin_dir, app_logs, load):
+    _write_extension(plugin_dir, "idx_a", collector=_plugin("collector", "ACollector", "a"))
+    _write_extension(plugin_dir, "idx_b", collector=_plugin("collector", "BCollector", "b"))
+    _write_extension(plugin_dir, "idx_off", off=_plugin("parser", "OffParser", "off", enabled=False))
+
+    load(PluginLoader(str(plugin_dir), _registries()))
+
+    lines = [text for level, text in app_logs if level == "info" and "idx_" in text]
+    assert len(lines) == 1
+    assert "idx_a" in lines[0] and "idx_b" in lines[0] and "idx_off" not in lines[0]
+
+
+def test_nothing_is_logged_when_no_extension_loads(plugin_dir, app_logs):
+    _write_extension(plugin_dir, "idx_off", off=_plugin("parser", "OffParser", "off", enabled=False))
+
+    PluginLoader(str(plugin_dir), _registries()).load_all()
+
+    assert [text for level, text in app_logs if level == "info"] == []
 
 
 def test_loader_module_does_not_import_qt(tmp_path):

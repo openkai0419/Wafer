@@ -64,6 +64,6 @@ class TrayDatabaseCommands(ActionKit.MenuBase):
     def commands(cls):
         return [
             ":Database",
-            ActionKit.Command(path="tray.rescan_all", display="ReScan All", func=rescan_all),
+            ActionKit.Command(path="tray.rescan_all", display="Rescan All", func=rescan_all),
             ActionKit.Command(path="tray.cleanup_optimize", display="Cleanup and Optimize", func=cleanup_optimize),
         ]

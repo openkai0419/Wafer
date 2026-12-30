@@ -8,7 +8,6 @@ from wafer.plugin import BasePanelPlugin, CollectorPreviewWidget
 from wafer.plugin.key_filter_dialog import FilterSaveConfirmDialog
 from wafer.qt.common.icon_engine import themed_icon
 from wafer.qt.common.dpi import dpix
-from wafer.core.logs import AppLogger
 from wafer.plugin import Notifier
 from wafer.core.common.paths import list_setting_db_names
 from wafer.core.lang.manager import t
@@ -26,35 +25,8 @@ class WD14SettingsPanelPlugin(BasePanelPlugin):
     PRIORITY = 50
     plugin_config = wd14_config
 
-    def __init__(self):
-        self._widget_ref: WD14SettingsWidget | None = None
-        self._cached_state: dict = {}
-
-    def save_ui_state(self):
-        w = self._widget_ref
-        if w is not None:
-            try:
-                return w.save_ui_state()
-            except RuntimeError as e:
-                AppLogger.warning("[WD14Settings] save_state failed", exc=e)
-        return dict(self._cached_state)
-
-    def restore_ui_state(self, state):
-        self._cached_state = state
-        w = self._widget_ref
-        if w is not None:
-            try:
-                w.restore_ui_state(state)
-            except RuntimeError as e:
-                AppLogger.warning("[WD14Settings] restore_state failed", exc=e)
-
     def create_widget(self) -> QtWidgets.QWidget:
-        w = WD14SettingsWidget()
-        self._widget_ref = w
-        w.destroyed.connect(lambda: setattr(self, "_widget_ref", None))
-        if self._cached_state:
-            w.restore_ui_state(self._cached_state)
-        return w
+        return self.keep_ui_state(WD14SettingsWidget())
 
 
 class WD14SettingsWidget(CollectorPreviewWidget):
@@ -446,7 +418,7 @@ class WD14SettingsWidget(CollectorPreviewWidget):
 
     # ── UI state ──
 
-    def save_ui_state(self) -> dict:
+    def save_state(self) -> dict:
         state = {}
         for key, sp in [("hsplitter", self._hsplitter), ("vsplitter", self._vsplitter)]:
             sizes = sp.sizes()
@@ -454,7 +426,7 @@ class WD14SettingsWidget(CollectorPreviewWidget):
                 state[key] = sizes
         return state
 
-    def restore_ui_state(self, state: dict):
+    def restore_state(self, state: dict):
         if "hsplitter" in state:
             self._hsplitter.setSizes(state["hsplitter"])
         if "vsplitter" in state:

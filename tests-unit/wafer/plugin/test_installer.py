@@ -3,6 +3,7 @@ import sys
 import pytest
 from unittest.mock import patch, MagicMock
 
+from test_support.file_lock import held_exclusively
 from wafer.plugin import installer
 from wafer.plugin.installer import (
     RestartScope,
@@ -14,6 +15,7 @@ from wafer.plugin.installer import (
     _run_subprocess,
     _python_version,
     _ensure_python_version,
+    cleanup_legacy_dirs,
     install_requirements,
     write_post_install_stamp,
     needs_install,
@@ -94,6 +96,26 @@ class TestEnsurePythonVersion:
         new_ver = tmp_path / PACKAGES_DIR / _STAMPS_DIR / _PYTHON_VERSION_STAMP
         assert new_ver.exists()
         assert new_ver.read_text("utf-8").strip() == _python_version()
+
+
+class TestCleanupLegacyDirs:
+    def test_a_removed_directory_is_logged_as_removed(self, tmp_path, app_logs):
+        (tmp_path / ".pending" / "a").mkdir(parents=True)
+
+        cleanup_legacy_dirs(str(tmp_path))
+
+        assert not (tmp_path / ".pending").exists()
+        assert [level for level, text in app_logs if ".pending" in text] == ["info"]
+
+    def test_a_directory_that_stays_is_warned_about(self, tmp_path, app_logs):
+        held = tmp_path / ".pending" / "held.bin"
+        held.parent.mkdir()
+        held.write_bytes(b"x")
+
+        with held_exclusively(held):
+            cleanup_legacy_dirs(str(tmp_path))
+
+        assert [level for level, text in app_logs if ".pending" in text] == ["warning"]
 
 
 class TestInstallRequirements:

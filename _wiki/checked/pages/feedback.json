@@ -1,0 +1,15 @@
+{
+ "code": [
+  "wafer/core/logs.py",
+  "wafer/core/common/paths.py",
+  "wafer/_version.py",
+  "wafer/builtins/commands/tools.py"
+ ],
+ "reason": "Help の Wiki を足した変更だけで、Version Info の画面と Copy は変わっていない",
+ "files": {
+  "wafer/_version.py": "3dbe18ee24bf1e2eeb9d4cb39db4bd17d75e7c5d",
+  "wafer/builtins/commands/tools.py": "95c560cfea1d5369a357a8963728b2e8e51df359",
+  "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",
+  "wafer/core/logs.py": "a7f5916bb69f024e08b204420d74db9ff7bb861e"
+ }
+}

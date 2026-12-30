@@ -113,7 +113,7 @@ class MappingParser(BaseParserPlugin):
             model.save(directory)
         except Exception as e:
             if self.stopping.is_set():
-                AppLogger.debug("[Mapping] Training the space was interrupted; it restarts on the next run")
+                AppLogger.info("[Mapping] Training the space was interrupted; it restarts on the next run")
                 return None
             AppLogger.error(f"[Mapping] Training the space failed for {self.db_name}", exc=e)
             self.blocked = (preset.version, False)

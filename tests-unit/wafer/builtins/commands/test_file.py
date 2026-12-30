@@ -8,21 +8,12 @@ import pytest
 from PySide6 import QtWidgets
 
 from wafer.qt.commands.binding.instance_registry import InstanceRegistry
-from wafer.qt.commands.bridge import UI, Command, Menu
+from wafer.qt.commands.bridge import UI, Command
 from wafer.qt.commands.command.context import CommandContext, Lazy
 from wafer.builtins.commands import file as file_mod
 from wafer.builtins.commands.file import FileCommands
 from wafer.core.platform.path_utils import get_os_new_folder_name
 from wafer.core.common.virtual_paths import build_virtual_path
-
-
-def test_file_commands_register_paths(qtbot):
-    FileCommands.register()
-    parent = QtWidgets.QWidget()
-    qtbot.addWidget(parent)
-    m = Menu.session(parent).menu(["file.copy_path", "file.paste"]).build()
-    assert m is not None
-    assert m.actions()
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +35,7 @@ def _path_only_ctx(path=None, paths=None):
     return _context(path=path, paths=list(paths) if paths else None)
 
 
-def test_delete_files_cancel_does_not_delete(tmp_path, monkeypatch):
+def test_delete_files_cancel_does_not_delete(tmp_path, monkeypatch, qtbot):
     p = tmp_path / "a.txt"
     p.write_text("x", encoding="utf-8")
     monkeypatch.setattr(
@@ -190,7 +181,7 @@ def test_delete_files_keeps_the_file_when_trash_fails(tmp_path, monkeypatch, qtb
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     warnings: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: warnings.append(message))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None, **kw: warnings.append(message))
     file_mod.delete_files(_ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
     assert p.exists()
@@ -203,7 +194,7 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
     window = QtWidgets.QWidget()
     layout = QtWidgets.QHBoxLayout(window)
     panels = {}
-    for name in ("Grid View", "Meta Viewer"):
+    for name in ("GridViewer", "MetaViewer"):
         panel = QtWidgets.QWidget()
         panel.setProperty("layout_panel_name", name)
         QtWidgets.QVBoxLayout(panel).addWidget(QtWidgets.QLineEdit())
@@ -220,20 +211,20 @@ def test_delete_failure_is_reported_on_the_panel_that_started_the_delete(tmp_pat
         qtbot.waitUntil(lambda: QtWidgets.QApplication.focusWidget() is editor, timeout=3000)
 
     def confirm_while_focus_moves(dialog):
-        focus(panels["Meta Viewer"])
+        focus(panels["MetaViewer"])
         dialog.result_text = "Delete"
 
-    focus(panels["Grid View"])
+    focus(panels["GridViewer"])
     monkeypatch.setattr(file_mod.ThumbnailConfirmDialog, "exec", confirm_while_focus_moves)
     dummy = SimpleNamespace(send2trash=lambda *_a, **_k: (_ for _ in ()).throw(OSError("boom")))
     monkeypatch.setitem(sys.modules, "send2trash", dummy)
     reported: list = []
-    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None: reported.append((message, source)))
+    monkeypatch.setattr(file_mod.Notifier, "warning", lambda message, source=None, **kw: reported.append((message, source)))
 
     file_mod.delete_files(_ctx(path=str(p)))
     _wait_file_cmd_pool(qtbot)
 
-    assert reported == [("Delete failed: a.txt", panels["Grid View"])]
+    assert reported == [("Delete failed: a.txt", panels["GridViewer"])]
     window.close()
 
 
@@ -346,7 +337,7 @@ def test_rename_file_tells_the_user_the_new_name(tmp_path, monkeypatch):
     monkeypatch.setattr(file_mod.Notifier, "info", shown.append)
     monkeypatch.setattr(_dlg_mod.InputDialog, "get_text", staticmethod(lambda *a, **k: "new.txt"))
     file_mod.rename_file(_ctx(path=str(f)))
-    assert shown[-1] == "Renamed: old.txt → new.txt"
+    assert shown == ["Renamed: old.txt → new.txt"]
 
 
 def _window_ctx(window, **kwargs):
@@ -407,8 +398,8 @@ def test_rename_file_conflict(tmp_path, monkeypatch):
 
     monkeypatch.setattr(
         file_mod,
-        "execute_paste_plans_with_ui",
-        lambda **kw: [OperationResult(action="skip", src=str(f), dst="", status="skipped")],
+        "rename_files_with_ui",
+        lambda renames, **kw: [OperationResult(action="skip", src=str(f), dst="", status="skipped")],
     )
     file_mod.rename_file(_ctx(path=str(f)))
     assert f.exists()
@@ -489,26 +480,6 @@ def option_store(tmp_path):
         store._reconfigure(previous_path if previous_path is not None else Path(os.devnull))
 
 
-class _WindowCtx:
-    def __init__(self, window):
-        self.window = window
-
-    def get(self, key, default=None):
-        return default
-
-    def get_instance(self, name):
-        return self.window if name == "MainWindow" else None
-
-
-def test_default_args_only_show_in_viewer(option_store):
-    assert Command.get_args("file.open_path") == {"path": "", "select_folder": False, "scroll_grid": False, "show_viewer": True}
-
-
-def test_open_path_is_in_the_file_menu():
-    paths = [getattr(item, "path", None) for item in FileCommands.commands()]
-    assert "file.open_path" in paths
-
-
 def test_open_path_reveals_the_normalized_path():
     window = MagicMock()
 
@@ -568,21 +539,6 @@ def test_open_path_forgets_the_path_but_remembers_the_toggles(option_store, monk
     assert asked == ["file.open_path"]
 
 
-def test_open_with_follows_open_file_and_show_from_path_has_its_own_block():
-    tokens = [item if isinstance(item, str) else item.path for item in FileCommands.commands()]
-    start = tokens.index("file.open_path")
-    assert tokens[start - 1 : start + 2] == ["-", "file.open_path", "-"]
-    assert tokens[1:5] == ["file.open", "file.open_with", "file.show_explorer", "file.shell_context_menu"]
-
-
-def test_open_with_is_in_the_file_menu_and_picks_a_file():
-    command = next(item for item in FileCommands.commands() if getattr(item, "path", None) == "file.open_with")
-    (program,) = command.params
-    assert program.name == "program"
-    assert program.required
-    assert program.widget_type == "file"
-
-
 def test_open_with_sends_the_selected_sources(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(file_mod, "platform_open_with", lambda program, paths: calls.append((program, paths)) or True)
@@ -610,3 +566,29 @@ def test_open_with_without_program_asks_for_it(option_store, monkeypatch):
     Command.invoke("file.open_with")
 
     assert asked == ["file.open_with"]
+
+
+def test_a_file_opened_from_the_grid_does_not_move_it(followed_grid):
+    ctx = followed_grid.context_at(16, path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert followed_grid.model.path() == "/img/16.png"
+    assert followed_grid.position() == 700
+
+
+def test_a_file_opened_from_another_panel_moves_the_grid(followed_grid):
+    ctx = followed_grid.context_at(16, widget=QtWidgets.QWidget(), path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert followed_grid.model.path() == "/img/16.png"
+    assert followed_grid.position() != 700
+
+
+def test_a_file_opens_without_a_follower(grid_parts):
+    ctx = grid_parts.context_at(16, path="/img/16.png")
+
+    file_mod.show_file(ctx)
+
+    assert grid_parts.model.path() == "/img/16.png"

@@ -1,0 +1,10 @@
+{
+ "reason": "最初の記録（2026-12-26 に書いた時点）",
+ "files": {
+  "extensions/image/__init__.py": "8b137891791fe96927ad78e64b0aad7bded08bdc",
+  "extensions/image/_decode.py": "5df9d1336dca9bd53e3d79d1a0233b0f5a52386d",
+  "extensions/image/_qimage.py": "66a9b8bc077cbe119bb39591521ebdf7dbddc710",
+  "extensions/image/loader.py": "0dabbc02b91207de6eefc6cf377b1596178c6a0e",
+  "extensions/image/requirements.txt": "199a2a099c4046b420d06d8d5ef7dd25302bfb5d"
+ }
+}

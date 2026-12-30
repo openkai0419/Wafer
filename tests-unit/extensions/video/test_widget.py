@@ -125,15 +125,6 @@ class TestMpvGLOverlay:
 
 
 class TestMpvCellWidget:
-    def test_is_qwidget_not_opengl(self, qtbot):
-        from extensions.video.widget import MpvCellWidget
-        from PySide6.QtOpenGLWidgets import QOpenGLWidget
-
-        w = MpvCellWidget()
-        assert isinstance(w, QtWidgets.QWidget)
-        assert not isinstance(w, QOpenGLWidget)
-        w.cleanup()
-
     def test_load_clears_thumbnail_on_new_path(self, qtbot):
         from extensions.video.widget import MpvCellWidget
 
@@ -250,6 +241,75 @@ class TestMpvCellWidget:
         assert MpvCellWidget._slot_manager._appeared[w] is overlay
         w.cleanup()
 
+
+    def test_switched_off_autoplay_leaves_the_cell_still(self, qtbot):
+        from extensions.video.widget import MpvCellWidget
+
+        parent = QtWidgets.QWidget()
+        w = MpvCellWidget(parent)
+        w.load("/test.mp4")
+        w.setGeometry(0, 0, 200, 150)
+        sm = MpvCellWidget._slot_manager
+        sm.hover_autoplay = sm.appear_autoplay = sm.select_autoplay = False
+        w.enterEvent(QtGui.QEnterEvent(QtCore.QPointF(), QtCore.QPointF(), QtCore.QPointF()))
+        assert not sm.is_hovering(w)
+        w.on_appeared()
+        w.on_selected()
+        QtWidgets.QApplication.instance().processEvents()
+        assert not sm.is_appeared(w) and not sm.is_selected(w)
+        w.cleanup()
+
+    @pytest.mark.parametrize("hover_autoplay", [True, False])
+    def test_cell_moved_under_the_cursor_follows_hover_autoplay(self, qtbot, monkeypatch, hover_autoplay):
+        """Scrolling a cell under a still cursor plays it only while Autoplay on Hover is on."""
+        import extensions.video.widget as widget_module
+        from extensions.video.widget import MpvCellWidget
+
+        parent = QtWidgets.QWidget()
+        parent.resize(400, 300)
+        w = MpvCellWidget(parent)
+        w.load("/test.mp4")
+        w.setGeometry(0, 0, 200, 150)
+        parent.show()
+        qtbot.waitExposed(parent)
+        sm = MpvCellWidget._slot_manager
+        sm.hover_autoplay = hover_autoplay
+        cursor = w.mapToGlobal(QtCore.QPoint(100, 75))
+        monkeypatch.setattr(widget_module, "QCursor", MagicMock(pos=MagicMock(return_value=cursor)))
+        w.move(10, 10)
+        assert sm.is_hovering(w) is hover_autoplay
+        w.cleanup()
+        parent.close()
+
+    def test_lowering_the_playback_limit_stops_the_oldest_selection(self, qtbot):
+        from extensions.video.widget import MpvCellWidget
+
+        parent = QtWidgets.QWidget()
+        cells = [MpvCellWidget(parent) for _ in range(2)]
+        for index, cell in enumerate(cells):
+            cell.load(f"/{index}.mp4")
+            cell.setGeometry(0, 0, 200, 150)
+            cell.on_selected()
+        sm = MpvCellWidget._slot_manager
+        sm.set_max_selected(0)
+        assert [sm.is_selected(cell) for cell in cells] == [False, True]
+        for cell in cells:
+            cell.cleanup()
+
+    def test_volume_is_clamped_and_reaches_the_playing_cells(self, qtbot):
+        from extensions.video.widget import MpvCellWidget
+
+        parent = QtWidgets.QWidget()
+        w = MpvCellWidget(parent)
+        w.load("/test.mp4")
+        w.setGeometry(0, 0, 200, 150)
+        w.on_selected()
+        sm = MpvCellWidget._slot_manager
+        sm.set_volume(200)
+        assert sm.volume == 100 and sm.overlay_for(w).player.volume == 100
+        sm.set_volume(-10)
+        assert sm.volume == 0 and sm.overlay_for(w).player.volume == 0
+        w.cleanup()
 
 @pytest.mark.unstable
 class TestStaleFramePrevention:
@@ -778,6 +838,27 @@ class TestPlaybackSlotManager:
         assert overlay.player.pause is False
         assert manager._paused_by_background is False
         cell.cleanup()
+
+    def test_hover_left_while_in_background_plays_on_next_hover(self, manager, parent):
+        from PySide6.QtCore import Qt
+
+        manager.pause_in_background = True
+        c1 = self._make_cell(parent)
+        c2 = self._make_cell(parent)
+        manager.activate_hover(c1, "/a.mp4")
+        manager._apply_hover()
+        overlay = manager._hover_overlay
+        overlay.player = MagicMock()
+        overlay.player.pause = False
+        manager._on_app_state_changed(Qt.ApplicationState.ApplicationInactive)
+        manager.on_overlay_leave(c1)
+        manager._on_app_state_changed(Qt.ApplicationState.ApplicationActive)
+        manager.activate_hover(c2, "/b.mp4")
+        manager._apply_hover()
+        assert manager._hover_overlay is overlay
+        assert overlay.player.pause is False
+        c1.cleanup()
+        c2.cleanup()
 
     def test_foreground_noop_when_not_paused_by_background(self, manager, parent):
         from PySide6.QtCore import Qt

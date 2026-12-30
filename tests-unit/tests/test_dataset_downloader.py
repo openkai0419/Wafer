@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from PIL import Image
 
 from tests import dataset_downloader as dd
 
@@ -38,7 +39,7 @@ def test_fetch_pinned_passes_pins_to_safe_download(tmp_path, monkeypatch):
     monkeypatch.setattr(dd, "safe_download", fake)
     new = []
     assert dd.fetch_pinned(tmp_path, PINNED, new) == tmp_path / "audio/real/a.mp3"
-    assert calls == [{"allowed_hosts": dd.ALLOWED_HOSTS, "check_redirects": True, "expected_sha256": DATA_SHA, "max_bytes": len(DATA), "user_agent": "wafer-sample-downloader"}]
+    assert calls == [{"allowed_hosts": dd.ALLOWED_HOSTS, "check_redirects": True, "expected_sha256": DATA_SHA, "max_bytes": len(DATA), "user_agent": dd.USER_AGENT}]
     assert new == [{"path": "audio/real/a.mp3", "source": PINNED.url, "license": "PD", "type": "audio", "sha256": DATA_SHA, "credit": "LibriVox"}]
 
 
@@ -98,6 +99,156 @@ def test_fetch_pinned_gives_up_after_repeated_429(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(dd.time, "sleep", lambda s: None)
     assert dd.fetch_pinned(tmp_path, PINNED, []) is None
     assert "429" in capsys.readouterr().out
+
+
+PHOTOS = [
+    dd.CommonsPhoto("photos/animals/Fox.jpg", "File:Fox (Unsplash).jpg", 11, "a" * 40, "Ann"),
+    dd.CommonsPhoto("photos/sea/Wave.jpg", "File:Wave (Unsplash).jpg", 22, "b" * 40, "Bob"),
+]
+
+
+def photo_info(photo, **changes):
+    return {"sha1": photo.sha1, "thumburl": f"https://thumb.wikimedia.org/{photo.page_id}", "thumbwidth": 24, "extmetadata": {"License": {"value": "cc0"}}} | changes
+
+
+@pytest.fixture
+def commons(monkeypatch):
+    """Serves PHOTOS; tests change `infos` (API answer) and `bodies` (downloaded bytes)."""
+    image = io.BytesIO()
+    Image.new("RGB", (24, 16), (10, 120, 200)).save(image, "JPEG")
+
+    class Commons:
+        infos = {p.page_id: photo_info(p) for p in PHOTOS}
+        bodies = {f"https://thumb.wikimedia.org/{p.page_id}": image.getvalue() for p in PHOTOS}
+        downloads: list[str] = []
+
+    server = Commons()
+    server.downloads = []
+
+    def download(url, dest, **kwargs):
+        server.downloads.append(url)
+        Path(dest).write_bytes(server.bodies[url])
+
+    monkeypatch.setattr(dd, "load_photo_list", lambda: PHOTOS)
+    monkeypatch.setattr(dd, "_fetch_photo_info", lambda batch: {p.page_id: server.infos[p.page_id] for p in batch if p.page_id in server.infos})
+    monkeypatch.setattr(dd, "safe_download", download)
+    return server
+
+
+def test_photos_are_listed_with_their_page_author_and_category(tmp_path, commons):
+    dd.cmd_download(tmp_path, {"photos": True})
+    entries = {e["path"]: e for e in dd.load_manifest(tmp_path)["files"]}
+    assert set(entries) == {p.name for p in PHOTOS}
+    fox = entries["photos/animals/Fox.jpg"]
+    assert fox["source"] == "https://commons.wikimedia.org/wiki/File:Fox_(Unsplash).jpg"
+    assert (fox["license"], fox["credit"], fox["category"], fox["type"]) == ("CC0 1.0", "Ann", "animals", "image")
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", fox["fetched_at"])
+    dd.cmd_clean(tmp_path)
+    assert not tmp_path.exists()
+
+
+def test_photos_already_there_are_kept_with_their_date(tmp_path, commons):
+    dd.download_photos(tmp_path, [])
+    os.utime(tmp_path / PHOTOS[0].name, (1_700_000_000, 1_700_000_000))
+    commons.downloads.clear()
+    dd.download_photos(tmp_path, again := [])
+    assert commons.downloads == []
+    assert {e["path"]: e["fetched_at"] for e in again}[PHOTOS[0].name] == "2023-11-14"
+
+
+@pytest.mark.parametrize(
+    ("info", "reason"),
+    [
+        (None, "no longer on Commons"),
+        (photo_info(PHOTOS[0], sha1="c" * 40), "replaced by another picture"),
+        (photo_info(PHOTOS[0], extmetadata={"License": {"value": "cc-by-4.0"}}), "no longer CC0"),
+        (photo_info(PHOTOS[0], extmetadata={}), "no longer CC0"),
+    ],
+)
+def test_photo_whose_original_changed_is_skipped(tmp_path, commons, capsys, info, reason):
+    commons.infos = {p.page_id: photo_info(p) for p in PHOTOS[1:]} | ({11: info} if info else {})
+    dd.download_photos(tmp_path, new := [])
+    assert [e["path"] for e in new] == [PHOTOS[1].name]
+    assert reason in capsys.readouterr().out
+    assert not (tmp_path / PHOTOS[0].name).exists()
+
+
+@pytest.mark.parametrize("damage", [lambda data: data[: len(data) // 2], lambda data: b"<html>error</html>"])
+def test_damaged_photo_is_not_kept(tmp_path, commons, capsys, damage):
+    url = "https://thumb.wikimedia.org/11"
+    commons.bodies = commons.bodies | {url: damage(commons.bodies[url])}
+    dd.download_photos(tmp_path, new := [])
+    assert [e["path"] for e in new] == [PHOTOS[1].name]
+    assert "FAIL (photos/animals/Fox.jpg)" in capsys.readouterr().out
+    assert not (tmp_path / PHOTOS[0].name).exists()
+
+
+def test_photo_details_wait_when_rate_limited(tmp_path, commons, monkeypatch):
+    real, waits = dd._fetch_photo_info, []
+
+    def limited_once(batch):
+        if not waits:
+            raise too_many_requests("7")
+        return real(batch)
+
+    monkeypatch.setattr(dd, "_fetch_photo_info", limited_once)
+    monkeypatch.setattr(dd.time, "sleep", waits.append)
+    dd.download_photos(tmp_path, new := [])
+    assert waits == [7] and len(new) == 2
+
+
+WATERFALL = dd.CommonsPhoto("photos/mountains/Fall.mp4", "File:Fall 2020.webm", 33, "d" * 40, "Leo")
+WATERFALL_URL = "https://upload.wikimedia.org/wikipedia/commons/d/da/Fall_2020.webm?utm_source=x"
+
+
+def test_video_is_cut_from_the_1080p_version_of_its_original(tmp_path, commons, monkeypatch):
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL, width=3840)}
+    transcode = "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/da/Fall_2020.webm/Fall_2020.webm.1080p.vp9.webm"
+    commons.bodies = commons.bodies | {transcode: b"webm"}
+    cuts = []
+
+    def cut(args, **kwargs):
+        cuts.append(args)
+        Path(args[-1]).write_bytes(Path(args[args.index("-i") + 1]).read_bytes() + b" cut")
+
+    monkeypatch.setattr(dd, "load_photo_list", lambda: PHOTOS + [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(dd, "run_external", cut)
+    dd.download_photos(tmp_path, new := [])
+    assert transcode in commons.downloads
+    assert (tmp_path / WATERFALL.name).read_bytes() == b"webm cut"
+    assert {e["path"]: e["type"] for e in new}[WATERFALL.name] == "video"
+    assert cuts[0][cuts[0].index("-t") + 1] == str(dd.CLIP_SECONDS)
+
+
+def test_video_of_1080p_or_less_is_cut_from_its_original(tmp_path, commons, monkeypatch):
+    """Commons makes no 1080p version of a video that is no larger."""
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL, width=1920)}
+    commons.bodies = commons.bodies | {WATERFALL_URL: b"original"}
+    monkeypatch.setattr(dd, "load_photo_list", lambda: [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(dd, "run_external", lambda args, **kwargs: Path(args[-1]).write_bytes(Path(args[args.index("-i") + 1]).read_bytes() + b" cut"))
+    dd.download_photos(tmp_path, [])
+    assert commons.downloads == [WATERFALL_URL]
+    assert (tmp_path / WATERFALL.name).read_bytes() == b"original cut"
+
+
+def test_video_is_not_fetched_without_ffmpeg(tmp_path, commons, monkeypatch, capsys):
+    commons.infos = commons.infos | {33: photo_info(WATERFALL, url=WATERFALL_URL)}
+    monkeypatch.setattr(dd, "load_photo_list", lambda: [WATERFALL])
+    monkeypatch.setattr(dd, "find_ffmpeg", lambda: None)
+    dd.download_photos(tmp_path, new := [])
+    assert new == [] and commons.downloads == []
+    assert "ffmpeg not found" in capsys.readouterr().out
+
+
+def test_photo_list_names_are_usable_and_unique():
+    photos = dd.load_photo_list()
+    assert photos
+    assert len({p.name.casefold() for p in photos}) == len({p.page_id for p in photos}) == len(photos)
+    for photo in photos:
+        assert re.fullmatch(r"photos/[a-z]+/[^/\\\\:*?\"<>|]+\.(jpg|mp4)", photo.name)
+        assert re.fullmatch(r"[0-9a-f]{40}", photo.sha1) and photo.credit
 
 
 def test_download_twice_keeps_one_manifest_entry(tmp_path, monkeypatch):
@@ -787,3 +938,21 @@ def test_failed_rotation_remux_leaves_nothing(tmp_path, monkeypatch, capsys, wor
     dd.generate_videos(tmp_path, new := [])
     assert len(calls) == 2 and "FAIL (h264_rotate90.mp4): remux failed" in capsys.readouterr().out
     assert new == [] and list((tmp_path / "video/generated").iterdir()) == [] and list(work_root.iterdir()) == []
+
+
+def test_status_counts_coco_images_beside_the_manifest(tmp_path, monkeypatch, capsys):
+    val = tmp_path / "coco" / "val2017"
+    val.mkdir(parents=True)
+    for name in ("a.jpg", "b.JPG", "notes.txt"):
+        (val / name).write_bytes(b"x")
+    (tmp_path / "coco" / "val2017.zip").write_bytes(b"zip")
+    monkeypatch.setattr(sys, "argv", ["dataset_downloader.py", "--dest", str(tmp_path), "status"])
+    dd.main()
+    out = capsys.readouterr().out
+    assert "Total       : 2 files (0 managed + 2 COCO)" in out
+    assert "coco/val2017: 2 files (manual)" in out
+
+
+@pytest.mark.parametrize(("duration", "start"), [(None, 20), (88.0, 20), (40.96, 20), (14.0, 8), (3.8, 0)])
+def test_clip_is_cut_as_far_in_as_the_video_allows(duration, start):
+    assert dd.clip_start(duration) == start

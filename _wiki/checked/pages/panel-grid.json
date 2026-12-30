@@ -1,0 +1,37 @@
+{
+ "code": [
+  "wafer/app/viewer/grid/grid_view.py",
+  "wafer/app/viewer/grid/items.py",
+  "wafer/app/viewer/grid/selectionmanager.py",
+  "wafer/app/viewer/grid/scroll_keep.py",
+  "wafer/app/viewer/grid/viewer_follow.py",
+  "wafer/app/viewer/grid/overlay_host.py",
+  "wafer/builtins/mark/overlay.py",
+  "wafer/builtins/layouts.py",
+  "wafer/qt/transfer/dragparser.py",
+  "wafer/qt/transfer/paste.py",
+  "extensions/video/grid.py",
+  "extensions/animated/grid.py",
+  "_resources/mouse_bindings/standard.json",
+  "_resources/key_bindings/standard.json",
+  "wafer/builtins/commands/grid.py"
+ ],
+ "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "files": {
+  "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
+  "_resources/mouse_bindings/standard.json": "8431d6d82f7dd990c5d3e5761f07d325f8b3d8b7",
+  "extensions/animated/grid.py": "1302b1444497f80f433448e8823493b8f98fb385",
+  "extensions/video/grid.py": "4c9640b892733b0cb3bf4bdb74f6f1c0825fe783",
+  "wafer/app/viewer/grid/grid_view.py": "79a04f19a7ec1d04e3f63f9674fdb981dc8935d3",
+  "wafer/app/viewer/grid/items.py": "c64e13405763b8f91bcba1361ca207878fdefab6",
+  "wafer/app/viewer/grid/overlay_host.py": "befcaeccd62d0bb04bd2413ad2d2c139f5a4cec8",
+  "wafer/app/viewer/grid/scroll_keep.py": "f045030eb43ec4118fb4f726faaf706a935ad180",
+  "wafer/app/viewer/grid/selectionmanager.py": "af438a663a303a3fde514b7c951f9370cb1497f3",
+  "wafer/app/viewer/grid/viewer_follow.py": "729053995e0b89431cf86d7e87123d8c8b81b75b",
+  "wafer/builtins/commands/grid.py": "c58c903c3d06ed909af2bd4dd634d1de0697cd1c",
+  "wafer/builtins/layouts.py": "bdfe6128dbf79cc5be57e8bff4cb54d5e2871729",
+  "wafer/builtins/mark/overlay.py": "8373f8cce0ef034b26023da4aa32aa8c30fd4d64",
+  "wafer/qt/transfer/dragparser.py": "23f4a4ba8ae1b91443008cdfee140351c6fd0008",
+  "wafer/qt/transfer/paste.py": "d6ad04cae3cf1e4abdee6c0ba2b6dc3d79ce1c03"
+ }
+}

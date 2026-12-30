@@ -2,7 +2,7 @@
 
 # Wafer
 
-![Wafer Screenshot](_docs/wafer_screenshot.png)
+![Wafer Screenshot](_wiki/media/wafer_screenshot.png)
 
 [![License](https://img.shields.io/badge/License-LGPL_2.1_or_later-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg)](https://www.python.org/)
@@ -73,20 +73,20 @@ Tray 起動中はファイル更新も即時検知されるため、バックグ
 
 ##### セットアップ
 
-```bash
+```powershell
 git clone https://github.com/openkai0419/Wafer.git
 cd Wafer
 
 # venv 作成と依存関係のインストール
-setup.bat
+.\setup.bat
 
 # アプリ実行
-main.bat
+.\main.bat
 # もしくは
-python main.py
+.venv\Scripts\python.exe main.py
 ```
 
-アンインストールは `cleanup.bat` を実行後、clone したフォルダを丸ごと削除してください。
+アンインストールは `.\cleanup.bat` を実行後、clone したフォルダを丸ごと削除してください。
 
 ### コード設計
 

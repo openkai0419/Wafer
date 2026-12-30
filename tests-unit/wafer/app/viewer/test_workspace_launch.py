@@ -5,7 +5,6 @@ import pytest
 from wafer.app.viewer import workspace_launch
 from wafer.app.viewer.widgets.workspace_picker import PickResult
 from wafer.core.common.paths import normalize_path
-from wafer.core.lang.manager import t
 from wafer.app.webui import instance as webui_instance
 from wafer.core.platform import window_lock, workspace_lock
 from wafer.core.platform.workspace_lock import WorkspaceLock
@@ -277,7 +276,7 @@ def test_restore_session_spawns_other_slots_and_webui(tmp_path, monkeypatch):
     monkeypatch.setattr(workspace_launch.AppProcess, "new_main", lambda *args: spawned.append(args))
     monkeypatch.setattr(webui_instance.WebUILock, "is_open", classmethod(lambda cls: False))
     workspace_launch.restore_session("a")
-    assert spawned == [("--viewer", "--slot", "b"), ("--webui", "--no-browser")]
+    assert spawned == [("--viewer", "--slot", "b"), ("--webui",)]
     assert store.get_restore_webui() is True
 
 
@@ -409,24 +408,16 @@ def test_open_request_is_resent_until_the_workspace_rejoins(open_flow, lock_dir,
     assert open_flow["dialogs"] == []
 
 
-def test_open_choice_without_reply_warns_and_exits(open_flow, lock_dir):
+def test_open_choice_without_reply_tells_the_user_and_exits(open_flow, lock_dir):
     open_flow["answer"] = PickResult("s2", "")
     assert run_open_path(open_flow, "s2") == 0
     assert len(open_flow["warnings"]) == 1
     assert "Second" in open_flow["warnings"][0]
+    assert len(open_flow["dialogs"]) == 1
+    assert "Second" in open_flow["dialogs"][0][2]
     assert open_flow["nodes"][0].events[-1] == "stop"
     assert open_flow["activated"] == []
     assert open_flow["spawned"] == []
-
-
-def test_open_choice_without_reply_tells_the_user(open_flow, lock_dir):
-    open_flow["answer"] = PickResult("s2", "")
-    assert run_open_path(open_flow, "s2") == 0
-    assert len(open_flow["dialogs"]) == 1
-    parent, title, text = open_flow["dialogs"][0]
-    assert parent is None
-    assert title == t("Open Path")
-    assert "Second" in text
 
 
 def test_open_choice_without_broker_warns_without_requesting(open_flow, lock_dir):

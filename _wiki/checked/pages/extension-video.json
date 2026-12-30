@@ -1,0 +1,15 @@
+{
+ "reason": "Autoplay on Hover オフのときスクロールで再生しない、外から戻ると再開、(Grid)・(Viewer) の名前。46・49・85・107 行のとおり。遠くまでスクロールすると止まる件はアプリの不具合（wiki-app-bugs.md:49）で文は変えない",
+ "files": {
+  "extensions/video/THIRD_PARTY_LICENSE": "76d04dc899ce11ef44d423ac4bba583b02954913",
+  "extensions/video/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+  "extensions/video/_downloader.py": "e088351f0656fb315742f899248bc357414ce7c4",
+  "extensions/video/commands.py": "147230cf50fa537d577be9fac969e976fb4aa752",
+  "extensions/video/grid.py": "4c9640b892733b0cb3bf4bdb74f6f1c0825fe783",
+  "extensions/video/requirements.txt": "5f190a8097947188e213690c8d35a844a30a1fe9",
+  "extensions/video/viewer.py": "706dc0df3ee059749c4cb94f1a0d307bf28c11a9",
+  "extensions/video/viewer_commands.py": "83594ea794895167bf8a2d9a68cde9ac2d751eb2",
+  "extensions/video/viewer_widget.py": "85949bd2f92b527daba980b31511228412774d42",
+  "extensions/video/widget.py": "b3526014cd1697428a0711f85a9e1d99a552b636"
+ }
+}

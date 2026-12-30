@@ -2,7 +2,6 @@ import math
 import random
 from itertools import pairwise
 
-from wafer.core.logs import AppLogger
 from wafer.core.profiling import profiler
 from wafer.plugin.layout import SCROLLBAR_INT_MAX, BaseLayoutCalculator, BaseLayoutPlugin
 
@@ -188,7 +187,6 @@ class BentoCalculator(BaseLayoutCalculator):
         total_primary = round(band * band_pitch - spacing)
         if total_primary > SCROLLBAR_INT_MAX:
             total_primary = SCROLLBAR_INT_MAX
-            AppLogger.debug(f"[BentoLayout] clamped total_primary to {SCROLLBAR_INT_MAX}")
         self._emit(orient(cells, hz, reverse, container, total_primary), total_primary, hz)
 
 

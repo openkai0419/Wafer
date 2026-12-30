@@ -3,8 +3,8 @@ from pathlib import PureWindowsPath as FakePath
 
 import pytest
 
-from wafer.builtins.batch_renamer.engine import PostProcess, RenameColumn, RenameEngine
-from wafer.builtins.rename_sources import NameSource, ExtSource
+from wafer.builtins.batch_renamer.engine import ExtSource, PostProcess, RenameColumn, RenameEngine
+from wafer.builtins.rename_sources import NameSource
 
 pytestmark = pytest.mark.benchmark
 

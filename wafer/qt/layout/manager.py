@@ -6,8 +6,10 @@ from dataclasses import dataclass
 
 from PySide6 import QtCore, QtWidgets
 
+from ...core.lang.manager import t
 from ...core.logs import AppLogger
 from ..common.dpi import dpix
+from ..common.notifier import Notifier
 from .dock import (
     FloatingWindow,
     PanelDockWidget,
@@ -49,6 +51,10 @@ class PanelEntry:
         return self.floating_window is not None or self.dock_widget is not None
 
 
+def notify_solo_failed(name: str, reason: str) -> None:
+    Notifier.warning(t("Panel solo failed: {name}", name=name) if name else t("Panel solo failed"), detail=reason)
+
+
 class LayoutManager(QtCore.QObject):
     mode_changed = QtCore.Signal(str)
 
@@ -80,13 +86,15 @@ class LayoutManager(QtCore.QObject):
         *,
         closable: bool = True,
         shows_notices: bool = True,
+        command_id: str = "",
     ) -> PanelEntry:
+        """`command_id` names the toggle command; by default it is made from the panel name."""
         if name in self._panels:
             AppLogger.warning(f"Panel '{name}' is already registered; the second one is ignored")
             return self._panels[name]
         entry = PanelEntry(name=name, factory=factory, closable=closable, shows_notices=shows_notices)
         self._panels[name] = entry
-        self._register_toggle_command(name)
+        self._register_toggle_command(name, command_id or self._command_id(name))
         return entry
 
     def _ensure_widget(self, entry: PanelEntry) -> QtWidgets.QWidget:
@@ -162,13 +170,14 @@ class LayoutManager(QtCore.QObject):
 
     def solo_panel(self, name: str) -> bool:
         if self._rebuilding:
+            notify_solo_failed(name, "layout is being rebuilt")
             return False
         entry = self._panels.get(name)
         if entry is None:
-            AppLogger.warning(f"Panel solo failed: unknown panel '{name}'")
+            notify_solo_failed(name, "unknown panel")
             return False
         if name not in self._tree.all_names():
-            AppLogger.warning(f"Panel solo failed: panel is not open '{name}'")
+            notify_solo_failed(name, "panel is not open")
             return False
         if name in self._tree.floating:
             return self._maximize_floating_panel(entry, name)
@@ -176,7 +185,7 @@ class LayoutManager(QtCore.QObject):
             self.set_mode(MODE_LOCKED)
         docked = set(self._tree.docked_names())
         if name not in docked:
-            AppLogger.warning(f"Panel solo failed: panel is not docked '{name}'")
+            notify_solo_failed(name, "panel is not docked")
             return False
         others = docked - {name}
         if others and others <= self._tree.collapsed:
@@ -191,7 +200,7 @@ class LayoutManager(QtCore.QObject):
         if target is None and entry.dock_widget and entry.dock_widget.isFloating():
             target = entry.dock_widget
         if target is None:
-            AppLogger.warning(f"Panel solo failed: floating panel has no window '{name}'")
+            notify_solo_failed(name, "floating panel has no window")
             return False
         try:
             target.showMaximized()
@@ -199,7 +208,7 @@ class LayoutManager(QtCore.QObject):
             target.activateWindow()
             return True
         except RuntimeError as e:
-            AppLogger.warning(f"Panel solo failed: floating panel is not available '{name}'", exc=e)
+            notify_solo_failed(name, f"floating panel is not available ({e})")
             return False
 
     def panel_at_widget(self, widget: QtWidgets.QWidget | None) -> str | None:
@@ -840,11 +849,10 @@ class LayoutManager(QtCore.QObject):
         slug = panel_name.lower().replace(" ", "_")
         return f"panel.toggle_{slug}"
 
-    def _register_toggle_command(self, name: str):
+    def _register_toggle_command(self, name: str, cmd_id: str):
         from ..commands.bridge import Command as BridgeCommand
         from ..commands.command.core import CommandMeta
 
-        cmd_id = self._command_id(name)
         mgr = self
 
         def _toggle(ctx, _name=name):

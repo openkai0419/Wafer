@@ -2,8 +2,8 @@ import pytest
 
 from PySide6 import QtCore, QtWidgets
 
-from wafer.qt.layout.manager import LayoutManager, MODE_EDIT, MODE_LOCKED, PanelEntry
-from wafer.qt.layout.tree import FloatingState, LeafNode, Orientation, SplitNode, insert_panel
+from wafer.qt.layout.manager import LayoutManager, MODE_EDIT, MODE_LOCKED
+from wafer.qt.layout.tree import FloatingState, LayoutTree, SplitNode, insert_panel
 
 
 def _make_panel(name: str) -> QtWidgets.QWidget:
@@ -51,19 +51,44 @@ def layout_env(qtbot):
     return mgr, win, panels
 
 
+def dock_of(mgr, name):
+    widget = mgr.panel_widget(name)
+    while widget is not None and not isinstance(widget, QtWidgets.QDockWidget):
+        widget = widget.parentWidget()
+    return widget
+
+
+def floating_window_of(mgr, name):
+    widget = mgr.panel_widget(name)
+    top = widget.window()
+    if top is widget or isinstance(top, (QtWidgets.QMainWindow, QtWidgets.QDockWidget)):
+        return None
+    return top
+
+
+def last_floating_of(mgr, name):
+    saved = mgr.save_state().get("dormant", {}).get(name)
+    return FloatingState.from_dict(saved) if saved else None
+
+
 def _register_floating(mgr, name, widget):
     mgr.register(name, lambda w=widget: w)
     mgr.toggle_panel(name)
 
 
+def saved_tree(mgr) -> LayoutTree:
+    return LayoutTree.from_dict(mgr.save_state()["tree"])
+
+
+def _dock_panel(mgr, name):
+    tree = saved_tree(mgr)
+    tree.root = insert_panel(tree.root, name)
+    mgr.restore_state({"mode": mgr.mode, "tree": tree.to_dict()})
+
+
 def _register_docked(mgr, name, widget):
     mgr.register(name, lambda w=widget: w)
-    mgr._tree.root = insert_panel(mgr._tree.root, name)
-    _rebuild(mgr)
-
-
-def _rebuild(mgr):
-    mgr.restore_state({"mode": mgr.mode, "tree": mgr._tree.to_dict()})
+    _dock_panel(mgr, name)
 
 
 def _process(count=5):
@@ -71,10 +96,16 @@ def _process(count=5):
         QtWidgets.QApplication.processEvents()
 
 
-def _get_splitter_sizes(mgr: LayoutManager):
-    if mgr._root_splitter is None:
-        return None
-    return mgr._root_splitter.sizes()
+def root_splitter(win):
+    central = win.centralWidget()
+    if isinstance(central, QtWidgets.QSplitter) or central is None:
+        return central
+    return central.findChild(QtWidgets.QSplitter, options=QtCore.Qt.FindDirectChildrenOnly)
+
+
+def _get_splitter_sizes(win):
+    splitter = root_splitter(win)
+    return None if splitter is None else splitter.sizes()
 
 
 class TestModeSwitch:
@@ -111,7 +142,7 @@ class TestModeSwitch:
         docks = [d for d in win.findChildren(QtWidgets.QDockWidget) if d.parent() is win]
         assert mgr.mode == MODE_EDIT
         assert received == [MODE_EDIT]
-        assert sorted(d.objectName() for d in docks) == sorted(e.dock_widget.objectName() for e in mgr._panels.values())
+        assert sorted(d.objectName() for d in docks) == sorted(dock_of(mgr, name).objectName() for name in mgr.panel_names())
 
     def test_restore_during_switch_runs_after_it(self, layout_env):
         mgr, win, panels = layout_env
@@ -138,14 +169,14 @@ class TestPanelPreservation:
 
     def test_docked_names_stable_after_roundtrip(self, layout_env):
         mgr, win, panels = layout_env
-        initial_docked = set(mgr._tree.docked_names())
+        initial_docked = set(saved_tree(mgr).docked_names())
 
         mgr.set_mode(MODE_EDIT)
         _process()
         mgr.set_mode(MODE_LOCKED)
         _process()
 
-        assert set(mgr._tree.docked_names()) == initial_docked
+        assert set(saved_tree(mgr).docked_names()) == initial_docked
 
     def test_mode_switch_preserves_widget_instances(self, layout_env):
         mgr, win, panels = layout_env
@@ -193,9 +224,9 @@ class TestFloatingTracking:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
-        assert "dyn" in mgr._tree.floating
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
+        assert "dyn" in saved_tree(mgr).floating
 
     def test_floating_survives_lock_to_edit(self, layout_env):
         mgr, win, panels = layout_env
@@ -206,10 +237,10 @@ class TestFloatingTracking:
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        entry = mgr._panels["dyn"]
+        entry = "dyn"
         assert mgr.is_panel_visible("dyn")
-        assert entry.dock_widget is not None
-        assert entry.dock_widget.isFloating()
+        assert dock_of(mgr, entry) is not None
+        assert dock_of(mgr, entry).isFloating()
 
     def test_floating_panel_keeps_painting_after_lock_to_edit(self, layout_env):
         mgr, win, panels = layout_env
@@ -220,7 +251,7 @@ class TestFloatingTracking:
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        dock = mgr._panels["dyn"].dock_widget
+        dock = dock_of(mgr, "dyn")
         assert dock.isFloating()
         assert dock.updatesEnabled()
         assert w.updatesEnabled()
@@ -234,7 +265,7 @@ class TestFloatingTracking:
         mgr.restore_state(state)
         _process()
 
-        dock = mgr._panels["dyn"].dock_widget
+        dock = dock_of(mgr, "dyn")
         assert dock.isFloating()
         assert dock.updatesEnabled()
         assert w.updatesEnabled()
@@ -250,10 +281,10 @@ class TestFloatingTracking:
         mgr.set_mode(MODE_LOCKED)
         _process()
 
-        entry = mgr._panels["dyn"]
+        entry = "dyn"
         assert mgr.is_panel_visible("dyn")
-        assert entry.floating_window is not None
-        assert "dyn" in mgr._tree.floating
+        assert floating_window_of(mgr, entry) is not None
+        assert "dyn" in saved_tree(mgr).floating
 
     def test_close_floating_windows_closes_and_clears(self, layout_env):
         mgr, win, panels = layout_env
@@ -261,13 +292,12 @@ class TestFloatingTracking:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        window = mgr._panels["dyn"].floating_window
+        window = floating_window_of(mgr, "dyn")
         assert window is not None
 
         mgr.close_floating_windows()
         _process()
 
-        assert mgr._panels["dyn"].floating_window is None
         assert not window.isVisible()
         assert "dyn" in mgr.panel_names()
 
@@ -277,7 +307,7 @@ class TestFloatingTracking:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        window = mgr._panels["dyn"].floating_window
+        window = floating_window_of(mgr, "dyn")
         handle = window.windowHandle()
         if handle is not None:
             handle.setTransientParent(None)
@@ -285,7 +315,6 @@ class TestFloatingTracking:
         mgr.close_floating_windows()
         _process()
 
-        assert mgr._panels["dyn"].floating_window is None
         assert not window.isVisible()
 
 
@@ -297,7 +326,7 @@ class TestDynamicPanels:
         _process()
 
         assert "dynamic_1" in mgr.panel_names()
-        assert "dynamic_1" in mgr._tree.floating
+        assert "dynamic_1" in saved_tree(mgr).floating
 
     def test_dynamic_panel_survives_mode_switch(self, layout_env):
         mgr, win, panels = layout_env
@@ -311,7 +340,7 @@ class TestDynamicPanels:
         _process()
 
         assert mgr.is_panel_visible("dynamic_1")
-        assert "dynamic_1" in mgr._tree.floating
+        assert "dynamic_1" in saved_tree(mgr).floating
 
     def test_dynamic_panel_in_edit_mode(self, layout_env):
         mgr, win, panels = layout_env
@@ -323,8 +352,8 @@ class TestDynamicPanels:
         _process()
 
         assert mgr.is_panel_visible("dynamic_1")
-        entry = mgr._panels["dynamic_1"]
-        assert entry.dock_widget is not None
+        entry = "dynamic_1"
+        assert dock_of(mgr, entry) is not None
         assert mgr.mode == MODE_EDIT
 
 
@@ -339,8 +368,8 @@ class TestToggleCollapse:
 
         assert not mgr.is_panel_visible("viewer")
         assert mgr.is_panel_collapsed("viewer")
-        assert "viewer" in mgr._tree.collapsed
-        assert "viewer" in set(mgr._tree.docked_names())
+        assert "viewer" in saved_tree(mgr).collapsed
+        assert "viewer" in set(saved_tree(mgr).docked_names())
 
     def test_toggle_expands_collapsed_panel(self, layout_env):
         mgr, win, panels = layout_env
@@ -353,7 +382,7 @@ class TestToggleCollapse:
 
         assert mgr.is_panel_visible("viewer")
         assert not mgr.is_panel_collapsed("viewer")
-        assert "viewer" not in mgr._tree.collapsed
+        assert "viewer" not in saved_tree(mgr).collapsed
 
     def test_collapsed_panel_has_zero_size(self, layout_env):
         mgr, win, panels = layout_env
@@ -434,7 +463,7 @@ class TestPanelSolo:
         assert mgr.solo_panel("grid")
         _process()
 
-        assert mgr._tree.collapsed == set()
+        assert saved_tree(mgr).collapsed == set()
 
     def test_solo_shows_target_that_was_collapsed_then_expands_all(self, layout_env):
         mgr, win, panels = layout_env
@@ -451,7 +480,7 @@ class TestPanelSolo:
 
         assert mgr.solo_panel("grid")
         _process()
-        assert mgr._tree.collapsed == set()
+        assert saved_tree(mgr).collapsed == set()
 
     def test_solo_switches_target(self, layout_env):
         mgr, win, panels = layout_env
@@ -470,7 +499,7 @@ class TestPanelSolo:
 
         assert mgr.solo_panel("viewer")
         _process()
-        assert mgr._tree.collapsed == set()
+        assert saved_tree(mgr).collapsed == set()
 
     def test_solo_survives_save_restore_and_re_solo_expands(self, layout_env):
         mgr, win, panels = layout_env
@@ -478,17 +507,17 @@ class TestPanelSolo:
 
         assert mgr.solo_panel("grid")
         _process()
-        soloed = set(mgr._tree.collapsed)
+        soloed = set(saved_tree(mgr).collapsed)
 
         mgr.restore_state(mgr.save_state())
         _process(10)
 
-        assert mgr._tree.collapsed == soloed
+        assert saved_tree(mgr).collapsed == soloed
         assert mgr.is_panel_visible("grid")
 
         assert mgr.solo_panel("grid")
         _process()
-        assert mgr._tree.collapsed == set()
+        assert saved_tree(mgr).collapsed == set()
 
     def test_solo_collapses_nested_sibling_branch(self, qtbot):
         win = QtWidgets.QMainWindow()
@@ -540,8 +569,8 @@ class TestPanelSolo:
         assert mgr.solo_panel("c")
         _process(10)
 
-        root_sizes = mgr._root_splitter.sizes()
-        right_sizes = mgr._root_splitter.widget(1).sizes()
+        root_sizes = root_splitter(win).sizes()
+        right_sizes = root_splitter(win).widget(1).sizes()
         assert root_sizes[0] == 0
         assert root_sizes[1] > 0
         assert right_sizes[0] > 0
@@ -551,12 +580,12 @@ class TestPanelSolo:
         mgr, win, panels = layout_env
         w = _make_panel("dyn")
         mgr.register("dyn", lambda: w)
-        before = set(mgr._tree.collapsed)
+        before = set(saved_tree(mgr).collapsed)
 
         assert not mgr.solo_panel("dyn")
         _process()
 
-        assert mgr._tree.collapsed == before
+        assert saved_tree(mgr).collapsed == before
         assert "dyn" in mgr.dormant_panels()
 
     def test_solo_floating_panel_maximizes_without_collapsing_docked_panels(self, layout_env):
@@ -564,15 +593,15 @@ class TestPanelSolo:
         w = _make_panel("dyn")
         _register_floating(mgr, "dyn", w)
         _process()
-        before = set(mgr._tree.collapsed)
+        before = set(saved_tree(mgr).collapsed)
 
         assert mgr.solo_panel("dyn")
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
-        assert entry.floating_window.windowState() & QtCore.Qt.WindowMaximized
-        assert mgr._tree.collapsed == before
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
+        assert floating_window_of(mgr, entry).windowState() & QtCore.Qt.WindowMaximized
+        assert saved_tree(mgr).collapsed == before
 
     def test_panel_at_widget_resolves_locked_panel_descendant(self, layout_env):
         mgr, win, panels = layout_env
@@ -642,8 +671,8 @@ class TestToggleFloating:
 
         assert not mgr.is_panel_visible("dyn")
         assert "dyn" in mgr.dormant_panels()
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is None
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is None
 
     def test_toggle_floating_preserves_position(self, layout_env):
         mgr, win, panels = layout_env
@@ -651,13 +680,13 @@ class TestToggleFloating:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
 
         mgr.toggle_panel("dyn")
         _process()
 
-        assert entry.last_floating is not None
+        assert last_floating_of(mgr, entry) is not None
 
     def test_toggle_floating_shows_and_hides(self, layout_env):
         mgr, win, panels = layout_env
@@ -689,8 +718,8 @@ class TestToggleDormant:
         _process()
 
         assert mgr.is_panel_visible("dyn")
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
 
     def test_toggle_dormant_uses_last_floating_position(self, layout_env):
         mgr, win, panels = layout_env
@@ -701,15 +730,15 @@ class TestToggleDormant:
         mgr.toggle_panel("dyn")
         _process()
 
-        entry = mgr._panels["dyn"]
-        saved_fs = entry.last_floating
+        entry = "dyn"
+        saved_fs = last_floating_of(mgr, entry)
         assert saved_fs is not None
 
         mgr.toggle_panel("dyn")
         _process()
 
-        assert "dyn" in mgr._tree.floating
-        fs = mgr._tree.floating["dyn"]
+        assert "dyn" in saved_tree(mgr).floating
+        fs = saved_tree(mgr).floating["dyn"]
         assert fs.x == saved_fs.x
         assert fs.y == saved_fs.y
 
@@ -729,8 +758,8 @@ class TestToggleDormant:
         mgr.toggle_panel("dyn_b")
         _process()
 
-        fs_a = mgr._tree.floating["dyn_a"]
-        fs_b = mgr._tree.floating["dyn_b"]
+        fs_a = saved_tree(mgr).floating["dyn_a"]
+        fs_b = saved_tree(mgr).floating["dyn_b"]
         assert fs_a.x != fs_b.x or fs_a.y != fs_b.y
 
 
@@ -740,25 +769,25 @@ class TestDormantPanels:
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        entry = mgr._panels["viewer"]
-        assert entry.dock_widget is not None
-        entry.dock_widget.close()
+        entry = "viewer"
+        assert dock_of(mgr, entry) is not None
+        dock_of(mgr, entry).close()
         _process()
 
         assert "viewer" in mgr.dormant_panels()
-        assert "viewer" not in set(mgr._tree.docked_names())
-        assert "viewer" not in mgr._tree.floating
+        assert "viewer" not in set(saved_tree(mgr).docked_names())
+        assert "viewer" not in saved_tree(mgr).floating
 
     def test_dock_close_preserves_last_floating(self, layout_env):
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        entry = mgr._panels["viewer"]
-        entry.dock_widget.close()
+        entry = "viewer"
+        dock_of(mgr, entry).close()
         _process()
 
-        assert entry.last_floating is not None
+        assert last_floating_of(mgr, entry) is not None
 
     def test_floating_close_makes_dormant(self, layout_env):
         mgr, win, panels = layout_env
@@ -766,19 +795,19 @@ class TestDormantPanels:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        entry.floating_window.close()
+        entry = "dyn"
+        floating_window_of(mgr, entry).close()
         _process()
 
         assert "dyn" in mgr.dormant_panels()
-        assert entry.last_floating is not None
+        assert last_floating_of(mgr, entry) is not None
 
     def test_dormant_panel_stays_registered(self, layout_env):
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        mgr._panels["viewer"].dock_widget.close()
+        dock_of(mgr, "viewer").close()
         _process()
 
         assert "viewer" in mgr.panel_names()
@@ -789,7 +818,7 @@ class TestDormantPanels:
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        mgr._panels["viewer"].dock_widget.close()
+        dock_of(mgr, "viewer").close()
         _process()
         assert "viewer" in mgr.dormant_panels()
 
@@ -805,7 +834,7 @@ class TestSizeStability:
         mgr, win, panels = layout_env
         _process(10)
 
-        initial_sizes = _get_splitter_sizes(mgr)
+        initial_sizes = _get_splitter_sizes(win)
         assert initial_sizes is not None
         assert len(initial_sizes) > 0
 
@@ -814,7 +843,7 @@ class TestSizeStability:
         mgr.set_mode(MODE_LOCKED)
         _process(10)
 
-        after_sizes = _get_splitter_sizes(mgr)
+        after_sizes = _get_splitter_sizes(win)
         assert after_sizes is not None
         assert len(after_sizes) == len(initial_sizes)
         for a, b in zip(initial_sizes, after_sizes):
@@ -824,7 +853,7 @@ class TestSizeStability:
         mgr, win, panels = layout_env
         _process(10)
 
-        initial_sizes = _get_splitter_sizes(mgr)
+        initial_sizes = _get_splitter_sizes(win)
         assert initial_sizes is not None
 
         for _ in range(4):
@@ -833,7 +862,7 @@ class TestSizeStability:
             mgr.set_mode(MODE_LOCKED)
             _process(10)
 
-        final_sizes = _get_splitter_sizes(mgr)
+        final_sizes = _get_splitter_sizes(win)
         assert final_sizes is not None
         for a, b in zip(initial_sizes, final_sizes):
             assert abs(a - b) <= max(a * 0.15, 20), f"Size drift over cycles: {a} -> {b}"
@@ -853,7 +882,7 @@ class TestSaveRestore:
         _process()
 
         assert mgr.mode == MODE_LOCKED
-        assert "viewer" in set(mgr._tree.docked_names())
+        assert "viewer" in set(saved_tree(mgr).docked_names())
 
     def test_restore_in_edit_mode(self, layout_env):
         mgr, win, panels = layout_env
@@ -895,7 +924,7 @@ class TestSaveRestore:
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process()
-        mgr._panels["viewer"].dock_widget.close()
+        dock_of(mgr, "viewer").close()
         _process()
 
         state = mgr.save_state()
@@ -905,7 +934,7 @@ class TestSaveRestore:
         _process()
 
         assert "viewer" in mgr.dormant_panels()
-        assert "viewer" not in mgr._tree.floating
+        assert "viewer" not in saved_tree(mgr).floating
 
     def test_save_add_close_restore_new_panel_stays_dormant(self, layout_env):
         mgr, win, panels = layout_env
@@ -914,7 +943,7 @@ class TestSaveRestore:
         w = _make_panel("new_panel")
         _register_floating(mgr, "new_panel", w)
         _process()
-        mgr._panels["new_panel"].floating_window.close()
+        floating_window_of(mgr, "new_panel").close()
         _process()
         assert "new_panel" in mgr.dormant_panels()
 
@@ -922,10 +951,10 @@ class TestSaveRestore:
         _process()
 
         assert "new_panel" in mgr.dormant_panels()
-        assert "new_panel" not in mgr._tree.floating
-        entry = mgr._panels["new_panel"]
-        assert entry.dock_widget is None
-        assert entry.floating_window is None
+        assert "new_panel" not in saved_tree(mgr).floating
+        entry = "new_panel"
+        assert dock_of(mgr, entry) is None
+        assert floating_window_of(mgr, entry) is None
 
     def test_restore_registered_floating_panel(self, qtbot):
         win = QtWidgets.QMainWindow()
@@ -947,7 +976,7 @@ class TestSaveRestore:
         qtbot.waitExposed(win)
 
         assert mgr.is_panel_visible("a")
-        assert "b" in mgr._tree.floating
+        assert "b" in saved_tree(mgr).floating
         win.close()
 
     def test_restore_alternates_between_docked_and_dormant(self, layout_env):
@@ -985,8 +1014,8 @@ class TestEditModeDockBehavior:
         _process()
 
         for name in panels:
-            entry = mgr._panels[name]
-            assert entry.dock_widget is not None
+            entry = name
+            assert dock_of(mgr, entry) is not None
 
     def test_locked_mode_clears_dock_widgets(self, layout_env):
         mgr, win, panels = layout_env
@@ -996,22 +1025,22 @@ class TestEditModeDockBehavior:
         _process()
 
         for name in panels:
-            entry = mgr._panels[name]
-            assert entry.dock_widget is None
+            entry = name
+            assert dock_of(mgr, entry) is None
 
     def test_edit_mode_dd_float_creates_floating_dock(self, layout_env):
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        entry = mgr._panels["viewer"]
-        entry.dock_widget.setFloating(True)
+        entry = "viewer"
+        dock_of(mgr, entry).setFloating(True)
         _process()
 
-        assert entry.dock_widget is not None
-        assert entry.dock_widget.isFloating()
-        assert entry.floating_window is None
-        assert "viewer" in mgr._tree.floating
+        assert dock_of(mgr, entry) is not None
+        assert dock_of(mgr, entry).isFloating()
+        assert floating_window_of(mgr, entry) is None
+        assert "viewer" in saved_tree(mgr).floating
 
 
 class TestDockPositionSync:
@@ -1020,47 +1049,45 @@ class TestDockPositionSync:
         mgr.set_mode(MODE_EDIT)
         _process(10)
 
-        names_before = mgr._tree.docked_names()
+        names_before = saved_tree(mgr).docked_names()
         assert set(names_before) == {"folder", "grid", "viewer"}
 
-        mgr._sync_tree_from_current()
-        names_after = mgr._tree.docked_names()
+        names_after = saved_tree(mgr).docked_names()
         assert set(names_after) == {"folder", "grid", "viewer"}
-        assert mgr._tree.root is not None
+        assert saved_tree(mgr).root is not None
 
     def test_rearranged_docks_reflected_in_tree(self, layout_env):
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process(10)
 
-        folder_dock = mgr._panels["folder"].dock_widget
-        viewer_dock = mgr._panels["viewer"].dock_widget
+        folder_dock = dock_of(mgr, "folder")
+        viewer_dock = dock_of(mgr, "viewer")
         assert folder_dock is not None
         assert viewer_dock is not None
 
         win.splitDockWidget(viewer_dock, folder_dock, QtCore.Qt.Horizontal)
         _process(10)
 
-        mgr._sync_tree_from_current()
-        names = mgr._tree.docked_names()
+        names = saved_tree(mgr).docked_names()
         assert set(names) == {"folder", "grid", "viewer"}
-        assert mgr._tree.root is not None
+        assert saved_tree(mgr).root is not None
 
     def test_rearranged_docks_reflected_in_splitter(self, layout_env):
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process(10)
 
-        folder_dock = mgr._panels["folder"].dock_widget
-        viewer_dock = mgr._panels["viewer"].dock_widget
+        folder_dock = dock_of(mgr, "folder")
+        viewer_dock = dock_of(mgr, "viewer")
         win.splitDockWidget(viewer_dock, folder_dock, QtCore.Qt.Horizontal)
         _process(10)
 
         mgr.set_mode(MODE_LOCKED)
         _process(10)
 
-        assert mgr._root_splitter is not None
-        docked = mgr._tree.docked_names()
+        assert root_splitter(win) is not None
+        docked = saved_tree(mgr).docked_names()
         assert set(docked) == {"folder", "grid", "viewer"}
 
     def test_tree_structure_updated_after_split(self, layout_env):
@@ -1068,13 +1095,12 @@ class TestDockPositionSync:
         mgr.set_mode(MODE_EDIT)
         _process(10)
 
-        grid_dock = mgr._panels["grid"].dock_widget
-        viewer_dock = mgr._panels["viewer"].dock_widget
+        grid_dock = dock_of(mgr, "grid")
+        viewer_dock = dock_of(mgr, "viewer")
         win.splitDockWidget(grid_dock, viewer_dock, QtCore.Qt.Vertical)
         _process(10)
 
-        mgr._sync_tree_from_current()
-        root = mgr._tree.root
+        root = saved_tree(mgr).root
         assert root is not None
         assert isinstance(root, SplitNode)
 
@@ -1086,9 +1112,9 @@ class TestFloatingWindowZOrder:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
-        assert entry.floating_window.parent() is win
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
+        assert floating_window_of(mgr, entry).parent() is win
 
     def test_floating_window_stays_on_top_after_mode_switch(self, layout_env):
         mgr, win, panels = layout_env
@@ -1101,9 +1127,9 @@ class TestFloatingWindowZOrder:
         mgr.set_mode(MODE_LOCKED)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
-        assert entry.floating_window.parent() is win
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
+        assert floating_window_of(mgr, entry).parent() is win
 
 
 class TestRestoreGhostEntries:
@@ -1131,7 +1157,7 @@ class TestRestoreGhostEntries:
         mgr.restore_state(state_dict)
         _process()
 
-        assert "ghost_panel" not in set(mgr._tree.docked_names())
+        assert "ghost_panel" not in set(saved_tree(mgr).docked_names())
 
     def test_restore_filters_unregistered_floating(self, layout_env):
         mgr, win, panels = layout_env
@@ -1158,7 +1184,7 @@ class TestRestoreGhostEntries:
         mgr.restore_state(state_dict)
         _process()
 
-        assert "ghost_float" not in mgr._tree.floating
+        assert "ghost_float" not in saved_tree(mgr).floating
 
     def test_restore_filters_unregistered_collapsed(self, layout_env):
         mgr, win, panels = layout_env
@@ -1184,8 +1210,8 @@ class TestRestoreGhostEntries:
         mgr.restore_state(state_dict)
         _process()
 
-        assert "ghost_panel" not in mgr._tree.collapsed
-        assert "viewer" in mgr._tree.collapsed
+        assert "ghost_panel" not in saved_tree(mgr).collapsed
+        assert "viewer" in saved_tree(mgr).collapsed
 
 
 class TestEditModeRebuild:
@@ -1198,9 +1224,9 @@ class TestEditModeRebuild:
         _register_docked(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.dock_widget is not None
-        assert "dyn" in set(mgr._tree.docked_names())
+        entry = "dyn"
+        assert dock_of(mgr, entry) is not None
+        assert "dyn" in set(saved_tree(mgr).docked_names())
 
 
 class TestRestoreDormantPanels:
@@ -1217,7 +1243,7 @@ class TestRestoreDormantPanels:
         _process()
 
         assert "extra" in mgr.dormant_panels()
-        assert "extra" not in mgr._tree.floating
+        assert "extra" not in saved_tree(mgr).floating
 
     def test_extra_visible_floating_panel_stays_floating_on_restore(self, layout_env):
         mgr, win, panels = layout_env
@@ -1231,7 +1257,7 @@ class TestRestoreDormantPanels:
         mgr.restore_state(state)
         _process()
 
-        assert "extra" in mgr._tree.floating
+        assert "extra" in saved_tree(mgr).floating
         assert "extra" not in mgr.dormant_panels()
 
     def test_extra_collapsed_panel_becomes_dormant_on_restore(self, layout_env):
@@ -1266,7 +1292,7 @@ class TestRestoreDormantPanels:
         _process()
 
         assert "extra" in mgr.dormant_panels()
-        assert "extra" not in mgr._tree.floating
+        assert "extra" not in saved_tree(mgr).floating
         assert not mgr.is_panel_collapsed("extra")
 
     def test_extra_dormant_panel_stays_dormant_on_restore(self, layout_env):
@@ -1303,7 +1329,7 @@ class TestRestoreDormantPanels:
         _process()
 
         assert "extra" in mgr.dormant_panels()
-        assert "extra" not in mgr._tree.floating
+        assert "extra" not in saved_tree(mgr).floating
 
     def test_extra_visible_docked_panel_becomes_floating_in_edit_mode_restore(self, layout_env):
         mgr, win, panels = layout_env
@@ -1318,7 +1344,7 @@ class TestRestoreDormantPanels:
         mgr.restore_state(state)
         _process()
 
-        assert "extra" in mgr._tree.floating
+        assert "extra" in saved_tree(mgr).floating
         assert "extra" not in mgr.dormant_panels()
 
     def test_extra_unshown_panel_stays_dormant_on_restore(self, layout_env):
@@ -1332,7 +1358,7 @@ class TestRestoreDormantPanels:
         _process()
 
         assert "extra" in mgr.dormant_panels()
-        assert "extra" not in mgr._tree.floating
+        assert "extra" not in saved_tree(mgr).floating
 
     def test_mode_changed_emitted_on_restore(self, layout_env, qtbot):
         mgr, win, panels = layout_env
@@ -1371,8 +1397,7 @@ class TestClosableOption:
         mgr, win, panels = layout_env
         w = _make_panel("toolbar")
         mgr.register("toolbar", lambda: w, closable=False)
-        mgr._tree.root = insert_panel(mgr._tree.root, "toolbar")
-        _rebuild(mgr)
+        _dock_panel(mgr, "toolbar")
         _process()
 
         assert mgr.is_panel_visible("toolbar")
@@ -1393,22 +1418,21 @@ class TestClosableOption:
         assert "toolbar" in mgr.dormant_panels()
         mgr.toggle_panel("toolbar")
         _process()
-        assert "toolbar" in mgr._tree.floating
+        assert "toolbar" in saved_tree(mgr).floating
 
     def test_non_closable_dock_close_event_blocked(self, layout_env):
         mgr, win, panels = layout_env
         w = _make_panel("toolbar")
         mgr.register("toolbar", lambda: w, closable=False)
-        mgr._tree.root = insert_panel(mgr._tree.root, "toolbar")
-        _rebuild(mgr)
+        _dock_panel(mgr, "toolbar")
         _process()
 
         mgr.set_mode(MODE_EDIT)
         _process()
 
-        entry = mgr._panels["toolbar"]
-        assert entry.dock_widget is not None
-        features = entry.dock_widget.features()
+        entry = "toolbar"
+        assert dock_of(mgr, entry) is not None
+        features = dock_of(mgr, entry).features()
         assert not (features & QtWidgets.QDockWidget.DockWidgetClosable)
 
     def test_non_closable_floating_close_blocked(self, layout_env):
@@ -1418,10 +1442,10 @@ class TestClosableOption:
         mgr.toggle_panel("toolbar")
         _process()
 
-        assert "toolbar" in mgr._tree.floating
+        assert "toolbar" in saved_tree(mgr).floating
         mgr.toggle_panel("toolbar")
         _process()
-        assert "toolbar" in mgr._tree.floating
+        assert "toolbar" in saved_tree(mgr).floating
 
 
 class TestDynamicToggleCommands:
@@ -1434,6 +1458,21 @@ class TestDynamicToggleCommands:
         reg = CommandRegistry.instance()
         assert reg.has_command("panel.toggle_file_viewer")
 
+    def test_a_given_command_id_toggles_the_panel_and_shows_its_name(self, layout_env):
+        from wafer.qt.commands.command.context import CommandContext
+        from wafer.qt.commands.command.core import CommandRegistry
+
+        mgr, win, panels = layout_env
+        w = _make_panel("Named")
+        mgr.register("Named", lambda: w, command_id="panel.toggle_stable")
+        reg = CommandRegistry.instance()
+        reg.execute("panel.toggle_stable", ctx=CommandContext.build(source="test"))
+        _process()
+
+        assert mgr.is_panel_visible("Named")
+        assert reg.get_command("panel.toggle_stable").meta.display == "Named"
+        assert not reg.has_command("panel.toggle_named")
+
     def test_executing_toggle_command_collapses_panel(self, layout_env):
         from wafer.qt.commands.command.context import CommandContext
         from wafer.qt.commands.command.core import CommandRegistry
@@ -1441,7 +1480,7 @@ class TestDynamicToggleCommands:
         mgr, win, panels = layout_env
         _process(10)
 
-        CommandRegistry.instance().execute(LayoutManager._command_id("folder"), ctx=CommandContext.build(source="test"))
+        CommandRegistry.instance().execute("panel.toggle_folder", ctx=CommandContext.build(source="test"))
         _process()
 
         assert mgr.is_panel_collapsed("folder")
@@ -1453,7 +1492,7 @@ class TestToggleCommandCheckable:
         from wafer.qt.commands.command.core import CommandRegistry
 
         mgr, win, panels = layout_env
-        cmd_id = LayoutManager._command_id("folder")
+        cmd_id = "panel.toggle_folder"
         registry = CommandRegistry.instance()
         cmd_cls = registry.get_command(cmd_id)
         assert cmd_cls is not None
@@ -1463,7 +1502,7 @@ class TestToggleCommandCheckable:
         from wafer.qt.commands.command.core import CommandRegistry
 
         mgr, win, panels = layout_env
-        cmd_id = LayoutManager._command_id("folder")
+        cmd_id = "panel.toggle_folder"
         cmd_cls = CommandRegistry.instance().get_command(cmd_id)
         assert cmd_cls.meta.checked is not None
         assert cmd_cls.meta.checked() is True
@@ -1477,7 +1516,7 @@ class TestToggleCommandCheckable:
         _process()
         assert mgr.is_panel_collapsed("viewer")
 
-        cmd_id = LayoutManager._command_id("viewer")
+        cmd_id = "panel.toggle_viewer"
         cmd_cls = CommandRegistry.instance().get_command(cmd_id)
         assert cmd_cls.meta.checked() is True
 
@@ -1489,7 +1528,7 @@ class TestToggleCommandCheckable:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        cmd_id = LayoutManager._command_id("dyn")
+        cmd_id = "panel.toggle_dyn"
         cmd_cls = CommandRegistry.instance().get_command(cmd_id)
         assert cmd_cls.meta.checked() is True
 
@@ -1509,19 +1548,19 @@ class TestResetToDefault:
         _register_floating(mgr, "dyn", w)
         _process()
 
-        entry = mgr._panels["dyn"]
-        assert entry.floating_window is not None
-        entry.floating_window.setGeometry(5000, 5000, 400, 300)
+        entry = "dyn"
+        assert floating_window_of(mgr, entry) is not None
+        floating_window_of(mgr, entry).setGeometry(5000, 5000, 400, 300)
         _process()
 
         mgr.reset_to_default(_DEFAULT_STATE)
         _process()
 
-        assert entry.floating_window is not None
-        assert "dyn" in mgr._tree.floating
+        assert floating_window_of(mgr, entry) is not None
+        assert "dyn" in saved_tree(mgr).floating
 
         geo = win.geometry()
-        fs = mgr._tree.floating["dyn"]
+        fs = saved_tree(mgr).floating["dyn"]
         assert fs.x == geo.x() + geo.width() // 2 - 200
         assert fs.y == geo.y() + geo.height() // 2 - 150
 
@@ -1529,21 +1568,21 @@ class TestResetToDefault:
         mgr, win, panels = layout_env
         mgr.set_mode(MODE_EDIT)
         _process()
-        mgr._panels["viewer"].dock_widget.close()
+        dock_of(mgr, "viewer").close()
         _process()
         mgr.set_mode(MODE_LOCKED)
         _process()
         mgr.toggle_panel("viewer")
         _process()
-        assert mgr._panels["viewer"].floating_window is not None
-        assert "viewer" in mgr._tree.floating
+        assert floating_window_of(mgr, "viewer") is not None
+        assert "viewer" in saved_tree(mgr).floating
 
         mgr.reset_to_default(_DEFAULT_STATE)
         _process()
 
-        assert mgr._panels["viewer"].floating_window is None
-        assert "viewer" not in mgr._tree.floating
-        assert "viewer" in set(mgr._tree.docked_names())
+        assert floating_window_of(mgr, "viewer") is None
+        assert "viewer" not in saved_tree(mgr).floating
+        assert "viewer" in set(saved_tree(mgr).docked_names())
         assert mgr.is_panel_visible("viewer")
 
     def test_reset_clears_last_floating(self, layout_env):
@@ -1551,17 +1590,17 @@ class TestResetToDefault:
         w = _make_panel("dyn")
         _register_floating(mgr, "dyn", w)
         _process()
-        mgr._panels["dyn"].floating_window.setGeometry(5000, 5000, 400, 300)
+        floating_window_of(mgr, "dyn").setGeometry(5000, 5000, 400, 300)
         _process()
 
         mgr.toggle_panel("dyn")
         _process()
-        assert mgr._panels["dyn"].last_floating.x == 5000
+        assert last_floating_of(mgr, "dyn").x == 5000
 
         mgr.reset_to_default(_DEFAULT_STATE)
         _process()
 
-        assert mgr._panels["dyn"].last_floating is None
+        assert last_floating_of(mgr, "dyn") is None
 
     def test_reset_cascades_multiple_external_floating(self, layout_env):
         mgr, win, panels = layout_env
@@ -1574,10 +1613,10 @@ class TestResetToDefault:
         mgr.reset_to_default(_DEFAULT_STATE)
         _process()
 
-        assert "dyn_a" in mgr._tree.floating
-        assert "dyn_b" in mgr._tree.floating
-        fa = mgr._tree.floating["dyn_a"]
-        fb = mgr._tree.floating["dyn_b"]
+        assert "dyn_a" in saved_tree(mgr).floating
+        assert "dyn_b" in saved_tree(mgr).floating
+        fa = saved_tree(mgr).floating["dyn_a"]
+        fb = saved_tree(mgr).floating["dyn_b"]
         assert (fa.x, fa.y) != (fb.x, fb.y)
 
     def test_reset_keeps_main_window_geometry(self, layout_env):
@@ -1606,16 +1645,16 @@ class TestResetFloatingPositions:
         _register_floating(mgr, "dyn", _make_panel("dyn"))
         _process()
 
-        entry = mgr._panels["dyn"]
-        entry.floating_window.setGeometry(5000, 5000, 640, 480)
+        entry = "dyn"
+        floating_window_of(mgr, entry).setGeometry(5000, 5000, 640, 480)
         _process()
-        before = entry.floating_window.geometry()
+        before = floating_window_of(mgr, entry).geometry()
 
         count = mgr.reset_floating_positions()
         _process()
 
         assert count == 1
-        fs = mgr._tree.floating["dyn"]
+        fs = saved_tree(mgr).floating["dyn"]
         assert (fs.x, fs.y) == self._cascade_origin(win)
         assert (fs.width, fs.height) == (before.width(), before.height())
 
@@ -1628,27 +1667,27 @@ class TestResetFloatingPositions:
         mgr.reset_floating_positions()
         _process()
 
-        fa = mgr._tree.floating["dyn_a"]
-        fb = mgr._tree.floating["dyn_b"]
+        fa = saved_tree(mgr).floating["dyn_a"]
+        fb = saved_tree(mgr).floating["dyn_b"]
         assert (fa.x, fa.y) != (fb.x, fb.y)
 
     def test_dormant_position_reset_keeps_size(self, layout_env):
         mgr, win, panels = layout_env
         _register_floating(mgr, "dyn", _make_panel("dyn"))
         _process()
-        mgr._panels["dyn"].floating_window.setGeometry(5000, 5000, 640, 480)
+        floating_window_of(mgr, "dyn").setGeometry(5000, 5000, 640, 480)
         _process()
 
         mgr.toggle_panel("dyn")
         _process()
-        lf_before = mgr._panels["dyn"].last_floating
+        lf_before = last_floating_of(mgr, "dyn")
         assert lf_before is not None
 
         count = mgr.reset_floating_positions()
         _process()
 
         assert count == 1
-        lf = mgr._panels["dyn"].last_floating
+        lf = last_floating_of(mgr, "dyn")
         assert (lf.x, lf.y) == self._cascade_origin(win)
         assert (lf.width, lf.height) == (lf_before.width, lf_before.height)
 
@@ -1663,14 +1702,14 @@ class TestResetFloatingPositions:
         _register_floating(mgr, "dyn", _make_panel("dyn"))
         _process()
 
-        before_docked = set(mgr._tree.docked_names())
-        before_sizes = _get_splitter_sizes(mgr)
+        before_docked = set(saved_tree(mgr).docked_names())
+        before_sizes = _get_splitter_sizes(win)
 
         mgr.reset_floating_positions()
         _process()
 
-        assert set(mgr._tree.docked_names()) == before_docked
-        assert _get_splitter_sizes(mgr) == before_sizes
+        assert set(saved_tree(mgr).docked_names()) == before_docked
+        assert _get_splitter_sizes(win) == before_sizes
 
 
 class TestSingleDockedPanel:
@@ -1687,11 +1726,11 @@ class TestSingleDockedPanel:
 
         mgr.toggle_panel("grid")
         _process()
-        assert _get_splitter_sizes(mgr) == [0]
+        assert _get_splitter_sizes(win) == [0]
 
         mgr.toggle_panel("grid")
         _process()
-        assert _get_splitter_sizes(mgr)[0] > 0
+        assert _get_splitter_sizes(win)[0] > 0
         assert mgr.is_panel_visible("grid")
 
 
@@ -1701,14 +1740,14 @@ class TestNonClosableFloatingWindow:
         mgr.register("toolbar", lambda: _make_panel("toolbar"), closable=False)
         mgr.toggle_panel("toolbar")
         _process()
-        floating = mgr._panels["toolbar"].floating_window
+        floating = floating_window_of(mgr, "toolbar")
 
         floating.close()
         _process()
 
         assert floating.isVisible()
-        assert mgr._panels["toolbar"].floating_window is floating
-        assert "toolbar" in mgr._tree.floating
+        assert floating_window_of(mgr, "toolbar") is floating
+        assert "toolbar" in saved_tree(mgr).floating
 
     def test_closable_floating_window_closes_to_dormant(self, layout_env):
         mgr, win, panels = layout_env
@@ -1716,10 +1755,10 @@ class TestNonClosableFloatingWindow:
         mgr.toggle_panel("extra")
         _process()
 
-        mgr._panels["extra"].floating_window.close()
+        floating_window_of(mgr, "extra").close()
         _process()
 
-        assert mgr._panels["extra"].floating_window is None
+        assert floating_window_of(mgr, "extra") is None
         assert "extra" in mgr.dormant_panels()
 
     def test_shutdown_closes_non_closable_window(self, layout_env):
@@ -1727,25 +1766,24 @@ class TestNonClosableFloatingWindow:
         mgr.register("toolbar", lambda: _make_panel("toolbar"), closable=False)
         mgr.toggle_panel("toolbar")
         _process()
-        floating = mgr._panels["toolbar"].floating_window
+        floating = floating_window_of(mgr, "toolbar")
 
         mgr.close_floating_windows()
         _process()
 
         assert not floating.isVisible()
-        assert mgr._panels["toolbar"].floating_window is None
 
 
 class TestEditModeFloatingButtons:
     def test_restored_floating_dock_can_be_minimized_and_maximized(self, qtbot, layout_env):
         mgr, win, panels = layout_env
-        state = {"mode": MODE_EDIT, "tree": mgr._tree.to_dict()}
+        state = {"mode": MODE_EDIT, "tree": saved_tree(mgr).to_dict()}
         state["tree"]["floating"]["extra"] = {"x": win.x() + 50, "y": win.y() + 50, "width": 300, "height": 200}
         mgr.register("extra", lambda: _make_panel("extra"))
 
         mgr.restore_state(state)
 
-        dock = mgr._panels["extra"].dock_widget
+        dock = dock_of(mgr, "extra")
         flags = QtCore.Qt.WindowMinimizeButtonHint | QtCore.Qt.WindowMaximizeButtonHint
         qtbot.waitUntil(lambda: dock.windowFlags() & flags == flags)
         assert dock.isFloating() and dock.isVisible()
@@ -1756,7 +1794,7 @@ class TestMaximizedFloating:
     def _maximize(self, qtbot, mgr, win, name, mode):
         mgr.set_mode(mode)
         _register_floating(mgr, name, _make_panel(name))
-        window = mgr._floating_window(mgr._panels[name])
+        window = mgr.panel_widget(name).window()
         normal = QtCore.QRect(win.x() + 40, win.y() + 60, 320, 240)
         window.setGeometry(normal)
         window.showMaximized()
@@ -1764,7 +1802,7 @@ class TestMaximizedFloating:
         return normal
 
     def _assert_maximized(self, qtbot, mgr, name, normal):
-        window = mgr._floating_window(mgr._panels[name])
+        window = mgr.panel_widget(name).window()
         qtbot.waitUntil(lambda: window.isMaximized() and window.isVisible())
         assert window.normalGeometry() == normal
 
@@ -1812,7 +1850,7 @@ class TestMaximizedFloating:
     def test_docking_while_maximized_then_floating_saves_the_normal_size(self, qtbot, layout_env):
         mgr, win, panels = layout_env
         normal = self._maximize(qtbot, mgr, win, "extra", MODE_EDIT)
-        dock = mgr._panels["extra"].dock_widget
+        dock = dock_of(mgr, "extra")
         qtbot.waitUntil(lambda: dock.width() > normal.width())
 
         dock.setFloating(False)
@@ -1829,9 +1867,9 @@ class TestMaximizedFloating:
 
         mgr.reset_floating_positions()
 
-        window = mgr._floating_window(mgr._panels["extra"])
+        window = mgr.panel_widget("extra").window()
         qtbot.waitUntil(lambda: not window.isMaximized())
-        fs = mgr._tree.floating["extra"]
+        fs = saved_tree(mgr).floating["extra"]
         assert (fs.width, fs.height, fs.maximized) == (320, 240, False)
         assert window.geometry() == QtCore.QRect(fs.x, fs.y, fs.width, fs.height)
 
@@ -1839,20 +1877,18 @@ class TestMaximizedFloating:
 class TestRegister:
     def test_second_register_with_the_same_name_keeps_the_first(self, layout_env):
         mgr, win, panels = layout_env
-        first = mgr._panels["grid"]
+        mgr.register("grid", lambda: _make_panel("other"))
 
-        entry = mgr.register("grid", lambda: _make_panel("other"))
-
-        assert entry is first
         assert mgr.panel_widget("grid") is panels["grid"]
         assert panels["grid"].isVisible()
 
     def test_panel_registered_after_restore_starts_dormant(self, layout_env):
         mgr, win, panels = layout_env
-        mgr.register("late", lambda: _make_panel("late"))
+        created = []
+        mgr.register("late", lambda: created.append("late") or _make_panel("late"))
 
         assert "late" in mgr.dormant_panels()
-        assert mgr._panels["late"].widget is None
+        assert created == []
 
     def test_first_shown_floating_panel_is_centered_at_the_default_size(self, layout_env):
         from wafer.qt.layout.dock import floating_size
@@ -1861,7 +1897,7 @@ class TestRegister:
         _register_floating(mgr, "late", _make_panel("late"))
         _process()
 
-        fs = mgr._tree.floating["late"]
+        fs = saved_tree(mgr).floating["late"]
         center = win.geometry().center()
         assert (fs.width, fs.height) == floating_size()
         assert abs(fs.x + fs.width // 2 - center.x()) <= 1
@@ -1873,8 +1909,7 @@ class TestShowsNotices:
         mgr, win, panels = layout_env
         bar = _make_panel("bar")
         mgr.register("bar", lambda: bar, shows_notices=False)
-        mgr._tree.root = insert_panel(mgr._tree.root, "bar")
-        _rebuild(mgr)
+        _dock_panel(mgr, "bar")
         _process()
 
         assert bar.property("layout_panel_name") == "bar"

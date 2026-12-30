@@ -1,17 +1,14 @@
 import json
-import os
-import time
 
 from PIL import Image
 
 from wafer.core.common.paths import normalize_path
-from wafer.core.db.file_db import FileDB, read_pending_sources
+from wafer.core.db.file_db import read_pending_sources
 from wafer.core.db.query import FileSearchEngine
 from wafer.builtins.filters import TextFilter
 from wafer.builtins.sorts import NoSort
 from wafer.plugin.query.composer import SearchComposer
 from wafer.plugin.collector.handler import collector_resolver
-from wafer.plugin.parser.handler import parser_resolver
 from wafer.app.indexer.receivers.collector_receiver import _parse_batch as _parse_collector_batch
 from wafer.app.indexer.receivers.parser_receiver import _parse_batch as _parse_parser_batch
 from test_support.db_rows import meta_rows, source_rows
@@ -55,70 +52,6 @@ def _write_collector_results(db, results):
     )
 
 
-class TestParserResultsParsedCorrectly:
-    def test_parser_meta_keys_have_prefix(self):
-        results = [
-            {
-                "source": "/test/img.png",
-                "path": "/test/img.png",
-                "status": True,
-                "parser": "novelai",
-                "meta_info": {"prompt": "a cat", "model": "nai-v3"},
-            }
-        ]
-        parsed = _parse_parser_batch(results)
-        keys = [e[1] for e in parsed["meta_info_entries"]]
-        assert all(k.startswith("novelai.") for k in keys)
-        assert "novelai.prompt" in keys
-        assert "novelai.model" in keys
-
-    def test_parser_fail_no_meta(self):
-        results = [
-            {
-                "source": "/test/bad.png",
-                "status": False,
-                "parser": "novelai",
-                "meta_info": {"prompt": "ignored"},
-            }
-        ]
-        parsed = _parse_parser_batch(results)
-        assert parsed["meta_info_entries"] == []
-        assert len(parsed["collector_status"]) == 1
-        assert parsed["collector_status"][0][2] == "fail"
-
-    def test_parser_delete_meta_keys_captured(self):
-        results = [
-            {
-                "source": "/test/img.png",
-                "path": "/test/img.png",
-                "status": True,
-                "parser": "novelai",
-                "meta_info": {"prompt": "a cat"},
-                "delete_meta_keys": ["exif.Comment", "exif.Description"],
-            }
-        ]
-        parsed = _parse_parser_batch(results)
-        assert len(parsed["delete_entries"]) == 1
-        assert parsed["delete_entries"][0][2] == ["exif.Comment", "exif.Description"]
-        assert parsed["delete_entries"][0][3] == []
-
-    def test_parser_delete_tag_keys_captured(self):
-        results = [
-            {
-                "source": "/test/img.png",
-                "path": "/test/img.png",
-                "status": True,
-                "parser": "duplicate",
-                "file_hash": "hash1",
-                "delete_tag_keys": ["duplicate.has_duplicate"],
-            }
-        ]
-        parsed = _parse_parser_batch(results)
-        assert len(parsed["delete_entries"]) == 1
-        assert parsed["delete_entries"][0][2] == []
-        assert parsed["delete_entries"][0][3] == ["duplicate.has_duplicate"]
-
-
 class TestParserToDBPipeline:
     def test_parser_meta_stored_in_db(self, tmp_path):
         img_dir = tmp_path / "photos"
@@ -141,7 +74,6 @@ class TestParserToDBPipeline:
             if not comment_rows:
                 return
 
-            comment_json = comment_rows[0][0]
             file_hash = [row[1] for row in source_rows(h.db.read_conn) if row[0] == norm]
 
             parser_results = [

@@ -107,9 +107,8 @@ class TagEditService(QtCore.QObject):
         try:
             node.send_reliable("tags.update", payload, dst="indexer", db=db)
         except Exception as e:
-            AppLogger.warning(f"[TagEdit] send_reliable failed: {e}", exc=e)
             self._mark_failed(request_id)
-            Notifier.warning(t("Tag edit send failed"))
+            Notifier.warning(t("Tag edit send failed"), exc=e)
             return None
         if pending_target:
             self._ensure_timeout_timer()
@@ -239,6 +238,5 @@ class TagEditService(QtCore.QObject):
             if now - pending.sent_at > _DEFAULT_TIMEOUT_SEC:
                 timed_out_rids.add(pending.request_id)
         for rid in timed_out_rids:
-            AppLogger.warning(f"[TagEdit] timeout rid={rid}")
             self._mark_failed(rid)
-            Notifier.warning(t("Tag edit timed out"))
+            Notifier.warning(t("Tag edit timed out"), detail=f"rid={rid}")

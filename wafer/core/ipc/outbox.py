@@ -164,7 +164,8 @@ def cleanup_dead_outbox_files():
         except sqlite3.OperationalError as e:
             AppLogger.debug(f"outbox file busy, skipping: {db_path} ({e})")
             continue
-        except sqlite3.DatabaseError:
+        except sqlite3.DatabaseError as e:
+            AppLogger.warning(f"outbox: dead outbox {db_file.name} unreadable; deleted with its unsent messages", exc=e)
             _delete_db_files(db_path)
             continue
         if remaining == 0:

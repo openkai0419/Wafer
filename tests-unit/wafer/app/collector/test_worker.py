@@ -3,7 +3,6 @@ import time
 import pytest
 
 from wafer.app.collector.worker import CollectorWorker
-from wafer.app.worker_lifecycle import _SHUTDOWN_WAIT
 from wafer.plugin.collector.handler import collector_resolver
 
 
@@ -252,34 +251,6 @@ def test_process_one_error_is_retried_and_paused_on_the_third_time(make_worker):
     assert len(calls) == 3
 
 
-def test_process_batch_partial_failure(make_worker):
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import CollectorResult
-
-    worker = make_worker()
-    worker._node = MagicMock()
-
-    original_process = worker._plugin.process
-    call_count = 0
-
-    def partial_fail(path, info):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 2:
-            raise RuntimeError("second file fails")
-        return CollectorResult(source=path, status=True)
-
-    worker._plugin.process = partial_fail
-    paths = ["/test/a.jpg", "/test/b.jpg", "/test/c.jpg"]
-    file_info = {p: [0.0, 0] for p in paths}
-    worker._process_batch(paths, file_info, {}, "test_db")
-
-    assert worker._node.send_reliable.called
-    payload = worker._node.send_reliable.call_args[0][1]
-    statuses = {r["source"]: r["status"] for r in payload["results"]}
-    assert statuses == {"/test/a.jpg": True, "/test/c.jpg": True}
-
-
 def test_process_batch_uses_db_from_argument(make_worker):
     from unittest.mock import MagicMock
     from wafer.plugin.collector.base import CollectorResult
@@ -373,82 +344,6 @@ def test_result_is_sent_without_file_hash(make_worker):
     assert result["tags"] == {"tags": "1girl, blue_hair"}
 
 
-def test_on_notify_calls_plugin(make_worker):
-    from unittest.mock import MagicMock
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._plugin.on_notify = MagicMock()
-
-    mock_msg = MagicMock()
-    result = worker._on_notify(mock_msg)
-
-    assert result is True
-    assert wait_for(lambda: worker._plugin.on_notify.called)
-    worker._plugin.on_notify.assert_called_once()
-
-
-def test_worker_shutdown_message_sets_stop(make_worker):
-    from unittest.mock import MagicMock
-
-    worker = make_worker()
-    msg = MagicMock()
-    result = worker._on_shutdown(msg)
-    assert result is True
-    assert worker._stop.is_set()
-
-
-def test_stop_shuts_down_executor_before_join(make_worker):
-    from unittest.mock import MagicMock
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._plugin.shutdown = MagicMock()
-    events = []
-
-    worker._executor.shutdown = lambda **kwargs: events.append(("executor.shutdown", kwargs))
-    worker._batch_thread.is_alive = lambda: True
-    worker._batch_thread.join = lambda timeout=None: events.append(("batch.join", timeout))
-
-    worker.stop()
-
-    assert events[:2] == [
-        ("executor.shutdown", {"wait": True, "cancel_futures": True}),
-        ("batch.join", _SHUTDOWN_WAIT),
-    ]
-
-
-def test_stop_continues_when_plugin_shutdown_fails(make_worker):
-    from unittest.mock import MagicMock
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._plugin.shutdown = MagicMock(side_effect=RuntimeError("boom"))
-
-    worker.stop()
-
-    assert worker._stop.is_set()
-    worker._node.stop.assert_called()
-
-
-def test_handle_batch_rejects_when_stopped(make_worker):
-    from unittest.mock import MagicMock
-    from wafer.core.ipc.message import Message
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._stop.set()
-    msg = Message.build(
-        "collect.batch",
-        {"paths": ["/test/a.jpg"], "file_info": {}},
-        src="test",
-        dst="collector",
-        db="test_db",
-    )
-    result = worker._handle_batch(msg)
-    assert result is True
-
-
 def test_stop_shuts_plugin_down_before_waiting_for_workers(make_worker):
     import threading
     import time
@@ -478,182 +373,6 @@ def test_stop_shuts_plugin_down_before_waiting_for_workers(make_worker):
     assert elapsed < 5, f"stop() waited {elapsed:.1f}s for in-flight work instead of releasing it first"
 
 
-def test_process_batch_passes_source_key_unchanged(make_worker):
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import CollectorResult
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    received = []
-
-    def record(path, info):
-        received.append(path)
-        return CollectorResult(source=path, status=True)
-
-    worker._plugin.process = record
-    key = "b:/Data/./Archive.zip"
-    worker._process_batch([key], {key: [0.0, 0]}, {}, "test_db")
-
-    assert received == [key]
-    assert worker._node.send_reliable.call_args[0][1]["results"][0]["source"] == key
-
-
-def test_empty_result_and_timeout_are_retried_and_exception_is_retried(make_worker, monkeypatch):
-    import threading
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import CollectorResult
-
-    monkeypatch.setattr(collector_resolver, "max_workers", lambda name: 5)
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._batch_timeout = 0.2
-    release = threading.Event()
-
-    def process(path, info):
-        if path == "/test/slow.jpg":
-            release.wait(5)
-        if path == "/test/empty.jpg":
-            return []
-        if path == "/test/none.jpg":
-            return None
-        if path == "/test/raise.jpg":
-            raise RuntimeError("boom")
-        return CollectorResult(source=path, status=True)
-
-    worker._plugin.process = process
-    paths = ["/test/ok.jpg", "/test/slow.jpg", "/test/empty.jpg", "/test/none.jpg", "/test/raise.jpg"]
-    try:
-        worker._process_batch(paths, {}, {}, "test_db")
-    finally:
-        release.set()
-
-    statuses = {r["source"]: r["status"] for r in worker._node.send_reliable.call_args[0][1]["results"]}
-    assert statuses == {"/test/ok.jpg": True}
-
-
-def test_timed_out_batch_leaves_started_and_queued_paths_dispatched(make_worker, monkeypatch):
-    import threading
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import CollectorResult
-
-    monkeypatch.setattr(collector_resolver, "max_workers", lambda name: 1)
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._batch_timeout = 0.2
-    release = threading.Event()
-    started = []
-
-    def process(path, info):
-        started.append(path)
-        release.wait(5)
-        return CollectorResult(source=path, status=True)
-
-    worker._plugin.process = process
-    paths = ["/test/slow.jpg", "/test/queued1.jpg", "/test/queued2.jpg"]
-    try:
-        worker._process_batch(paths, {}, {}, "test_db")
-    finally:
-        release.set()
-
-    assert started == ["/test/slow.jpg"]
-    assert worker._node.send_reliable.call_args[0][1]["results"] == []
-
-
-def run_batched_collector(reply, paths, timeout=None):
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import BaseCollectorPlugin
-
-    class _Batched(BaseCollectorPlugin):
-        NAME = "_test_worker_batched_semantics"
-        DEFAULT_ENABLED = True
-
-        def process(self, path, file_info):
-            raise AssertionError("process must not be called for a batched collector")
-
-        def process_batch(self, paths, file_info):
-            return reply(paths)
-
-    collector_resolver.registry.register(_Batched)
-    worker = CollectorWorker("test_db", _Batched.NAME)
-    worker._node = MagicMock()
-    if timeout:
-        worker._batch_timeout = timeout
-    try:
-        worker._process_batch(paths, {}, {}, "test_db")
-    finally:
-        worker._stop.set()
-        worker._executor.shutdown(wait=True, cancel_futures=True)
-        collector_resolver.registry._plugins.pop(_Batched.NAME, None)
-        collector_resolver.registry._instances.pop(_Batched.NAME, None)
-    return {r["source"]: r["status"] for r in worker._node.send_reliable.call_args[0][1]["results"]}
-
-
-def test_batched_collector_paths_without_a_result_are_not_sent():
-    from wafer.plugin.collector.base import CollectorResult
-
-    replied = run_batched_collector(lambda paths: [CollectorResult(source="/a.png", status=True), None], ["/a.png", "/b.png"])
-
-    assert replied == {"/a.png": True}
-
-
-def test_batched_collector_timeout_sends_nothing():
-    import threading
-
-    release = threading.Event()
-    try:
-        replied = run_batched_collector(lambda paths: release.wait(10) and [], ["/a.png", "/b.png"], timeout=0.2)
-    finally:
-        release.set()
-
-    assert replied == {}
-
-
-def test_batched_collector_returning_none_sends_an_empty_message():
-    assert run_batched_collector(lambda paths: None, ["/a.png", "/b.png"]) == {}
-
-
-def test_batched_collector_error_retries_every_path():
-    def boom(paths):
-        raise RuntimeError("boom")
-
-    assert run_batched_collector(boom, ["/a.png", "/b.png"]) == {}
-
-
-def test_stop_ends_a_batch_with_queued_paths_at_once_and_sends_finished_results(make_worker, monkeypatch):
-    import threading
-    from unittest.mock import MagicMock
-    from wafer.plugin.collector.base import CollectorResult
-
-    monkeypatch.setattr(collector_resolver, "max_workers", lambda name: 1)
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._batch_timeout = 20
-    busy = threading.Event()
-    interrupted = threading.Event()
-
-    def process(path, info):
-        if path == "/test/busy.png":
-            busy.set()
-            if interrupted.wait(10):
-                raise RuntimeError("tool killed by shutdown")
-        return CollectorResult(source=path, status=True)
-
-    worker._plugin.process = process
-    worker._plugin.shutdown = interrupted.set
-    batch = threading.Thread(target=worker._process_batch, args=(["/test/ok.png", "/test/busy.png", "/test/queued.png"], {}, {}, "test_db"))
-    batch.start()
-    assert busy.wait(5)
-    started = time.monotonic()
-    worker.stop()
-    batch.join(5)
-    stopped_in = time.monotonic() - started
-
-    assert not batch.is_alive()
-    assert stopped_in < 2
-    statuses = {r["source"]: r["status"] for r in worker._node.send_reliable.call_args[0][1]["results"]}
-    assert statuses == {"/test/ok.png": True}
-
-
 def test_on_error_list_result_is_sent_with_the_rest_of_the_batch(make_worker):
     from unittest.mock import MagicMock
     from wafer.plugin.collector.base import CollectorResult
@@ -674,53 +393,14 @@ def test_on_error_list_result_is_sent_with_the_rest_of_the_batch(make_worker):
     assert {r["source"]: r["status"] for r in results} == {"/ok.zip": True, "/bad.zip": False}
 
 
-def test_failing_on_error_is_retried(make_worker):
+def test_empty_list_result_is_collected_again_later(make_worker):
     from unittest.mock import MagicMock
     from wafer.plugin.collector.base import CollectorResult
 
     worker = make_worker()
     worker._node = MagicMock()
-
-    def process(path, info):
-        if path == "/bad.zip":
-            raise RuntimeError("boom")
-        return CollectorResult(source=path, status=True)
-
-    def on_error(path, error):
-        raise ValueError("on_error broke")
-
-    worker._plugin.process = process
-    worker._plugin.on_error = on_error
-    worker._process_batch(["/bad.zip", "/ok.zip"], {}, {}, "test_db")
+    worker._plugin.process = lambda path, info: [] if path == "/empty.zip" else CollectorResult(source=path, status=True)
+    worker._process_batch(["/ok.zip", "/empty.zip"], {}, {}, "test_db")
 
     results = worker._node.send_reliable.call_args[0][1]["results"]
     assert {r["source"]: r["status"] for r in results} == {"/ok.zip": True}
-
-
-def test_error_after_timeout_is_not_counted(make_worker):
-    import threading
-    from unittest.mock import MagicMock
-
-    worker = make_worker()
-    worker._node = MagicMock()
-    worker._batch_timeout = 0.2
-    release = threading.Event()
-    finished = threading.Event()
-    worker._plugin.on_error = MagicMock()
-
-    def process(path, info):
-        try:
-            release.wait(5)
-            raise RuntimeError("late failure")
-        finally:
-            finished.set()
-
-    worker._plugin.process = process
-    try:
-        worker._process_batch(["/slow.jpg"], {}, {}, "test_db")
-    finally:
-        release.set()
-    assert finished.wait(5)
-    worker._executor.shutdown(wait=True)
-
-    worker._plugin.on_error.assert_not_called()

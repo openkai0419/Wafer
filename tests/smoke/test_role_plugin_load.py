@@ -102,7 +102,7 @@ def test_index_is_written(index):
 
 
 @pytest.mark.parametrize("kind,name", WORKERS)
-def test_worker_has_no_qt(index, kind, name):
+def test_worker_loads_only_itself_without_qt_or_numpy(index, kind, name):
     out = run_worker(index, kind, name)
     own = out["collectors"] if kind == PLUGIN_KIND_COLLECTOR else out["parsers"]
     other = out["parsers"] if kind == PLUGIN_KIND_COLLECTOR else out["collectors"]
@@ -110,13 +110,9 @@ def test_worker_has_no_qt(index, kind, name):
     assert not other
     assert set(names_of(PLUGIN_KIND_IMAGE_LOADER)) <= set(out["loaders"])
     assert not out["modules"]["PySide6"]
-
-
-@pytest.mark.parametrize("kind,name", [w for w in WORKERS if w[1] != "mapping"])
-def test_worker_has_no_numpy_until_it_decodes(index, kind, name):
-    out = run_worker(index, kind, name)
-    assert not out["modules"]["numpy"]
-    assert not out["modules"]["cv2"]
+    if name != "mapping":
+        assert not out["modules"]["numpy"]
+        assert not out["modules"]["cv2"]
 
 
 def test_indexer_has_no_qt_and_every_worker_class(index):

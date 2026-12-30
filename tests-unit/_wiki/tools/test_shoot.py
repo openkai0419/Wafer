@@ -247,7 +247,7 @@ def for_the_shots(root):
         (root / name).write_text("for the shots", "utf-8")
 
 
-@pytest.mark.parametrize("context", [kept.plugins_kept, lambda app: kept.plugins_switched(app, {"b": False})], ids=["kept", "switched"])
+@pytest.mark.parametrize("context", [kept.plugins_restored_on_failure, lambda app: kept.plugins_switched(app, {"b": False})], ids=["kept", "switched"])
 def test_the_next_shoot_puts_back_the_plugins_a_killed_one_changed(shooting_profile, app_of_profile, tmp_path, context):
     before = profile_texts(shooting_profile)
 
@@ -282,7 +282,7 @@ def test_the_plugin_settings_are_written_back_when_the_shots_stop(shooting_profi
     if not has_settings:
         (shooting_profile / scenes.PLUGIN_INI).unlink()
     before = profile_texts(shooting_profile)
-    with pytest.raises(RuntimeError), kept.plugins_kept(app_of_profile):
+    with pytest.raises(RuntimeError), kept.plugins_restored_on_failure(app_of_profile):
         (shooting_profile / scenes.PLUGIN_INI).write_text("for the shots", "utf-8")
         for_the_shots(shooting_profile)
         raise RuntimeError("stopped")
@@ -291,7 +291,7 @@ def test_the_plugin_settings_are_written_back_when_the_shots_stop(shooting_profi
 
 
 def test_the_plugin_settings_stay_as_the_shots_left_them_when_they_end(shooting_profile, app_of_profile, tmp_path):
-    with kept.plugins_kept(app_of_profile):
+    with kept.plugins_restored_on_failure(app_of_profile):
         for_the_shots(shooting_profile)
     kept.put_back_leftover()
     assert set(profile_texts(shooting_profile).values()) == {"for the shots"}

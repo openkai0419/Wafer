@@ -72,7 +72,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         self._sequence: list[Path] = []
         self._row_paths: list[Path] = []
         self._row_keys: list[str] = []
-        self._row_renames: dict[str, str] = {}
+        self._renames_not_yet_shown: dict[str, str] = {}
         self._results: list[RenameResult] = []
         self._regex_errors: list[str] = []
         self._db_path: Any = None
@@ -943,18 +943,18 @@ class BatchRenameWidget(QtWidgets.QWidget):
             return
         self._apply_refresh_done(results, paths, regex_errors, auto_size)
 
-    def _row_keys_after_rename(self) -> list[str]:
-        return [self._row_renames.get(key, key) for key in self._row_keys]
+    def _current_keys_of_shown_rows(self) -> list[str]:
+        return [self._renames_not_yet_shown.get(key, key) for key in self._row_keys]
 
     def _apply_refresh_done(self, results, paths, regex_errors, auto_size=True):
         keys = [file_key(p) for p in paths]
         same_rows = keys == self._row_keys
-        current_keys = self._row_keys_after_rename()
+        current_keys = self._current_keys_of_shown_rows()
         selected = {current_keys[r] for r in self._selected_rows(self._orig_view)}
         anchor = current_keys[self._selected_row] if 0 <= self._selected_row < len(current_keys) else None
         self._applying = True
         try:
-            self._row_renames = {}
+            self._renames_not_yet_shown = {}
             self._row_paths = list(paths)
             self._row_keys = keys
             self._results = results
@@ -1017,17 +1017,18 @@ class BatchRenameWidget(QtWidgets.QWidget):
             self._set_status(f"✓ {len(self._results)} files ready", p.success)
         self._rename_btn.setEnabled(not parts and bool(self._results))
 
-    def _show_reordered(self, order: list[int], select_rows: list[int] | None = None):
+    def _show_reordered(self, old_rows: list[int], select_rows: list[int] | None = None):
+        """Shows the rows in the order `old_rows` (their numbers now); `select_rows` are places in it."""
         files = {file_key(p): p for p in self._files}
-        current_keys = self._row_keys_after_rename()
-        kept = [i for i in order if current_keys[i] in files]
-        placed = {current_keys[i] for i in kept}
-        rows = [files[current_keys[i]] for i in kept]
-        self._files = rows + [p for p in self._files if file_key(p) not in placed]
-        position = {row: n for n, row in enumerate(kept)}
-        self._pending_select_rows = None if select_rows is None else [position[order[r]] for r in select_rows if order[r] in position]
+        current_keys = self._current_keys_of_shown_rows()
+        remaining_old_rows = [i for i in old_rows if current_keys[i] in files]
+        placed = {current_keys[i] for i in remaining_old_rows}
+        paths = [files[current_keys[i]] for i in remaining_old_rows]
+        self._files = paths + [p for p in self._files if file_key(p) not in placed]
+        new_row_of = {old_row: new_row for new_row, old_row in enumerate(remaining_old_rows)}
+        self._pending_select_rows = None if select_rows is None else [new_row_of[old_rows[r]] for r in select_rows if old_rows[r] in new_row_of]
         self._reset_thumb_requests()
-        self._apply_refresh_done([self._results[i] for i in kept], rows, self._regex_errors, auto_size=False)
+        self._apply_refresh_done([self._results[i] for i in remaining_old_rows], paths, self._regex_errors, auto_size=False)
         self._refresh(auto_size=False)
 
     def _reorder_rows(self, source_rows, target):
@@ -1300,7 +1301,7 @@ class BatchRenameWidget(QtWidgets.QWidget):
         self._files = [moved(p) for p in self._files]
         self._sequence = [moved(p) for p in self._sequence]
         new_keys = {old: file_key(new) for old, new in renamed.items()}
-        self._row_renames = new_keys
+        self._renames_not_yet_shown = new_keys
         self._metadata = {new_keys.get(key, key): meta for key, meta in self._metadata.items()}
         self._thumbs.clear()
         self._thumb_visible.clear()

@@ -282,7 +282,7 @@ class MenuPage:
         return f'<div class="menu"><div class="mi hd" data-noindex>{head}</div>\n{self.rows(rows)}</div>'
 
     def place(self, place: str, ids: list[str]) -> tuple[str, tuple[str, str]]:
-        """A section of the commands no menu shows that work in the panel `place` ("" for the shared panels), and its line of contents."""
+        """A section of the commands no menu shows that work in the panel `place` (lists.NO_OWN_PANEL for the shared panels), and its line of contents."""
         panel = next((p for p in self.panels if p["app"] == place), None)
         if panel is None:
             ident, (ja, en), lead = SHARED_PANELS_ID, lists.SHARED_PANELS, bilingual(*SHARED_PANELS_LEAD)

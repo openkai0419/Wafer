@@ -54,9 +54,9 @@ def switched_on(app: App) -> None:
     Wafer restarted: the plugin is on as before, and no call to restart is left over."""
     if "ext_ask" in app.taken:
         return
-    with kept.plugins_kept(app):
+    with kept.plugins_restored_on_failure(app):
         open_manager(app, "ext_on")
-        if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):  # off already, if a shoot stopped before turning it on
+        if scenes.is_checked("ext_on", first_plugin(record("ext_on"))):
             click_and_save(app, first_plugin(record("ext_on")), record("ext_on")["save_btn"][0])
             app.op("modal_click", text="Not Now")
             scenes.restart(app)

@@ -13,7 +13,7 @@ def capture(app: App) -> None:
         return
     file = apart.lone(FOLDER, photos.photo(PHOTO))
     with apart.only(app, FOLDER, ("collector:FlorenceCollector",), ("florence",)):
-        apart.section(app, "florence", file, "florence")
+        apart.section_shot_by_clicks(app, "florence", file, "florence")
 
 
 def compose() -> None:

@@ -57,7 +57,7 @@ def capture(app: App) -> None:
     generated()
     with apart.only(app, FOLDER, PLUGINS, tuple(WRITTEN)):
         for name in WRITTEN:
-            apart.section(app, f"gen_{name}", FOLDER / f"{name}.png", name, to_end=name == SCROLLED)
+            apart.section_shot_by_clicks(app, f"gen_{name}", FOLDER / f"{name}.png", name, to_end=name == SCROLLED)
 
 
 def compose() -> None:

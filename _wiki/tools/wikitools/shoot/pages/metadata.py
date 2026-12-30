@@ -345,9 +345,9 @@ def collectors(app: App) -> None:
     checked (coll_2) and Save's call to restart (coll_restart). Not Now, and Wafer restarted: the collector is on as before."""
     if "coll_restart" in app.taken:
         return
-    with kept.plugins_kept(app):
+    with kept.plugins_restored_on_failure(app):
         collectors_tab(app, "off")
-        if scenes.is_checked("off_1", assignment_box(record("off_1"))):  # off already, if a shoot stopped before turning it on
+        if scenes.is_checked("off_1", assignment_box(record("off_1"))):
             click_in(app, assignment_box(record("off_1")))
             app.mouse("FloatingWindow", *middle(record("off_1")["save_btn"][0]))
             modal(app, "Confirm Disable")

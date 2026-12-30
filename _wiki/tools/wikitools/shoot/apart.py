@@ -81,7 +81,7 @@ def sections(file: Path) -> list[str]:
     return ["file", "source", *tags, *metas]
 
 
-def section(app: App, name: str, file: Path, shown: str, *, to_end: bool = False) -> None:
+def section_shot_by_clicks(app: App, name: str, file: Path, shown: str, *, to_end: bool = False) -> None:
     """The MetaViewer on `file`, every section but the one `shown` folded, so that it has room for all it holds, and with
     `to_end` its rows scrolled to the last: shots/<name>.png, whose record names its box "section"; then all unfolded,
     as they were. By clicks alone, so inside only(); where helper() runs, see sources.section_shot."""
@@ -110,13 +110,13 @@ def section(app: App, name: str, file: Path, shown: str, *, to_end: bool = False
 
 
 def section_still(name: str, shot: str) -> None:
-    """The section of section()'s shot alone."""
+    """The section of section_shot_by_clicks()'s shot alone."""
     part, _ = around(load(shot), record(shot)["section"])
     scene(name, part.width // 2 + 2 * G, part.height // 2 + 2 * G, [(part, G, G)])
 
 
 def collected_still(name: str, shot: str) -> None:
-    """The file in the FileViewer above the section of section()'s shot, which a plugin filled."""
+    """The file in the FileViewer above the section of section_shot_by_clicks()'s shot, which a plugin filled."""
     data, im = record(shot), load(shot)
     x, y, w, h = data["section"]
     part, _ = around(im, (x, y, w, h))

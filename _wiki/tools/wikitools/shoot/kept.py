@@ -1,5 +1,6 @@
-"""The shooting profile kept in files while shots change it: its plugin settings and its databases, put back after the shots, or
-by the next shoot when this one is killed (put_back_leftover)."""
+"""The shooting profile kept in files while shots change it: its plugin settings and its databases. They are put back after the
+shots (plugins_switched), only when the shots fail (plugins_restored_on_failure), or by the next shoot when this one is killed
+(put_back_leftover)."""
 
 import json
 import shutil
@@ -39,7 +40,7 @@ def plugins_switched(app: App, switched: dict[str, bool]) -> Iterator[None]:
 
 
 @contextmanager
-def plugins_kept(app: App) -> Iterator[None]:
+def plugins_restored_on_failure(app: App) -> Iterator[None]:
     """Shots that change the plugin settings in the Plugin Manager and set them back at their end. If they stop half way, the
     profile is put back while Wafer is stopped, and Wafer started again: later shots and runs see the plugins as before."""
     scenes.shut_window(app, "Plugin Manager", "setting.plugin_manager")
@@ -55,7 +56,7 @@ def plugins_kept(app: App) -> Iterator[None]:
         put_back()
         app.start(app.scale)
         raise
-    forget()
+    discard()
 
 
 def ini() -> Path:
@@ -98,10 +99,10 @@ def put_back() -> None:
         shutil.copy2(kept_ini, ini())
     else:
         ini().unlink(missing_ok=True)
-    forget()
+    discard()
 
 
-def forget() -> None:
+def discard() -> None:
     shutil.rmtree(PARTIAL, ignore_errors=True)
     KEPT.rename(PARTIAL)
     shutil.rmtree(PARTIAL)

@@ -202,7 +202,7 @@ def helper(app: App, **modules: str) -> Iterator[None]:
 
 def section_shot(app: App, name: str, file: Path, title: str) -> None:
     """shots/<name>.png: the window (META_LAYOUT) with `file` in it and only the section `title` of the MetaViewer unfolded.
-    Inside helper(), whose command folds the sections; without it, see apart.section."""
+    Inside helper(), whose command folds the sections; without it, see apart.section_shot_by_clicks."""
     app.open(file, wait=4)
     app.idle()
     app.go("shoot.only_section", title=title)

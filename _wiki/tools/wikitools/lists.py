@@ -52,6 +52,7 @@ SCOPE_PANELS = {
 # ones need no panel.
 INSTANCE_PANELS = {**SCOPE_PANELS, "FileViewerController": "FileViewer"}
 WINDOW_INSTANCES = ("MainWindow",)
+NO_OWN_PANEL = ""  # the place of a command nothing ties to one panel, listed under SHARED_PANELS
 SHARED_PANELS = ("3 つのパネルで共通", "Shared by three panels")
 # The labels of the app's Panel menu -> the names (ja, en) of their folders of the contents.
 PANEL_FOLDERS = {"Core": ("標準パネル", "Core"), "Builtin": ("ビルトインパネル", "Builtin"), "Plugin": ("プラグインパネル", "Plugin")}
@@ -397,8 +398,8 @@ def command_pages(lists: AppLists) -> dict[str, CommandPage]:
 
 
 def command_place(entry: dict) -> str:
-    """The panel (its name in the app) a command works in, from its target widgets and the instances it requires; "" when
-    nothing ties it to one (SHARED_PANELS). A need lists.INSTANCE_PANELS does not know, or needs of two panels, stop the build."""
+    """The panel (its name in the app) a command works in, from its target widgets and the instances it requires, or
+    NO_OWN_PANEL. A need lists.INSTANCE_PANELS does not know, or needs of two panels, stop the build."""
     needs = [*entry["widgets"], *entry["requires"]]
     unknown = [need for need in needs if need not in INSTANCE_PANELS and need not in WINDOW_INSTANCES]
     if unknown:
@@ -406,17 +407,17 @@ def command_place(entry: dict) -> str:
     places = list(dict.fromkeys(INSTANCE_PANELS[need] for need in needs if need in INSTANCE_PANELS))
     if len(places) > 1:
         raise WikiError(f"{LISTS_FILE}: {entry['id']} needs the panels {', '.join(places)}; the wiki lists a command under one")
-    return places[0] if places else ""
+    return places[0] if places else NO_OWN_PANEL
 
 
 def places(lists: AppLists, ids: Iterable[str], panels: list[dict]) -> list[tuple[str, list[str]]]:
-    """The commands `ids` by the panel they work in (command_place): those tied to none ("") first, then the panels in
+    """The commands `ids` by the panel they work in (command_place): NO_OWN_PANEL first, then the panels in
     the order of the contents."""
     entries = {entry["id"]: entry for entry in lists.commands}
     found: dict[str, list[str]] = {}
     for command_id in ids:
         found.setdefault(command_place(entries[command_id]), []).append(command_id)
-    order = ["", *(p["app"] for p in panels)]
+    order = [NO_OWN_PANEL, *(p["app"] for p in panels)]
     unknown = [place for place in found if place not in order]
     if unknown:
         raise WikiError(f"{PANELS_FILE}: there is no panel {unknown[0]}, which {found[unknown[0]][0]} works in")

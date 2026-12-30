@@ -15,6 +15,12 @@ def _isolate_widget(monkeypatch):
     )
 
 
+def _load(detail_widget, db_name):
+    from wafer.builtins.database_manager.widget import setting_db_path
+
+    detail_widget.load(db_name, SettingDB(setting_db_path(db_name)).get_all_folder_settings())
+
+
 class TestDatabaseManagerWidget:
     def test_db_list_populated(self, qtbot, tmp_path, monkeypatch):
         names = ["alpha", "beta", "gamma"]
@@ -297,6 +303,42 @@ class TestDatabaseManagerWidget:
 
         assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep", "del_me"]
 
+    def test_a_database_deleted_here_and_made_again_elsewhere_is_listed(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
+        dlg.show()
+        dlg._delete_database()
+        dlg.hide()
+        dlg.show()
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep"]  # its file is still being deleted
+
+        (tmp_path / "del_me.db").unlink()
+        dlg.hide()
+        dlg.show()
+        SettingDB(str(tmp_path / "del_me.db")).add_parent_folder("/src/again")
+        dlg.hide()
+        dlg.show()
+
+        assert [dlg._db_list.item(i).text() for i in range(dlg._db_list.count())] == ["keep", "del_me"]
+
+    def test_selecting_a_database_deleted_elsewhere_drops_it(self, qtbot, tmp_path, monkeypatch):
+        dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock(), row=0)
+        dlg.show()
+        warnings = []
+        monkeypatch.setattr("wafer.builtins.database_manager.widget.Notifier.warning", lambda text, detail="", **kw: warnings.append((text, detail)))
+        sources = dlg._detail_widget._source_list
+        dlg._detail_widget._add_unique_item(sources, "/src/more")
+        (tmp_path / "del_me.db").unlink()
+
+        dlg._db_list.setCurrentRow(1)
+        qtbot.waitUntil(lambda: dlg._db_list.count() == 1)
+
+        assert not (tmp_path / "del_me.db").exists()
+        assert warnings == [("Database no longer exists", "del_me")]
+        assert dlg._db_list.currentItem().text() == "keep"
+        assert dlg._detail_stack.currentWidget() is dlg._detail_widget
+        assert "/src/more" in [sources.item(i).text() for i in range(sources.count())]
+        assert dlg.has_changes()
+
     def test_shown_again_it_reads_what_changed_elsewhere(self, qtbot, tmp_path, monkeypatch):
         dlg = self._deletable_widget(qtbot, tmp_path, monkeypatch, MagicMock())
         dlg.show()
@@ -423,7 +465,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_source()
         assert widget._source_list.count() == 1
@@ -443,7 +485,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_source()
         widget._add_source()
@@ -463,7 +505,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._source_list.count() == 1
         widget._source_list.setCurrentRow(0)
@@ -490,7 +532,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._source_list.item(0)
         widget._edit_source(item)
@@ -517,7 +559,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._source_list.item(0)
         widget._edit_source(item)
@@ -536,7 +578,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_ignore()
         assert widget._ignore_list.count() == 1
@@ -556,7 +598,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._ignore_list.count() == 1
         widget._ignore_list.setCurrentRow(0)
@@ -583,7 +625,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_list.item(0)
         widget._edit_ignore(item)
@@ -603,7 +645,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         widget._add_ignore_pattern()
         assert widget._ignore_pattern_list.count() == 1
@@ -626,7 +668,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_pattern_list.item(0)
         widget._edit_ignore_pattern(item)
@@ -650,7 +692,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         item = widget._ignore_pattern_list.item(0)
         widget._edit_ignore_pattern(item)
@@ -669,7 +711,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         assert widget._ignore_pattern_list.count() == 1
         widget._ignore_pattern_list.setCurrentRow(0)
@@ -693,7 +735,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         initial = {"test": ([src], [ign], [])}
         assert not widget.has_changes(initial)
@@ -716,7 +758,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
         initial = {"test": ([src], [], [])}
@@ -740,7 +782,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
         changed = widget.commit({})
@@ -761,7 +803,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
 
         initial = {"test": ([src], [], [])}
         changed = widget.commit(initial)
@@ -786,14 +828,14 @@ class TestDatabaseDetailWidget:
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
 
-        widget.load("db_a")
+        _load(widget, "db_a")
         widget._add_source()
         assert widget._source_list.count() == 1
 
-        widget.load("db_b")
+        _load(widget, "db_b")
         assert widget._source_list.count() == 0
 
-        widget.load("db_a")
+        _load(widget, "db_a")
         assert widget._source_list.count() == 1
 
     def test_reset_restores_buffers(self, qtbot, tmp_path, monkeypatch):
@@ -812,7 +854,7 @@ class TestDatabaseDetailWidget:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         widget._add_source()
 
         initial = {"test": ([], [], [])}
@@ -974,7 +1016,7 @@ class TestDatabaseDetailBulkOperations:
 
         widget = _DatabaseDetailWidget()
         qtbot.addWidget(widget)
-        widget.load("test")
+        _load(widget, "test")
         return widget
 
     def test_multi_select_remove_source(self, qtbot, tmp_path, monkeypatch):

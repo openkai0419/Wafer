@@ -808,7 +808,7 @@ def collecting_app(monkeypatch, bars):
     monkeypatch.setattr(folders.time, "sleep", lambda s: None)
     monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
     looks = iter(bars)
-    app = SimpleNamespace(taken=set(), done=[], at_scale=lambda scale: None, size=lambda w, h: None, layout=lambda tree, dormant: None)
+    app = SimpleNamespace(taken=set(), done=[], at_scale=lambda scale: None, size=lambda w, h: None, layout=lambda tree, grid, height, dormant: None)
     app.go = lambda command: app.done.append(command)
     app.op = lambda op, **k: {"title": "Recollect All"} if op == "modal_state" else app.done.append(k["text"])
     app.shot = lambda name, settle: app.done.append((name, app.bar))

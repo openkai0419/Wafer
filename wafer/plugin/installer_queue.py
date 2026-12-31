@@ -61,20 +61,6 @@ def enqueue(extensions_dir: str, name: str, plugin_dir: str) -> None:
             AppLogger.info(f"[InstallerQueue] Enqueued: {name}")
 
 
-def dequeue(extensions_dir: str, name: str) -> bool:
-    with _lock(extensions_dir):
-        entries = _read(extensions_dir)
-        new_entries = [e for e in entries if e.name != name]
-        if len(new_entries) == len(entries):
-            return False
-        if new_entries:
-            _write(extensions_dir, new_entries)
-        else:
-            _clear_unlocked(extensions_dir)
-        AppLogger.info(f"[InstallerQueue] Dequeued: {name}")
-        return True
-
-
 def read_queue(extensions_dir: str) -> list[QueueEntry]:
     return _read(extensions_dir)
 

@@ -47,6 +47,7 @@ class CollectorsTab(QtWidgets.QWidget):
         self._parser_names: list[str] = list(parser_names)
         self._heavy_collectors: dict[str, str] = heavy_collectors or {}
         self._titles: dict[str, str] = titles or {}
+        self._unloaded_requirements: dict[str, dict[str, list[str]]] = {}
         self._db_names: list[str] = []
         self._default_checks: dict[str, QtWidgets.QCheckBox] = {}
         self._matrix: dict[tuple[str, str], QtWidgets.QCheckBox] = {}
@@ -237,7 +238,7 @@ class CollectorsTab(QtWidgets.QWidget):
             return
         from ...plugin.parser.handler import parser_resolver
 
-        required = parser_resolver.required_collectors(name)
+        required = self._unloaded_requirements.get(name) or parser_resolver.required_collectors(name)
         if not required:
             return
         if any((collector, db) in self._matrix and self._matrix[(collector, db)].isChecked() for collector in required):
@@ -277,7 +278,14 @@ class CollectorsTab(QtWidgets.QWidget):
             if w:
                 w.deleteLater()
 
-    def refresh(self, collector_names: list[str], parser_names: list[str], heavy_collectors: dict[str, str] | None = None, titles: dict[str, str] | None = None):
+    def refresh(
+        self,
+        collector_names: list[str],
+        parser_names: list[str],
+        heavy_collectors: dict[str, str] | None = None,
+        titles: dict[str, str] | None = None,
+        unloaded_requirements: dict[str, dict[str, list[str]]] | None = None,
+    ):
         shown = set(self._all_names)
         ui_state = self.get_per_db_collectors()
         ui_defaults = set(self.get_default_collectors())
@@ -288,6 +296,7 @@ class CollectorsTab(QtWidgets.QWidget):
             self._heavy_collectors = heavy_collectors
         if titles is not None:
             self._titles = titles
+        self._unloaded_requirements = unloaded_requirements or {}
         self._load_initial_state()
         self._build_ui()
 

@@ -106,6 +106,7 @@ class TestExtractLiteralHints:
 
     def test_invalid_pattern(self):
         assert _extract_literal_hints("[invalid") == []
+        assert _extract_literal_hints("a{99999999999}") == []
 
     def test_complex_real_world(self):
         hints = _extract_literal_hints(r"IMG_\d{4}\.jpg$")
@@ -178,9 +179,10 @@ class TestBuildFileQuery:
         assert RegexFilter.build_file_query({"pattern": "", "keys": ["path"]}, lambda p: p) == (None, [])
         assert RegexFilter.build_file_condition({"pattern": "", "keys": ["path"]}, lambda p: p) == (None, [])
 
-    def test_invalid_regex_returns_none(self, tmp_path):
-        assert RegexFilter.build_file_query({"pattern": "[invalid", "keys": ["path"]}, lambda p: p) == (None, [])
-        assert RegexFilter.build_file_condition({"pattern": "[invalid", "keys": ["path"]}, lambda p: p) == (None, [])
+    @pytest.mark.parametrize("pattern", ["[invalid", "a{99999999999}"])
+    def test_invalid_regex_returns_none(self, tmp_path, pattern):
+        assert RegexFilter.build_file_query({"pattern": pattern, "keys": ["path"]}, lambda p: p) == (None, [])
+        assert RegexFilter.build_file_condition({"pattern": pattern, "keys": ["path"]}, lambda p: p) == (None, [])
 
     def test_no_keys_with_require_keys_matches_nothing(self, tmp_path):
         db = _setup_db(tmp_path, files=["c:/test.jpg"])

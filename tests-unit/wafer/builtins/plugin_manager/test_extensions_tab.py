@@ -22,14 +22,6 @@ def _drain(dispatcher, rounds=3):
         QtCore.QCoreApplication.processEvents()
 
 
-class TestExtensionCardLogView:
-    def test_log_font_names_only_installed_families(self, qtbot, tmp_path, dispatcher):
-        card = _ExtensionCard("ext_log", str(tmp_path), dispatcher, md_files=[])
-        qtbot.addWidget(card)
-        families = re.search(r"font-family:\s*([^;]+);", card._log_view.styleSheet()).group(1).split(",")
-        assert all(QtGui.QFontDatabase.hasFamily(name.strip()) for name in families)
-
-
 class TestExtensionCardMdFiles:
     def test_toggle_md_shows_and_hides(self, qtbot, tmp_path, dispatcher):
         folder = tmp_path / "ext_toggle"
@@ -151,7 +143,8 @@ class TestExtensionCardWikiButtons:
     def test_the_card_and_each_plugin_open_their_place_on_the_wiki(self, qtbot, tmp_path, dispatcher, monkeypatch):
         opened = []
         monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toString())))
-        for button in self.card(qtbot, tmp_path, dispatcher, "video").findChildren(_WikiButton):
+        card = self.card(qtbot, tmp_path, dispatcher, "video")
+        for button in card.findChildren(_WikiButton):
             button.click()
         page = "https://openkai0419.github.io/Wafer/extension-video.html"
         assert sorted(opened) == [page, f"{page}#grid-clip", f"{page}#viewer-clip"]

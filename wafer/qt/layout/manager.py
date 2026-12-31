@@ -142,6 +142,7 @@ class LayoutManager(QtCore.QObject):
                 return
             entry.last_floating = capture_floating_state(entry.floating_window or entry.dock_widget)
             self._cleanup_entry(entry)
+            self._tree.root = remove_panel(self._tree.root, name)
             self._tree.floating.pop(name, None)
             return
 

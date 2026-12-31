@@ -10,13 +10,13 @@ MP4, MKV, WebM, AVI, MOV, WMV, FLV, TS, M4V, MPG, MPEG, MP3, FLAC, WAV, OGG, M4A
 - **Metadata Panel** — Key-value display alongside other metadata extensions
 
 ### Notes
-The ffmpeg binary is downloaded automatically on first launch.
+The ffmpeg binary is downloaded when the extension is installed.
 
 ### License
 
 The Python source in this directory is licensed under **LGPL-2.1-or-later** (see the project root `LICENSE`).
 
-This extension downloads and invokes **FFmpeg / ffprobe** binaries at first launch. The binaries are **not** redistributed in this repository (`lib/` is gitignored).
+This extension downloads and invokes **FFmpeg / ffprobe** binaries when the extension is installed. The binaries are **not** redistributed in this repository (`lib/` is gitignored).
 
 | Component | Source | License |
 |---|---|---|

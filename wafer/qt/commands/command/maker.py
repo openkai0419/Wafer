@@ -183,14 +183,11 @@ class MenuMaker:
         canon = hub.get_path_by_command_id(s)
         if canon:
             return [MenuMaker._item_to_resolved(hub, s)]
-        prefs = hub.find_folder_prefixes(s)
+        prefs = [s] if hub.has_folder(s) else hub.find_folder_prefixes(s)
         if len(prefs) > 1:
             raise ValueError(f"Ambiguous folder: {s}")
         if len(prefs) == 1:
             names = hub.collect_items_by_folder(prefs[0], rebase_to=s, include_hidden=include_hidden)
-            return [MenuMaker._item_to_resolved(hub, n) for n in names]
-        if hub.has_folder(s):
-            names = hub.collect_items_by_folder(s, rebase_to=s, include_hidden=include_hidden)
             return [MenuMaker._item_to_resolved(hub, n) for n in names]
         return [PlanItem(token=s, kind="unfound", command_id=s, canonical_path="")]
 
@@ -250,13 +247,12 @@ class MenuMaker:
                 raise ValueError(f"Unknown folder: {s}")
             names = self._hub.collect_items_by_folder(s, rebase_to=s, include_hidden=self._include_hidden)
         else:
-            prefs = self._hub.find_folder_prefixes(s)
-            if not self._hub.has_folder(s) and not prefs:
+            prefs = [s] if self._hub.has_folder(s) else self._hub.find_folder_prefixes(s)
+            if not prefs:
                 raise ValueError(f"Unknown folder: {s}")
             if len(prefs) > 1:
                 raise ValueError(f"Ambiguous folder: {s}")
-            pref = prefs[0] if prefs else s
-            names = self._hub.collect_items_by_folder(pref, rebase_to=s, include_hidden=self._include_hidden)
+            names = self._hub.collect_items_by_folder(prefs[0], rebase_to=s, include_hidden=self._include_hidden)
         if not names:
             raise ValueError(f"No items under folder: {s}")
         return [self._flatten_for_use(n, s) for n in names]

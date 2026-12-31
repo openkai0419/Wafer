@@ -38,9 +38,6 @@ class CardStatus(Enum):
     NO_DEPS = "no_deps"
     NOT_INSTALLED = "not_installed"
     NEEDS_SETUP = "needs_setup"
-    INSTALLING = "installing"
-    POST_INSTALLING = "post_installing"
-    CANCELLING = "cancelling"
     INSTALLED = "installed"
     FAILED = "failed"
     RESTART_REQUIRED = "restart_required"
@@ -50,9 +47,6 @@ _CARD_STATUS_CONFIG: dict[CardStatus, tuple[str, str, bool]] = {
     CardStatus.NO_DEPS: ("No Dependencies", "no_deps", False),
     CardStatus.NOT_INSTALLED: ("Install", "install", True),
     CardStatus.NEEDS_SETUP: ("Setup", "setup", True),
-    CardStatus.INSTALLING: ("Installing\u2026", "installing", False),
-    CardStatus.POST_INSTALLING: ("Setting up\u2026", "installing", False),
-    CardStatus.CANCELLING: ("Cancelling\u2026", "cancelling", False),
     CardStatus.INSTALLED: ("Installed", "installed", False),
     CardStatus.FAILED: ("Retry", "failed", True),
     CardStatus.RESTART_REQUIRED: ("Restart Required", "deferred", False),
@@ -196,38 +190,6 @@ class _ExtensionCard(QtWidgets.QFrame):
         self._status_btn.setCursor(QtCore.Qt.PointingHandCursor)
         self._status_btn.clicked.connect(self._on_install_clicked)
 
-        self._install_cancel_btn = QtWidgets.QPushButton(t("Cancel"))
-        self._install_cancel_btn.setObjectName("install_cancel_btn")
-        self._install_cancel_btn.setAutoDefault(False)
-        self._install_cancel_btn.setFixedHeight(dpix(24))
-        self._install_cancel_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self._install_cancel_btn.clicked.connect(self._on_cancel_clicked)
-        self._install_cancel_btn.hide()
-
-        self._progress = QtWidgets.QProgressBar()
-        self._progress.setRange(0, 0)
-        self._progress.setFixedHeight(dpix(4))
-        self._progress.setTextVisible(False)
-        self._progress.hide()
-
-        self._detail_label = QtWidgets.QLabel()
-        self._detail_label.setStyleSheet(f"color: {palette.text_tertiary}; font-size: {dpix(11)}px;")
-        self._detail_label.hide()
-
-        self._log_toggle = QtWidgets.QLabel(f"\u25b6 {t('Show Log')}")
-        self._log_toggle.setCursor(QtCore.Qt.PointingHandCursor)
-        accent = palette.accent
-        self._log_toggle.setStyleSheet(f"color: {accent}; font-size: {dpix(11)}px; padding: {dpix(1)}px 0;")
-        self._log_toggle.mousePressEvent = lambda _: self._toggle_log()
-        self._log_toggle.hide()
-
-        self._log_view = QtWidgets.QPlainTextEdit()
-        self._log_view.setReadOnly(True)
-        self._log_view.setMaximumHeight(dpix(200))
-        self._log_view.setStyleSheet(f"font-family: Consolas; font-size: {dpix(11)}px;")
-        self._log_view.hide()
-        self._log_expanded = False
-
         header = QtWidgets.QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(dpix(3))
@@ -248,7 +210,6 @@ class _ExtensionCard(QtWidgets.QFrame):
         if wiki_url := extension_wiki_url(folder_name):
             header.addWidget(_WikiButton(wiki_url), 0, QtCore.Qt.AlignVCenter)
         header.addStretch()
-        header.addWidget(self._install_cancel_btn)
         header.addWidget(self._status_btn)
 
         layout = QtWidgets.QVBoxLayout(self)
@@ -260,14 +221,11 @@ class _ExtensionCard(QtWidgets.QFrame):
         title_block.addLayout(header)
         title_block.addWidget(self._summary_label)
         layout.addLayout(title_block)
-        layout.addWidget(self._progress)
-        layout.addWidget(self._detail_label)
-        layout.addWidget(self._log_toggle)
-        layout.addWidget(self._log_view)
         layout.addLayout(self._plugin_area)
 
         self._md_entries: list[tuple[QtWidgets.QLabel, MarkdownBrowser, str, bool]] = []
         if md_files:
+            accent = palette.accent
             for md_name in md_files:
                 md_path = os.path.join(folder_path, md_name)
                 toggle = QtWidgets.QLabel(f"\u25b6 {md_name}")
@@ -283,7 +241,6 @@ class _ExtensionCard(QtWidgets.QFrame):
                 layout.addWidget(browser)
 
         self._install_callback = None
-        self._cancel_callback = None
         self._checkbox_changed_callback = None
 
     @staticmethod
@@ -298,9 +255,6 @@ class _ExtensionCard(QtWidgets.QFrame):
 
     def set_install_callback(self, cb):
         self._install_callback = cb
-
-    def set_cancel_callback(self, cb):
-        self._cancel_callback = cb
 
     def set_checkbox_changed_callback(self, cb):
         self._checkbox_changed_callback = cb
@@ -322,53 +276,8 @@ class _ExtensionCard(QtWidgets.QFrame):
             elif restart_scope == RestartScope.TRAY:
                 text = t("Background Restart Required")
         self._apply_status(text, cfg[1], cfg[2])
-        installing = status in (CardStatus.INSTALLING, CardStatus.POST_INSTALLING)
-        cancelling = status == CardStatus.CANCELLING
-        if installing or cancelling:
-            self._progress.show()
-            self._detail_label.show()
-            self._log_toggle.show()
-        else:
-            self._progress.hide()
-            self._detail_label.hide()
-            if not self._log_view.document().isEmpty():
-                self._log_toggle.show()
-            else:
-                self._log_toggle.hide()
-                self._log_view.hide()
-        if installing:
-            self._install_cancel_btn.setEnabled(True)
-            self._install_cancel_btn.setText(t("Cancel"))
-            self._install_cancel_btn.show()
-        elif cancelling:
-            self._install_cancel_btn.setEnabled(False)
-            self._install_cancel_btn.setText(t("Cancelling\u2026"))
-            self._install_cancel_btn.show()
-        else:
-            self._install_cancel_btn.hide()
         if status == CardStatus.NOT_INSTALLED:
             self._clear_plugin_area()
-
-    def set_phase(self, text: str):
-        self._detail_label.setText(text)
-
-    def append_log(self, line: str):
-        self._log_view.appendPlainText(line)
-        if self._log_expanded:
-            sb = self._log_view.verticalScrollBar()
-            sb.setValue(sb.maximum())
-
-    def _toggle_log(self):
-        if self._log_view.isVisible():
-            self._log_view.hide()
-            self._log_expanded = False
-            self._log_toggle.setText(f"\u25b6 {t('Show Log')}")
-        else:
-            self._log_view.show()
-            self._log_expanded = True
-            self._log_toggle.setText(f"\u25bc {t('Hide Log')}")
-            sb = self._log_view.verticalScrollBar()
-            sb.setValue(sb.maximum())
 
     def set_plugins(
         self,
@@ -452,10 +361,6 @@ class _ExtensionCard(QtWidgets.QFrame):
         if self._install_callback:
             self._install_callback(self)
 
-    def _on_cancel_clicked(self):
-        if self._cancel_callback:
-            self._cancel_callback(self)
-
     def _on_checkbox_changed(self):
         if self._checkbox_changed_callback:
             self._checkbox_changed_callback()
@@ -463,6 +368,7 @@ class _ExtensionCard(QtWidgets.QFrame):
 
 class ExtensionsTab(QtWidgets.QWidget):
     enabled_changed = QtCore.Signal()
+    install_queued = QtCore.Signal()
 
     def __init__(
         self,
@@ -562,7 +468,6 @@ class ExtensionsTab(QtWidgets.QWidget):
                 self._cards_layout.insertWidget(self._cards_layout.count() - 1, sep)
             card = _ExtensionCard(name, folder, self._dispatcher, md_files, summary)
             card.set_install_callback(self._install_extension)
-            card.set_cancel_callback(self._cancel_extension)
             card.set_checkbox_changed_callback(self._on_plugin_toggled)
             self._cards[name] = card
             self._cards_layout.insertWidget(self._cards_layout.count() - 1, card)
@@ -617,20 +522,9 @@ class ExtensionsTab(QtWidgets.QWidget):
         installer_queue.enqueue(get_plugin_dir(), card.folder_name, card.folder_path)
         failed_installs.clear(get_plugin_dir(), [card.folder_name])
         card.set_status(CardStatus.RESTART_REQUIRED, RestartScope.ALL)
+        card._status_btn.setToolTip("")
         self.enabled_changed.emit()
-
-    def _cancel_extension(self, card: _ExtensionCard):
-        if installer_queue.dequeue(get_plugin_dir(), card.folder_name):
-            failed_installs.clear(get_plugin_dir(), [card.folder_name])
-            state = resolve_install_state(card.folder_path)
-            state_to_card = {
-                InstallState.NO_DEPS: CardStatus.NO_DEPS,
-                InstallState.NOT_INSTALLED: CardStatus.NOT_INSTALLED,
-                InstallState.NEEDS_POST_INSTALL: CardStatus.NEEDS_SETUP,
-                InstallState.INSTALLED: CardStatus.INSTALLED,
-            }
-            card.set_status(state_to_card.get(state, CardStatus.NOT_INSTALLED))
-            self.enabled_changed.emit()
+        self.install_queued.emit()
 
     def _on_plugin_toggled(self):
         self.enabled_changed.emit()

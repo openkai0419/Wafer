@@ -702,6 +702,20 @@ class TestToggleFloating:
             _process()
             assert mgr.is_panel_visible("dyn")
 
+    def test_a_panel_floated_in_edit_mode_shows_again_at_the_first_toggle(self, layout_env):
+        mgr, win, panels = layout_env
+        mgr.set_mode(MODE_EDIT)
+        dock_of(mgr, "viewer").setFloating(True)
+        _process()
+
+        mgr.toggle_panel("viewer")
+        _process()
+        assert "viewer" in mgr.dormant_panels()
+
+        mgr.toggle_panel("viewer")
+        _process()
+        assert mgr.is_panel_visible("viewer")
+
 
 class TestToggleDormant:
     def test_toggle_restores_dormant_as_floating(self, layout_env):

@@ -229,7 +229,7 @@ class WD14SettingsWidget(CollectorPreviewWidget):
         bl_layout.addWidget(self._chip_container)
         self._rebuild_chips()
         hint = QtWidgets.QLabel(t("Click tags in Raw preview to toggle"))
-        hint.setStyleSheet("color: palette(mid);")
+        hint.setStyleSheet(f"color: {muted};")
         bl_layout.addWidget(hint)
         clear_btn = QtWidgets.QPushButton(t("Clear All"))
         clear_btn.clicked.connect(self._clear_blacklist)
@@ -531,6 +531,8 @@ class WD14SettingsWidget(CollectorPreviewWidget):
 
         if do_delete:
             action = "saved + delete & recollect" if do_recollect else "saved + delete"
+        elif do_recollect:
+            action = "saved + recollect"
         else:
             action = "saved"
         Notifier.info(f"WD14 settings {action}")

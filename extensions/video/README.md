@@ -11,13 +11,13 @@ MP4, MKV, WebM, AVI, MOV, WMV, FLV, M4V, TS, MPG, MPEG
 - **State Persistence** — Remembers volume, speed, fit mode and other settings
 
 ### Notes
-Requires mpv. The library is downloaded automatically on first launch.
+Requires mpv. The library is downloaded when the extension is installed.
 
 ### License
 
 The Python source in this directory is licensed under **LGPL-2.1-or-later** (see the project root `LICENSE`).
 
-This extension downloads `libmpv-2.dll` at first launch and links to it via `ctypes` through the `python-mpv` binding. The DLL is **not** redistributed in this repository (`lib/` is gitignored).
+This extension downloads `libmpv-2.dll` when the extension is installed and links to it via `ctypes` through the `python-mpv` binding. The DLL is **not** redistributed in this repository (`lib/` is gitignored).
 
 | Component | Source | License |
 |---|---|---|

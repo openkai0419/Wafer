@@ -30,6 +30,23 @@ def _register_dummy_menu():
     hub.register_paths(_Dummy, cmd_paths, items)
 
 
+def test_a_top_level_folder_wins_over_a_submenu_of_the_same_name():
+    class _Top:
+        pass
+
+    class _Nested:
+        pass
+
+    hub = MenuHub.instance()
+    hub.register_paths(_Top, {"t.top": "TwinName/t.top"}, ["TwinName/t.top"])
+    hub.register_paths(_Nested, {"t.nested": "TwinHost/TwinName/t.nested"}, ["TwinHost/TwinName/t.nested"])
+    maker = MenuMaker()
+
+    assert plan_tokens(maker.menu(["TwinName"])) == ["TwinName/t.top"]
+    assert maker.folder_items("TwinName") == ["t.top"]
+    assert {"TwinName/t.top", "TwinHost/TwinName/t.nested"} <= set(plan_tokens(maker.all_roots()))
+
+
 def test_menuplan_insert_by_id_applies_to_each_occurrence():
     _register_dummy_menu()
     maker = MenuMaker()

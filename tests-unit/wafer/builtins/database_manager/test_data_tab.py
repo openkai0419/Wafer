@@ -151,6 +151,37 @@ class TestApplyRows:
         assert tab._collector_table.table.cellWidget(0, 5) is None
 
 
+class TestBuildRows:
+    """`exif` is a collector the app has; `gone` left its data behind when its extension was removed."""
+
+    @staticmethod
+    def _statuses(tmp_path, enabled):
+        from wafer.builtins.database_manager.data_tab import _build_rows
+        from wafer.core.db.setting_db import SettingDB
+        from wafer.qt.common.dispatcher import CancelToken
+
+        setting_db = str(tmp_path / "setting.db")
+        if enabled is not None:
+            SettingDB(setting_db).set_enabled_collectors(enabled)
+        with (
+            patch(f"{MODULE}.setting_db_path", return_value=setting_db),
+            patch(f"{MODULE}.data_db_path", return_value=""),
+            patch(f"{MODULE}._query_prefix_summary", return_value=[("exif", 10, 0), ("gone", 5, 0)]),
+            patch(f"{MODULE}._resolve_plugin_info", side_effect=lambda prefix: ("Collector", prefix) if prefix == "exif" else ("", "")),
+            patch("wafer.plugin.settings.PluginSettings.resolve_default_collectors", return_value=["exif"]),
+        ):
+            return {row[1]: row[5] for row in _build_rows(["db1"], CancelToken())}
+
+    def test_a_database_without_its_own_choice_uses_the_defaults(self, tmp_path):
+        assert self._statuses(tmp_path, None)["exif"] == "Active"
+
+    def test_a_database_with_everything_off_stays_off(self, tmp_path):
+        assert self._statuses(tmp_path, [])["exif"] == "Disabled"
+
+    def test_data_of_a_removed_plugin_has_no_status(self, tmp_path):
+        assert self._statuses(tmp_path, ["exif", "gone"]) == {"exif": "Active", "gone": ""}
+
+
 class TestShowHideEvent:
     def test_loads_only_when_first_shown(self, qtbot, sync_dispatcher):
         with (

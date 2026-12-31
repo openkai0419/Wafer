@@ -65,6 +65,16 @@ class TestFilterTab:
         assert tab._filter_mode == MODE_WHITELIST
         assert tab._filter_keys == {"IFD0:Model", "File:FileType"}
 
+    @pytest.mark.parametrize("key", ["IFD0:Make", "Gone:Key"])
+    def test_only_changing_the_mode_allows_nothing_new(self, qtbot, monkeypatch, key):
+        """`Gone:Key` is blocked and no file has it any more."""
+        KeyFilter.set_keys("exif", MODE_BLACKLIST, [key])
+        tab = _make_tab(qtbot, monkeypatch)
+        tab._mode_combo.setCurrentIndex(1)
+        assert tab.blocked_delta() == (False, False)
+        tab._filter_keys.add(key)
+        assert tab.blocked_delta() == (False, True)
+
     def test_revert_restores_saved(self, qtbot, monkeypatch):
         tab = _make_tab(qtbot, monkeypatch)
         tab._filter_keys = {"IFD0:Make"}

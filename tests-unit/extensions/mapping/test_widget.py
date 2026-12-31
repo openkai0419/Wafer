@@ -189,6 +189,17 @@ def test_drill_down_and_back(mapping, qtbot):
     assert len(mapping.levels) == 1
 
 
+def test_going_back_after_a_grouping_change_groups_the_whole_again(mapping, qtbot):
+    root = mapping.current_result()
+    drill(mapping, qtbot, range(10))
+    drilled = mapping.current_result()
+    mapping.on_grouping_changed(mapping.db_name)
+    wait_for_new_result(qtbot, mapping, drilled)
+    mapping.drill_up()
+    qtbot.waitUntil(lambda: mapping.current_result() is not None and mapping.current_result() is not root, timeout=5000)
+    assert mapping.current_result().paths == root.paths
+
+
 def test_drill_down_needs_three(mapping):
     mapping.map_view.select_rows([0])
     mapping.drill_down()

@@ -142,7 +142,6 @@ class TestAppLogger:
             logger.debug.side_effect = RuntimeError("logging failed")
             debug_non_recursive("still safe")
 
-
     def test_uncaught_exception_notifies_then_exits(self):
         from wafer.core.logs import _create_exception_hook
 
@@ -180,7 +179,19 @@ class TestAppLogger:
             worker.join()
         assert returned == [True]
         assert notified == []
-        assert critical == ["Uncaught exception in thread pool-1"]
+        assert critical == ["Uncaught exception in thread pool-1\nMemoryError"]
+        assert AppLogger.problems[-1].text == critical[0]
+
+    def test_uncaught_exception_reaches_the_log_panel_of_other_processes(self, monkeypatch):
+        from wafer.core.logs import _create_threading_exception_hook
+
+        node = MagicMock()
+        monkeypatch.setattr(AppLogger, "_node", node)
+        monkeypatch.setattr(AppLogger, "_role", "indexer")
+        with patch("wafer.core.logs._logger"):
+            _create_threading_exception_hook()(MagicMock(exc_type=ValueError, exc_value=ValueError("boom"), exc_traceback=None))
+        sent = [call.args[1] for call in node.send.call_args_list]
+        assert sent and all(payload["level"] == "critical" and "ValueError: boom" in payload["text"] for payload in sent)
 
 
 class TestDbTag:

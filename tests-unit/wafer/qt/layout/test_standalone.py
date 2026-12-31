@@ -52,6 +52,21 @@ def test_visible_dialog_is_reused(qtbot):
     assert open_standalone(QtWidgets.QLabel, "Title", "standalone_reuse_test") is first
 
 
+@pytest.mark.parametrize("maximized", [False, True])
+def test_a_minimized_dialog_comes_back(qtbot, maximized):
+    dlg = open_standalone(QtWidgets.QLabel, "Title", "standalone_minimized_test").window()
+    qtbot.waitExposed(dlg)
+    if maximized:
+        dlg.showMaximized()
+    dlg.setWindowState(dlg.windowState() | QtCore.Qt.WindowMinimized)
+    assert dlg.isMinimized()
+
+    open_standalone(QtWidgets.QLabel, "Title", "standalone_minimized_test")
+
+    assert not dlg.isMinimized()
+    assert dlg.isMaximized() == maximized
+
+
 def test_geometry_is_saved_on_escape(qtbot):
     content = open_standalone(QtWidgets.QLabel, "Title", "standalone_geometry_test", size=(321, 234))
     dlg = content.window()

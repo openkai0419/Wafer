@@ -232,7 +232,7 @@ class TokenSetEncoder(BaseEncoder):
             pattern = self.options.get("pattern", "")
             try:
                 re.compile(pattern)
-            except re.error as e:
+            except (re.error, OverflowError) as e:
                 AppLogger.warning(f"[Mapping] Invalid separator regex {pattern!r}; using auto", exc=e)
                 pattern = ""
             if pattern:

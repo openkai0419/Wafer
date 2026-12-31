@@ -26,6 +26,26 @@ def test_level_choices_hide_debug_when_disabled(qtbot, monkeypatch):
     LogPanel._instance = None
 
 
+@pytest.mark.parametrize("change", [lambda p: p._clear(), lambda p: p._level_combo.setCurrentText("WARNING"), lambda p: p._db_combo.setCurrentText("db1")])
+def test_auto_scroll_stays_off_when_the_shown_lines_change(panel, change):
+    panel.resize(400, 200)
+    panel.show()
+    for i in range(200):
+        panel.append_log("warning" if i % 2 else "info", f"line {i}", src="viewer-1", db="db1" if i % 3 else "db2")
+    bar = panel._all_tab.verticalScrollBar()
+    bar.setValue(bar.maximum() // 2)
+    assert not panel._auto_scroll.isChecked()
+
+    change(panel)
+
+    assert not panel._auto_scroll.isChecked()
+    for i in range(200):
+        panel.append_log("warning", f"more {i}", src="viewer-1", db="db1")
+    bar.setValue(bar.maximum() // 2)
+    bar.setValue(bar.maximum())
+    assert panel._auto_scroll.isChecked()
+
+
 class TestLogPanel:
     def test_all_tab_receives_entries(self, panel):
         panel.append_log("info", "hello", src="viewer-1")

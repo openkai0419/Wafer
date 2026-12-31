@@ -98,6 +98,6 @@ Wafer が再起動し、新しい順番になります。
 
 ※ データベースで使うプラグインのチェックを外したときは、先に **Confirm Disable** の画面が表示されます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
-※ **Save** のあと、再起動するまで、Plugin Manager Panel のいちばん下に、**Viewer Restart Required** など、**Restart Required** の付いた文字が表示されます。
+※ **Save** や **Install** をクリックしたあと、再起動するまで、Plugin Manager Panel のいちばん下に、**Viewer Restart Required** など、**Restart Required** の付いた文字が表示されます。
 
 ※ **Save** の前に **Revert** をクリックすると、チェックと順番の変更が取り消されます。

@@ -15,7 +15,7 @@ _REPEATS = (sre.MAX_REPEAT, sre.MIN_REPEAT, sre.POSSESSIVE_REPEAT)
 def _extract_literal_hints(pattern):
     try:
         parsed = re_parser.parse(pattern)
-    except re.error:
+    except (re.error, OverflowError):
         return []
     runs: list[str] = []
     current: list[str] = []
@@ -96,7 +96,7 @@ class RegexFilter(BaseFilterPlugin):
             pattern = f"(?i){pattern}"
         try:
             compiled = compiled_regex(pattern)
-        except re.error:
+        except (re.error, OverflowError):
             return None
         if compiled.flags & re.IGNORECASE:
             hints = [h for h in hints if h.isascii()]

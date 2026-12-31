@@ -48,13 +48,6 @@ def test_remove_entries_holds_the_process_lock(ext_dir, monkeypatch):
     assert installer_queue.queued_names(ext_dir) == {"ext_b"}
 
 
-def test_dequeue_last_entry_clears_the_queue(ext_dir):
-    installer_queue.enqueue(ext_dir, "ext_a", "/ext/a")
-    assert installer_queue.dequeue(ext_dir, "ext_a")
-    assert not installer_queue.has_pending_queue(ext_dir)
-    assert not installer_queue.dequeue(ext_dir, "ext_a")
-
-
 def test_enqueue_adds_entry_without_profile(tmp_path):
     installer_queue.enqueue(str(tmp_path), "ext_a", str(tmp_path / "ext_a"))
     assert installer_queue.queued_names(str(tmp_path)) == {"ext_a"}

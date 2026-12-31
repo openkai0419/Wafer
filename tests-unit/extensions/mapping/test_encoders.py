@@ -106,7 +106,7 @@ def test_token_set_space_and_custom_separator():
     assert custom.fit_transform(values("a / b", "b / c")).shape[1] == 3
 
 
-@pytest.mark.parametrize("pattern", ["(", ""])
+@pytest.mark.parametrize("pattern", ["(", "", "a{99999999999}"])
 def test_token_set_invalid_or_empty_pattern_falls_back_to_auto(pattern):
     encoder = TokenSetEncoder({"separator": "custom", "pattern": pattern})
     assert encoder.fit_transform(values("a, b", "b, c")).shape[1] == 3

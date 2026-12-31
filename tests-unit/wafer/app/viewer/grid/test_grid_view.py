@@ -470,6 +470,13 @@ class TestWidgetCells:
         expected = [(0, self.PATH, widget_plugin)] if rerendered else []
         assert [(r[0], r[1], r[3]) for r in renders(grid)] == expected
 
+    def test_the_badges_stay_above_a_new_widget_cell(self, grid, widget_plugin):
+        show_paths(grid, [self.PATH], _square(200))
+        grid._promote_to_widget(0, widget_plugin.NAME)
+
+        stacked = [w for w in grid.viewport().children() if isinstance(w, QtWidgets.QWidget)]
+        assert stacked.index(grid._overlay) > stacked.index(grid._additional_widgets[0])
+
     def test_reload_renders_again_only_the_cells_showing_the_paths(self, grid, widget_plugin):
         paths = ["/cells/a.png", "/cells/b.png", self.PATH]
         show_paths(grid, paths, _rows(3))

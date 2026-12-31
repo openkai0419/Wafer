@@ -201,6 +201,7 @@ class ProcessMatcher:
 
 class AppProcess:
     WORKER_FLAGS = frozenset({"--tray", "--indexer", "--collector", "--parser", "--webui"})
+    WINDOW_FLAGS = frozenset({"--viewer", "--webui"})
 
     @classmethod
     def get_by_args_subset(cls, *args):
@@ -260,11 +261,21 @@ class AppProcess:
         cls.terminate_and_wait(tree, timeout=timeout, kill_timeout=kill_timeout)
 
     @staticmethod
+    def _has_window_flag(process):
+        try:
+            return not AppProcess.WINDOW_FLAGS.isdisjoint(process.cmdline())
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            return False
+
+    @staticmethod
     def shutdown_children(timeout=5, kill_timeout=3):
         children = AppProcess.children(recursive=True)
+        windows = [p for p in children if AppProcess._has_window_flag(p)]
+        outliving = {p.pid for p in AppProcess.collect_process_tree(windows)}
+        children = [p for p in children if p.pid not in outliving]
         if not children:
             return
-        AppLogger.debug(f"shutdown_children: terminating {len(children)} child processes")
+        AppLogger.debug(f"shutdown_children: terminating {len(children)} child processes, leaving {len(windows)} windows")
         AppProcess.terminate_and_wait(children, timeout, kill_timeout)
 
     @classmethod

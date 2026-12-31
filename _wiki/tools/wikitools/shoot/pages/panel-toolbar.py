@@ -35,7 +35,7 @@ def buttons(app: App) -> None:
         return
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(WIDE)
+    app.layout(WIDE, "justified", 90)
     app.idle()
     app.shot("tb_0", depth=DEPTH)
 

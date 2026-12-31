@@ -64,7 +64,7 @@ def collecting(app: App) -> None:
         return
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, dormant=False)
+    app.layout(scenes.STANDARD, "justified", 90, dormant=False)
     app.go("file.recollect.db.reset_all")
     if not scenes.wait_menu(app):
         raise RuntimeError("Recollect All asked nothing")
@@ -89,7 +89,7 @@ def adding(app: App) -> None:
     extra_files()
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, dormant=False)
+    app.layout(scenes.STANDARD, "justified", 90, dormant=False)
     app.idle()
     scenes.state(app, "add_0")
     app.op("answer_folder_dialog", path=str(EXTRA))

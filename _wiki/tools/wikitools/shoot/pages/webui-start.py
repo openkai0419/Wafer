@@ -37,7 +37,7 @@ def menus(app: App) -> None:
     """The Viewer (shots/ws_0.png), its menu (ws_1) and Process opened in it (ws_2), shut again."""
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, dormant=False)
+    app.layout(scenes.STANDARD, "justified", 90, dormant=False)
     app.clear_query()
     app.open(photo(18))
     app.idle()

@@ -19,5 +19,5 @@ ja = """
 
 ["showfoldertreemenu"]
 ja = """
-フォルダ用のメニューを表示します。Folder Tree Panel でフォルダを右クリックしても表示されます。
+[Folder Tree Panel](panel-folder-tree.md) で選択しているフォルダのメニューを表示します。フォルダを右クリックしても表示されます。
 """

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 
+import pytest
 import shiboken6
 from PySide6 import QtCore, QtGui
 
@@ -261,6 +262,19 @@ class TestDateRangeWidget:
         assert params["mode"] == "range"
         assert params["range_from"] == "2024/03/01"
         assert params["range_to"] == "2024/09/30"
+
+    @pytest.mark.parametrize("known, shown", [(True, "created"), (False, "modified")])
+    def test_a_target_restored_before_the_keys_arrive_is_kept(self, qtbot, known, shown):
+        w = DateRangeWidget()
+        qtbot.addWidget(w)
+        w.write_params({"target_key": "created"})
+        assert w.read_params()["target_key"] == "created"
+        w._on_key_store_updated([])
+        assert w.read_params()["target_key"] == "created"
+        w._on_key_store_updated([("modified", 100), *([("created", 80)] if known else [])])
+        assert w.read_params()["target_key"] == shown
+        w._on_key_store_updated([("modified", 100), ("collected", 50), ("created", 80)])
+        assert w.read_params()["target_key"] == shown
 
     def test_on_key_store_updated(self, qtbot):
         w = DateRangeWidget()

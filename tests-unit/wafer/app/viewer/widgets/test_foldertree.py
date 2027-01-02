@@ -1476,7 +1476,7 @@ def test_context_on_an_extra_cell_resolves_its_folder(qtbot, tmp_path, monkeypat
         pos = tree.visualRect(a_extra).center()
         assert tree.indexAt(pos).column() == 1
         captured = {}
-        monkeypatch.setattr(foldertree_commands, "show_context_menu", lambda ctx: captured.setdefault("ctx", ctx))
+        monkeypatch.setattr(foldertree_commands, "show_folder_menu", lambda ctx: captured.setdefault("ctx", ctx))
         original = foldertree_module.Context.create_menu_context
         monkeypatch.setattr(
             foldertree_module.Context,
@@ -1488,6 +1488,31 @@ def test_context_on_an_extra_cell_resolves_its_folder(qtbot, tmp_path, monkeypat
 
         assert captured["scope"] == "ExtraColumnsTree"
         assert captured["ctx"].extras["path"] == normalize_path(str(root / "A"))
+    finally:
+        tree.close()
+
+
+def test_folder_tree_menu_command_acts_on_the_selected_folder_not_on_the_files_of_the_panel_it_runs_on(qtbot, tmp_path, monkeypatch):
+    from wafer.builtins.commands import foldertree as foldertree_commands
+    from wafer.qt.commands.bridge import Context, UI
+
+    tree, root = show_extra_columns_tree(qtbot, tmp_path)
+    menus, notices = [], []
+    monkeypatch.setattr(foldertree_commands, "show_folder_menu", menus.append)
+    monkeypatch.setattr(foldertree_commands.Notifier, "info", lambda message, **_: notices.append(message))
+    try:
+        UI.register_instance("FolderTree", tree)
+        photo = str(tmp_path / "photo.png")
+        on_grid = Context.create_context(None, "GridView", extras={"path": photo, "paths": [photo], "source": photo, "sources": [photo]})
+
+        tree.clearSelection()
+        foldertree_commands.show_selected_menu(on_grid)
+        assert (menus, notices) == ([], ["No folder selected"])
+
+        tree.setCurrentIndex(index_of(tree, str(root / "A")))
+        foldertree_commands.show_selected_menu(on_grid)
+        folder = normalize_path(str(root / "A"))
+        assert [(ctx.get("path"), ctx.paths(), ctx.sources()) for ctx in menus] == [(folder, [folder], [folder])]
     finally:
         tree.close()
 

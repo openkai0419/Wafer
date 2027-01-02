@@ -8,4 +8,4 @@ Shows the selected files on the database's precomputed 2D map, placed by how sim
 - Groups come from the whole database, so a group keeps its color in any selection. Settings sets them per database (Group size, Strictness, Fine groups); Subgroup size on Map splits them into smaller ones.
 - Settings: choose keys and retrain the database-wide map. Enable the Mapping parser per database in Plugin Manager; it keeps new files placed in the background. Training learns from up to Training files random files with values and places the rest. Quick Train does the same on random files without saving.
 - Folders compares paths by their folders (file name ignored).
-- Files not placed yet (new files, files inside archives) are listed as waiting.
+- New files and files inside archives are placed when the map opens. Files without a value for the selected keys are listed as waiting.

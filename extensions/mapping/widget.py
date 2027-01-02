@@ -200,6 +200,8 @@ class MappingWidget(QtWidgets.QWidget):
             self.schedule_recompute()
 
     def regroup(self) -> None:
+        for level in self.levels[:-1]:
+            level.result = None
         self.set_stage("group")
         self.schedule_recompute()
 

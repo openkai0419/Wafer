@@ -78,6 +78,17 @@ class TestKeepPositionCommands:
         assert checked == {m: m == mode for m in ("center_index", "center_path", "selection")}
 
 
+@pytest.mark.parametrize("mode, shown", [("rows", "rows"), ("justified", "justified"), ("a_layout_turned_off", "justified")])
+def test_the_checked_layout_is_the_one_shown(mode, shown, monkeypatch):
+    from types import SimpleNamespace
+    from wafer.builtins.commands import grid
+    from wafer.plugin.layout.handler import layout_registry
+
+    monkeypatch.setattr(layout_registry, "get", lambda name: object() if name in ("rows", "justified") else None)
+    monkeypatch.setattr(grid, "_grid", lambda: SimpleNamespace(layout_mode=mode))
+    assert [name for name in ("rows", "justified") if grid._layout_checked(name)] == [shown]
+
+
 class TestWheelScrollCommand:
     @staticmethod
     def _scroll(multiplier, wheel_steps=1, direction="down"):

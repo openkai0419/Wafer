@@ -15,13 +15,14 @@ lead: 拡張機能をインストールし、プラグインのオン・オフ�
 
 ![Plugin Manager Panel。拡張機能のカード（1）、Collectors Tab と Order Tab（2）、Restart・Save・Revert（3）](pm_screen)
 
-## 拡張機能のカードの見かた {#card data-alias="カード ★ HEAVY 推奨 Install Setup Installed No Dependencies Retry Restart Required ボタン 状態 失敗 README Requires Open チェック"}
+## 拡張機能のカードの見かた {#card data-alias="カード ★ HEAVY 推奨 Install Setup Installed No Dependencies Retry Restart Required ボタン 状態 失敗 README Requires Open チェック Open Wiki ヘルプ はてな ?"}
 
 | 表示 | 意味 |
 |---|---|
 | ★ | 推奨の拡張機能 |
 | 名前の左の、三角に「!」のアイコン | グラフィックボード（GPU）に大きな負荷がかかり、インストールに時間がかかる拡張機能。カーソルを合わせると、英語の説明が表示される |
 | 名前の左の、四角から矢印が出たアイコン | Wafer に付属していない拡張機能 |
+| 名前の右の、丸に「?」のアイコン（**Open Wiki**） | クリックすると、この wiki の、その拡張機能かプラグインの説明をブラウザで開く。Wafer に付属していない拡張機能には表示されない |
 | ▶ **README.md** | クリックすると、拡張機能の説明が表示される |
 | **Grid**・**Viewer** などの色付きのラベル | プラグインの[種類](kinds.md)。**Viewer** なら ViewerPlugin |
 | チェックボックス | プラグインを使うかどうか |
@@ -97,6 +98,6 @@ Wafer が再起動し、新しい順番になります。
 
 ※ データベースで使うプラグインのチェックを外したときは、先に **Confirm Disable** の画面が表示されます。くわしくは「[収集に使うプラグインを選ぶ](metadata.md#collectors)」をご覧ください。
 
-※ **Save** のあと、再起動するまで、Plugin Manager Panel のいちばん下に、**Viewer Restart Required** など、**Restart Required** の付いた文字が表示されます。
+※ **Save** や **Install** をクリックしたあと、再起動するまで、Plugin Manager Panel のいちばん下に、**Viewer Restart Required** など、**Restart Required** の付いた文字が表示されます。
 
 ※ **Save** の前に **Revert** をクリックすると、チェックと順番の変更が取り消されます。

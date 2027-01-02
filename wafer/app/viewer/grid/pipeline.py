@@ -11,7 +11,7 @@ from ....plugin.grid.base import (
     WidgetGridPlugin as _WidgetGridPlugin,
     _get_error_image,
 )
-from ....plugin.layout.handler import layout_registry
+from ....plugin.layout.handler import layout_name_in_use, layout_registry
 from .cachemanager import fullsize_key
 
 
@@ -55,9 +55,7 @@ class GridPipeline(QtCore.QObject):
         def task():
             if cancel.is_cancelled():
                 return
-            layout_cls = layout_registry.get(layout_mode)
-            if layout_cls is None:
-                layout_cls = layout_registry.get("justified")
+            layout_cls = layout_registry.get(layout_name_in_use(layout_mode))
             if layout_cls is None:
                 AppLogger.warning(f"no layout plugin found for mode={layout_mode}")
                 return

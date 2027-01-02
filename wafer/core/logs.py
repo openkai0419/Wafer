@@ -292,8 +292,10 @@ def debug_non_recursive(text: str) -> None:
 def _report_uncaught(text, exc_info):
     if _logger is not None:
         _logger.critical(text, exc_info=exc_info)
-    AppLogger.problems.append(Problem(datetime.now(), "critical", text))
-    AppLogger.on_critical.emit(text)
+    full = AppLogger._format_with_exc(text, exc_info[1])
+    AppLogger.problems.append(Problem(datetime.now(), "critical", full))
+    AppLogger.on_critical.emit(full)
+    AppLogger._forward("critical", full)
 
 
 def _create_exception_hook():

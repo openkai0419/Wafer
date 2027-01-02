@@ -317,3 +317,22 @@ def test_a_failed_build_keeps_the_previous_site(wiki, tmp_path):
         build(wiki, out, version="2")
     assert snapshot(out) == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["_wiki", "site"]
+
+
+def test_search_engines_get_the_name_the_lead_and_one_address_of_a_page(wiki, tmp_path):
+    (wiki / "pages" / "ja" / "view.md").write_text('title: 表示\nlead: 画像を "大きく" 表示します。\n', encoding="utf-8")
+    build(wiki, tmp_path / "site")
+    view, intro, index = ((tmp_path / "site" / f"{name}.html").read_text("utf-8") for name in ("view", "intro", "index"))
+    assert "<title>表示 - ファイルビューアー Wafer</title>" in view
+    assert '<meta name="description" content="画像を &quot;大きく&quot; 表示します。">' in view
+    assert '<link rel="canonical" href="https://openkai0419.github.io/Wafer/view.html">' in view
+    assert '<link rel="canonical" href="https://openkai0419.github.io/Wafer/">' in intro
+    assert index == intro
+
+
+def test_sitemap_lists_the_written_pages(wiki, tmp_path):
+    site = build(wiki, tmp_path / "site")
+    listed = re.findall(r"<loc>https://openkai0419\.github\.io/Wafer/(.*?)</loc>", (tmp_path / "site" / "sitemap.xml").read_text("utf-8"))
+    unwritten = {page for page, body in site.pages.items() if not body.html}
+    assert unwritten
+    assert set(listed) == {"" if page == "intro" else f"{page}.html" for page in site.pages.keys() - unwritten}

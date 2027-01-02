@@ -9,7 +9,7 @@ Zip support is implemented as normal Wafer plugins: Collector, Grid, and Viewer.
 
 ## Cache Limit
 
-`Widgets > Zip > Cache Limit...` sets the disk space for extracted files. The default is 5 GiB. It applies from the next sweep (every 5 minutes), which removes the oldest files first.
+`Widgets > Zip > Cache Limit...` sets the disk space for extracted files. The default is 5 GiB. It applies from the next sweep (every 5 minutes), which removes the oldest files first. The sweep also removes files not used for 10 minutes.
 
 ## Limitations (MVP)
 

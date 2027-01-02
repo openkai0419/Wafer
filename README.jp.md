@@ -11,7 +11,7 @@
 [![Release Date](https://img.shields.io/github/release-date/openkai0419/Wafer?style=flat-square)](https://github.com/openkai0419/Wafer/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/openkai0419/Wafer/total?style=flat-square)](https://github.com/openkai0419/Wafer/releases)
 
-[English](README.md)
+[Wiki](https://openkai0419.github.io/Wafer/) | [English](README.md)
 
 </div>
 

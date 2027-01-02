@@ -20,6 +20,7 @@ from ...core.db.schema import KEY_ID
 from ...qt.common.dispatcher import Dispatcher, CancelSlot
 from ...qt.common.thread import utility_pool
 from ...qt.common.icon_engine import themed_icon
+from ...qt.theme import ThemeManager
 from ...app.viewer.widgets.loading_overlay import OverlayLoadingIndicator
 
 _CHECK_COL = 0
@@ -123,7 +124,7 @@ class KeyFilterWidget(QtWidgets.QWidget):
     def _build_tabs(self):
         loading = QtWidgets.QLabel(t("Loading..."))
         loading.setAlignment(QtCore.Qt.AlignCenter)
-        loading.setStyleSheet(f"color: palette(mid); padding: {dpix(20)}px;")
+        loading.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; padding: {dpix(20)}px;")
         self._tabs.addTab(loading, t("Loading..."))
         self._dispatcher.post(lambda: self._dispatcher.invoke(partial(self._populate_tabs, _list_prefixes())))
 
@@ -279,7 +280,7 @@ class _FilterTab(QtWidgets.QWidget):
 
         self._placeholder = QtWidgets.QLabel(t("Click a key to see sample values"))
         self._placeholder.setAlignment(QtCore.Qt.AlignCenter)
-        self._placeholder.setStyleSheet(f"color: palette(mid); padding: {dpix(20)}px;")
+        self._placeholder.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; padding: {dpix(20)}px;")
 
         sample_widget = QtWidgets.QWidget()
         sample_layout = QtWidgets.QVBoxLayout(sample_widget)
@@ -360,10 +361,14 @@ class _FilterTab(QtWidgets.QWidget):
         )
 
     def blocked_delta(self) -> tuple[bool, bool]:
-        known = [k for k, _ in self._key_data]
-        now = set(KeyFilter.blocked_keys(self.prefix, known, mode=self._filter_mode, keys=self._filter_keys))
-        before = set(KeyFilter.blocked_keys(self.prefix, known, mode=self._saved_mode, keys=self._saved_keys))
-        return bool(now - before), bool(before - now)
+        def blocked(known):
+            now = set(KeyFilter.blocked_keys(self.prefix, known, mode=self._filter_mode, keys=self._filter_keys))
+            before = set(KeyFilter.blocked_keys(self.prefix, known, mode=self._saved_mode, keys=self._saved_keys))
+            return now, before
+
+        now, before = blocked({k for k, _ in self._key_data})
+        now_all, before_all = blocked(self._all_known_keys() | set(self._saved_keys))
+        return bool(now - before), bool(before_all - now_all)
 
     def ensure_loaded(self):
         if not self._loaded:

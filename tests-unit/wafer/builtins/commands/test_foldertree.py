@@ -22,7 +22,7 @@ from wafer.builtins.commands.foldertree import (
     parent_folder,
     remove_source_folder,
     ignore_folder,
-    show_context_menu,
+    show_folder_menu,
 )
 
 
@@ -420,7 +420,7 @@ def capture_folder_menu(qtbot, monkeypatch, path, roots):
     monkeypatch.setattr(foldertree_module.Menu, "from_context", lambda ctx: FakeSession())
     tree = _FakeTree(roots=roots)
     qtbot.addWidget(tree)
-    show_context_menu(_ctx(path=path, widget=tree))
+    show_folder_menu(_ctx(path=path, widget=tree))
     return seen["items"]
 
 

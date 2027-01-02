@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterable
 from PySide6 import QtCore, QtWidgets
 
 from ...qt.commands.bridge import ActionKit, Command, Menu
+from ...qt.commands.command.require import require
 from ...core.lang.manager import t
 from ...core.common.paths import normalize_path
 from ...core.logs import AppLogger
@@ -216,7 +217,7 @@ def menu_sections(sections: Iterable[tuple[str, list]]) -> list:
     return items
 
 
-def show_context_menu(ctx):
+def show_folder_menu(ctx):
     tree = _ctx_tree(ctx)
     if tree is None:
         raise RuntimeError("FolderTree not found")
@@ -237,6 +238,14 @@ def show_context_menu(ctx):
     if s is None:
         return
     s.menu(menu_sections(sections.items())).exec()
+
+
+@require(tree="FolderTree")
+def show_selected_menu(ctx, tree):
+    if not tree.get_selected_paths():
+        Notifier.info("No folder selected")
+        return
+    tree.show_menu_for_selection()
 
 
 def reload_tree(ctx):

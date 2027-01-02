@@ -14,7 +14,7 @@ from PIL import Image
 from debug.mcp_server import DebugError
 from wikitools.shoot import photos, scenes
 from wikitools.shoot.app import App, split, windows_named
-from wikitools.shoot.compose import SHOTS as SHOT_DIR, G, KEY_INK, THEMES, Layers, Move, Script, annotate, crop, key_cap, load, mouse_film, record, scene
+from wikitools.shoot.compose import G, KEY_INK, THEMES, Layers, Move, Script, annotate, crop, key_cap, load, mouse_film, record, scene, shots
 from wikitools.shoot.pages.folders import settings
 
 SHOTS = ["renamer_screen", "renamer_add", "renamer_build", "renamer_run", "renamer_replace", "renamer_cell", "renamer_order", "renamer_conflict", "renamer_view"]
@@ -188,7 +188,7 @@ def adding(app: App) -> None:
         raise RuntimeError(f"the two clicks selected {selected}, not {names()}")
     menus = send(app)
     for k in range(len(menus)):  # the window under the menus is the one of add_2, the menus laid over it
-        shutil.copy2(SHOT_DIR / "add_2.png", SHOT_DIR / f"add_{3 + k}.png")
+        shutil.copy2(shots() / "add_2.png", shots() / f"add_{3 + k}.png")
         app.record(f"add_{3 + k}", {**record("add_2"), "layers": [layer for menu in menus[: k + 1] for layer in menu]})
     app.size_window(TITLE, *SIZE)
     grid = record("add_0")["GridView"][0]

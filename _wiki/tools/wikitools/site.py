@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from wafer.plugin.wiki import WIKI_URL
 from wikitools import lists, menus
 from wikitools.parts import Body, Media, WikiError, bilingual, cards, render_body
 
@@ -22,6 +23,8 @@ OLD_SUFFIX = ".wiki-old"
 SWAP_TRIES = 20
 SWAP_WAIT = 0.1
 TEMPLATE_FIELD = re.compile(r"\{\{(\w+)\}\}")
+LEAD = re.compile(r'<p class="lead">(.*?)</p>', re.DOTALL)
+TAG = re.compile(r"<[^>]+>")
 STUB_TEXT = ("このページは準備中です。", "Not written yet.")
 PREV = ("前のページ", "Previous")
 NEXT = ("次のページ", "Next")
@@ -229,10 +232,7 @@ def related_cards(app_lists: lists.AppLists, panels: list[dict], nav: dict[str, 
 
     related = lists.related_pages(app_lists, panels)
     page_cards = {page: html for page, targets in related.pages.items() if page in nav and (html := block(targets))}
-    plugin_cards = {
-        page: {(lists.kind_title(kind), name): html for (kind, name), targets in by_plugin.items() if (html := block(targets))}
-        for page, by_plugin in related.plugin_cards.items()
-    }
+    plugin_cards = {page: {(lists.kind_title(kind), name): html for (kind, name), targets in by_plugin.items() if (html := block(targets))} for page, by_plugin in related.plugin_cards.items()}
     return page_cards, plugin_cards
 
 
@@ -258,6 +258,22 @@ def fill(template: str, fields: dict[str, str]) -> str:
         return fields[match[1]]
 
     return TEMPLATE_FIELD.sub(field, template)
+
+
+def page_url(page: str) -> str:
+    """The one address search engines keep of a page: index.html is a copy of the page intro."""
+    return WIKI_URL if page == "intro" else f"{WIKI_URL}{page}.html"
+
+
+def description(main: str) -> str:
+    """The page's lead for the search engines to show under its title; a page without one has none."""
+    lead = LEAD.search(main)
+    return f'<meta name="description" content="{TAG.sub("", lead[1]).replace(chr(34), "&quot;")}">' if lead else ""
+
+
+def sitemap(pages: list[str]) -> str:
+    urls = "".join(f"<url><loc>{page_url(page)}</loc></url>\n" for page in pages)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n'
 
 
 def app_version() -> str:
@@ -402,6 +418,8 @@ def site_files(root: Path, groups, entries, bodies, stubs, generated, cards: dic
             template,
             {
                 "title": escape(body.title),
+                "description": description(main),
+                "url": page_url(leaf.page),
                 "nav": nav_html(groups, leaf.page, body.toc),
                 "crumb": crumb,
                 "main": main,
@@ -419,6 +437,7 @@ def site_files(root: Path, groups, entries, bodies, stubs, generated, cards: dic
             indexer.feed(main)
             index += indexer.entries(leaf.page)
 
+    files["sitemap.xml"] = sitemap([leaf.page for leaf, _ in entries if leaf.page not in stubs])
     files["search-index.js"] = "window.WIKI_INDEX=" + json.dumps(index, ensure_ascii=False, separators=(",", ":"))
     return files, index
 

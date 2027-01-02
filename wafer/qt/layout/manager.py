@@ -142,6 +142,7 @@ class LayoutManager(QtCore.QObject):
                 return
             entry.last_floating = capture_floating_state(entry.floating_window or entry.dock_widget)
             self._cleanup_entry(entry)
+            self._tree.root = remove_panel(self._tree.root, name)
             self._tree.floating.pop(name, None)
             return
 
@@ -226,7 +227,7 @@ class LayoutManager(QtCore.QObject):
         return None
 
     def is_panel_visible(self, name: str) -> bool:
-        return name in self._tree.all_names() and name not in self._tree.collapsed
+        return name in self._tree.floating or (name in self._tree.all_names() and name not in self._tree.collapsed)
 
     def ensure_panel_visible(self, name: str):
         if not self.is_panel_visible(name):

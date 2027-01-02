@@ -113,6 +113,16 @@ class TestDecodeFrames:
         assert len(pixmaps) == 2
         assert len(delays) == 2
 
+    def test_an_apng_of_one_frame_shows_it(self, qapp, tmp_path):
+        from extensions.animated._common import decode_frames
+        from PIL import Image
+
+        path = tmp_path / "still.apng"
+        Image.new("RGB", (10, 10), "red").save(path, format="PNG")
+        pixmaps, delays = decode_frames(str(path), None, lambda: False)
+        assert [p.toImage().pixelColor(5, 5).name() for p in pixmaps] == ["#ff0000"]
+        assert len(delays) == 1
+
     def test_cancel_returns_empty(self, qapp, tmp_path):
         from extensions.animated._common import decode_frames
         from PIL import Image
@@ -185,7 +195,6 @@ class TestDecodeFrames:
         assert len(pixmaps) == 2
         for px in pixmaps:
             assert px.width() <= 50 and px.height() <= 50
-
 
     def test_wide_frames_cover_the_cell_and_hit_the_cache(self, qapp, tmp_path):
         from extensions.animated._common import FrameCache, decode_frames

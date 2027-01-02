@@ -258,6 +258,12 @@ class TestRenameEngine:
         assert len(global_errors) == 1 and global_errors[0].startswith("regex")
         assert results[0].new_name == "a.jpg"
 
+    def test_too_large_repeat_count_is_a_regex_error(self):
+        col = RenameColumn(NameSource(), PostProcess(find="a{99999999999}", replace="x", find_regex=True))
+        results, global_errors = RenameEngine.preview([Path("a.jpg")], [col], RenameColumn(ExtSource()))
+        assert len(global_errors) == 1 and global_errors[0].startswith("regex")
+        assert results[0].new_name == "a.jpg"
+
     def test_valid_regex_no_global_error(self):
         paths = [Path("a.jpg")]
         col = RenameColumn(NameSource(), PostProcess(find=r"\w+", replace="x", find_regex=True))

@@ -136,7 +136,7 @@ def choose(app: App, opened: list[list[list]], text: str) -> None:
 
 def laid_out(app: App) -> None:
     """The files of FILES' folder, set by the menu of the GridViewer, in the Map tab: shots/map.png."""
-    app.layout(split(scenes.H, (150, 300, 400), "Folder Tree", split(scenes.V, (30, 400), "Search", "GridViewer"), "Mapping"))
+    app.layout(split(scenes.H, (150, 300, 400), "Folder Tree", split(scenes.V, (30, 400), "Search", "GridViewer"), "Mapping"), "justified", 90)
     app.clear_query()
     app.open(photo(FILES), show_viewer=False, wait=2.5)
     app.go("grid.select_all")

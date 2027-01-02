@@ -1009,6 +1009,7 @@ class GridView(QtWidgets.QGraphicsView, ActionKit.UIMixin):
             instance = grid_resolver.registry.instance(plugin_name)
             if isinstance(instance, _WidgetGridPlugin):
                 instance.on_thumb_loaded(widget, cached)
+        self._overlay.raise_()
         vp.setUpdatesEnabled(True)
 
     @profiler.profile

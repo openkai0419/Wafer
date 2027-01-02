@@ -6,11 +6,11 @@ lead: メニュー・設定・フォルダの追加のボタンが並んでい�
 <figcaption><span><i class="n">1</i><b>Toolbar Panel</b></span><span><i class="n">2</i><a href="panel-folder-tree.md">Folder Tree Panel</a></span><span><i class="n">3</i><a href="panel-search.md">Search Panel</a></span><span><i class="n">4</i><a href="panel-grid.md">GridViewer Panel</a></span><span><i class="n">5</i><a href="panel-content-viewer.md">FileViewer Panel</a></span><span><i class="n">6</i><a href="panel-meta-viewer.md">MetaViewer Panel</a></span></figcaption>
 </figure>
 
-## ボタンの働き {#buttons data-alias="アイコン ツールバー 上の段 下の段 三本線 歯車 時計 All Menu Settings Process Edit Layout Add Folder Query Recent UI Path Filter バー 進み具合 収集"}
+## ボタンの働き {#buttons data-alias="アイコン ツールバー 上の段 下の段 三本線 歯車 時計 All Menu Settings Process Edit Layout Open Wiki ヘルプ はてな ? Add Folder Query Recent UI Path Filter バー 進み具合 収集"}
 
 アイコンだけのボタンにカーソルを合わせると、ボタンの名前が表示されます。
 
-![Toolbar Panel のボタン。上の段は左から Recent（1）、UI（2）、Path（3）、Filter（4）。下の段は左から All Menu（5）、Settings（6）、Process（7）、Edit Layout（8）、右端に Add Folder（9）、Query（10）](toolbar_buttons)
+![Toolbar Panel のボタン。上の段は左から Recent（1）、UI（2）、Path（3）、Filter（4）。下の段は左から All Menu（5）、Settings（6）、Process（7）、Edit Layout（8）、Open Wiki（9）、右端に Add Folder（10）、Query（11）](toolbar_buttons)
 
 | ボタン | クリックすると表示されるもの |
 |---|---|
@@ -22,8 +22,9 @@ lead: メニュー・設定・フォルダの追加のボタンが並んでい�
 | **Settings**（6） | Setting Menu（メニューの [**Setting**](commands-setting.md)） |
 | **Process**（7） | Process Menu（メニューの [**Process**](commands-process.md)） |
 | **Edit Layout**（8） | Panel Menu（メニューの [**Panel**](commands-panel.md)） |
-| **Add Folder**（9） | 追加するフォルダを選択する画面 |
-| **Query**（10） | Query Menu（メニューの [**Query**](commands-query.md)） |
+| **Open Wiki**（9） | この wiki（ブラウザで開く） |
+| **Add Folder**（10） | 追加するフォルダを選択する画面 |
+| **Query**（11） | Query Menu（メニューの [**Query**](commands-query.md)） |
 
 ※ ファイルの情報を収集している間は、上の段と下の段の間に、進み具合のバーが表示されます。くわしくは「[フォルダの追加](folders.md#progress)」をご覧ください。
 

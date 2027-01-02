@@ -29,6 +29,23 @@ RAW = {
 }
 
 
+def test_saving_with_only_recollect_says_so(qtbot, monkeypatch):
+    from types import SimpleNamespace
+    from extensions.wd14 import panel
+
+    told = []
+    monkeypatch.setattr(panel.Notifier, "info", lambda message, **_: told.append(message))
+    monkeypatch.setattr(panel, "list_setting_db_names", lambda: [])
+    monkeypatch.setattr(panel.wd14_config, "save_and_notify", lambda *_, **__: None)
+    monkeypatch.setattr(panel, "FilterSaveConfirmDialog", lambda *_, **__: SimpleNamespace(exec=lambda: panel.QtWidgets.QDialog.Accepted, delete_data=lambda: False, recollect=lambda: True))
+    w = make_widget(qtbot)
+    w._general_spin.setValue(w._general_spin.value() / 2)
+
+    w._on_save()
+
+    assert told == ["WD14 settings saved + recollect"]
+
+
 class TestModelSelection:
     def test_lists_models_and_selects_saved(self, qtbot):
         w = make_widget(qtbot)

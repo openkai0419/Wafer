@@ -395,6 +395,7 @@ class MainWindow(QtWidgets.QMainWindow):
                     "Edit Layout",
                     lambda: Menu.session(self).from_folder(MenuPath.PANEL).exec(),
                 ),
+                IconButtonConfig("help", "Open Wiki", lambda: Command.invoke("help.wiki")),
             ],
             right_buttons=[
                 IconButtonConfig("folder_plus", "Add Folder", lambda: Command.invoke("ft.add_folder")),
@@ -402,7 +403,7 @@ class MainWindow(QtWidgets.QMainWindow):
             ],
         )
         self._add_folder_btn = self.iconbar.find_button("folder_plus", side="right")
-        self._layout_edit_btn = self.iconbar.left_buttons[2]
+        self._layout_edit_btn = self.iconbar.find_button("layout_edit", side="left")
         self._layout_manager.mode_changed.connect(self._on_layout_mode_changed)
         self.database_combo = ComboBoxWithButtons()
         self.database_combo.textChanged.connect(self.reload_database)

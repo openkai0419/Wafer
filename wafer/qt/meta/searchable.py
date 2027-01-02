@@ -443,7 +443,7 @@ class SearchableMetaWidget(QtWidgets.QWidget):
 
         self._status_label = QtWidgets.QLabel(self)
         self._status_label.setAlignment(QtCore.Qt.AlignRight)
-        self._status_label.setStyleSheet(f"color: palette(dark); font-size: {dpix(11)}px;")
+        self._status_label.setStyleSheet(f"color: {ThemeManager.instance().palette.text_muted}; font-size: {dpix(11)}px;")
 
         self._model = _MetaListModel(self)
         self._delegate = _MetaItemDelegate(self)

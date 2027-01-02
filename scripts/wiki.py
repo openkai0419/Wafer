@@ -125,6 +125,7 @@ def run_check(args: argparse.Namespace) -> int:
             *check.check_menu_names(site, load(root)),
             *check.check_plugins(site, load(root)),
             *check.check_media(site, root),
+            *check.check_empty_media(root),
             *check.check_lists(root),
             *check.check_notes(root),
             *check.check_private(root),

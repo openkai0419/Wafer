@@ -12,11 +12,11 @@
   "_resources/key_bindings/standard.json",
   "wafer/builtins/commands/panel.py"
  ],
- "reason": "最初の記録（2026-12-25 に書いた時点）",
+ "reason": "ツールバーにボタンが増えただけ。画像は撮り直した",
  "files": {
   "_resources/key_bindings/standard.json": "c43100a578a3379c2e1d1970b269124b9f35a6a1",
   "_resources/panel_layout/default.json": "e864674cdd8c70c9b7d13fb83b0f1babad08962b",
-  "wafer/app/viewer/mainwindow.py": "414c88f2b7da79aa16c45f9e881ebbbe65b65d07",
+  "wafer/app/viewer/mainwindow.py": "654f63ce7a4283cfbedba1627cd6d80554bf2da2",
   "wafer/app/viewer/widgets/workspace_toolbar.py": "0653d627e9a217f1a731dfe1da1ac24f099fc906",
   "wafer/builtins/commands/panel.py": "a0bbe83410834030d0933ec7133d8a77a90f115a",
   "wafer/core/store/workspace.py": "3c9c62fb5469f8a932278981ae3fd31a380c9108",

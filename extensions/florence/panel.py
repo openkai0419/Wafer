@@ -168,6 +168,8 @@ class FlorenceSettingsWidget(CollectorPreviewWidget):
         variant = values["model_variant"]
         if do_delete:
             action = "saved + delete & recollect" if do_recollect else "saved + delete"
+        elif do_recollect:
+            action = "saved + recollect"
         else:
             action = "saved"
         Notifier.info(f"Florence-2 settings {action} (model={variant}, beams={values['num_beams']})")

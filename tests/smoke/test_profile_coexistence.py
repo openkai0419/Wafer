@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 import psutil
@@ -13,6 +14,7 @@ from test_support.debug_instances import (
     explorer_menu_snapshot,
     isolate_debug_dirs,
     quit_all_normal,
+    roles,
     spawn_normal,
     still_running,
     terminate_checkout_processes,
@@ -33,6 +35,7 @@ pytestmark = [
 DEBUG_PROFILE = "debug-smoke"
 START_TIMEOUT = 120.0
 EXIT_TIMEOUT = 60.0
+RECORD_OPEN_WINDOWS_SECONDS = 3.0
 
 
 class Instances:
@@ -53,6 +56,14 @@ class Instances:
     def debug_state(self, viewer: int):
         reply = agent_call(self.debug_node, viewer, "get_state")
         return reply is not None and reply["result"]
+
+    def run_in_tray(self, tray: int, command: str) -> None:
+        wait_until(lambda: agent_call(self.debug_node, tray, "run_command", {"id": command}), START_TIMEOUT, f"{command} to start in the Tray")
+
+    def debug_windows(self) -> set[int]:
+        found = roles(AppProcess.list_profile_processes(DEBUG_PROFILE))
+        shown = [{pid for pid in found.get(role, []) if visible_window_titles(pid)} for role in ("viewer", "webui")]
+        return set.union(*shown) if all(shown) else set()
 
     def start_normal(self) -> dict[str, list[int]]:
         spawn_normal(self.cwd)
@@ -127,3 +138,20 @@ def test_debug_launch_leaves_explorer_menu_alone(instances):
     assert "Explorer menu sync skipped" in logs
     instances.quit_all_debug()
     assert explorer_menu_snapshot() == before
+
+
+@pytest.mark.parametrize("command", ["tray.quit", "win.restart_tray"])
+def test_windows_opened_from_the_tray_outlive_it(instances, command):
+    pids = instances.start_debug()
+    tray, first_viewer, indexer = (pids[role][0] for role in ("tray", "viewer", "indexer"))
+    AppProcess.terminate_and_wait([psutil.Process(first_viewer)])
+    time.sleep(RECORD_OPEN_WINDOWS_SECONDS)
+    instances.run_in_tray(tray, "tray.show_window")
+    instances.run_in_tray(tray, "webui.start")
+    windows = wait_until(instances.debug_windows, START_TIMEOUT, "the Viewer and WebUI opened from the Tray")
+    assert windows <= {child.pid for child in psutil.Process(tray).children(recursive=True)}
+
+    instances.run_in_tray(tray, command)
+
+    wait_until(lambda: not psutil.pid_exists(tray) and not psutil.pid_exists(indexer), EXIT_TIMEOUT, "the Tray and its Indexer to exit")
+    assert instances.debug_windows() == windows

@@ -5,6 +5,7 @@ from ...qt.common.icon_engine import themed_icon
 from ...core.common.paths import list_setting_db_names, data_db_path, setting_db_path
 from ...core.db.setting_db import SettingDB
 from ...core.db.db_utils import open_readonly
+from ...plugin.settings import PluginSettings
 from ...qt.common.dispatcher import Dispatcher, CancelSlot
 from ...core.lang.manager import t
 
@@ -67,7 +68,8 @@ def _build_rows(db_names: list[str], cancel) -> list[tuple[str, str, int, int, s
         if cancel.is_cancelled():
             return []
         sdb = SettingDB(setting_db_path(name))
-        enabled = set(sdb.get_enabled_collectors() or [])
+        chosen = sdb.get_enabled_collectors()
+        enabled = set(PluginSettings().resolve_default_collectors() if chosen is None else chosen)
         try:
             prefix_data = _query_prefix_summary(data_db_path(name))
         except Exception as e:
@@ -77,7 +79,7 @@ def _build_rows(db_names: list[str], cancel) -> list[tuple[str, str, int, int, s
         for prefix, meta_count, tag_count in prefix_data:
             seen_prefixes.add(prefix)
             plugin_type, _ = _resolve_plugin_info(prefix)
-            if prefix and prefix in enabled:
+            if plugin_type and prefix in enabled:
                 status = "Active"
             elif prefix and plugin_type:
                 status = "Disabled"

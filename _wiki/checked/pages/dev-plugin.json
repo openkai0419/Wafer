@@ -16,9 +16,9 @@
   "wafer/builtins/plugin_manager/readme_summary.py",
   "wafer/builtins/updater/plan.py"
  ],
- "reason": "基底クラスのコメントだけの変更",
+ "reason": "ヘルプのボタンが増えただけ。画像は撮り直した",
  "files": {
-  "wafer/builtins/plugin_manager/extensions_tab.py": "811055ee20c6b480d23785db1fdc97c9e25b9366",
+  "wafer/builtins/plugin_manager/extensions_tab.py": "870feb81386519391e103a03456ebccf7c9842af",
   "wafer/builtins/plugin_manager/readme_summary.py": "49d50d40bd7017313a0d3519ad4a386a17da4a5c",
   "wafer/builtins/updater/plan.py": "fa70e171badb02fbd62adfec5457eb3466a41d35",
   "wafer/core/common/paths.py": "afaca244779baae91ed7df3f6ee5daa26961e411",

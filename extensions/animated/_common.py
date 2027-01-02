@@ -91,11 +91,9 @@ def _decode_apng(path: str, size: QtCore.QSize | None, is_stale) -> tuple[list[Q
         pil_img = Image.open(path)
     except (OSError, SyntaxError):
         return [], []
-    if not getattr(pil_img, "is_animated", False):
-        return [], []
     pixmaps: list[QtGui.QPixmap] = []
     delays: list[int] = []
-    for i in range(pil_img.n_frames):
+    for i in range(getattr(pil_img, "n_frames", 1)):
         if is_stale():
             return [], []
         pil_img.seek(i)

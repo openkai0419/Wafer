@@ -21,6 +21,7 @@ def open_standalone(
 ) -> QtWidgets.QWidget:
     existing = _standalone_dialogs.get(store_key)
     if existing is not None and isValid(existing) and existing.isVisible():
+        existing.setWindowState(existing.windowState() & ~QtCore.Qt.WindowMinimized)
         existing.raise_()
         existing.activateWindow()
         return existing.content_widget

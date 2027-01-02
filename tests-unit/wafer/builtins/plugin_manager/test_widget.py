@@ -346,29 +346,6 @@ class TestExtensionsTab:
         assert captured["icon"] == QtWidgets.QMessageBox.NoIcon
         assert HEAVY_BADGE_TOOLTIP in captured["text"]
 
-    def test_cancel_dequeues(self, qtbot, tmp_path, monkeypatch):
-        ext_dir = tmp_path / "extensions"
-        (ext_dir / "ext1").mkdir(parents=True)
-        (ext_dir / "ext1" / "__init__.py").write_text("")
-        (ext_dir / "ext1" / "requirements.txt").write_text("some-pkg\n")
-        monkeypatch.setattr(
-            "wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir",
-            lambda: str(ext_dir),
-        )
-        monkeypatch.setattr(
-            "wafer.builtins.plugin_manager.extensions_tab.resolve_install_state",
-            lambda folder: InstallState.NOT_INSTALLED,
-        )
-        from wafer.qt.common.dispatcher import Dispatcher
-        from wafer.builtins.plugin_manager.extensions_tab import ExtensionsTab
-        from wafer.plugin import installer_queue
-
-        tab = ExtensionsTab({}, Dispatcher())
-        qtbot.waitUntil(lambda: "ext1" in tab._cards, timeout=3000)
-        tab._install_extension(tab._cards["ext1"])
-        tab._cancel_extension(tab._cards["ext1"])
-        assert installer_queue.queued_names(str(ext_dir)) == set()
-
 
 class TestPluginRowPanelButton:
     def test_panel_row_has_open_button(self, qtbot):
@@ -835,6 +812,29 @@ class TestPluginManagerWidget:
 
         qtbot.mouseClick(widget._restart_btn, QtCore.Qt.LeftButton)
         run.assert_called_once_with("win.restart_all")
+
+    def test_retry_shows_the_restart_and_drops_the_old_reason(self, qtbot, tmp_path, monkeypatch):
+        ext_dir = tmp_path / "extensions"
+        (ext_dir / "ext1").mkdir(parents=True)
+        (ext_dir / "ext1" / "__init__.py").write_text("")
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.widget.get_plugin_dir", lambda: str(ext_dir))
+        monkeypatch.setattr("wafer.builtins.plugin_manager.extensions_tab.resolve_install_state", lambda folder: InstallState.NOT_INSTALLED)
+        from wafer.builtins.plugin_manager.widget import PluginManagerWidget
+        from wafer.plugin import failed_installs
+
+        failed_installs.mark_failed(str(ext_dir), "ext1", "pip install failed")
+        dlg = PluginManagerWidget()
+        qtbot.addWidget(dlg)
+        qtbot.waitUntil(lambda: "ext1" in dlg._ext_tab._cards, timeout=3000)
+        button = dlg._ext_tab._cards["ext1"]._status_btn
+        assert button.toolTip() == "pip install failed"
+        assert dlg._restart_label.isHidden()
+
+        button.click()
+
+        assert button.toolTip() == ""
+        assert not dlg._restart_label.isHidden()
 
     def test_has_plugin_changes_detects_enabled_diff(self, qtbot, monkeypatch):
         monkeypatch.setattr(

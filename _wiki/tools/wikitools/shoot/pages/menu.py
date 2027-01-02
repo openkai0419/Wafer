@@ -45,7 +45,7 @@ def capture(app: App) -> None:
 def standard(app: App) -> None:
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(scenes.STANDARD, dormant=False)
+    app.layout(scenes.STANDARD, "justified", 90, dormant=False)
     app.clear_query()
     app.open(photo(18))
     app.idle()

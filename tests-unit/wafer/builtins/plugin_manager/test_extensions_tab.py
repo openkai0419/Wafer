@@ -3,7 +3,8 @@ import pytest
 import shiboken6
 from unittest.mock import MagicMock
 from PySide6 import QtCore, QtGui, QtWidgets
-from wafer.builtins.plugin_manager.extensions_tab import _ExtensionCard
+from wafer.builtins.plugin_manager.extensions_tab import _ExtensionCard, _WikiButton
+from wafer.plugin.registry import BasePlugin
 from wafer.qt.common.dispatcher import Dispatcher
 from wafer.qt.common.thread import SimpleThreadPool
 
@@ -19,14 +20,6 @@ def _drain(dispatcher, rounds=3):
     for _ in range(rounds):
         assert dispatcher._pool.pool.waitForDone(5000)
         QtCore.QCoreApplication.processEvents()
-
-
-class TestExtensionCardLogView:
-    def test_log_font_names_only_installed_families(self, qtbot, tmp_path, dispatcher):
-        card = _ExtensionCard("ext_log", str(tmp_path), dispatcher, md_files=[])
-        qtbot.addWidget(card)
-        families = re.search(r"font-family:\s*([^;]+);", card._log_view.styleSheet()).group(1).split(",")
-        assert all(QtGui.QFontDatabase.hasFamily(name.strip()) for name in families)
 
 
 class TestExtensionCardMdFiles:
@@ -134,3 +127,29 @@ class TestActiveFolderNames:
         }
         fake = SimpleNamespace(_cards=cards, is_ready=lambda: True)
         assert ExtensionsTab.active_folder_names(fake) == ["alpha", "zeta"]
+
+
+class TestExtensionCardWikiButtons:
+    class Clip(BasePlugin):
+        NAME = "clip"
+        EXTENSIONS = (".clip",)
+
+    def card(self, qtbot, tmp_path, dispatcher, name):
+        card = _ExtensionCard(name, str(tmp_path), dispatcher, md_files=[])
+        qtbot.addWidget(card)
+        card.set_plugins([("viewer", self.Clip), ("grid", self.Clip)], {})
+        return card
+
+    def test_the_card_and_each_plugin_open_their_place_on_the_wiki(self, qtbot, tmp_path, dispatcher, monkeypatch):
+        opened = []
+        monkeypatch.setattr(QtGui.QDesktopServices, "openUrl", staticmethod(lambda url: opened.append(url.toString())))
+        card = self.card(qtbot, tmp_path, dispatcher, "video")
+        for button in card.findChildren(_WikiButton):
+            button.click()
+        page = "https://openkai0419.github.io/Wafer/extension-video.html"
+        assert sorted(opened) == [page, f"{page}#grid-clip", f"{page}#viewer-clip"]
+
+    def test_an_extension_without_a_page_shows_its_plugins_and_no_wiki_button(self, qtbot, tmp_path, dispatcher):
+        card = self.card(qtbot, tmp_path, dispatcher, "my_extension")
+        assert len(card._rows) == 2
+        assert card.findChildren(_WikiButton) == []

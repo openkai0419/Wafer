@@ -67,6 +67,17 @@ def test_commands_open_the_panel_when_it_is_not_open_and_then_act(monkeypatch):
     assert panel.calls == ["select", "collapse"] and panel.matches_only
 
 
+def test_commands_show_the_panel_hidden_in_the_layout_of_the_viewer(monkeypatch):
+    panel = FakePanel(visible=True)
+    opened = opened_panels(monkeypatch, panel)
+    monkeypatch.setattr(InstanceRegistry, "get_one", lambda self, name: object() if name == "MainWindow" else None)
+
+    select_matches(FakeCtx(panel))
+
+    assert opened == [("Folder Manager", False)]
+    assert panel.calls == ["select"]
+
+
 def test_commands_do_nothing_when_the_panel_cannot_be_opened(monkeypatch):
     opened = opened_panels(monkeypatch, None)
 

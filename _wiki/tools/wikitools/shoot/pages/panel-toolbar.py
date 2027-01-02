@@ -35,7 +35,7 @@ def buttons(app: App) -> None:
         return
     app.at_scale(2.0)
     app.size(*scenes.OUTER)
-    app.layout(WIDE)
+    app.layout(WIDE, "justified", 90)
     app.idle()
     app.shot("tb_0", depth=DEPTH)
 
@@ -118,14 +118,14 @@ def compose() -> None:
 
 
 def numbered() -> None:
-    """The Toolbar, a mark and a number at each button: 1 to 4 above the upper row, 5 to 10 below the lower one."""
+    """The Toolbar, a mark and a number at each button: 1 to 4 above the upper row, 5 to 11 below the lower one."""
     data = record("tb_0")
     upper, lower = data["WorkspaceToolbarWidget"][0], data["IconButtonBar"][0]
     bar, (ox, _) = around(load("tb_0"), (upper[0], upper[1], upper[2], lower[1] + lower[3] - upper[1]))
     sections = sorted(data["_SectionButton"], key=lambda b: b[0])
     icons = sorted((b for b in data["QPushButton"] if lower[1] <= b[1] + b[3] / 2 < lower[1] + lower[3] and lower[0] <= b[0] < lower[0] + lower[2]), key=lambda b: b[0])
-    if len(sections) != 4 or len(icons) != 6:
-        raise RuntimeError(f"the Toolbar shows {len(sections)} and {len(icons)} buttons, not 4 and 6")
+    if len(sections) != 4 or len(icons) != 7:
+        raise RuntimeError(f"the Toolbar shows {len(sections)} and {len(icons)} buttons, not 4 and 7")
 
     def draw(note, box, brace):
         for n, b in enumerate(sections, 1):

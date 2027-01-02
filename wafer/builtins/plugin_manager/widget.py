@@ -85,31 +85,6 @@ def _build_stylesheet() -> str:
         QPushButton#status_btn[status="setup"]:hover {{
             background: {p.bg_hover};
         }}
-        QPushButton#status_btn[status="installing"] {{
-            background: transparent;
-            color: {p.accent};
-            border: 1px solid {p.accent};
-        }}
-        QPushButton#status_btn[status="cancelling"] {{
-            background: transparent;
-            color: {p.text_muted};
-            border: 1px solid {p.border_default};
-        }}
-        QPushButton#install_cancel_btn {{
-            font-size: {dpix(10)}px;
-            border-radius: {r}px;
-            padding: {dpix(2)}px {dpix(10)}px;
-            background: {rgba(p.warning, 0.15)};
-            color: {p.warning};
-            border: 1px solid {rgba(p.warning, 0.4)};
-        }}
-        QPushButton#install_cancel_btn:hover {{
-            background: {rgba(p.warning, 0.3)};
-        }}
-        QPushButton#install_cancel_btn:disabled {{
-            color: {p.text_muted};
-            border: 1px solid {p.border_default};
-        }}
         QPushButton#status_btn[status="failed"] {{
             background: {rgba(p.error, 0.12)};
             color: {p.error};
@@ -213,6 +188,7 @@ class PluginManagerWidget(QtWidgets.QWidget):
         self._collectors_dirty = False
 
         self._ext_tab.enabled_changed.connect(self._sync_tabs)
+        self._ext_tab.install_queued.connect(self._update_restart_label)
         self._connect_bridge()
 
         self._splitter = QtWidgets.QSplitter(QtCore.Qt.Vertical)
@@ -358,7 +334,17 @@ class PluginManagerWidget(QtWidgets.QWidget):
     def _refresh_collectors_tab(self):
         c_names, d_names, titles = self._collect_worker_names()
         heavy = self._ext_tab.heavy_collector_map()
-        self._refresh_with_scroll(self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy, titles=titles))
+        self._refresh_with_scroll(
+            self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy, titles=titles, required_by_pending_parsers=self._required_by_pending_parsers())
+        )
+
+    def _required_by_pending_parsers(self) -> dict[str, dict[str, list[str]]]:
+        """What the parsers turned on here but not loaded before the restart need."""
+        from ...plugin.parser.base import required_collectors
+        from ...plugin.parser.handler import parser_resolver
+
+        parsers = self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_PARSER)
+        return {cls.NAME: required_collectors(cls.TRIGGER_KEYS) for cls in parsers if parser_resolver.registry.get(cls.NAME) is None}
 
     def _collect_worker_names(self) -> tuple[list[str], list[str], dict[str, str]]:
         collectors = self._ext_tab.collect_enabled_plugins(PLUGIN_KIND_COLLECTOR)

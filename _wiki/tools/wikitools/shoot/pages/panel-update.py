@@ -77,7 +77,7 @@ if __name__ == "__main__":  # started by capture()
 
 from wafer.core.common.profile import PROFILE_ARG  # noqa: E402
 from wikitools.shoot.app import PROFILE, SCALE_ENV, App  # noqa: E402
-from wikitools.shoot.compose import SHOTS as SHOT_DIR, Dialogs, Script, annotate, load, mouse_film, restarting  # noqa: E402
+from wikitools.shoot.compose import Dialogs, Script, annotate, load, mouse_film, restarting, shots  # noqa: E402
 
 SHOTS = ["update_screen", "update_run"]
 FPS, FIRST, MOVE, RING, TICK, STEP = 30, 1.6, 0.7, 0.18, 0.1, 1.0  # s: the first picture, a move of the mouse, a click's ring, a step of the download, the unpacking
@@ -85,11 +85,11 @@ FPS, FIRST, MOVE, RING, TICK, STEP = 30, 1.6, 0.7, 0.18, 0.1, 1.0  # s: the firs
 
 def capture(app: App) -> None:
     env = {**os.environ, SCALE_ENV: "2"}
-    subprocess.run([sys.executable, __file__, str(SHOT_DIR), PROFILE_ARG, PROFILE], check=True, cwd=ROOT, env=env, timeout=120)
+    subprocess.run([sys.executable, __file__, str(shots()), PROFILE_ARG, PROFILE], check=True, cwd=ROOT, env=env, timeout=120)
 
 
 def boxes() -> dict[str, dict[str, list]]:
-    return json.loads((SHOT_DIR / "up.json").read_text("utf-8"))
+    return json.loads((shots() / "up.json").read_text("utf-8"))
 
 
 def compose() -> None:

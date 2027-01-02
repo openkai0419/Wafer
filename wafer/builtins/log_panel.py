@@ -63,6 +63,7 @@ class _LogTab(QtWidgets.QPlainTextEdit):
         self.setFont(_LOG_FONT)
         self.setStyleSheet(_log_style())
         self._was_at_bottom = True
+        self._clearing = False
         self.verticalScrollBar().valueChanged.connect(self._on_scroll_value_changed)
 
     def apply_theme(self) -> None:
@@ -76,7 +77,17 @@ class _LogTab(QtWidgets.QPlainTextEdit):
         bar = self.verticalScrollBar()
         bar.setValue(bar.maximum())
 
+    def clear(self) -> None:
+        self._clearing = True
+        try:
+            super().clear()
+        finally:
+            self._clearing = False
+        self._was_at_bottom = self.is_at_bottom()
+
     def _on_scroll_value_changed(self, _value: int) -> None:
+        if self._clearing:
+            return
         at_bottom = self.is_at_bottom()
         if at_bottom == self._was_at_bottom:
             return
@@ -242,13 +253,12 @@ class LogPanel(QtWidgets.QWidget):
         self._all_tab.clear()
         for tab in self._src_tabs.values():
             tab.clear()
-        auto = self._auto_scroll.isChecked()
         for entry in self._entries:
             if self._matches_filter(entry):
-                self._all_tab.append_entry(entry, auto)
+                self._all_tab.append_entry(entry, auto_scroll=True)
                 tab = self._src_tabs.get(entry["src"])
                 if tab:
-                    tab.append_entry(entry, auto)
+                    tab.append_entry(entry, auto_scroll=True)
 
     def _clear(self):
         self._entries.clear()

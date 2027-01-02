@@ -214,9 +214,20 @@ class _SectionCombo(QtWidgets.QComboBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._section_rows: set[int] = set()
+        self._key_to_select_when_loaded: str | None = None
+
+    def select_key(self, key: str):
+        idx = self.findData(key)
+        if idx >= 0:
+            self.setCurrentIndex(idx)
+        elif not self.count():
+            self._key_to_select_when_loaded = key
+
+    def selected_key(self) -> str | None:
+        return self._key_to_select_when_loaded or self.currentData()
 
     def rebuild(self, date_keys: list[tuple[str, int]], other_keys: list[tuple[str, int]]):
-        prev = self.currentData()
+        prev = self.selected_key()
         self.blockSignals(True)
         self.clear()
         self._section_rows.clear()
@@ -240,6 +251,7 @@ class _SectionCombo(QtWidgets.QComboBox):
                     break
         if idx >= 0:
             self.setCurrentIndex(idx)
+            self._key_to_select_when_loaded = None
 
         self.blockSignals(False)
 
@@ -332,7 +344,7 @@ class DateRangeWidget(QtWidgets.QWidget):
         self.target_combo.rebuild(date_keys, other_keys)
 
     def read_params(self) -> dict:
-        target_key = self.target_combo.currentData()
+        target_key = self.target_combo.selected_key()
         if target_key is None or target_key == "__section__":
             target_key = "modified"
         mode = self.mode_combo.currentData() or "preset"
@@ -350,9 +362,7 @@ class DateRangeWidget(QtWidgets.QWidget):
         self.blockSignals(True)
         try:
             if "target_key" in params:
-                idx = self.target_combo.findData(params["target_key"])
-                if idx >= 0:
-                    self.target_combo.setCurrentIndex(idx)
+                self.target_combo.select_key(params["target_key"])
 
             if "mode" in params:
                 idx = self.mode_combo.findData(params["mode"])

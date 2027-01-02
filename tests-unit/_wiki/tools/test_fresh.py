@@ -14,7 +14,9 @@ FILES = {"wafer/y.py": "y = 1\n", "wafer/x/a.py": "a = 1\n", "extensions/color/_
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=.git/hooks", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+    done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=.git/hooks", *args], cwd=repo, capture_output=True, text=True)
+    assert done.returncode == 0, f"git {' '.join(args)}: exit {done.returncode}: {done.stderr}"
+    return done.stdout
 
 
 def put(repo: Path, path: str, text: str) -> None:

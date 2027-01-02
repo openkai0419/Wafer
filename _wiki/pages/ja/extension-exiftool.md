@@ -11,7 +11,7 @@ exiftool をインストールすると、次の 2 つのプラグインが加�
 | 種類 | 名前 |
 |---|---|
 | [CollectorPlugin](kind-collector.md) | [exiftool](#collector-exiftool) |
-| [PanelPlugin](kind-panel.md) | [ExifTool Preview](#panel-exiftool-preview) |
+| [PanelPlugin](kind-panel.md) | [ExifTool Preview](#panel-exiftool-settings) |
 
 ## インストールするもの {#install data-alias="ExifTool exiftool.org ダウンロード ライセンス"}
 
@@ -69,19 +69,19 @@ ExifTool が読み取った情報が、項目として記録されます。項�
 
 ## PanelPlugin {#panel data-alias="パネル"}
 
-### ExifTool Preview {#panel-exiftool-preview data-default="オン" data-alias="プレビュー ドロップ 項目 確認"}
+### ExifTool Preview {#panel-exiftool-settings data-default="オン" data-alias="プレビュー ドロップ 項目 確認"}
 
-#### 概要 {#panel-exiftool-preview-summary}
+#### 概要 {#panel-exiftool-settings-summary}
 
 [ExifTool Preview Panel](panel-exiftool-preview.md) を使えるようにします。ファイルをドロップすると、書き込まれている情報をその場で確かめ、記録する項目を選択できます。
 
 ![ExifTool Preview Panel に写真をドロップしたところ](exiftool_preview)
 
-#### 追加されるもの {#panel-exiftool-preview-adds}
+#### 追加されるもの {#panel-exiftool-settings-adds}
 
 [メニュー](menu.md)の **Panel** に、[**ExifTool Preview**](commands-panel.md#panel.toggle_exiftool_preview) が加わります。
 
-#### できること {#panel-exiftool-preview-actions}
+#### できること {#panel-exiftool-settings-actions}
 
 - Wafer に追加していないファイルの情報も、ドロップするだけで見られます。
 - 実際の値を見ながら、要らない項目を記録から外せます。外した項目は、どのファイルからも記録されなくなります。くわしくは「[記録する項目を選択する](panel-exiftool-preview.md#keys)」をご覧ください。

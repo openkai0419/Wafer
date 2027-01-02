@@ -23,7 +23,7 @@ from wafer.core.common.profile import PROFILE_ARG
 from wafer.core.logs import AppLogger
 from wafer.core.platform.process import AppProcess
 from wafer.core.store.workspace import QueryPreset, UIPreset, WorkspaceStore
-from wikitools.shoot.compose import CHANGED_PIXELS, SHOTS, changed_pixels, neutral
+from wikitools.shoot.compose import CHANGED_PIXELS, changed_pixels, neutral, shots
 from wikitools.shoot.turn import turn
 
 REPO = Path(__file__).resolve().parents[4]
@@ -338,8 +338,8 @@ class App:
         Viewer's title and the px per CSS px, plus `extra`. settle=False takes the picture at once, for a window that never
         stops changing (an animation); compose then uses its positions only."""
         png = self.settled(name, target, process) if settle else self.op("screenshot", process=process, target=target, max_side=None)
-        (SHOTS / f"{name}.png").write_bytes(png)
-        image = Image.open(SHOTS / f"{name}.png")
+        (shots() / f"{name}.png").write_bytes(png)
+        image = Image.open(shots() / f"{name}.png")
         window, scale = window_of(self.tree(process, depth=depth), image.size, target)
         self.record(name, {**widgets(window), "title": self.title(), "scale": scale, **extra})
         self.taken.add(name)
@@ -361,8 +361,8 @@ class App:
         return png
 
     def record(self, name: str, data: dict) -> None:
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        (SHOTS / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+        shots().mkdir(parents=True, exist_ok=True)
+        (shots() / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False), "utf-8")
 
     def print_popups(self, name: str, window: str, before: set[int], pid: int | None = None, process: str | None = None) -> list[tuple[int, int, int, int]]:
         """shots/<name>_<k>.png of each window of the process (the Viewer by default; `process` is its debug target) that was not
@@ -370,7 +370,7 @@ class App:
         right of its menu, which holds for the window at WINDOW_AT. Every new window must be a `window` (class or objectName),
         told apart by where it stands; shots/<name>_<k>.json holds its widgets()."""
         pid = pid or self.processes("viewer")[0]["pid"]
-        SHOTS.mkdir(parents=True, exist_ok=True)
+        shots().mkdir(parents=True, exist_ok=True)
         rects = sorted((window_rect(h), h) for h, _ in top_windows(pid) if h not in before)[::-1]
         nodes = windows_named(self.tree(process), window)
         if len(nodes) > len(rects):  # some were open before, as the menu of a submenu: each new window is the one standing where it does
@@ -379,7 +379,7 @@ class App:
             raise RuntimeError(f"{name}: {len(rects)} windows opened but {len(nodes)} {window} are open; their paths could not be rewritten")
         for k, ((_, hwnd), node) in enumerate(zip(rects, nodes, strict=True)):
             image = print_window(hwnd)
-            image.save(SHOTS / f"{name}_{k}.png")
+            image.save(shots() / f"{name}_{k}.png")
             self.record(f"{name}_{k}", {**widgets(node), "scale": scale_of(node, image.size)})
             self.taken.add(f"{name}_{k}")
         return [rect for rect, _ in rects]

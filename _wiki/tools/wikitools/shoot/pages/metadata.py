@@ -45,6 +45,7 @@ FILTER_TAB = 1  # the tab of the Metadata Filter the film chooses: the second pl
 MODES = ("Blacklist (block selected)", "Whitelist (use selected only)")  # the Filter Mode's list, top to bottom
 MODE = MODES[1]  # the film chooses the keys to keep, as its section does
 ASSIGNMENT = "Per-Database Assignment"
+TOP_NOTCHES = 20  # of the wheel, past the first section of the MetaViewer
 PLUGIN_TOP = 40  # CSS px from the top of the Collectors tab's film to the windows its Save opens
 
 
@@ -52,6 +53,13 @@ def capture(app: App) -> None:
     filter_steps(app)  # first: the films of tags leave the MetaViewer scrolled down, its gear out of sight
     collectors(app)
     tagged(app)
+    to_top(app)  # the pages after this one show the MetaViewer from its first section
+
+
+def to_top(app: App) -> None:
+    x, y, w, h = app.geo()["MetaViewerWidget"][0][:4]
+    app.op("wheel", target="MainWindow", dy=TOP_NOTCHES, x=x + w // 2, y=y + h // 2)
+    time.sleep(1)
 
 
 def middle(box: list) -> tuple[int, int]:

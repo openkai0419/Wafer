@@ -332,7 +332,7 @@ def test_a_notice_is_waited_for_and_its_absence_stops_the_shoot(monkeypatch):
 
 
 def test_load_rewrites_user_path(tmp_path, monkeypatch):
-    monkeypatch.setattr(compose, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     image = Image.new("RGB", (400, 60), (30, 30, 30))
     ImageDraw.Draw(image).text((10, 10), "C:/Users/x/Pictures/a.jpg", font=ImageFont.truetype("segoeui.ttf", 12), fill=RED)
     image.save(tmp_path / "window.png")
@@ -359,6 +359,30 @@ def test_run_reports_only_changed_media(tmp_path, monkeypatch):
     monkeypatch.setattr(shoot, "load_page", lambda name: page)
 
     assert shoot.run(["page"], capture=False) == ["changed"]
+
+
+def test_pages_that_name_their_shots_alike_do_not_see_each_others(calls, tmp_path, monkeypatch):
+    """Every page is shot before any is composed again alone: its shots are still its own."""
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path / "shots")
+    monkeypatch.setattr(compose, "MEDIA", tmp_path / "media")
+    monkeypatch.setattr(shoot, "prepare", lambda: None)
+    monkeypatch.setattr(App, "idle", lambda self, timeout=0: {"idle": True})
+    composed = []
+
+    def page(text: str) -> SimpleNamespace:
+        def capture(app: App) -> None:
+            if "step" in app.taken:
+                return
+            app.record("step", {"text": text})
+            app.taken.add("step")
+
+        return SimpleNamespace(SHOTS=[], capture=capture, compose=lambda: composed.append(compose.record("step")["text"]))
+
+    pages = {"search": page("search"), "metadata": page("metadata")}
+    monkeypatch.setattr(shoot, "load_page", pages.__getitem__)
+    shoot.run(["search", "metadata"])
+    shoot.run(["search"], capture=False)
+    assert composed == ["search", "metadata", "search"]
 
 
 def test_run_reports_a_small_change_in_a_large_picture(tmp_path, monkeypatch):
@@ -489,7 +513,7 @@ def test_clip_frames_fit_the_player_and_start_again_after_the_last(tmp_path, mon
 
 def test_print_popups_names_the_submenu_first_whatever_the_z_order(calls, monkeypatch, tmp_path):
     """A submenu opens right of its menu; the Z order of the two windows changes from run to run."""
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     rects = {1: (10, 10, 200, 400), 2: (210, 40, 500, 900), 3: (0, 0, 2000, 1300)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], 4)))
@@ -613,7 +637,7 @@ def test_widgets_records_the_paths_of_a_window_in_their_neutral_form():
 
 
 def fake_app(monkeypatch, tmp_path, tree, picture_size):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     monkeypatch.setattr(shoot_app, "SETTLE_EVERY", 0)
     out = io.BytesIO()
     Image.new("RGB", picture_size, "gray").save(out, "PNG")
@@ -669,7 +693,7 @@ def test_shot_stops_when_two_windows_bear_its_name(calls, monkeypatch, tmp_path)
 
 
 def popups(monkeypatch, tmp_path, rects, tree):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))
     monkeypatch.setattr(shoot_app, "top_windows", lambda pid: [(h, "") for h in rects])
@@ -704,7 +728,7 @@ def test_print_popups_takes_for_each_new_window_the_menu_standing_where_it_does(
 
 
 def test_print_popups_records_the_paths_of_each_menu(calls, monkeypatch, tmp_path):
-    monkeypatch.setattr(shoot_app, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     rects = {1: (10, 10, 210, 410), 2: (210, 40, 510, 900)}
     monkeypatch.setattr(shoot_app, "window_rect", rects.__getitem__)
     monkeypatch.setattr(shoot_app, "print_window", lambda hwnd: Image.new("RGB", (rects[hwnd][2] - rects[hwnd][0], rects[hwnd][3] - rects[hwnd][1])))
@@ -784,7 +808,7 @@ def collecting_app(monkeypatch, bars):
     monkeypatch.setattr(folders.time, "sleep", lambda s: None)
     monkeypatch.setattr(scenes.time, "sleep", lambda s: None)
     looks = iter(bars)
-    app = SimpleNamespace(taken=set(), done=[], at_scale=lambda scale: None, size=lambda w, h: None, layout=lambda tree, dormant: None)
+    app = SimpleNamespace(taken=set(), done=[], at_scale=lambda scale: None, size=lambda w, h: None, layout=lambda tree, grid, height, dormant: None)
     app.go = lambda command: app.done.append(command)
     app.op = lambda op, **k: {"title": "Recollect All"} if op == "modal_state" else app.done.append(k["text"])
     app.shot = lambda name, settle: app.done.append((name, app.bar))
@@ -855,7 +879,7 @@ def test_widgets_records_the_rows_of_a_list_that_show_the_photo_folder():
 
 def shots(tmp_path, monkeypatch, **sizes):
     """Plain shots (2x) of these CSS sizes, recorded with no paths."""
-    monkeypatch.setattr(compose, "SHOTS", tmp_path)
+    monkeypatch.setattr(compose, "SHOTS_ROOT", tmp_path)
     for name, (w, h) in sizes.items():
         Image.new("RGB", (w * 2, h * 2), (90, 90, 90)).save(tmp_path / f"{name}.png")
         (tmp_path / f"{name}.json").write_text(json.dumps({"scale": 2, "paths": [], "layers": []}), "utf-8")

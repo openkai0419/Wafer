@@ -4,6 +4,7 @@ Each pages/<id>.py names its media (SHOTS), takes its shots (capture) and compos
 import importlib
 import io
 import re
+from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType
 
@@ -64,17 +65,19 @@ def prepare() -> None:
 
 
 def run(pages: list[str] | None = None, capture: bool = True) -> list[str]:
-    """Shoots (unless capture is False) and composes the pages, all when None; returns the media whose pixels changed."""
-    modules = [load_page(name) for name in pages or PAGES]
-    names = [name for module in modules for name in module.SHOTS]
+    """Shoots (unless capture is False) and composes the pages one by one, all when None, so a shoot that stops keeps the
+    media of the pages before; returns the media whose pixels changed."""
+    modules = {name: load_page(name) for name in pages or PAGES}
+    names = [name for module in modules.values() for name in module.SHOTS]
     before = snapshot(names)
-    if capture:
-        compose.SHOTS.mkdir(parents=True, exist_ok=True)
-        with App.launch(prepare=prepare) as app:
-            app.idle(INDEX_TIMEOUT)
-            for module in modules:
-                module.capture(app)
     compose.MEDIA.mkdir(parents=True, exist_ok=True)
-    for module in modules:
-        module.compose()
+    with App.launch(prepare=prepare) if capture else nullcontext() as app:
+        if app is not None:
+            app.idle(INDEX_TIMEOUT)
+        for page, module in modules.items():
+            with compose.page_shots(page):
+                if app is not None:
+                    app.taken.clear()
+                    module.capture(app)
+                module.compose()
     return [name for name in names if changed(name, before[name])]

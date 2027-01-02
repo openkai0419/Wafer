@@ -1,4 +1,4 @@
-"""Shots that several pages use. Each is taken once per run (App.taken), at the scale it needs."""
+"""Shots that several pages use. Each is taken once per page (App.taken), at the scale it needs."""
 
 import json
 import time
@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from wafer.core.logs import AppLogger
 
 from wikitools.shoot.app import ORDER, TREE_DEPTH, App, client_of, split, widgets, window_rect, windows_named
-from wikitools.shoot.compose import SHOTS, neutral, record, window_cut
+from wikitools.shoot.compose import neutral, record, shots, window_cut
 from wikitools.shoot.photos import photo
 
 H, V = "horizontal", "vertical"
@@ -213,8 +213,8 @@ def web(app: App, *names: str) -> None:
             for name in todo:
                 width, height, mobile, folder, close_after = WEB[name]
                 page = web_page(browser, url, width, height, mobile, folder, close_after)
-                page.screenshot(path=str(SHOTS / f"{name}.png"))
-                (SHOTS / f"{name}.json").write_text(json.dumps(web_record(page, width), ensure_ascii=False), "utf-8")
+                page.screenshot(path=str(shots() / f"{name}.png"))
+                (shots() / f"{name}.json").write_text(json.dumps(web_record(page, width), ensure_ascii=False), "utf-8")
                 page.context.close()
                 app.taken.add(name)
         finally:
@@ -318,7 +318,7 @@ def is_checked(shot: str, box: list) -> bool:
     data = record(shot)
     s = data.get("scale", 2)
     x, y = round((box[0] + CHECK_SQUARE / 2) * s), round((box[1] + box[3] / 2) * s)
-    square = np.asarray(Image.open(SHOTS / f"{shot}.png").convert("L"), dtype=float)[y - 8 : y + 8, x - 8 : x + 8]
+    square = np.asarray(Image.open(shots() / f"{shot}.png").convert("L"), dtype=float)[y - 8 : y + 8, x - 8 : x + 8]
     if not square.size:
         raise RuntimeError(f"{shot}: the check box at {box[:2]} is out of the picture")
     return square.mean() > CHECKED_LEVEL

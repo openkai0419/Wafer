@@ -145,6 +145,7 @@ def opening(app: App) -> None:
     app.size(*scenes.OUTER)
     app.layout(SYNC_LAYOUT, "justified", 90)
     app.clear_query()
+    app.open(photos.photo(18), show_viewer=False)  # one folder selected and shown, whatever the page before left
     app.idle()
     scenes.show_window(app, TITLE, COMMAND)
     app.size_window(TITLE, *SIZE)

@@ -217,7 +217,7 @@ def menu_sections(sections: Iterable[tuple[str, list]]) -> list:
     return items
 
 
-def show_context_menu(ctx):
+def show_folder_menu(ctx):
     tree = _ctx_tree(ctx)
     if tree is None:
         raise RuntimeError("FolderTree not found")
@@ -245,7 +245,7 @@ def show_selected_menu(ctx, tree):
     if not tree.get_selected_paths():
         Notifier.info("No folder selected")
         return
-    tree.show_selected_menu()
+    tree.show_menu_for_selection()
 
 
 def reload_tree(ctx):

@@ -307,12 +307,12 @@ def test_app_process_terminate_tree_kills_descendants():
                     pass
 
 
-def test_shutdown_children_leaves_the_windows_and_what_they_started():
+def test_stop_background_children_leaves_the_windows_and_what_they_started():
     script = "import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); print(c.pid, flush=True); time.sleep(60)"
     started = {flag: subprocess.Popen([sys.executable, "-c", script, flag], stdout=subprocess.PIPE, text=True) for flag in ("--viewer", "--webui", "--indexer")}
     grandchildren = {flag: int(proc.stdout.readline().strip()) for flag, proc in started.items()}
     try:
-        AppProcess.shutdown_children(timeout=3, kill_timeout=2)
+        AppProcess.stop_background_children(timeout=3, kill_timeout=2)
         assert {flag for flag, proc in started.items() if proc.poll() is None} == {"--viewer", "--webui"}
         assert {flag for flag, pid in grandchildren.items() if psutil.pid_exists(pid)} == {"--viewer", "--webui"}
     finally:

@@ -660,14 +660,14 @@ class LazyFolderTreeView(QtWidgets.QTreeView):
         gp = self.viewport().mapToGlobal(position)
         ctx = Context.create_menu_context(self, self.binding_scope(), pos=position, global_pos=gp)
         ctx.extras.update(self.extend_context(ctx, None, source="menu") or {})
-        foldertree.show_context_menu(ctx)
+        foldertree.show_folder_menu(ctx)
 
-    def show_selected_menu(self):
+    def show_menu_for_selection(self):
         from wafer.builtins.commands import foldertree
 
         ctx = Context.create_menu_context(self, self.binding_scope())
         ctx.extras.update(self._menu_targets(None))
-        foldertree.show_context_menu(ctx)
+        foldertree.show_folder_menu(ctx)
 
     def extend_context(self, ctx, cmd, event=None, key=None, source=None):
         pos = ctx.get("pos") if hasattr(ctx, "get") else None

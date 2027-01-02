@@ -439,6 +439,24 @@ class TestToggleCollapse:
         assert mgr.is_panel_visible("viewer")
         assert not mgr.is_panel_collapsed("viewer")
 
+    def test_ensure_panel_visible_keeps_a_panel_floated_after_it_was_hidden(self, layout_env):
+        mgr, win, panels = layout_env
+        _process(10)
+        mgr.toggle_panel("viewer")
+        mgr.set_mode(MODE_EDIT)
+        _process()
+        dock_of(mgr, "viewer").setFloating(True)
+        _process()
+        mgr.set_mode(MODE_LOCKED)
+        _process()
+        assert panels["viewer"].isVisible()
+
+        mgr.ensure_panel_visible("viewer")
+        _process()
+
+        assert panels["viewer"].isVisible()
+        assert "viewer" not in mgr.dormant_panels()
+
 
 class TestPanelSolo:
     def test_solo_collapses_other_docked_panels(self, layout_env):

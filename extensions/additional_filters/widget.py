@@ -214,17 +214,17 @@ class _SectionCombo(QtWidgets.QComboBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._section_rows: set[int] = set()
-        self._awaited_key: str | None = None
+        self._key_to_select_when_loaded: str | None = None
 
     def select_key(self, key: str):
         idx = self.findData(key)
         if idx >= 0:
             self.setCurrentIndex(idx)
         elif not self.count():
-            self._awaited_key = key
+            self._key_to_select_when_loaded = key
 
     def selected_key(self) -> str | None:
-        return self._awaited_key or self.currentData()
+        return self._key_to_select_when_loaded or self.currentData()
 
     def rebuild(self, date_keys: list[tuple[str, int]], other_keys: list[tuple[str, int]]):
         prev = self.selected_key()
@@ -251,7 +251,7 @@ class _SectionCombo(QtWidgets.QComboBox):
                     break
         if idx >= 0:
             self.setCurrentIndex(idx)
-            self._awaited_key = None
+            self._key_to_select_when_loaded = None
 
         self.blockSignals(False)
 

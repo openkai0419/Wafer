@@ -31,6 +31,8 @@ def compile_pattern(pattern: str) -> re.Pattern | re.error:
         return re.compile(pattern)
     except re.error as exc:
         return exc
+    except OverflowError as exc:
+        return re.error(str(exc))
 
 
 @lru_cache(maxsize=64)

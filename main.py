@@ -184,7 +184,7 @@ def _entry_tray():
             app = _create_app()
             _attach_debug_agent('tray')
             app.setQuitOnLastWindowClosed(False)
-            app.aboutToQuit.connect(AppProcess.shutdown_children)
+            app.aboutToQuit.connect(AppProcess.stop_background_children)
             tray_icon = TrayApp(get_icon())
             tray_icon.show()
 

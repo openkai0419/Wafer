@@ -506,7 +506,7 @@ class TestParserRequirement:
         setup({"db1": []})
         tab = CollectorsTab(collector_names=["exiftool"], parser_names=[])
         qtbot.addWidget(tab)
-        tab.refresh(["exiftool"], ["not_loaded_yet"], unloaded_requirements={"not_loaded_yet": {"exiftool": ["PNG:Comment"]}})
+        tab.refresh(["exiftool"], ["not_loaded_yet"], required_by_pending_parsers={"not_loaded_yet": {"exiftool": ["PNG:Comment"]}})
 
         with patch.object(QtWidgets.QMessageBox, "question", return_value=QtWidgets.QMessageBox.Yes) as question:
             tab._matrix[("not_loaded_yet", "db1")].setChecked(True)

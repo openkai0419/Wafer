@@ -76,13 +76,10 @@ def _orientation_checked(idx: int):
 
 
 def _layout_checked(name: str):
-    from ...plugin.layout.handler import layout_registry
+    from ...plugin.layout.handler import layout_name_in_use
 
     g = _grid()
-    if g is None:
-        return False
-    mode = getattr(g, "layout_mode", "")
-    return name == (mode if layout_registry.get(mode) else "justified")
+    return g is not None and name == layout_name_in_use(getattr(g, "layout_mode", ""))
 
 
 def _scroll_anchor_checked(anchor: str):

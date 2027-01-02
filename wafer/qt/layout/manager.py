@@ -227,7 +227,7 @@ class LayoutManager(QtCore.QObject):
         return None
 
     def is_panel_visible(self, name: str) -> bool:
-        return name in self._tree.all_names() and name not in self._tree.collapsed
+        return name in self._tree.floating or (name in self._tree.all_names() and name not in self._tree.collapsed)
 
     def ensure_panel_visible(self, name: str):
         if not self.is_panel_visible(name):

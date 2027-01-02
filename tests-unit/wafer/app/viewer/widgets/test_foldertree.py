@@ -1476,7 +1476,7 @@ def test_context_on_an_extra_cell_resolves_its_folder(qtbot, tmp_path, monkeypat
         pos = tree.visualRect(a_extra).center()
         assert tree.indexAt(pos).column() == 1
         captured = {}
-        monkeypatch.setattr(foldertree_commands, "show_context_menu", lambda ctx: captured.setdefault("ctx", ctx))
+        monkeypatch.setattr(foldertree_commands, "show_folder_menu", lambda ctx: captured.setdefault("ctx", ctx))
         original = foldertree_module.Context.create_menu_context
         monkeypatch.setattr(
             foldertree_module.Context,
@@ -1498,7 +1498,7 @@ def test_folder_tree_menu_command_acts_on_the_selected_folder_not_on_the_files_o
 
     tree, root = show_extra_columns_tree(qtbot, tmp_path)
     menus, notices = [], []
-    monkeypatch.setattr(foldertree_commands, "show_context_menu", menus.append)
+    monkeypatch.setattr(foldertree_commands, "show_folder_menu", menus.append)
     monkeypatch.setattr(foldertree_commands.Notifier, "info", lambda message, **_: notices.append(message))
     try:
         UI.register_instance("FolderTree", tree)

@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from wikitools.shoot import pen
 
 WIKI = Path(__file__).resolve().parents[3]
-SHOTS = WIKI / "shots"  # a folder for each page: see shots()
+SHOTS_ROOT = WIKI / "shots"  # a folder for each page: see shots()
 MEDIA = WIKI / "media"
 G = 56  # the least gap between a picture and the edge of its mat; the numbers of the notes live in it
 COLUMN = 790  # CSS px: the widest film of the text column, mat included
@@ -85,7 +85,7 @@ def page_shots(name: str) -> Iterator[None]:
 
 def shots() -> Path:
     """The folder of the page being shot or composed: pages name their shots freely, and never see each other's."""
-    return SHOTS / _page
+    return SHOTS_ROOT / _page
 
 
 def load(name: str) -> Image.Image:

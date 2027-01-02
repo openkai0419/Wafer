@@ -255,10 +255,10 @@ class LogPanel(QtWidgets.QWidget):
             tab.clear()
         for entry in self._entries:
             if self._matches_filter(entry):
-                self._all_tab.append_entry(entry, True)
+                self._all_tab.append_entry(entry, auto_scroll=True)
                 tab = self._src_tabs.get(entry["src"])
                 if tab:
-                    tab.append_entry(entry, True)
+                    tab.append_entry(entry, auto_scroll=True)
 
     def _clear(self):
         self._entries.clear()

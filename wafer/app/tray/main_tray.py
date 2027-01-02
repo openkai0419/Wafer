@@ -21,10 +21,10 @@ def _disarm_child_reaper():
     if app is None:
         return
     try:
-        app.aboutToQuit.disconnect(AppProcess.shutdown_children)
-        AppLogger.debug("restart: disarmed shutdown_children so the replacement ROOT survives tray exit")
+        app.aboutToQuit.disconnect(AppProcess.stop_background_children)
+        AppLogger.debug("restart: disarmed stop_background_children so the replacement ROOT survives tray exit")
     except (RuntimeError, TypeError) as e:
-        AppLogger.warning(f"restart: could not disarm shutdown_children; replacement ROOT may be reaped on tray exit: {e}")
+        AppLogger.warning(f"restart: could not disarm stop_background_children; replacement ROOT may be reaped on tray exit: {e}")
 
 
 class TrayApp(QtWidgets.QSystemTrayIcon):

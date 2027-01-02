@@ -335,10 +335,10 @@ class PluginManagerWidget(QtWidgets.QWidget):
         c_names, d_names, titles = self._collect_worker_names()
         heavy = self._ext_tab.heavy_collector_map()
         self._refresh_with_scroll(
-            self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy, titles=titles, unloaded_requirements=self._unloaded_requirements())
+            self._collectors_scroll, lambda: self._collectors_tab.refresh(c_names, d_names, heavy_collectors=heavy, titles=titles, required_by_pending_parsers=self._required_by_pending_parsers())
         )
 
-    def _unloaded_requirements(self) -> dict[str, dict[str, list[str]]]:
+    def _required_by_pending_parsers(self) -> dict[str, dict[str, list[str]]]:
         """What the parsers turned on here but not loaded before the restart need."""
         from ...plugin.parser.base import required_collectors
         from ...plugin.parser.handler import parser_resolver

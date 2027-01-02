@@ -9,8 +9,8 @@ from .widget import INSTANCE_NAME, FolderManagerPlugin
 
 def open_panel(ctx):
     widget = ctx.get_instance(INSTANCE_NAME)
-    in_layout = InstanceRegistry.instance().get_one("MainWindow") is not None
-    if not in_layout and widget is not None and widget.isVisible():
+    in_viewer = InstanceRegistry.instance().get_one("MainWindow") is not None
+    if not in_viewer and widget is not None and widget.isVisible():
         return widget
     return show_panel(name=FolderManagerPlugin.display_name(), toggle=False)
 
